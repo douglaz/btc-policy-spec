@@ -104,7 +104,22 @@ The full answers are recorded on `bps-xmq1.9`, comment 365, and `bps-2egj`, comm
   authority.
 - Use bounded existing backend calls only if they prove that the certificate's block
   and depth are coherent with the named tip. If the proof fails, stop that amendment
-  and return to the owner for a decision.
+  and return to the owner for a decision. On 2026-11-29 the owner answered
+  “Yes, keep 256 per pass; existing calls stay.” The first look fixes the list of at
+  most 256 distinct transaction ids. The one whole-view retry rechecks only those ids
+  within the shared pass-wide budget.
+- On 2026-11-29 the owner answered “Yes, scope the new rule; the after-window behaviour
+  stays as it is today.” New claw-back history work is equal when applicable role,
+  registry and Lockdown gate results are equal. The whole-result claim does not extend
+  past the concealment horizon. SPN-41 and SPN-51 continue to govern.
+- Asked about transport of already-authorized rows, the owner answered “Call a panel
+  to analyze it.” All three answering seats of a design panel chose the exact recorded
+  row on its existing schedule with no fresh transport permit, with two seats missing
+  and no rated break of that option. The choice was accepted under the owner's standing
+  panel rule of 2026-11-05. A new authorization needs a fresh permit. A previously
+  authorized row can arrive after the sender would decline fresh authorization, and the
+  finalizer's own checks still apply. These answers are on `bps-2egj`, comment 367.
+  The owner will read the final amendments before landing.
 
 For the rule interaction, [DUR-10](../../05-duress-and-lockdown.md) inserts “under either
 PIN” and says “An entry whose duress bit remains clear therefore sits in the set present
