@@ -15,14 +15,15 @@ option-1 pick. The direct scope answers of 2026-11-24 and 2026-11-25 on
 and park the unconfirmed-value discovery choice pending retained-floor design.
 The F3/F4/F13 pick retains its acceptance under the owner's standing panel rule of
 2026-11-05; the owner may overrule it before landing. Authority extends only to the
-stated scope; neither design-panel result is adopted.
+stated scope. The owner has chosen the retained-floor direction and authorized drafting
+under the conditions below. The final text goes back to the owner before landing.
 
 | Pick | Authority and record | Exclusions |
 | --- | --- | --- |
 | F48: forbid `non_witness_utxo` in node `/sign` PSBTs at existing decode steps; accept absence subject to other checks. | **Direct owner decision, 2026-11-24:** “yes”; reason “I don't see why it's hard to refuse a syntatically invalid request”; “follow rec” on keeping decode step 17. Prior option-1 pick (`bps-xmq1.9`, comment 359) withdrawn. | Post-nonce, post-PIN for Spend, with no reordered or new pre-PIN check. Normative/API amendment and formal correspondence pending; diagnostics and parser mechanics unchosen. |
 | F1: document supported states and design bounded coin selection. | **Direct owner answer, 2026-11-24:** “follow rec”. `bps-xmq1.9`, comment 364, strengthens comment 360. | OPR-33 reopened for design only. Skipped coins still count; DUR-22 unchanged. No algorithm, topology, proof carrier, amendment or implementation chosen; no completed supported-state promise. |
 | F2: design support for unconfirmed coins; the one-spend-in-flight limit is not accepted. | **Direct owner answer, 2026-11-24:** “We should review this limitation of unconfirmed coins. Call a panel to design support for it”. `bps-xmq1.9`, comment 364. Four-seat panel split two to two. | Stock calls with unchanged ingress versus a new backend view operation with a pre-sign ancestry check; neither chosen. The choice is now parked pending retained-floor design. No discovery, admission or backend amendment approved. |
-| Retained floor: design first and park the prior unconfirmed-value discovery pick. | **Direct owner answer, 2026-11-25:** “yes”. `bps-xmq1.9`, comment 364; defect recorded in `bps-2egj`. Five-seat panel finished four to one, all conditional on corrections. | ADR-0020 decision 1 reopened for design only; two Escapes must not drain the vault between them. Panel result is with the owner for the required owner decision; nothing adopted. |
+| Retained floor: exclude ancestry conflicts from protected value. Retire an Escape only if this node never released a partial for it and a node-authorized transaction outside its family has spent one of its inputs and reached ten confirmations. | **Direct owner answers, 2026-11-25 and 2026-11-29.** `bps-xmq1.9`, comment 365, and `bps-2egj`, comment 366. | The guarantee covers this node's automatic Escape signatures for the protected cohort of checked records. The certificate proof and the owner’s reading of final text are required before landing. The unconfirmed change discovery choice stays parked. |
 | F3/F4/F13: conditional progress with named enabling and bounded-service premises. | **Three of three readers.** `bps-xmq1.10`, comment 358. | Scope only; no mechanism, service bound, requirement or ADR change. No residual is newly accepted. |
 
 All other protocol and semantic choices remain **open with the owner**. Future design,
@@ -75,15 +76,35 @@ replacement handling and resource limits. OPR-32's closed RPC inventory says “
 method string, no batch”; widening it **needs an owner decision**. Completion requires
 that decision before a discovery contract and shallow/deep, changed-view and unavailable-evidence cases.
 
-**Retained-Escape floor — confirmed sequential-Spend availability defect; design first.**
-`bps-2egj` owns the full history and the preexisting priority-1 defect; it holds no other
-work. The owner's “yes” of 2026-11-25 (`bps-xmq1.9`, comment 364) authorizes designing
-when an old Escape may safely stop counting before choosing between the prior discovery
-designs. This reopens [ADR-0020 decision 1](../adr/0020-every-confirmed-duress-escape-is-selected.md#decision)
-for design only, with the constraint that two Escapes must not drain the vault between them.
-The five-seat panel finished four to one, all conditional on corrections. Its result is
-with the owner for the required owner decision; no repair, accounting scope, retirement rule,
-confirmation depth, finality premise or panel recommendation is adopted.
+**Retained-Escape floor — owner chose the direction and authorized drafting.**
+The preexisting availability defect is recorded on `bps-2egj`. The owner answered
+“E, with the value of 10” on 2026-11-25 and gave the remaining answers on 2026-11-29.
+The full answers are recorded on `bps-xmq1.9`, comment 365, and `bps-2egj`, comment 366.
+
+- Exclude a predecessor's restored inputs from protected value when ancestry proves
+  that it and the Escape under evaluation cannot confirm on one branch. Retire an
+  Escape only if a node-authorized transaction outside its family spends one of its
+  inputs and reaches ten confirmations, and this node has never released any partial
+  for that Escape, including a partial from an earlier rung or alias.
+- Protect the selected Escapes with complete checked accounting records when this honest
+  node first releases a controlled partial. This honest node must never supply
+  automatic Escape signatures for two competing Escapes within that cohort. The
+  cross-node promise may be reopened separately.
+- Claw-backs stay exempt from the new coverage rule under ADR-0022 decisions 1 and 3.
+  Automatic Escape and claw-back authority can still let two transactions confirm.
+  Disclose that residual.
+- Count the authorized conflicting transaction's confirming block as one. At ten
+  confirmations the retirement argument
+  assumes that every later canonical chain preserves the certifying tip’s original
+  prefix through height `H0 − 9`, where `H0` is the certifying tip's height. This is a
+  new safety premise.
+- Reserve bounded history before exposing authority. The approved ceilings are 4,096
+  accounting records, 262,144 input references, 65,536 variant and lineage entries,
+  262,144 lineage edges and 128 MiB. On exhaustion fail closed and preserve recorded
+  authority.
+- Use bounded existing backend calls only if they prove that the certificate's block
+  and depth are coherent with the named tip. If the proof fails, stop that amendment
+  and return to the owner for a decision.
 
 For the rule interaction, [DUR-10](../../05-duress-and-lockdown.md) inserts “under either
 PIN” and says “An entry whose duress bit remains clear therefore sits in the set present
@@ -102,11 +123,10 @@ demonstrated theft or principal loss, and applies while the old record counts; i
 inevitable for all later spends. This records the bead's history, not a newly proved lifecycle
 result; no selected-alone feasibility exhibit proves sequential lifecycle success.
 
-Current rules remain unchanged. Future retained-accounting designs may propose amendments
-only for owner approval. Completion requires that decision and separately authorized normative
-and formal work. The defect is recorded on `bps-2egj`, not added to `16-open-findings.md`
-until later authorized normative work; the post-prune accounting interpretation remains open
-there. This record chooses no repair.
+The owner authorized writing the normative and formal amendments and asked to read
+the final text before it lands. Until then, the current rules govern. The defect stays
+open on `bps-2egj`. The separate unconfirmed change discovery and admission choice stays
+parked.
 
 **F3 — decision recorded for progress scope; admission mechanism open.**
 [Clock record, F3](clock-fault-decisions.md#f3-channel-freshness-after-a-forward-excursion)
@@ -164,9 +184,9 @@ it cannot close end-to-end timing. No deployed timing theorem is claimed.
 
 1. Scope F48's decided decode-format/API amendment and formal correspondence, leaving unchosen
    diagnostics and parser mechanics open. Document F1's supported-state promise and refusals
-   and design bounded selection under the recorded scope. Design the retained-floor fix first
-   and return the conditional panel result to the owner; keep F2's prior unconfirmed-value
-   discovery choice parked pending that decision. No design or normative amendment is adopted.
+   and design bounded selection under the recorded scope. Draft the chosen retained-floor
+   amendments subject to the certificate proof, then return the final text to the owner.
+   Keep F2’s prior unconfirmed change discovery choice parked.
 2. Independently scope F3 admission, F4 expiry authority and F13 service/enabling evidence.
    Each mechanism follows its own decision; none waits for the other findings. Evidence
    preparation for F18/F21/F22 can proceed without selecting those mechanisms.
@@ -188,9 +208,8 @@ evidence boundary confer no deployment assurance.
 The current DUR-22 per-pass denominator, including restored selected inputs, remains authoritative:
 “every distinct input outpoint of EVERY selected Escape counted once” and “a counted input
 takes precedence over every exclusion”. F1 selection must still count skipped coins. The
-retained-floor reopening permits proposed accounting amendments for owner approval; it does
-not require future designs to retain unchanged restoration. Every other preserved duty still
-applies: SPN-25's backend comparison quoted above,
+owner authorized drafting the retained-floor amendments under the conditions above. The
+owner’s reading of the final text precedes landing. The existing duties include SPN-25's backend comparison quoted above,
 CHN-11's “`SIGHASH_ALL`”, CHN-23's “validate a
 request's complete transaction group and build every sighash before signing any”, and
 its pair over “the same non-empty coin set”, plus CHN-16's “same ordered input set”.
