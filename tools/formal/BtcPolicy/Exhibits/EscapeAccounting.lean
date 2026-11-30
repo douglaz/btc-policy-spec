@@ -1557,10 +1557,21 @@ theorem history_capacity_tombstone_keeps_bound_ids :
 
 end SpendCapacity
 
+/-- The worked three-of-five example supplies the protected amounts from two checked histories.
+This checks the coverage arithmetic and the remaining share count, without modeling agreement. -/
+@[req "DUR-24"]
+theorem local_history_two_share_example :
+    500000 * 95 = 475000 * 100 ∧
+    (500000 + 1000000) * 95 = 1425000 * 100 ∧
+    Coverage.covers 499000 500000 95 = true ∧
+    Coverage.covers 499000 (500000 + 1000000) 95 = false ∧
+    (2 : Nat) < 3 := by decide
+
 @[req "SPN-50"]
 theorem full_history_keeps_earlier_refusal_and_exact_clawback_replay :
     let q := clawRequest 1059
-    let room := clawStart { usage := { bytes := historyByteCap - (q.charge {}).bytes } }
+    let room := clawStart {
+      usage := { records := 4096, inputs := 262144, bytes := historyByteCap - (q.charge {}).bytes } }
     let first := RetainedRelease.clawback rules ledgerCfg ingressAt room (fun _ => .ok q) {} clawId (signedClaw q)
     let full := first.1
     let early : Silence.Resp := .refused .PSBT_INCONSISTENT
@@ -1569,6 +1580,8 @@ theorem full_history_keeps_earlier_refusal_and_exact_clawback_replay :
     let exact := retry (.ok { q with nonce := 18 })
     let miss : Silence.Resp := .refusal .HISTORY_CAPACITY "retained_history_capacity"
     (match first.2 with | .accepted id _ _ => id == clawCand.id | _ => false) = true ∧
+    full.history.usage.records = room.history.usage.records ∧
+    full.history.usage.inputs = room.history.usage.inputs ∧
     full.history.usage.bytes = historyByteCap ∧ full.history.reserved = [clawVariant.row clawCand.id 1 0] ∧
     full.clawReplay.lookup q.key = some (clawCand.id, first.2) ∧
     (retry (.error early)).2 = early ∧

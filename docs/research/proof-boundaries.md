@@ -3969,7 +3969,8 @@ sets in the registry model. The common-base fallback takes the finalizer's held 
 `Cursor.split_finalizes_lower_latch` takes a common lowest admissible rung, affordable intervals
 and enough passes. `Progress.submitted_within` takes sendability and service. None supplies
 equal local retirement or exposure histories or derives a releasable quorum from the tip.
-The `SEC-21` split is a source-derived history, not a new theorem over a federation run.
+The `SEC-21` split is a source-derived history. `Exhibits.EscapeAccounting.local_history_two_share_example`
+checks its arithmetic and share count from the supplied protected amounts, not the federation run.
 
 `Exhibits.EscapeAccounting.fresh_clawback_prunes_selected_pair_before_verification` starts
 with both selected members resident and the armed node's Lockdown latch clear. The pair is

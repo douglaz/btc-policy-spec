@@ -377,8 +377,10 @@ floor. The old spender must be authorized, outside the old envelope and ten conf
 in the checked view. The new target has no ancestor conflict excluding the old family, and
 no earlier share supplies the missing third signer. Two eligible shares on its input cannot
 satisfy `DUR-28`'s “`≥ t` distinct eligible signers on every input.” See `F70` for the accounting
-scope. Lockdown is independent of this failure. Unspent vault coins remain subject to the
-existing Recovery conditions and any authority already issued.
+scope. `BtcPolicy.Exhibits.EscapeAccounting.local_history_two_share_example` checks the
+coverage arithmetic and short quorum for those supplied amounts. Lockdown is independent of
+this failure. Unspent vault coins remain subject to the existing Recovery conditions and any
+authority already issued.
 
 Two Escapes can confirm outside `DUR-28`'s “fixed first-authorization cohort”, including
 with late checked material or signing sets without a common honest signer. A claw-back and an

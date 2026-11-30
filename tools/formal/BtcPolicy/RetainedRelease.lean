@@ -292,8 +292,10 @@ def ClawReplay.lookup (log : ClawReplay) (key : ReplayKey) : Option (Nat × Sile
 
 def ClawRequest.charge (q : ClawRequest) (cost : Footprint) : Footprint :=
   let inputs := q.tx.shape.inputs.length
+  -- A singleton reserves lineage and journal space without an Escape accounting record.
   { cost with
-    inputs := max inputs cost.inputs
+    records := 0
+    inputs := 0
     entries := max 1 cost.entries
     bytes := max (q.psbt.length + inputs + 1) cost.bytes }
 
