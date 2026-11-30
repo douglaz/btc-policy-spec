@@ -113,7 +113,10 @@ The full answers are recorded on `bps-xmq1.9`, comment 365, and `bps-2egj`, comm
   stays as it is today.” New claw-back history work is equal when applicable role,
   registry and Lockdown gate results are equal. The whole-result claim does not extend
   past the concealment horizon. SPN-41 and SPN-51 continue to govern.
-- On 2026-11-30 the owner answered “Yes, the budget rule wins: a claw-back clean-up skips frozen spends.” The shared pin-less ingress cleanup preserves frozen Hot candidates and their reservations for collection under SPN-41 and POL-21 (`bps-2egj`, comment 368).
+- On 2026-11-30 the owner answered “Yes, the budget rule wins: a claw-back clean-up skips frozen spends.” The answer assumed landed collection and refund already waited for Lockdown. That premise was wrong. The later answer below replaces it (`bps-2egj`, comment 368).
+- On 2026-11-30, asked “Do you agree to the same expiry-and-refund rule for frozen and ordinary spends?”, the owner answered “Yes: use the same expiry-and-refund rule for frozen and ordinary spends.” The rule includes receipt lookup and preserves freeze and atomic refund when due. A design panel supported it 4 of 4 (`bps-2egj`, comment 369).
+- Under the owner's 2026-11-05 decision rule, a design panel supported joint removal 4 of 4. The first armed prune strictly after the effective Escape window closes removes both members even with the latch clear. An unexposed charge is refunded once its raw expiry passes, atomically with collection if due then. ADR-0027 decision 1 stands (`bps-2egj`, comment 369).
+- Under the same decision rule, a design panel supported journal-eligible exact quorum ranking 4 of 4. The finalizer counts the same eligible witnesses it can select per input. The release prefix and fee latch are unchanged. An eligible top rung that fails a later check still blocks the base for that pass (`bps-2egj`, comment 369).
 - Asked about transport of already-authorized rows, the owner answered “Call a panel
   to analyze it.” All three answering seats of a design panel chose the exact recorded
   row on its existing schedule with no fresh transport permit, with two seats missing
