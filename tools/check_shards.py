@@ -29,13 +29,15 @@ FORMAL_SETUP_BODY = "nix develop --command bash tools/check_formal.sh --no-repla
 ARTIFACT_PACK = "Pack the formal build artifact"
 ARTIFACT_UPLOAD = "Upload the formal build artifact"
 ARTIFACT_DOWNLOAD = "Download the formal build artifact"
+DEV_SHELL = "Prepare development shell"
+DEV_SHELL_BODY = "nix develop --command true"
 ARTIFACT_RESTORE = "Restore the formal build artifact"
 UNCONDITIONAL_USES = (
     "actions/checkout@",
     "cachix/install-nix-action@",
     "actions/download-artifact@",
 )
-UNCONDITIONAL_NAMES = (ARTIFACT_RESTORE,)
+UNCONDITIONAL_NAMES = (DEV_SHELL, ARTIFACT_RESTORE)
 
 
 def _extract_shell_paths(script: str, pattern: str) -> list[str]:
@@ -119,7 +121,7 @@ def main():
 
     seen_uses = []
     seen_names = set()
-    download_idx = restore_idx = first_gate_idx = None
+    dev_shell_idx = download_idx = restore_idx = first_gate_idx = None
     download_artifact_name = None
     download_path = ""
     restore_run = ""
@@ -137,6 +139,10 @@ def main():
             download_path = (w.get("path") or ".").strip().rstrip("/")
             if not download_artifact_name:
                 errors.append(f"step '{ARTIFACT_DOWNLOAD}' is missing with.name")
+        if name == DEV_SHELL:
+            dev_shell_idx = idx
+            if step.get("run", "").strip() != DEV_SHELL_BODY:
+                errors.append(f"step '{DEV_SHELL}' does not run exactly '{DEV_SHELL_BODY}'")
         if name == ARTIFACT_RESTORE:
             restore_idx = idx
             restore_run = step.get("run", "")
@@ -162,7 +168,7 @@ def main():
     for prefix in UNCONDITIONAL_USES:
         if not any(u.startswith(prefix) for u in seen_uses):
             errors.append(f"step '{prefix}...' is missing")
-    for name in (ARTIFACT_DOWNLOAD, ARTIFACT_RESTORE, ALL_GATES):
+    for name in (DEV_SHELL, ARTIFACT_DOWNLOAD, ARTIFACT_RESTORE, ALL_GATES):
         if name not in seen_names:
             errors.append(f"step '{name}' is missing")
 
@@ -180,6 +186,8 @@ def main():
             )
     if download_idx is not None and restore_idx is not None and not (download_idx < restore_idx):
         errors.append(f"step '{ARTIFACT_DOWNLOAD}' must run before '{ARTIFACT_RESTORE}'")
+    if dev_shell_idx is not None and first_gate_idx is not None and not (dev_shell_idx < first_gate_idx):
+        errors.append(f"step '{DEV_SHELL}' must run before every gate and control step")
     if restore_idx is not None and first_gate_idx is not None and not (restore_idx < first_gate_idx):
         errors.append(f"step '{ARTIFACT_RESTORE}' must run before every gate and control step")
 
