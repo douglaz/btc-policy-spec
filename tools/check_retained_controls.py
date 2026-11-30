@@ -43,14 +43,43 @@ CONTROLS = {
     ),
 }
 EXHIBIT = "BtcPolicy/Exhibits/EscapeAccounting.lean"
-DECLARATION = re.compile(r"^(?:private )?(?:def|theorem|abbrev|structure|inductive) (\w+)")
+DECLARATION = re.compile(
+    r"^(?:(?:private|protected|noncomputable|unsafe|partial) )*"
+    r"(theorem|def|abbrev|opaque|lemma|structure|inductive|class|instance|example)\b(?:\s+(\w+))?"
+)
+FALSE_PROPOSITION = re.compile(
+    rf"error: {re.escape(EXHIBIT)}:(\d+):\d+: Tactic `decide` proved that the proposition"
+)
+
+
+def require_exhibit_failures(root, output, expected):
+    lines = (root / EXHIBIT).read_text().splitlines()
+    failures = Counter()
+    for diagnostic in re.split(r"(?m)(?=^(?:error|warning|info|trace): )", output):
+        if not diagnostic.startswith(f"error: {EXHIBIT}:"):
+            continue
+        header, _, body = diagnostic.partition("\n")
+        match = FALSE_PROPOSITION.fullmatch(header)
+        if not match or body.splitlines().count("is false") != 1:
+            raise SystemExit(f"Expected a false proposition, found {header}")
+        source_line = int(match[1])
+        declarations = filter(None, map(DECLARATION.match, reversed(lines[:source_line])))
+        enclosing = next(declarations, None)
+        if source_line > len(lines) or not enclosing or enclosing[1] != "theorem":
+            raise SystemExit(f"Expected a theorem failure at {EXHIBIT}:{source_line}")
+        failures[enclosing[2]] += 1
+    if failures != Counter(expected):
+        raise SystemExit(f"Expected {Counter(expected)}, found {failures}")
 
 
 def main():
-    if len(sys.argv) != 2 or sys.argv[1] not in CONTROLS:
-        raise SystemExit(f"Usage: {sys.argv[0]} {'|'.join(CONTROLS)}")
-    module, guard, typ, current, alternate, expected = CONTROLS[sys.argv[1]]
     root = Path(__file__).resolve().parent / "formal"
+    if len(sys.argv) >= 4 and sys.argv[1] == "--check-log":
+        require_exhibit_failures(root, Path(sys.argv[2]).read_text(), sys.argv[3:])
+        return
+    if len(sys.argv) != 2 or sys.argv[1] not in CONTROLS:
+        raise SystemExit(f"Usage: {sys.argv[0]} {'|'.join(CONTROLS)} or --check-log LOG THEOREM...")
+    module, guard, typ, current, alternate, expected = CONTROLS[sys.argv[1]]
     source = root / "BtcPolicy" / f"{module}.lean"
     original = source.read_bytes()
     old = f"def {guard} : {typ} := .{current}\n".encode()
@@ -71,21 +100,11 @@ def main():
         line for line in built.stdout.splitlines() if line.startswith("error:")
         and line not in ("error: Lean exited with code 1", "error: build failed")
     ]
-    pattern = rf"error: {re.escape(EXHIBIT)}:(\d+):\d+: Tactic `decide` proved that the proposition"
-    matches = [re.fullmatch(pattern, error) for error in errors]
-    if (built.returncode != 1 or len(matches) != len(expected) or not all(matches)
-            or built.stdout.count("\nis false\n") != len(expected)):
+    if (built.returncode != 1 or len(errors) != len(expected)
+            or not all(FALSE_PROPOSITION.fullmatch(error) for error in errors)):
         print(built.stdout, end="")
         raise SystemExit(f"Expected exactly {len(expected)} false proposition(s) in {EXHIBIT}")
-
-    lines = (root / EXHIBIT).read_text().splitlines()
-    failed = []
-    for match in matches:
-        declarations = filter(None, map(DECLARATION.match, lines[:int(match[1])]))
-        failed.append(list(declarations)[-1][1])
-    if Counter(failed) != Counter(expected):
-        print(built.stdout, end="")
-        raise SystemExit(f"Expected {expected}, found {failed}")
+    require_exhibit_failures(root, built.stdout, expected)
     print(f"{guard}: exactly {len(expected)} error(s) in {EXHIBIT}: {', '.join(expected)}")
 
 

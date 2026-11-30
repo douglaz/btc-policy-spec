@@ -3061,23 +3061,18 @@ jobs:
             exit 1
           fi
           grep -A3 '^error: BtcPolicy/' build.log
+          $SHELL_CMD python3 -I ../check_retained_controls.py --check-log build.log \
+            base_pass_keeps_admitted_prefix_under_higher_pressure \
+            journal_eligible_quorum_drives_rank \
+            fresh_clawback_prunes_selected_pair_before_verification \
+            frozen_and_ordinary_cleanup_agree_before_T \
+            frozen_and_ordinary_receipts_agree_before_T
           $SHELL_CMD python3 - <<'PYTHON'
           import re
           from collections import Counter
           from pathlib import Path
           errors = re.findall(r"^error: BtcPolicy/([^:]+):(\d+):", Path("build.log").read_text(), re.M)
-          escape = "Exhibits/EscapeAccounting.lean"
-          escape_lines = Path("BtcPolicy/" + escape).read_text().splitlines()
-          escape_names = [re.findall(r"^theorem (\w+)", "\n".join(escape_lines[:int(line)]), re.M)[-1]
-                          for file, line in errors if file == escape]
-          assert Counter(escape_names) == {
-              "base_pass_keeps_admitted_prefix_under_higher_pressure": 1,
-              "journal_eligible_quorum_drives_rank": 1,
-              "fresh_clawback_prunes_selected_pair_before_verification": 1,
-              "frozen_and_ordinary_cleanup_agree_before_T": 1,
-              "frozen_and_ordinary_receipts_agree_before_T": 1,
-          }, escape_names
-          errors = [(file, line) for file, line in errors if file != escape]
+          errors = [(file, line) for file, line in errors if file != "Exhibits/EscapeAccounting.lean"]
           assert len(errors) == 211, errors
           assert all(file in ("Exhibits/Admission.lean", "Exhibits/EndToEnd.lean", "Exhibits/Feasibility.lean", "Exhibits/Ingress.lean", "Exhibits/Ladder.lean", "Exhibits/Lifecycle.lean", "Exhibits/LifecycleSilence.lean", "Exhibits/ReceiptPossession.lean", "Exhibits/ReceiptQuota.lean", "Exhibits/Registration.lean", "Exhibits/ReleaseKernel.lean", "Exhibits/RungIngress.lean", "Exhibits/TwoRun.lean") for file, _ in errors), errors
           lines = {f: Path("BtcPolicy/" + f).read_text().splitlines() for f in ("Exhibits/Admission.lean", "Exhibits/EndToEnd.lean", "Exhibits/Feasibility.lean", "Exhibits/Ingress.lean", "Exhibits/Ladder.lean", "Exhibits/Lifecycle.lean", "Exhibits/LifecycleSilence.lean", "Exhibits/ReceiptPossession.lean", "Exhibits/ReceiptQuota.lean", "Exhibits/Registration.lean", "Exhibits/ReleaseKernel.lean", "Exhibits/RungIngress.lean", "Exhibits/TwoRun.lean")}
@@ -3346,23 +3341,18 @@ jobs:
             exit 1
           fi
           grep -A3 '^error: BtcPolicy/' build.log
+          $SHELL_CMD python3 -I ../check_retained_controls.py --check-log build.log \
+            base_pass_keeps_admitted_prefix_under_higher_pressure \
+            journal_eligible_quorum_drives_rank \
+            fresh_clawback_prunes_selected_pair_before_verification \
+            frozen_and_ordinary_cleanup_agree_before_T \
+            frozen_and_ordinary_receipts_agree_before_T
           $SHELL_CMD python3 - <<'PYTHON'
           import re
           from collections import Counter
           from pathlib import Path
           errors = re.findall(r"^error: BtcPolicy/([^:]+):(\d+):", Path("build.log").read_text(), re.M)
-          escape = "Exhibits/EscapeAccounting.lean"
-          escape_lines = Path("BtcPolicy/" + escape).read_text().splitlines()
-          escape_names = [re.findall(r"^theorem (\w+)", "\n".join(escape_lines[:int(line)]), re.M)[-1]
-                          for file, line in errors if file == escape]
-          assert Counter(escape_names) == {
-              "base_pass_keeps_admitted_prefix_under_higher_pressure": 1,
-              "journal_eligible_quorum_drives_rank": 1,
-              "fresh_clawback_prunes_selected_pair_before_verification": 1,
-              "frozen_and_ordinary_cleanup_agree_before_T": 1,
-              "frozen_and_ordinary_receipts_agree_before_T": 1,
-          }, escape_names
-          errors = [(file, line) for file, line in errors if file != escape]
+          errors = [(file, line) for file, line in errors if file != "Exhibits/EscapeAccounting.lean"]
           assert len(errors) == 213, errors
           assert all(file in ("Exhibits/Admission.lean", "Exhibits/EndToEnd.lean", "Exhibits/Feasibility.lean", "Exhibits/Ingress.lean", "Exhibits/Ladder.lean", "Exhibits/Lifecycle.lean", "Exhibits/LifecycleSilence.lean", "Exhibits/ReceiptPossession.lean", "Exhibits/ReceiptQuota.lean", "Exhibits/Registration.lean", "Exhibits/ReleaseKernel.lean", "Exhibits/RungIngress.lean", "Exhibits/TwoRun.lean") for file, _ in errors), errors
           lines = {f: Path("BtcPolicy/" + f).read_text().splitlines() for f in ("Exhibits/Admission.lean", "Exhibits/EndToEnd.lean", "Exhibits/Feasibility.lean", "Exhibits/Ingress.lean", "Exhibits/Ladder.lean", "Exhibits/Lifecycle.lean", "Exhibits/LifecycleSilence.lean", "Exhibits/ReceiptPossession.lean", "Exhibits/ReceiptQuota.lean", "Exhibits/Registration.lean", "Exhibits/ReleaseKernel.lean", "Exhibits/RungIngress.lean", "Exhibits/TwoRun.lean")}
@@ -7154,17 +7144,14 @@ jobs:
             exit 1
           fi
           grep -A3 '^error: BtcPolicy/' build.log
+          $SHELL_CMD python3 -I ../check_retained_controls.py --check-log build.log \
+            journal_eligible_quorum_drives_rank
           $SHELL_CMD python3 - <<'PYTHON'
           import re
           from collections import Counter
           from pathlib import Path
           errors = re.findall(r"^error: BtcPolicy/([^:]+):(\d+):", Path("build.log").read_text(), re.M)
-          escape = "Exhibits/EscapeAccounting.lean"
-          escape_lines = Path("BtcPolicy/" + escape).read_text().splitlines()
-          escape_names = [re.findall(r"^theorem (\w+)", "\n".join(escape_lines[:int(line)]), re.M)[-1]
-                          for file, line in errors if file == escape]
-          assert Counter(escape_names) == {"journal_eligible_quorum_drives_rank": 1}, escape_names
-          errors = [(file, line) for file, line in errors if file != escape]
+          errors = [(file, line) for file, line in errors if file != "Exhibits/EscapeAccounting.lean"]
           assert len(errors) == 4, errors
           assert all(file in ("Exhibits/Ladder.lean", "Exhibits/RungIngress.lean") for file, _ in errors), errors
           lines = {f: Path("BtcPolicy/" + f).read_text().splitlines() for f in ("Exhibits/Ladder.lean", "Exhibits/RungIngress.lean")}
@@ -7335,17 +7322,14 @@ jobs:
             exit 1
           fi
           grep -A3 '^error: BtcPolicy/' build.log
+          $SHELL_CMD python3 -I ../check_retained_controls.py --check-log build.log \
+            journal_eligible_quorum_drives_rank
           $SHELL_CMD python3 - <<'PYTHON'
           import re
           from collections import Counter
           from pathlib import Path
           errors = re.findall(r"^error: BtcPolicy/([^:]+):(\d+):", Path("build.log").read_text(), re.M)
-          escape = "Exhibits/EscapeAccounting.lean"
-          escape_lines = Path("BtcPolicy/" + escape).read_text().splitlines()
-          escape_names = [re.findall(r"^theorem (\w+)", "\n".join(escape_lines[:int(line)]), re.M)[-1]
-                          for file, line in errors if file == escape]
-          assert Counter(escape_names) == {"journal_eligible_quorum_drives_rank": 1}, escape_names
-          errors = [(file, line) for file, line in errors if file != escape]
+          errors = [(file, line) for file, line in errors if file != "Exhibits/EscapeAccounting.lean"]
           assert len(errors) == 8, errors
           assert all(file == "Exhibits/RungIngress.lean" for file, _ in errors), errors
           lines = Path("BtcPolicy/Exhibits/RungIngress.lean").read_text().splitlines()
