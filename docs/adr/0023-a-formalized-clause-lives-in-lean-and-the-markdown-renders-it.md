@@ -91,11 +91,13 @@ each value: the bad trace is refused under `current` and admitted under the valu
 before. Registration's `current` instantiations and executable verdicts live in
 `Exhibits`, alongside the current exhibits for refused opening and the current verdicts for
 pair inheritance and hot-release provenance (decision 12).
-Not only Booleans: `SPN-38`'s anchor is `Anchor.onF | Anchor.onCursor`, `DUR-22`'s restoration
-is `Denominator.restoreAll | restoreOne`, the refresh interval's source is `.chainMtp | .perNodeLog`.
+Not only Booleans: `SPN-38`'s anchor is `Anchor.onF | Anchor.onCursor`, the refresh interval's
+source is `.chainMtp | .perNodeLog`.
 CI flips `current` and requires the named theorem red. The twin rule is for historically repaired
 semantics and their regression coverage; a codec round trip or a general identity needs no twin,
-and is not decoration without one. The one-token flip against the row theorems is the acceptance
+and is not decoration without one. `BtcPolicy.RetainedRelease.currentAccounting` selects the
+retained denominator in preparation and assembly. The historical restore-all versus restore-one
+control still checks the earlier model. The one-token flip against the row theorems is the acceptance
 criterion, never a row's shape: `a > 0` is necessary but not sufficient for `SPN-38`'s anchors
 to differ (`600 | 1 | 0 | 2 | 3 | 3` gives the same cap under both).
 
@@ -334,7 +336,7 @@ twin (`CHN-35`: "no vault-derived output") for the repeated burn
 but failing classification (`DEF-15`).
 Policy derivation carries membership behind that assumption and `POL-6`'s "return the first
 failure" order. The model equates the code set for `API-24` with the reachable set from that
-order (`F57`); `API-24` says "every other code is reachable exactly as on a spend". `BtcPolicy.Membership` owns the structural membership derivation and its boundary.
+order (`F57`); `API-24` says "every other code is reachable as on a spend". `BtcPolicy.Membership` owns the structural membership derivation and its boundary.
 
 The refresh-age alternation trace is admitted under `.perNodeLog` and refused under
 `.chainMtp` (`F52`).
@@ -351,9 +353,13 @@ vsize is derived from serialization for every shape and admitted lock, with the 
 `W_N − 1` and `W_N + 4` refuted (`CHN-34`, `F51`, `F56`).
 
 **14. Selected Escapes, accounting and SILENCE.** The selected set is keyed by Escape id with
-OR-merged bits and uniform window refresh. The denominator is computed from the chain view and
-the set (`DUR-22`); `BtcPolicy.Coverage` owns its per-pass and across-pass guarantees and
-boundaries. The accounting bridge makes `ADR-0014` a reachable refutation of the completion
+OR-merged bits and uniform window refresh. `DUR-10` fixes the first-authorization cohort from
+selected ids with complete checked material. `DUR-22` computes a per-target denominator from a
+coherent view and retained history. `BtcPolicy.EscapeAccounting` models that filter and
+`BtcPolicy.Retirement` models the linked observation. `BtcPolicy.Coverage` retains its exact
+arithmetic theorems as well as the earlier restore-all model and controls over that model.
+The local journal before egress records exact transaction aliases and refines decision 9's world
+authority identity. The Hot-budget accounting bridge makes `ADR-0014` a reachable refutation of the completion
 bound while the admission theorem holds; `BtcPolicy.Ledger` owns the bridge.
 SILENCE is a two-run relation over an observer projection with a stopped, sticky concealment
 horizon under dynamic `T`, `DEF-12`'s marker and `F54`'s conditional traversal as the leaky
@@ -394,7 +400,9 @@ followed by acceptance. `Exhibits.TwoRun` also retains the real-horizon stopping
 exhibits. The workflow's guard-flip steps hold the measured failures to their declarations.
 
 The relation uses the observer fields and two-enrolment experiment in `Silence`.
-The proof establishes no machine timing, allocation behavior, serialized size, federation-wide SILENCE or runtime conformance.
+The earlier paired-run proof also leaves retained-history state and its work outside the
+observer equality. `DUR-36` and `STO-7` own the new timing, allocation, byte-size and storage-work
+obligations. Federation-wide SILENCE and runtime conformance remain outside this proof.
 `DUR-1` remains normative.
 
 **15. Backend, operator and trace boundaries.** The reorg cursor and cache models

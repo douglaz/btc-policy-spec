@@ -248,8 +248,12 @@ before. They are pointers, not the requirement.
       counted itself a holder, asserted by reading state, not logs. The delivery-horizon
       predicate is exercised at BOTH of its positions: refused at gate 10 it propagates, records
       no intent and counts this node in no holder set; refused at gate 13 or 16 it propagates AND
-      stages the intent the arm hook already wrote. Neither signs a partial. (`SPN-5`, `SPN-9`,
-      `SPN-17`, `SPN-19`)
+      stages the intent the arm hook already wrote. Neither signs a partial. Exercise gate 20
+      with an exact retained Escape binding and gate 20a with changed and missing bindings on a
+      matched Spend refusal. With room, return the recorded refusal with the incoming pair bound
+      and no staging. On exhaustion, assert `HISTORY_CAPACITY` / `retained_history_capacity`,
+      consumed nonce, propagation and staging of the unbound intent, no new id or replay record,
+      and release of the in-flight marker. (`SPN-5`, `SPN-9`, `SPN-17`, `SPN-19`, `SPN-23`)
 - [ ] **CNF-27** The nonce log prunes an expired entry before judging its nonce replayed, judges
       a live entry replayed before consulting capacity, refuses at 4 096 without evicting, and
       mutates neither entries nor the high-water on any refusal. (`SPN-11`, `SPN-14`)
@@ -258,7 +262,8 @@ before. They are pointers, not the requirement.
       (`SPN-10`, `SPN-13`)
 - [ ] **CNF-29** Resubmitting an accepted request after all preceding gates pass answers the
       recorded `Accepted` verbatim and re-stages; resubmitting the same refused commitment and
-      exact spend PSBT bytes answers the recorded refusal and does not stage. Correcting an
+      exact spend PSBT bytes with its exact retained Escape binding answers the recorded refusal
+      and does not stage. `CNF-26` covers the missing-binding reservation. Correcting an
       invalid user signature or prevout script without changing the commitment forces fresh
       evaluation; a fresh-nonce duress retry with corrected valid bytes stages normally.
       A duress resubmission of a normal-accepted commitment under a fresh nonce records a
@@ -571,28 +576,35 @@ before. They are pointers, not the requirement.
       back to the most expensive admissible rung, never selects below the latch, and the latch is
       monotone and bounded by three; with one rung it reads no fee signal. (`DUR-26`, `DUR-27`)
 - [ ] **CNF-140** Every confirmed duress Escape is selected, and none is chosen over another. On
-      3-of-5 with three distinct duress Carriers delivered so that nodes confirm them 2/2/1, the
-      Escape two nodes confirmed plus a third that later confirms it reaches `t` partials and
-      fires; a single-selector implementation fires nothing. Each selected Escape is gated on its
-      own: one composed over a stale UTXO set fails its own coverage and releases nothing while
-      the others proceed. After one selected Escape confirms, every other Escape the node had
-      selected before that release fails `DUR-21`'s predicate on the next pass — no later than
-      `WTC-24` — releases nothing, and all are pruned together after the window closes; the assertion is
-      no egress, not which step refused. On an armed node, a prune pass at exactly
+      3-of-5 with three distinct duress Carriers delivered so that nodes confirm them 2/2/1,
+      use Escape families over the same eligible inputs with sufficient coverage, quotas and
+      delivery within their windows. The Escape two nodes confirmed plus a third that later
+      confirms it reaches `t` partials and fires. The single-selector counterexample is in
+      `ADR-0020`. A target with stale inputs or
+      a failed view never exports authority. A target with a spent required input refuses
+      after the conflicting confirmation. Distinguish its own checks from shared environmental
+      failures that can refuse several targets. On an armed node, a prune pass at exactly
       `T + combine_slack_secs` removes no selected Escape or pair before its expiry, and one
       strictly after it removes every selected Escape and its pair, an entry with its duress bit
       clear included, before their expiries. An
       unarmed node keeps an ordinary pair past its Escape's window close and fires the spend at its
       own fire time. Two input-disjoint Escapes at coverage 51, both selected
-      before the first release, one resident, do NOT both pass `DUR-24`, because the denominator
-      counts both Escapes' inputs on every pass; an Escape over an unconfirmed external deposit
-      selected after the first release, and an Escape another node selected, are the two that
-      can confirm beside it (`F59`), and each pays the escape descriptor. An entry whose duress
+      as complete checked records before first authorization, one resident, do not both pass
+      `DUR-24` on that node if co-confirmable. Exercise a later checked record, a raw selected
+      id outside the cohort, and authority obtained from other nodes. Their co-confirmation
+      can fall outside `DUR-28`'s same-node rule. An entry whose duress
       bit remains clear is never released even after another Carrier arms the node: `DUR-10`
       requires "BOTH `sweep_active` AND that entry's own duress bit". Exercise the inherited
       set-bit case separately through `CNF-29` and the bound-refusal cases through `CNF-44`.
       The holder decision's set insertion, scan and window refresh
       are byte-identical under both PINs; a shrink of `T` re-installs every selected window.
+      Drive the second Spend after its hot parent confirms, and separately after it becomes an
+      authorized resident parent. Check the full live map, compatible floor and coverage on
+      the same outpoints in both runs. Include an unrelated live input left by a partial-input
+      conflict, a rung-child with a stripped old rung, conflicting retained claims, an unchecked
+      output-capture attempt and a counted Escape-change input. Expiry, removal and rebirth
+      must keep retained history. Exhaust each history ceiling independently and show no fresh
+      id or authority on failure, staged unbound arm for the Spend path, and no refund on removal.
       (`DUR-10`, `DUR-20`, `DUR-21`, `DUR-24`, `DUR-28`, `DUR-31`, `SPN-38`, `SPN-41`, `ADR-0020`,
       `ADR-0027`)
 - [ ] **CNF-149** On `n = 5`, `t = 3`, use honest nodes with no prior candidate or partials
@@ -663,6 +675,17 @@ before. They are pointers, not the requirement.
       send, nothing is broadcast. Demonstrate it by injecting exactly that ordering, because a
       check placed before assembly instead of before the send passes every other item here and
       leaves the window `DUR-11` exists to close.
+      Inject a history, registry, lineage or view generation change between proof and final send.
+      A held unjournaled local signature cannot supply the broadcast quorum. The same local
+      witness works after authorization and journaling. A quorum of exact remote witnesses
+      works without a local witness.
+      Exercise a linked retirement observation at nine, ten and eleven inclusive confirmations,
+      a returned-tip fork straddle, a range exceeding its independent reservation, an incomplete
+      or timed-out scan, and the race between
+      retirement and any-rung exposure. On overlap, an exposure recorded first prevents
+      retirement, and a retirement committed first prevents fresh automatic authorization.
+      Show that a removed certificate anchor suppresses new automatic authority without
+      clearing masks or the journal.
       (`DUR-11`, `DUR-28`, `DUR-29`, `SPN-39`, `NCH-23`, `NCH-25`)
 - [ ] **CNF-51** Coverage and the floor are evaluated in overflow-safe arithmetic on outputs at
       the maximum finalized vsize before release and on the exact vsize after finalization; a
@@ -683,11 +706,15 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-54** An Escape chains off an in-flight refresh's output rather than conflicting with
       its input; coarse subordination holds; the coerced spend is dead. (`DUR-22`, `SPN-45`)
       *(reference: `in-flight-refresh`)*
-- [ ] **CNF-55** A claw-back fires at ingress on an armed node and on an idle one with
-      byte-identical responses and identical ordered handler operations; it touches no PIN
+- [ ] **CNF-55** With equal public request and admission inputs, applicable role, registry and
+      Lockdown verdicts, backend inputs and external faults, exercise the ordinary claw-back at
+      ingress on an armed node and on an idle one. Compare the responses and the added history
+      work across both states and PINs, including ordered visits, bytes and allocation. Check a
+      failed automatic Sweep snapshot and a one-sided automatic journal advance separately.
+      A claw-back touches no PIN
       budget, no intent and no overlay; one that spends the armed Escape's inputs is signed, and
-      while it is resident or confirmed at `T` the Escape releases nothing, failing at `WTC-24`
-      and never at `DUR-24`, whereas one evicted before `T` leaves the Escape admissible; a
+      while it is resident or confirmed at `T` the conflicting Escape releases nothing.
+      Eviction removes residency evidence but leaves the recorded authority and accounting. A
       locked-down node refuses it. (`DUR-36`, `SPN-51`)
       *(reference: `escape-class-sequences`)*
 - [ ] **CNF-56** A killed node cannot restart on the same generation and cannot rejoin; with
@@ -751,7 +778,10 @@ before. They are pointers, not the requirement.
       secret-bearing buffer reallocates. (`NCH-21`, `NCH-22`, `WIR-17`)
 - [ ] **CNF-67** Each endpoint attempt carries a fresh envelope, the retry schedule of `NCH-8` is
       followed, a `RATE_LIMITED` wait does not advance the backoff, and a message past its
-      deadline is given up. (`NCH-7`, `NCH-8`)
+      deadline is given up. Check first delivery and retry after a sender view change using the
+      exact recorded row, recipient and original queue entry. Change the row or recipient and
+      assert refusal. A poisoned node withholds the row. Ordinary Lockdown permits the in-flight
+      Escape combine. (`NCH-7`–`NCH-9`, `DUR-7`, `DUR-9`, `DUR-29`)
 - [ ] **CNF-68** A partial on an unknown or expired candidate answers `UNKNOWN_CANDIDATE` (and
       the expired one is evicted, its unexposed reservation refunded when `POL-18` makes it
       refundable), a duplicate is an idempotent
@@ -811,7 +841,18 @@ before. They are pointers, not the requirement.
       enters the mempool, and one over a different outpoint set that overlaps the resident is
       `UNKNOWN_INPUT`; a `spend` variant carrying the same PSBT is `transaction_class`; the
       response is `Accepted` with `remaining_secs = 0`, the txid is in the vault-authorized set,
-      the request is relayed, and `/pending` never lists it. (`CHN-35`, `SPN-50`, `SPN-51`,
+      the request is relayed, and `/pending` never lists it. Use a distinct commitment for an
+      exact matching alias of a retired family. The claw-back must journal before egress,
+      restore the family's counting and preserve its mask. Exercise a mixed-authority pair that
+      confirms on one branch, and paired armed/idle histories with differing exposure or
+      retirement bits. For the added history work use `DUR-36`'s "equal public request and
+      admission inputs, applicable role and registry results, backend inputs, external
+      faults, and Lockdown gate results." It specifies "The entering Lockdown latches MUST be
+      equal at the compared gate, or the applicable gate verdicts along the compared path
+      MUST be equal." Exercise history capacity exhaustion and compare the history work's
+      write sizes, addresses, visit order, allocations and verdicts, including after the
+      SILENCE horizon when those premises hold. Exercise the registry and after-window
+      outcomes under `SPN-41` and `SPN-51` on their own applicable inputs. (`CHN-35`, `SPN-50`, `SPN-51`,
       `API-24`)
 
 ## Manifest, configuration, ceremony
@@ -962,7 +1003,10 @@ before. They are pointers, not the requirement.
       keeps failing costs no scan of its own; a wallet holding no completion marker is not
       latched; and the fire path never scans the UTXO set. (`WTC-5`–`WTC-9`, `DEF-21`)
 - [ ] **CNF-92** The vault-unspent snapshot is discarded if the tip or the mempool sequence
-      moved, retried once, then fails closed. (`WTC-10`)
+      moved, retried once, then fails closed. Change authorization order and eligibility for
+      the retry, including a new txid first, and assert that both looks stay within the original
+      capped enumeration and shared call allowance, counting failed confirmation and scan calls.
+      (`WTC-10`)
 - [ ] **CNF-93** Against a live backend: the composer refuses the whole inventory when a scanned
       coin is mempool-spent, and leaves an immature coinbase out instead of refusing (`OPR-33`):
       with one coinbase paying the vault script at 1, 99, 100 and 101 confirmations, and across a

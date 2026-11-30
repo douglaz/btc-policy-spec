@@ -4,6 +4,8 @@ import BtcPolicy.Package
 assembly of an Escape reads that world through its own observation. Each node moves by
 `Kernel.step` through `Federation.apply` and nothing else; this module adds the backend, each
 node's reads of it, and one guard on the assembly step. There is no second release machine here.
+This composition retains the selected-resident accounting abstraction for the existing
+exhibits. The current retained per-target calculation is in `EscapeAccounting.lean`.
 
 **The world.** `Sweep.Backend` is one instant of chain truth: the tip and the mempool sequence, the
 confirmed vault outputs, the mempool's resident transactions with their ordered inputs, the
@@ -27,8 +29,8 @@ observation and its own projected history:
 * the mempool membership read, the instant's own;
 * `Federation.held`, this node's possession on every input.
 
-`DUR-22` says the protected value "MUST be computed on every pass from this node's current reads and
-never stored": an assembly consumes the observation it read, so the next one needs another.
+`DUR-22` says "The node MUST NOT store the computed value for use in a later pass".
+In this historical execution, an assembly consumes its observation and the next needs another.
 
 **The guard.** `Sweep.check` is `DUR-24`'s coverage at that pass (`Coverage.covers` against
 `Coverage.denominator`), `WTC-24`'s ancestry at that snapshot (`Package.validate`) and `DUR-28`'s
@@ -58,7 +60,7 @@ and a resident lower rung's replacement are outside (`BtcPolicy.Ladder` checks t
 over reads supplied per pass, and is not this run), and `Package.validate` is read with no resident
 named. `DUR-23`'s fee floor and vsize. `WTC-26`'s acceptance verdict: neither
 `Kernel.packageAccepted` nor the guard is the backend's mempool-acceptance test.
-`DUR-22`'s "Empty is an error". The kernel's own chain view (`Kernel.ChainView`, which
+The historical empty-environment check. The kernel's own chain view (`Kernel.ChainView`, which
 `Kernel.settle` reads) stays the per-step environment input it is in `Federation`, untied to the
 backend here; `Settlement.Execution` ties it to each node's latest observation. What the backend
 does with a submission, and whether anything

@@ -1,10 +1,9 @@
 import BtcPolicy.Sweep
 import BtcPolicy.Witness
 /-! Fast-exit feasibility: whether a request exists that meets the size and ancestry bounds and
-`DUR-24`'s coverage at once (`F1`, `F2`, `F48`). Research and counterexamples over existing rules.
-No selection rule, reserve topology, proof carrier or `F48` answer is chosen here, and `DUR-22`'s
-denominator is read as it stands: `DUR-22` says "What the coordinator composes over (`OPR-33`) never
-changes this denominator."
+`DUR-24`'s coverage at once (`F1`, `F2`, `F48`). Research and counterexamples using the
+historical restore-all signer denominator. The composer discovery choice remains open and this
+model supplies no claim about sequential release under retained accounting.
 
 **Three questions, kept apart.** They are nested and neither inclusion reverses.
 

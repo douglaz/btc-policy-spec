@@ -166,13 +166,12 @@ actual request is rechecked before ingress”. Its local typed refusal precedes
 the node failures above; neither successful preflight nor spare quota proves
 relay or confirmation.
 
-DUR-22 requires “every distinct input outpoint of EVERY selected Escape counted
-once” and “a counted input takes precedence over every exclusion”. Its entire
-per-pass denominator, including restored selected inputs, stays authoritative under the
-current rules. The [retained-floor design scope](milestone-3-decision-register.md#findings-evidence-and-completion)
-allows proposals for accounting amendments only for owner approval; unchanged restoration
-is not a blanket constraint on that reopened design. F1 selection still counts skipped coins,
-and the other duties below remain preserved.
+The feasibility exhibits below use the historical restore-all signer denominator.
+The retained-accounting amendment proposes signer-side compatibility, retirement and
+grounding under DUR-22. It preserves counted-input precedence and the independent live-vault
+read. A smaller composer selection alone supplies no evidence for excluding a skipped coin
+from that read. The composer discovery and admission choice remains open. See the
+[retained-floor design scope](milestone-3-decision-register.md#findings-evidence-and-completion).
 [SPN-25](../../04-spend-lifecycle.md) requires confirmed prevout script and value
 “to equal the chain's”; no proposal substitutes script equality for backend truth.
 CHN-11 retains `SIGHASH_ALL`. CHN-23 requires “validate a request's complete
@@ -220,5 +219,6 @@ the register carries the compact example and scope. It is recorded on the bead p
 later authorized normative work, not added to `16-open-findings.md` here. The existing
 positive and negative exhibits retain their stated premises; a selected-alone feasibility
 exhibit does not prove sequential lifecycle success while an old Escape record counts.
-Current rules remain unchanged and no retained-accounting repair is adopted. F48's owner
-decision is recorded above, with the normative amendment pending.
+The retained-accounting amendment is proposed for owner reading and concerns the signer.
+F48's owner decision is recorded above, and the composer discovery and admission choice
+remains open.

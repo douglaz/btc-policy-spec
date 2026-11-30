@@ -598,9 +598,13 @@ expired lookup at a receiver without a duress Carrier: the observation differs i
 
 ## 5. Escape coverage
 
-**Owner:** `DUR-22` and `DUR-24`; `DUR-28` says "Of the Escapes one honest node had selected when it
-first released, at most one can confirm". **Theorem:** `Coverage.per_node_single_sweep`, resting on
-`Coverage.denominator_floor`.
+The current requirement in `DUR-28` says "One honest node MUST NOT give automatic Escape
+partial authority to two distinct co-confirmable transactions in its fixed first-authorization
+cohort". Section 34 gives the premises of `EscapeAccounting.one_node_controlled` and the
+remaining correspondence for that claim.
+
+This section records the historical restore-all theorem `Coverage.per_node_single_sweep`
+and its dependence on `Coverage.denominator_floor`.
 
 **Why it applies.** Its conclusion is `False`: two Escapes whose joint delivery fits within a nonzero
 `S` inside each pass's selected inputs cannot both cover at or above the floor.
@@ -1147,8 +1151,8 @@ withholding fails. The other accepts any verdict at a fire pass, leaving only th
 **Not modelled.** The ladder beyond the base, on this run: section 16 checks it over reads supplied per pass, and its
 one-rung case is this section's verdict. A resident txid outside the ladder in the
 batched read: the read is one lookup per rung and cannot return one. `DUR-25`'s re-evaluation at the exact vsize stays
-at assembly, where `Sweep.check` reads coverage and ancestry; the fee floor at the exact size is section 17's (`Assembly.exactOk`). "Empty is an error"
-(`DUR-22`) is read as a zero protected value. Each transaction's legacy length and each outpoint's value are model
+at assembly, where `Sweep.check` reads coverage and ancestry; the fee floor at the exact size is section 17's (`Assembly.exactOk`).
+The historical check reads a zero protected value as an empty environment. Each transaction's legacy length and each outpoint's value are model
 parameters keyed by id. The verdict reads an observed instant with no freshness bound. Over `Ingress.CheckedTrace`,
 the candidate's transaction is the request's (`Ingress.accepted_validates`); the refined run alone does not require
 checked ingress. This creates no liveness promise: a pass that withholds may be retried under the existing schedule.
@@ -3940,6 +3944,59 @@ section 30's layer.
   `Exhibits.ReceiptQuota.no_shared_limit`, `Exhibits.ReleaseQuota.shared_peer`, `Exhibits.ReleaseQuota.base_separate`,
   `Progress.eventual_misses_any_expiry`, `Progress.service_without_stable_enabling` and
   `Exhibits.EndToEnd.sent_not_included`.
+
+## 34. Retained Escape accounting
+
+`EscapeAccounting` separates the records used by `DUR-22` from the registry used by
+the fire pass. The old `Sweep.selectedEscapes` enumerates resident Escape candidates.
+Its `Coverage.Pass`, `denominator_floor`, `same_denominator_every_escape` and the
+single-read sweep theorems still use the historical restore-all denominator. The
+arithmetic theorems retain their original statements and premises.
+
+| Correspondence | Checked scope | Premises and remaining boundary |
+| --- | --- | --- |
+| Named tip and retirement | `Retirement.drive_enumeration_budget`, `range_reservation_bound`, `confirming_hash_at_tip`, `transaction_on_named_chain`, `ten_deep_iff`, `t10_preserves_transaction`, `EscapeAccounting.retired_spender_survives` | The pass driver fixes the ordered authorization list and shares the independently reserved byte and call bounds across looks. Commit matches the named observation and exact returned confirmation and range. It checks that captured range's named-tip links and final active observation. The ancestry theorem takes a checked contiguous scan ending at the active named tip, authenticated parent links and block-local inclusion of the exact txid. Preservation takes the original prefix through `H₀ − 9` on every future chain being considered. Production snapshot acquisition, byte measurement of scan data, locking and future chain selection are external. |
+| Transaction families and live value | `RetainedRelease.accepted_rung_shape`, `EscapeAccounting.co_confirmable_not_excluded`, `counted_precedes_exclusions`, `live_value_preserved`, `own_input_floor`, `compatible_input_floor` | Decoded accepted Escape rungs with the same symbolic outpoint and script encoders, exact transaction identity, a parent-closed branch spending each outpoint once, an accepted checked denominator, and duplicate-free inputs where a summed floor is claimed. The live view, independently grounded values and authorization provenance are supplied by the read and ingress owners. |
+| Reservation, selection and journal | `EscapeAccounting.fresh_capacity_refuses`, `prepareFreshPair`, `rebirth_keeps_history`, `reserve_before_egress`, `retire_refuses_exposed`, `retire_keeps_authority`, `observed_removal_latches`, `RetainedRelease.selection_does_not_materialize`, `prune_retains_history` | A fresh Spend pair charges both decoded members and their applicable footprints before computing either commitment. Rows bind to their own ids. The Escape owns the accounting record and its accounting input references. Materialization consumes a reservation for its computed id only when that reservation covers the record and actual input-reference and variant counts. Exact repeats retain their earlier reservation. Pruning preserves the separate history. Exact serialized byte costs, lineage and other index reservations, allocation and audit of every production route remain external. |
+| Percentage and same-node bound | `EscapeAccounting.controlled_coverage`, `own_input_floor`, `one_node_controlled` with the existing `Coverage.floor_single_sweep` and `Coverage.burn_bound_aggregate` | Per successful automatic authorization with exact ordered inputs and correct amounts. The two-pass theorem takes both fixed-cohort records present at the opposite attempts, growth of retired masks and the earlier journal, parent closure and txid identity on a shared valid branch, coverage at the policy floor, nonzero combined input sum and conservation. It derives each pass's input floor. The full scheduler's preservation of these premises is outside this theorem. |
+| Current release, assembly and send | `RetainedRelease.releaseStep`, `publish_records_before_fanout`, `assemble`, `send_refuses_changed_view` | Automatic release uses the coherent shared backend snapshot. Ordinary release uses its own applicable role and prevout preflight and registry generation. Release reads an exact authenticated rung and the book of input amounts and outputs, computes cursor changes and records one commitment-bound local journal row per input. Assembly reads exact held possession, finalized witness weights and package verdict. Send requires the stored exact assembly, matching current stamp and recorded local witnesses for that commitment. |
+| Claw-back result | `RetainedRelease.clawback_projects_when_reserved`, `EscapeAccounting.clawback_result`, `clawback_restores` | A reserved fresh miss runs the existing registry prune before the evaluator and the projected `Kernel.clawback` registration through `ClawbackIngress.register` and `Silence.respond`. The symbolic result relies on the original role eligibility, admitted exact slots, journal fault and permit inputs. |
+
+`Exhibits.EscapeAccounting` executes the confirmed and resident-authorized unconfirmed
+900,000-sat reads and 855,000-sat threshold through current release, rung selection and assembly,
+the unconsumed-input, raw-id and rung-child
+cases, the 9/10/11 confirmation boundary, wrong-fork and straddled scans, exposure before
+retirement, a removed anchor, a failed end hash with a successful whole-view bracket,
+re-registration and re-queueing under a fresh permit, stale permits, independent history ceilings,
+and a fresh claw-back after a forward jump that prunes a stale selected pair before registration.
+It also checks late material and the mixed claw-back exception. The accounting decision,
+cohort, claw-back eligibility and retirement threshold have independent current exhibits and
+mutation controls. The traces measure coverage and symbolic authorization.
+
+`DUR-36`'s added history-work requirement takes "equal public request and admission inputs,
+applicable role and registry results, backend inputs, external faults, and Lockdown gate results"
+across differing arm, exposure and retirement states. It further says "The entering Lockdown
+latches MUST be equal at the compared gate, or the applicable gate verdicts along the compared
+path MUST be equal." The existing after-window registry rules govern where the applicable results
+differ. The local claw-back result
+theorem compares two attempts on the same exact row, given equal role eligibility, reserved
+rows, journal fault and permit rows. Its equality concerns success alone.
+`RetainedRelease.clawback_response_eq` gives equal symbolic handler responses with the same decoded
+request, cost, environment, commitment hash function and evaluator, with equal entering Lockdown latches, local signer ids,
+charged history footprints, journal fault bits and exact replay lookup results. On a miss it
+takes equal evaluation results for the computed commitment and equal projected `Silence.respond`
+results for each candidate on the pruned registries.
+`RetainedRelease.released_world_has_journal` connects a successful base or ladder proposal from
+the composed Hot ledger's own step to the exposure journal, with the premise that the journal
+already covers those earlier world rows signed by this node. Peer receipt preserves the local
+journal while extending world authority. The current transition models the full candidate proposal
+and checks its projected fanout. The correspondence from complete ingress and receipt traces to
+exact authenticated evidence, current generations and complete retained records remains external.
+The scheduler must route new authorizations and finalized sends through these transitions.
+Historical `PreRelease`, `LadderRelease` and `RungAssembly` executions use their original demand.
+The full retained-store extension of `Silence.NodeInv`, `obsPair`, `silence` and
+`silence_initial` remains open, along with production visit order, write addresses, sizes,
+allocation, timing and the backend's implementation of coherence.
 
 ## Counterexamples that must stay counterexamples
 

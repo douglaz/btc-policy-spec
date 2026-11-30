@@ -304,9 +304,9 @@ the claw-back contracts in `OPR-68` ("the transaction's inputs are exactly `T`")
 ("skips the inventory scan for them"). Refresh instead applies `OPR-65`'s age filter:
 "Only coins meeting this inequality are eligible; equality passes." The entire stable confirmed
 inventory MUST be validated before any refresh filtering; age filtering MUST NOT narrow a
-spend's or its mandatory Escape's inputs. The node's coverage denominator is
-`DUR-22`'s alone, which states: "What the coordinator composes over (`OPR-33`) never changes
-this denominator." Each inventory pass invokes `OPR-82`'s "over a caller-supplied coin set
+spend's or its mandatory Escape's inputs. `DUR-22` says "Apply the protected-value rule
+independently of which coins the coordinator includes (`OPR-33`)." Each inventory pass
+invokes `OPR-82`'s "over a caller-supplied coin set
 inside one tip bracket", including "at most three brackets per invocation, with no sleep,
 backoff or scheduler" and "The chain info MUST NOT report initial block download". Before other chain reads, the composer validates chain identity as a
 node does (`WTC-3`: "the backend's reported chain equals the sealed `network`, and on signet

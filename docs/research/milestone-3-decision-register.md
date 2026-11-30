@@ -54,9 +54,10 @@ separates `Exhibits.Feasibility.dust_stops_composer_only` from
 cost, retention and coverage assumptions. OPR-33 says “there is no coin selection and no
 omission.” The owner's “follow rec” of 2026-11-24 (`bps-xmq1.9`, comment 364)
 authorizes both the supported-state/refusal contract and bounded-selection design,
-reopening OPR-33 for design only and strengthening comment 360. DUR-22 says “What the
-coordinator composes over (`OPR-33`) never changes this denominator.” Skipped coins still
-count; this F1 authorization leaves DUR-22 unchanged. No algorithm, topology, proof carrier,
+reopening OPR-33 for design only and strengthening comment 360. At that decision DUR-22 said
+“What the coordinator composes over (`OPR-33`) never changes this denominator.”
+The F1 authorization left the rule in force at the time untouched. Coin selection still
+cannot narrow the signer's own floor (DUR-22). No algorithm, topology, proof carrier,
 adoption or implementation is chosen. Completion requires a stated domain,
 construction-versus-existence distinction and boundary refusals, without a universal exit
 promise, plus a bounded-selection proposal for owner approval before any amendment.
@@ -122,14 +123,15 @@ The full answers are recorded on `bps-xmq1.9`, comment 365, and `bps-2egj`, comm
   finalizer's own checks still apply. These answers are on `bps-2egj`, comment 367.
   The owner will read the final amendments before landing.
 
-For the rule interaction, [DUR-10](../../05-duress-and-lockdown.md) inserts “under either
-PIN” and says “An entry whose duress bit remains clear therefore sits in the set present
-and never released.” DUR-22 counts “every distinct input outpoint of EVERY selected Escape
-counted once at its `witness_utxo` value whatever the read says of it — unspent, resident,
-confirmed spent or unconfirmed”; “a counted input takes precedence over every exclusion”.
+At recording, [DUR-10](../../05-duress-and-lockdown.md) inserted “under either
+PIN” and said “An entry whose duress bit remains clear therefore sits in the set present
+and never released.” The then-operative DUR-22 counted “every distinct input outpoint
+of EVERY selected Escape counted once at its `witness_utxo` value whatever the read says
+of it — unspent, resident, confirmed spent or unconfirmed” and said “a counted input
+takes precedence over every exclusion”.
 DUR-24 requires “`delivered × 100 ≥ protected_value × escape_coverage_pct`”.
-In the bead's ordinary confirmed history, on correctly progressing clocks with timely holder
-evidence and enough configured budget and capacity, the first Spend consumes 1,000,000 sat
+In the bead's worked example under that former floor, on correctly progressing clocks
+with timely holder evidence and enough configured budget and capacity, the first Spend consumes 1,000,000 sat
 and leaves 900,000 sat confirmed vault change. While its old Escape remains resident and
 selected with a clear bit, the second Spend can pass the composer, but its selected Escape
 delivers only 899,000 sat. The retained selected records give protected value
@@ -140,8 +142,9 @@ inevitable for all later spends. This records the bead's history, not a newly pr
 result; no selected-alone feasibility exhibit proves sequential lifecycle success.
 
 The owner authorized writing the normative and formal amendments and asked to read
-the final text before it lands. Until then, the current rules govern. The defect stays
-open on `bps-2egj`. The separate unconfirmed change discovery and admission choice stays
+the final text before it lands. The rules in force at the recording decision govern
+until the amendment lands. The defect stays open on `bps-2egj`. The separate unconfirmed
+change discovery and admission choice stays
 parked.
 
 **F3 — decision recorded for progress scope; admission mechanism open.**
@@ -221,10 +224,11 @@ closed; its premise correction is recorded in the second milestone review. Local
 items remain local. `bps-8bbx.2`'s landed receipt scope and `bps-xmq1.11`'s deferred
 evidence boundary confer no deployment assurance.
 
-The current DUR-22 per-pass denominator, including restored selected inputs, remains authoritative:
+At the recording decision, the DUR-22 per-pass denominator included restored selected inputs:
 “every distinct input outpoint of EVERY selected Escape counted once” and “a counted input
-takes precedence over every exclusion”. F1 selection must still count skipped coins. The
-owner authorized drafting the retained-floor amendments under the conditions above. The
+takes precedence over every exclusion”. F1 selection must still leave the signer's applicable
+floor independent of which coins the composer skips. The owner authorized drafting the
+retained-floor amendments under the conditions above. The
 owner’s reading of the final text precedes landing. The existing duties include SPN-25's backend comparison quoted above,
 CHN-11's “`SIGHASH_ALL`”, CHN-23's “validate a
 request's complete transaction group and build every sighash before signing any”, and

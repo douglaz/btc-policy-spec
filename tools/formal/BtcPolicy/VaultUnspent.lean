@@ -76,8 +76,8 @@ outputs the walked blocks create and subtracts nothing, and `WTC-10`'s `keep` is
 drops the rest.
 
 `WTC-10`'s "one consistent snapshot" is the **vault unspent** read the sweep consumes, from which
-Coverage computes the protected value on a pass; it is not the protected value, which `DUR-22`
-says to compute "on every pass from this node's current reads" and which is never a snapshot.
+the sweep computes the protected value. `DUR-22` says "At each pass compute the protected value
+separately for each target Escape".
 This module supplies what a pass reads and nothing of `DUR-22`'s arithmetic.
 
 **Not modelled.** `WTC-6`'s signet measurement and `DEF-9`'s timing (a full scan on every warm

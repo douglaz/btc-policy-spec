@@ -45,8 +45,8 @@ resident distinction, no ancestor graph, so it carries none of the facts this ru
 the rule is stated here over the `WTC-10` snapshot where those facts live. `validate`'s admitted
 verdict is what the assembly step reads before the kernel's flag is set; the kernel omits the
 predicate as it omits the ladder, by the modelling order its own docstring records. In the
-sweep's order, `DUR-21`: "the selected rung's ancestry is validated (`WTC-24`); and only then the
-latch is advanced".
+sweep's order, `DUR-21` says "the selected rung's ancestry is validated (`WTC-24`); and the
+authorization fence in `DUR-29` is passed before committing latch, release cursor and queued effects".
 
 **Not modelled.** `SPN-33`'s writer of the vault-authorized set, the kernel's (`Alerts.snapshot`
 is where the same set is taken under the recognition guard); `WTC-26`'s one tolerated rejection

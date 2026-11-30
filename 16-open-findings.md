@@ -229,6 +229,31 @@ checks. Open: whether a deployment needs anything beyond waiting. The composer's
 modelled in `BtcPolicy.Coinbase` (`docs/research/proof-boundaries.md`, section 15); no theorem
 says that waiting is an adequate response.
 
+**F70. SCOPED RESOLUTION — a retained Escape can suppress a later Spend's Escape.** The
+retained rule in `DUR-22` distinguishes conflicting families from co-confirmable families. If
+an exact node-authorized hot parent conflicts with every variant of the old family, the later
+Escape can cover the change immediately, provided the checked view, grounded values and other
+fire gates permit it. A confirmed parent or a vault-authorized resident parent can supply that
+evidence. This is signer accounting; `F2` remains open.
+
+An ordinary claw-back matching an old envelope permanently records authority. It can keep
+that floor counted or restore it after retirement even when the candidate has been pruned.
+For an old 1,000,000-sat input and a later unrelated 500,000-sat deposit, the retained floor
+can remain 1,500,000 sats, so delivery of 499,000 sats fails at 95 percent. This assumes both
+records are complete and compatible, the matching claw-back has authorized authority and
+the current view has only that new deposit. `STO-7` sets independent lifetime ceilings and
+bounds the proof work. Accepted or refused activity can exhaust them quickly; there is no
+minimum available lifetime. Rotation and Recovery remain the exits when available under
+their existing policy rules.
+
+The same-node claim in `DUR-28` is limited to automatic authorization of members of the
+first complete checked cohort. Late material, authority from different nodes, and mixed
+ordinary claw-back and automatic authority can yield two transactions on one branch. The
+ordinary claw-back can deliver at `POL-12`'s cap. The new storage, timing and PIN-work
+obligations of `STO-7` and `DUR-36` remain open at production level. The linked retirement
+proof relies on the `WTC-10` coherent-view contract and the permanent prefix premise in
+`DUR-22`.
+
 ## Withdrawn findings
 
 Never reused. Listed so an older citation still resolves.

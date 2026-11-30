@@ -349,10 +349,26 @@ on it.
 _Avoid_: escape (that is the transaction), claw-back (that is the pin-less request)
 
 **Protected value**:
-The coverage denominator a selected Escape is measured against on one pass: the vault as this
-node reads it then, with every selected Escape's inputs always counted (`DUR-22`). Per pass and
-per node; never stored, never a snapshot.
+The coverage denominator for one automatic Escape on one pass. It combines the checked live
+view with deduplicated inputs of the target and its countable compatible retained families,
+under `DUR-22`'s grounding and subtraction rules.
 _Avoid_: vault balance, armed balance, snapshot, the denominator (unscoped)
+
+**Retained Escape accounting**:
+The process-lifetime records of selected, checked Escape material and its transaction envelopes,
+separate from the registry used to enumerate automatic release candidates (`DUR-10`, `DUR-22`).
+The authorization journal also records the exact transaction, input, message and signer for
+every local partial before egress (`DUR-29`).
+
+**First-authorization cohort**:
+The selected Escape records with complete checked material when this node first authorizes an
+automatic Escape partial (`DUR-10`). A selected id can acquire material later. The cohort is
+fixed at that authorization.
+
+**Retirement mask**:
+The permanent automatic-authorization ban on a retained transaction envelope with a committed
+retirement certificate (`DUR-22`). A matching ordinary claw-back restores its record to the
+counted floor through the journal and leaves the mask set (`DUR-36`).
 
 **Claw-back**:
 A pin-less request that pays the escape wallet — instant, born open, and able to defeat a
@@ -516,7 +532,8 @@ _Avoid_: witness (that is the segwit witness, `CHN-9`), test vector (that is `WI
 **Guard parameter**:
 A field of a formal model's rule structure whose `current` value is the requirement as it stands
 and whose other values are the requirement as it stood — `SPN-38`'s anchor on `F` or on the
-cursor, `DUR-22`'s restoration of every selected Escape or of one. The module holds the refused
+cursor, or `DUR-22`'s retained accounting versus the historical restore-all rule. The earlier
+restore-all versus restore-one comparison remains a guard in the historical model. The module holds the refused
 and admitted twins over one trace, and CI flips `current` and requires the named theorem red.
 _Avoid_: guard (bare — `NCH-13`'s ingress guard, `POL-12`'s bug guard and `DUR-9`'s lock guard are
 requirements), flag, feature switch

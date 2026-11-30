@@ -1260,6 +1260,38 @@ jobs:
           grep -A3 'proved that the proposition' build.log | grep -q 'denominator'
           echo "lake build correctly failed on f54_refused_with_current and the ten feasibility theorems over its guard"
 
+      - name: Prove retained Escape preparation and assembly reject historical accounting
+        if: matrix.shard == 10
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+          cp -r . "$tmp/repo"
+          $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" accounting
+
+      - name: Prove the first Escape exposure fixes the checked material cohort
+        if: matrix.shard == 6
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+          cp -r . "$tmp/repo"
+          $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" cohort
+
+      - name: Prove ordinary claw-back authority can restore retired accounting
+        if: matrix.shard == 9
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+          cp -r . "$tmp/repo"
+          $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" clawback
+
+      - name: Prove retirement admits ten inclusive confirmations
+        if: matrix.shard == 13
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+          cp -r . "$tmp/repo"
+          $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" depth
+
       - name: Prove the Lean build rejects a denominator that excludes a spent external deposit (F59)
         if: matrix.shard == 6
         run: |

@@ -85,7 +85,12 @@ there is no residual to ladder or to window. The consolidation half of `F1` clos
 finalization only (`DUR-11`); a claw-back fires at ingress under both the armed and the idle
 state, so it is pin-uniform. After Lockdown it is refused like everything else (`SPN-43` runs the
 Lockdown checks first). A claw-back that spends the armed Escape's inputs during the window is
-the sweep firing early to the same wallet.
+the sweep firing early to the same wallet. `DUR-36` applies the same ingress, reservation and
+journal work to the armed and idle cases. A matching alias restores retained counting before
+egress, keeping the automatic Escape retirement mask. `DUR-28`'s scope is "this node's two
+automatic authorizations". One automatic Escape and an ordinary claw-back can confirm on the
+same branch with signatures from this node, and a claw-back can deliver at `POL-12`'s cap.
+The fee and arm-state decisions above continue to govern that path.
 
 **One combination is lost: "sweep these now, lock down at `T`" as one request.** An Operator who
 wants both claws back everything, after which Lockdown guards nothing, or submits a hot spend

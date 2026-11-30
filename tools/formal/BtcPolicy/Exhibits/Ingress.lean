@@ -177,9 +177,8 @@ theorem late_selection_admits_both :
   decide
 
 /-- **Cross-node.** One honest node selected only `E1` and another only `E2`; each measures
-against its own set, each covers, and two quorums form. The guarantee is per node over the
-Escapes it had selected at its first release, which is why `DUR-28`'s "at most one can confirm" is
-scoped that way. -/
+against its own set, each covers, and two quorums form in the historical restore-all model.
+The current signer-level claim in `DUR-28` is scoped to this node's own automatic authorizations. -/
 @[req "DUR-22"]
 theorem cross_node_admits_both :
     covers e1.delivered (denominator .restoreAll .countedWhenSpent passOnlyE1 e1) 51 = true ∧

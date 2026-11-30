@@ -149,7 +149,58 @@ current tip; re-validate each with a batched prevout read keeping only watched, 
 outputs; add every output paying a watched script from mempool transactions in the authorized
 set whose prevout is unconfirmed; then require the tip and the mempool sequence to be unchanged,
 retrying once and failing closed otherwise. Unconfirmed external deposits are excluded by
-construction.
+construction. A sweep attempt and every retirement certificate it accepts MUST use this same
+named view, including the tip `(H, t)`, mempool sequence and node-local generations in `DUR-29`.
+Discard that attempt's evidence if the view check fails. The one retry is of the whole view.
+
+For retirement (`DUR-22`), the first look MUST fix an ordered list of at most 256 distinct
+candidate txids from the node's pinned authorization history for the entire pass. The whole-view
+retry MUST recheck only those txids, in that order, using refreshed eligibility, confirmation
+replies and checks against the refreshed view. Discard the first look's evidence before reusing
+its scan buffers. The retry MUST NOT add a newly authorized txid or enumerate from the new order.
+For each eligible txid `X`, use the `WTC-2` confirming-block operation and then the existing
+watched-spend scan over the contiguous range `[h, H]`.
+
+Before the first look, reserve scan bytes within the `STO-7` history ceiling and a call
+allowance for the whole pass, including its possible retry. Divide the reusable byte reservation
+into 256 equal shares, rounded down. Each scanned height takes at least the 32 bytes of its block
+hash from its candidate's share. Admit a range only when `h ≤ H` and its full `H − h + 1` heights
+fit that share. If a share holds `L` heights, the shared retirement call allowance is
+`2 × 256 × (4 + 2L)`. Charge four calls per eligible candidate, covering up to two confirming-block
+RPCs and two bounding hash reads, plus one hash read and one block read per admitted height.
+A failed reply still charges the fixed allowance and a failed scan charges its admitted heights.
+Independently enforce the reservation for actual data and buffers, including retained certificate
+bytes. Abandon a scan that cannot fit. At commit use the confirmation and linked range
+actually returned by the accepted coherent look of that pass. Apply the scan checks to that
+range and its own end-of-scan active hash observation. Recheck the candidate against
+the original enumeration and the full range length and reservation. A discarded look supplies
+no commit evidence.
+For `h > 0`, obtain the expected parent through the existing block-hash-at-height operation
+at `h − 1`. Check the scan by `WTC-12`. The first scanned `(height, hash)` MUST be the returned `(h, b)`
+and the last MUST be the named `(H, t)`. Bind the inclusion of `X` to the exact hash `b`.
+The `WTC-2` confirming-block reply supplies inclusion in `b`; its local active flag alone
+supplies no link to `t`. Use authenticated block data whose hashes bind their parent links.
+An end-of-scan check against the then-active hash at `H` cannot replace the comparison to `t`.
+Run the calls under `WTC-4` and within the reserved history work and byte budget (`STO-7`).
+Leave a record counted if the range cannot be checked within budget or a call supplies no
+usable evidence. A partial scan, a missing or inactive reply, mismatched txid or height,
+mixed links or timeout MUST supply no retirement. Required sweep data follows the whole-view
+retry and closed failure above.
+
+`BtcPolicy.Retirement.transaction_on_named_chain` takes the checked scan, authenticated
+parent links, an active named tip and block-local inclusion for the exact txid. It derives
+inclusion at `h` on that tip's chain by following the links back from `t`. Coherence of the
+vault-unspent read is the contract of this requirement. The theorem covers the link and
+inclusion check, with production snapshot acquisition and scan byte accounting outside its
+scope. `BtcPolicy.Retirement.drive_enumeration_budget` proves that both call plans use the
+original distinct capped enumeration and fit the shared allowance, including failed callbacks.
+`BtcPolicy.Retirement.range_reservation_bound` bounds the sum of the reserved hash shares.
+The call bound takes the existing backend recipe and the per-operation bounds above as premises.
+Actual RPC internals, scan buffers and the acquisition and coherence of each `WTC-10` view
+remain backend obligations. `BtcPolicy.EscapeAccounting.retire` consumes the typed preflight
+result, matches its accepted observation and exact confirmation and scan observations, and
+checks the original pass's admission against the current checked view before commit. It checks
+the named-tip links and final active hash on the captured range.
 
 ## Reorgs
 
@@ -157,6 +208,9 @@ construction.
 block hash at a height that no longer matches; a header height accepted only if that block is
 still active at it; a delta walk whose block's `previousblockhash` is not the cached parent; a
 wallet that holds completion markers none of whose anchors is still active (`WTC-8`).
+Retirement binds an exact confirming block through the `WTC-10` linked check. Revalidate
+pending proof and permit bindings on view changes. For committed masks, a checked change
+of the certificate anchor supplies the retirement-evidence fault in `DUR-22`.
 
 **WTC-12** A scan of a height range MUST prove the chain it scanned with three checks, any
 failure discarding the whole result: the first block's `previousblockhash` equals the cursor's
@@ -227,7 +281,8 @@ coalesced by `NCH-16`. An alert carries `kind`, `spend_txid`, `outpoint` as `txi
 
 **WTC-21** The watchtower MUST snapshot the authorized set and release its lock BEFORE the slow
 chain read, so a concurrent ingress is never blocked on chain I/O, and MUST take the alert lock
-only after the scan has been proven (`WTC-12`).
+only after the scan has been proven (`WTC-12`). Retirement can use the same scan proof but
+binds its pinned authorization and lineage generations under `DUR-29`.
 
 **WTC-22** Alert delivery is coordinator-pull (`ADR-0002`); nodes never push. The operator
 program's consumption of the queue is `OPR-60`. Watchtower duty continues during Lockdown.

@@ -361,11 +361,14 @@ outputs. Together with `classify`, this carries the output-kind restriction in t
 where membership is supplied; it does not establish descriptor derivation or the coordinator's
 complete powers. No theorem carries the rest of "A post-wrench coordinator's power is exactly". Censoring or selectively delivering requests
 can suppress the sweep or influence which selected Escape confirms, including by delivering a
-request whose selected Escape inflates the coverage denominator (`DUR-22`: "an absent or inflated
-prevout a selected Escape names is counted too").
+request with a complete retained selected Escape record whose consistent claims raise the compatible
+floor (`DUR-22`: "Unknown, consistent claims of other counted records still restore value").
+A retained claim that disagrees with a grounded value refuses the applicable attempt. Lifetime
+exhaustion and a permanently counted matching claw-back are additional availability costs
+described by the retained accounting finding in `16-open-findings.md`.
 `BtcPolicy.Exhibits.phantom_denies_a_real_escape`, with no hypotheses, proves that
 `e1` fails 51-percent coverage in `passPhantom`: `e1` spends value 60 and the selected phantom
-names value 1000 in a read totaling 100. This is one fixed denial, not a delivery strategy
+names value 1000 in a read totaling 100. This uses the earlier selected-set model. It is one fixed denial, not a delivery strategy
 or confirmation theorem. No theorem carries the rest of "Censoring or selectively delivering
 requests can suppress the sweep or influence which selected Escape confirms". Stripping uniformly or differently per node
 only downgrades the `T`-time sweep, at worst to the base when that base is admissible. This

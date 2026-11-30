@@ -36,8 +36,10 @@ a request body MUST be ignored.
 **API-4** `/sign` MUST refuse a body larger than 1 048 576 bytes with HTTP 413 before decoding
 it, and MUST read the body through a zeroizing buffer since it carries the PIN. The handler
 deadline is 10 seconds plus the largest entry of the PIN attempt budget's backoff schedule
-(`MAN-23`); on expiry the node answers HTTP 408 but MUST NOT abort the job, which keeps running,
-commits its verdict to the replay log and drains its outbox, so a resubmission is idempotent.
+(`MAN-23`). On expiry the node answers HTTP 408 but MUST NOT abort the job. It keeps running,
+commits its verdict if eligible for the replay log and drains its applicable outbox. `SPN-23`
+and `SPN-24` govern which resubmissions can use a replay. A history-capacity refusal keeps the
+nonce and propagation effects of its own gate and creates no replay entry.
 
 `/sign` is a **bulkhead** with a fixed concurrency of **2**, a hardcoded constant — not
 configuration, not manifest-sealed, not adaptive, because an adaptive bound hands the flood
@@ -60,11 +62,11 @@ an honest coordinator's idempotent resubmit after a 408 races its still-running 
 **API-5** `/sign` MUST answer HTTP 400 with an error body for: a body that cannot be read; a
 body that does not decode as the tagged request; a `spend`, `escape`, `escape_bumps` entry,
 `refresh` or `clawback` that is not a decodable base64 PSBT. Everything decodable that is refused is a policy
-outcome at HTTP 200 (`API-12`); a refusal is never a transport error.
+outcome at HTTP 200 (`API-12`), including `HISTORY_CAPACITY`.
 
 **API-6** `/sign` MUST answer HTTP 400 when the request, once wrapped in a channel envelope,
 would exceed the federation-uniform `max_msg_bytes` (`NCH-10`), with the detail naming the bound.
-The check runs after the nonce is consumed (`SPN-8`).
+The check runs after the nonce is consumed (`SPN-8`) and before retained-history reservation.
 
 **API-7** `/sign` answers HTTP 500 for an internal encoding failure or a panicked job; a panic
 also forces the fail-closed Lockdown of `DUR-9` where a critical lock is poisoned.
@@ -149,11 +151,12 @@ There is no variant carrying a signature or a PSBT, and a body of the retired `{
 | `REFRESH_SUBORDINATED` | `SPN-45` |
 | `HOT_BUDGET_EXCEEDED` | per-transaction cap (`POL-11`) |
 | `HOT_VELOCITY_EXCEEDED` | rolling window or ledger capacity (`POL-16`) |
+| `HISTORY_CAPACITY` | the node cannot reserve the required retained history before fresh evaluation (`SPN-23`, `SPN-43`, `SPN-50`) |
 
 **API-14** The `check` member names the gate: `psbt_consistency`, `input_ownership`,
 `destination_allowlist`, `verified_change`, `hot_budget`, `fee_cap`, `transaction_class`,
 `user_signature`, `prevout_ground_truth`, `replacement_inputs`, `signing`,
-`candidate_registration`, `candidate_identity`, `candidate_registry_capacity`,
+`candidate_registration`, `candidate_identity`, `candidate_registry_capacity`, `retained_history_capacity`,
 `commitment_expiry`, `delivery_horizon`, `pin`, `pin_attempt_budget`, `lockdown`,
 `coord_sig`, `policy_version`, `coord_nonce`, `coord_nonce_capacity`, `hot_budget_velocity`,
 `refresh_min_interval`, `refresh_fee_cap`, `refresh_subordination`, plus `escape:` prefixed
@@ -161,7 +164,10 @@ twins of every check the Escape can reach — `escape:user_signature`,
 `escape:prevout_ground_truth`, `escape:psbt_consistency`, `escape:input_ownership`,
 `escape:verified_change`, `escape:destination_allowlist`, `escape:fee_cap`,
 `escape:hot_budget`, `escape:transaction_class`, `escape:bump_ladder`. `detail` is free text a
-client MUST NOT parse.
+client MUST NOT parse. For `HISTORY_CAPACITY`, use `retained_history_capacity`, with fixed detail
+`retained history reservation unavailable` and no input or transaction fault list. This result
+MUST reveal no selection, exposure, retirement or PIN bit. Gate ownership and the handling of a
+refused request follow `SPN-23`, `SPN-43` and `SPN-50`.
 
 **API-15** The request's `policy_version` is bound into the coordinator signature so it cannot
 be tampered with. A node MUST bake its OWN configured `policy_version` into the commitment
@@ -307,7 +313,8 @@ wallet), `nonce`, `expiry`, `policy_version` and `coord_sig`, and no `pin`, `esc
 refusal codes of its own (`API-13`): `BAD_PIN`, `HOT_VELOCITY_EXCEEDED` and the three
 `REFRESH_*` codes are unreachable on it, `HOT_BUDGET_EXCEEDED` is reachable only on a malformed
 request carrying hot-allowlist outputs, because `POL-6`'s evaluation precedes classification
-(`SPN-26`), and every other code is reachable exactly as on a spend. The decoder fixture is in
+(`SPN-26`), and every other code is reachable as on a spend. For `HISTORY_CAPACITY`, `SPN-50`
+specifies that it "propagates without staging and is never cached". The decoder fixture is in
 `WIR-7`.
 
 ## Refusal fault lists

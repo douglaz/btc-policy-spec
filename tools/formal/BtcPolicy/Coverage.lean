@@ -1,8 +1,11 @@
 import BtcPolicy.Req
-/-! `DUR-24`'s coverage predicate, `MAN-9`'s floor, and `DUR-22`'s denominator (`F54`, `F59`).
+/-! `DUR-24`'s coverage predicate, `MAN-9`'s floor and the earlier selected-set accounting
+model (`F54`, `F59`). The pure arithmetic applies to either accounting model. The historical
+`current` guard is the restore-all reading in this model, and preserves the existing controls.
+The retained rule is stated in `EscapeAccounting.lean`.
 
-`DUR-22`'s protected value is "computed on every pass from this node's current reads and never
-stored". It is built here as a set, never as arithmetic: the read is FILTERED by the exclusions
+The historical model computes a fresh protected value on each pass. It is built here as a set:
+the read is filtered by the exclusions
 and then every distinct input outpoint of every selected Escape is added ONCE at its
 `witness_utxo` value, "a counted input takes precedence over every exclusion, so a selected
 Escape spending another's change output is still counted". The shape this module had before
@@ -16,9 +19,8 @@ inputs of the Escapes selected on it. That, and not a value frozen at the arm, i
 evaluation (`F54`), and excluding an unconfirmed external deposit even when a selected Escape
 spends it (`F59`). Both let two input-disjoint Escapes confirm.
 
-The guarantee is per node, over the Escapes it had selected at its first release: an Escape
-selected later, or one another node selected, can confirm beside it. Those residuals are
-exhibits in `Exhibits.lean`, not defects to repair (`F59`). -/
+The historical theorem needs the shared selected-input floor on its two passes. Selection at
+different times or at different nodes can lack that floor, as the exhibits show (`F59`). -/
 
 namespace BtcPolicy.Coverage
 
@@ -56,8 +58,8 @@ structure Pass where
   read : List Coin
   selected : List Escape
   residentRungs : List Outpoint
-  /-- The outpoints that are unconfirmed **external** deposits at this pass: "their parents are
-  not vault-authorized and can be replaced out from under the sweep" (`DUR-22`). An input absent
+  /-- The outpoints of unconfirmed external deposits at this historical pass. Their parents lack
+  vault authorization and can be replaced. An input absent
   from the read because a resident Escape spent it is NOT one of these — that is `F54`'s case,
   and the two must not be confused. -/
   unconfirmedExternal : List Outpoint
@@ -153,9 +155,8 @@ exclusions outweigh the read, and the result falls below the floor;
 def subtractShape (readTotal restored excludedTotal : Nat) : Nat :=
   readTotal + restored - excludedTotal
 
-/-- `DUR-22`: "empty is an error". The model does not enforce it, and this theorem is why the
-clause must: a zero denominator is covered by a zero delivery, so an empty vault would admit an
-Escape that sweeps nothing. -/
+/-- The arithmetic predicate alone admits zero delivery at a zero denominator. The historical
+release model checks the empty denominator separately. -/
 @[req "DUR-22"]
 theorem empty_is_covered_by_nothing (pct : Nat) : covers 0 0 pct = true := by
   unfold covers; simp

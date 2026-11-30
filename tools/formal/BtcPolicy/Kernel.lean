@@ -85,7 +85,7 @@ structure Env where
   mono : Mono
   chain : ChainView
   /-- `DUR-21`'s verdict at this step, as the commitment ids of the Escape-role candidates whose check
-  before release failed: "MUST release nothing of it and burn none of its rungs if any step fails". The
+  before release failed: "MUST release nothing of it and advance no release bookkeeping if any step fails". The
   kernel reads no backend, so the verdict is an input here, read only by `firePass` (`Env.withholds`);
   every kernel result holds for every value. With the empty list and an empty `starved`, the fire pass
   releases what this kernel released before the check was represented, and also moves the floor of each
@@ -875,7 +875,7 @@ theorem earliestHotFire_le (r : Rules) (env : Env) (n : Node) (c : Cand) (hc : c
     simp [hd, hf]
   exact foldEarliest_le_mem _ none f hmem
 
-/-- `DUR-10`: "nothing is ever displaced", and "Entries are keyed by Escape commitment id alone;
+/-- `DUR-10`: "Selection keeps every admitted id" and "Entries are keyed by Escape commitment id alone;
 when two Carriers name the same Escape, the entry's duress bit becomes the OR of its old value and
 the newly inserted pair bit". -/
 @[req "DUR-10"]
@@ -1680,13 +1680,15 @@ theorem clawback_records_nothing (env : Env) (n : Node) (c : Cand) :
       (clawback env n c).ratchet = n.ratchet ∧ (clawback env n c).pendingLog = n.pendingLog := by
   simp
 
-/-- `DUR-7`: a locked-down node refuses a claw-back "with every other request" and changes nothing. -/
+/-- In Lockdown, `DUR-7` says "every subsequent spend, refresh and claw-back answers
+`FRAUD_SUSPECTED`". The kernel leaves the candidate state unchanged. -/
 @[req "DUR-7"]
 theorem clawback_refused_locked (env : Env) (n : Node) (c : Cand) (h : n.lockedDown = true) :
     clawback env n c = n := by
   simp [clawback, h]
 
-/-- `DUR-36`: "An armed node MUST sign a claw-back exactly as an idle node does". One candidate that holds
+/-- `DUR-36`: "An armed node MUST sign a claw-back under the same applicable role and registry
+rules as an idle node". One candidate that holds
 no role of a pair, as every candidate `clawbackBorn` writes, with its freeze bit clear on armed and idle
 nodes alike, is due and authorized to release at one node exactly when it is at any other with the same time ratchet, `hold_secs` and
 `combine_slack_secs`, whatever either holds of the overlay: the arm bit, `sweep_active`, `T`, the selection,
@@ -3792,7 +3794,7 @@ theorem no_entry_released_before_arming (r : Rules) (n : Node) (c : Cand) (e : N
     (hs : n.sweepActive = false) :
     releaseAuthorized r n c = false := by simp [releaseAuthorized, he, hf, hs]
 
-/-- `DUR-10`: "nothing is ever displaced". An id in the set stays in it. -/
+/-- `DUR-10`: "Selection keeps every admitted id". An id in the set stays in it. -/
 @[req "DUR-10"]
 theorem mem_insertSelected_of_mem (sel : List (Nat × Bool)) (id : Nat) (duress : Bool) (i : Nat)
     (h : ∃ e ∈ sel, e.1 = i) : ∃ e ∈ insertSelected sel id duress, e.1 = i := by
