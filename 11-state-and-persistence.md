@@ -60,7 +60,8 @@ lockdown flag on disk, no `/unseal`, and no reset.
 ## What each store holds
 
 **STO-6** Under the **sign lock** (`DOM-20`): the replay log with matching keys owned by `SPN-23`, pruned at
-commitment expiry; the coordinator nonce log with its high-water and Carrier deadlines
+commitment expiry; the coordinator nonce log with its high-water, Carrier deadlines and
+the fixed pair-id allowance
 (`SPN-11`); the pending log of hot-class Holds (`SPN-30`); the PIN attempt budget (`MAN-23`);
 the in-flight spend marker (`SPN-31`). There is no refresh log: a coin's refresh age is read from
 the chain (`SPN-46`, `ADR-0019`). The lock is a plain mutex with no fairness; `SPN-20` and
@@ -81,8 +82,11 @@ and lineage entries combined, 262,144 lineage edges, and 128 MiB combined for th
 including its bytes, indexes, selected ids, reserved exposure slots, permanent masks, pinned
 evidence and pending certificates. These are fixed ceilings separate from candidate registry
 capacity, Hot-budget reservations and `WTC-24`'s unconfirmed package bound.
+The live intent and tombstone pair ids use the nonce slot's fixed space under `SPN-11`.
+That space is outside these history ceilings. A gate 20a holder decision uses only an
+existing Escape entry or already reserved selection capacity under `DUR-10`.
 
-Reserve every future journal and tombstone slot, including maximum variant bytes, before making
+Reserve every future retained-history journal and tombstone slot, including maximum variant bytes, before making
 the corresponding authority possible. Reserve pending certificate bytes, durable anchor and proof
 slots, and the pinned evidence and scan buffers before starting the applicable proof or pinning any
 evidence. Charge the same sizes and visit the same slots on both PIN paths, including for a

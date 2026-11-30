@@ -251,12 +251,19 @@ before. They are pointers, not the requirement.
       stages the intent the arm hook already wrote. Neither signs a partial. Exercise gate 20
       with an exact retained Escape binding and gate 20a with changed and missing bindings on a
       matched Spend refusal. With room, return the recorded refusal with the incoming pair bound
-      and no staging. On exhaustion, assert `HISTORY_CAPACITY` / `retained_history_capacity`,
-      consumed nonce, propagation and staging of the unbound intent, no new id or replay record,
-      and release of the in-flight marker. (`SPN-5`, `SPN-9`, `SPN-17`, `SPN-19`, `SPN-23`)
+      and no staging. On exhaustion, exercise a fresh miss and a matched Spend refusal with
+      a missing Escape binding. Assert the same `HISTORY_CAPACITY` / `retained_history_capacity`,
+      consumed nonce, propagation and a refused intent bound to the actual incoming pair in the
+      nonce slot. Use changed Escape bytes with a different commitment to catch reuse of the old
+      refusal's Escape id. Check identical allocation and work under both PINs, no new retained
+      history or replay entry, and release of the in-flight marker.
+      (`SPN-5`, `SPN-9`, `SPN-17`, `SPN-19`, `SPN-23`)
 - [ ] **CNF-27** The nonce log prunes an expired entry before judging its nonce replayed, judges
       a live entry replayed before consulting capacity, refuses at 4 096 without evicting, and
-      mutates neither entries nor the high-water on any refusal. (`SPN-11`, `SPN-14`)
+      mutates neither entries nor the high-water on any refusal at admission. Even with every slot
+      except the last in use and retained history exhausted, the final admitted nonce has space
+      for both ids and the presence tag. The tombstone keeps that space until ordinary pruning.
+      (`SPN-11`, `SPN-14`, `NCH-40`)
 - [ ] **CNF-28** A backward clock step cannot revive a pruned nonce, and a forward reading passes
       through `effective_now` unchanged; the upper freshness bound uses the raw clock.
       (`SPN-10`, `SPN-13`)
@@ -275,6 +282,12 @@ before. They are pointers, not the requirement.
       and after A retires at `D` while the pair's expiry still admits B, including a correct-clock
       pre-authentication sample followed by a lock wait. Retain separate intents and unchanged
       resident lifecycle state. The all-normal twin releases the hot partial. (`DUR-5`, `NCH-40`)
+      With an admitted closed Hot pair and full retained history, stage a gate 20a refusal
+      under the duress PIN with changed bytes and the same commitments. Keep that Carrier below
+      quorum, then deliver enough receipts for a separately admitted exact normal replay before
+      the original Hold matures. Its decision inherits the mark and freezes the resident Hot
+      candidate before release. The all-normal twin opens it and can release when due. Replay
+      retains the first `Accepted` on both paths. (`SPN-23`, `DUR-5`, `DUR-13`, `DUR-34`)
       A fresh retry whose fetch fails before its clock bounds end returns cached
       `Accepted`; a retry whose fetch consumes the expiry or delivery margin instead takes the
       post-preflight clock refusal and stages. Neither case skips the PIN/arm hook or performs
@@ -486,11 +499,12 @@ before. They are pointers, not the requirement.
       table under both PINs, before and after commitment computation: reach an actual distinct
       holder quorum before `E` and `D`, assert the decision occurred, then drive a fire pass.
       Check `DUR-5`'s "A refused Carrier MUST NOT open any candidate" against a resident closed
-      pair and unrelated residents, preserving already-open authority. Check `DUR-4`'s "an
-      intent refused before then names no pair" and `DUR-10`'s "Every holder decision whose
-      intent names a pair": unbound refusals insert no selected id, bound refusals do the
-      applicable set work, and both still perform duress arm, hot freeze, deadline and window
-      work. At each of gate 21, gate 22's `HOT_BUDGET_EXCEEDED` and gate 24, drive a bound
+      pair and unrelated residents, preserving already-open authority. Unbound refusals insert
+      no selected id. Bound refusals do the applicable set work. Both still perform duress arm,
+      Hot freeze, deadline and window work. For gate 20a, compare an existing selected entry,
+      an absent entry with a reserved slot, and an absent unreserved entry. Check the first two
+      set their selection and the third stays absent, all without new retained capacity or
+      opening. At each of gate 21, gate 22's `HOT_BUDGET_EXCEEDED` and gate 24, drive a bound
       refusal whose Escape is a resident hot spend's exact transaction, the same commitment and so
       the same expiry. Its decision inserts that id and moves neither that spend's fire window nor
       its release: under the normal PIN the spend releases at its `SPN-30` `fire_at`; on an armed
@@ -620,8 +634,9 @@ before. They are pointers, not the requirement.
       the same outpoints in both runs. Include an unrelated live input left by a partial-input
       conflict, a rung-child with a stripped old rung, conflicting retained claims, an unchecked
       output-capture attempt and a counted Escape-change input. Expiry, removal and rebirth
-      must keep retained history. Exhaust each history ceiling independently and show no fresh
-      id or authority on failure and staged unbound arm for the Spend path. Check the refund
+      must keep retained history. Exhaust each history ceiling independently and show a bound
+      Spend refusal, no new retained entry or spend authority, and the selection limits of
+      `CNF-44`. Check the refund
       boundary in `CNF-35`.
       (`DUR-10`, `DUR-20`, `DUR-21`, `DUR-24`, `DUR-28`, `DUR-31`, `SPN-38`, `SPN-41`, `ADR-0020`,
       `ADR-0027`)

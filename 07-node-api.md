@@ -39,7 +39,8 @@ deadline is 10 seconds plus the largest entry of the PIN attempt budget's backof
 (`MAN-23`). On expiry the node answers HTTP 408 but MUST NOT abort the job. It keeps running,
 commits its verdict if eligible for the replay log and drains its applicable outbox. `SPN-23`
 and `SPN-24` govern which resubmissions can use a replay. A history-capacity refusal keeps the
-nonce and propagation effects of its own gate and creates no replay entry.
+nonce and propagation effects of its own gate and creates no replay entry. For a SpendRequest,
+`SPN-23` requires the node to “stage and propagate the bound refused intent”.
 
 `/sign` is a **bulkhead** with a fixed concurrency of **2**, a hardcoded constant — not
 configuration, not manifest-sealed, not adaptive, because an adaptive bound hands the flood

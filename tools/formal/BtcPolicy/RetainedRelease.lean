@@ -3,6 +3,7 @@ import BtcPolicy.LadderShape
 import BtcPolicy.Lifecycle
 import BtcPolicy.ClawHandler
 import BtcPolicy.ReceiptExpiry
+import BtcPolicy.Lifetime
 
 /-! Checked retained transitions. The registry and Hot ledger keep their existing owners.
 The retained gate builds the exact rows before asking the kernel to project their effects. -/
@@ -42,6 +43,26 @@ theorem selection_does_not_materialize (h : History) (node : Kernel.Node) :
   unfold observeSelection
   dsimp only
   split <;> simp
+
+/-- Receipt processing reads the currently reserved selection ids, including a reservation
+made after staging. Observing selection creates no checked accounting material. -/
+@[req "DUR-5"]
+def receipt (g : Ledger.Guards) (cfg : Ledger.Config) (r : Kernel.Rules) (env : Kernel.Env)
+    (s : State) (cid sender : Nat) : State :=
+  let env := { env with reservedSelection := s.history.reservedSelection }
+  let live := (Ledger.sysStep g cfg r env s.live (.receipt cid sender)).1
+  let history := if Kernel.commits env s.live.world.node cid sender
+    then observeSelection s.history live.world.node else s.history
+  { s with live, history }
+
+@[req "DUR-6"]
+theorem receipt_without_decision_keeps_history (g : Ledger.Guards) (cfg : Ledger.Config)
+    (r : Kernel.Rules) (env : Kernel.Env) (s : State) (cid sender : Nat)
+    (h : Kernel.commits env s.live.world.node cid sender = false) :
+    (receipt g cfg r env s cid sender).history = s.history := by
+  have h' : Kernel.commits { env with reservedSelection := s.history.reservedSelection }
+      s.live.world.node cid sender = false := h
+  simp [receipt, h']
 
 inductive FrozenPrune | ordinary | protect
   deriving DecidableEq
@@ -113,16 +134,28 @@ structure CachedSpendRefusal where
   escapeBinding : Option (ReplayKey × Nat)
   response : Nat
 
+inductive CapacityBinding | unbound | paired
+  deriving DecidableEq
+
+@[req "SPN-23"]
+def currentCapacityBinding : CapacityBinding := .paired
+
+def CapacityBinding.pair (rule : CapacityBinding) (canonical : Unit → Nat × Nat) :
+    Option (Nat × Nat) :=
+  match rule with
+  | .unbound => none
+  | .paired => some (canonical ())
+
 inductive CachedBinding
   | refused (pair : Nat × Nat) (response : Nat)
-  | unboundCapacity
+  | capacity (pair : Option (Nat × Nat))
   deriving DecidableEq
 
 /-- The caller has already written the incoming arm intent and matched the exact Spend.
 The refusal response stands for its entire retained value. The binding is for the new
 intent; binding alone adds no selected member or locally accepted Carrier. -/
 @[req "SPN-23"]
-def bindCachedRefusal (h : History) (old : CachedSpendRefusal) (incoming : ReplayKey)
+def bindCachedRefusalWith (rule : CapacityBinding) (h : History) (old : CachedSpendRefusal) (incoming : ReplayKey)
     (bindingBytes : Nat) (freshEscape : Unit → Nat) : History × CachedBinding :=
   let hit := ((old.escapeBinding.filter (fun (key, _) => key == incoming)).map (·.2)).orElse fun _ =>
     (h.refusalBindings.find? fun b =>
@@ -130,10 +163,92 @@ def bindCachedRefusal (h : History) (old : CachedSpendRefusal) (incoming : Repla
   match hit with
   | some es => (h, .refused (old.spend, es) old.response)
   | none => match prepareBinding h (max bindingBytes incoming.psbt.length) freshEscape with
-    | none => (h, .unboundCapacity)
+    | none => (h, .capacity (rule.pair fun _ => (old.spend, freshEscape ())))
     | some (next, es) =>
       ({ next with refusalBindings := ⟨old.spend, old.key, incoming, es⟩ :: next.refusalBindings },
         .refused (old.spend, es) old.response)
+
+@[req "SPN-23"]
+def bindCachedRefusal := bindCachedRefusalWith currentCapacityBinding
+
+/-- The acceptance index needs the exact bytes and commitment context of both members and
+the ordered rung bytes. A Spend evaluation refusal has only the Spend key. -/
+structure SpendKey where
+  spend : ReplayKey
+  escape : ReplayKey
+  rungs : List Encode.Bytes
+  deriving DecidableEq
+
+structure AcceptedSpend where
+  key : SpendKey
+  pair : Nat × Nat
+  response : Silence.Resp
+
+inductive SpendAdmission
+  | acceptedReplay (pair : Nat × Nat) (response : Silence.Resp)
+  | refusedReplay (pair : Nat × Nat) (response : Nat)
+  | fresh (pair : Nat × Nat)
+  | capacity (pair : Option (Nat × Nat))
+  deriving DecidableEq
+
+/-- Gates 19 through 20a, after the earlier gates have passed. Only a successful fresh
+reservation passes history and ids to evaluation. The exact-acceptance continuation
+reapplies its schedule with the stored ids, and a matched refusal retains its own verdict. -/
+@[req "SPN-23"]
+def spendAdmissionWith (rule : CapacityBinding) (h : History) (key : SpendKey)
+    (accepted : List AcceptedSpend) (refusals : List CachedSpendRefusal)
+    (spend escape : FreshMember) (masks : List Shape) (bindingBytes : Nat) : History × SpendAdmission :=
+  match accepted.find? (·.key == key) with
+  | some hit => (h, .acceptedReplay hit.pair hit.response)
+  | none => match refusals.find? (·.key == key.spend) with
+    | some hit =>
+      let (next, binding) := bindCachedRefusalWith rule h hit key.escape bindingBytes escape.commitment
+      match binding with
+      | .refused pair response => (next, .refusedReplay pair response)
+      | .capacity pair => (h, .capacity pair)
+    | none => match prepareFreshPair h spend escape masks with
+      | some (next, pair) => (next, .fresh pair)
+      | none => (h, .capacity (rule.pair fun _ => (spend.commitment (), escape.commitment ())))
+
+@[req "SPN-23"]
+def spendAdmission := spendAdmissionWith currentCapacityBinding
+
+@[req "STO-7"]
+theorem spend_capacity_keeps_history {rule : CapacityBinding} {h : History} {key : SpendKey}
+    {accepted : List AcceptedSpend} {refusals : List CachedSpendRefusal} {spend escape : FreshMember}
+    {masks : List Shape} {bindingBytes : Nat} {pair : Option (Nat × Nat)}
+    (failed : (spendAdmissionWith rule h key accepted refusals spend escape masks bindingBytes).2 =
+      .capacity pair) :
+    (spendAdmissionWith rule h key accepted refusals spend escape masks bindingBytes).1 = h := by
+  unfold spendAdmissionWith at failed ⊢
+  split
+  · rfl
+  · split
+    · split
+      rename_i next binding bound
+      cases binding <;> simp_all
+    · split <;> simp_all
+
+/-- Project the gate 20a exit using the already admitted nonce's ingress sample and release
+its in-flight marker. Evaluation and replay continuations own their respective exits. -/
+@[req "SPN-5"]
+def SpendAdmission.stageCapacity (a : SpendAdmission) (cfg : Lifetime.Cfg) (ingress : Kernel.Env)
+    (st : Lifetime.St) (marker cid : Nat) (duress : Bool) (expiry : Wall) :
+    Option (Lifetime.St × Silence.Resp) :=
+  match a with
+  | .capacity pair =>
+    let staged := Lifetime.step cfg st (.kernel ingress (.refuse cid duress expiry pair .HISTORY_CAPACITY))
+    some (Lifetime.step cfg staged (.exit marker .refused),
+      .refusal .HISTORY_CAPACITY "retained_history_capacity")
+  | _ => none
+
+@[req "SPN-23"]
+theorem capacity_binding_versions (key : SpendKey) (spend escape : FreshMember) :
+    let h : History := { usage := { records := 4096 } }
+    spendAdmissionWith .unbound h key [] [] spend escape [] 0 = (h, .capacity none) ∧
+    spendAdmissionWith .paired h key [] [] spend escape [] 0 =
+      (h, .capacity (some (spend.commitment (), escape.commitment ()))) := by
+  constructor <;> rfl
 
 def memberShape (ctx : Ingress.Ctx) (scriptId : Encode.Bytes → Nat)
     (m : Ingress.Member) : Shape :=

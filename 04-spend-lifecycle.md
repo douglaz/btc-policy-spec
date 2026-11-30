@@ -65,7 +65,7 @@ propagating.
 | 18 | ladder has at most 3 rungs, then each rung decodes | `PSBT_INCONSISTENT` / `escape:bump_ladder`; HTTP 400 | `consumed` | `no` | `no` |
 | 19 | idempotent replay of an earlier ACCEPTED verdict (`SPN-23`) | returns it, re-stages |  | `yes` | `yes` |
 | 20 | replay of an earlier Spend refusal with an exact retained binding for the incoming Escape (`SPN-23`) | returns it |  | `no` | `no` |
-| 20a | before computing a fresh commitment, reserve the incoming Escape binding for a matched Spend refusal, or the complete applicable history for fresh evaluation (`STO-7`, `SPN-23`) | `HISTORY_CAPACITY` / `retained_history_capacity` | `consumed` | `yes` | `yes` |
+| 20a | reserve the incoming Escape binding for a matched Spend refusal or complete history for fresh evaluation. On exhaustion, bind the canonical pair in the admitted nonce slot | `HISTORY_CAPACITY` / `retained_history_capacity` | `consumed` | `yes` | `yes` |
 | 21 | prevout fetch succeeded (node-local backend failure) | the fail-closed refusal | `consumed` | `yes` | `yes` |
 | 22 | verify the spend (`SPN-26`) | policy codes | `consumed` | only `HOT_BUDGET_EXCEEDED` | `same` |
 | 23 | classify; hot-class only; not mixed (`CHN-30`, `CHN-32`) | `PSBT_INCONSISTENT` / `transaction_class` | `consumed` | `no` | `no` |
@@ -123,6 +123,11 @@ and channel-less spends carry no `D`. An entry is **live** while `expiry > effec
 is bounded at **4 096** live entries and nonces of **1 to 64 bytes** of any encoding; the
 operator program draws 32 random bytes and sends them as 64 lowercase hex characters
 (`OPR-47`).
+Each admitted nonce MUST include fixed space for two commitment ids and a presence tag,
+charged when the nonce is consumed and retained until ordinary nonce pruning removes the
+record (`NCH-40`).
+Reserve the same space under either PIN. Gate 8's nonce ceiling is the only bound on this
+space. Retained-history capacity cannot refuse the reservation for these fields.
 
 **SPN-12** One nonce log MUST serve Spend, Refresh and Clawback alike, with one shared non-decreasing
 high-water mark. Refresh entries are wall-only, so an accepted transition that prunes a Refresh
@@ -225,18 +230,24 @@ Spend/Escape pair under the original matched Spend refusal. Retain that exact by
 binding there so a subsequent exact match reuses the pair and the recorded refusal at gate 20.
 It MUST neither use the earlier
 Escape's id for the changed bytes nor bypass the incoming request's arm hook.
-If that reservation fails, the gate 20a outcome below applies, including the unbound intent.
+If that reservation fails, the gate 20a outcome below applies.
 A request that matches neither a retained acceptance key nor a recorded refusal MUST take
 gate 20a and then undergo fresh evaluation, even when only its PSBT bytes differ and the
 commitment is unchanged. For fresh evaluation, gate 20a MUST reserve the selected-id
 slot and space for complete history, including all applicable variant, lineage, journal and
-retirement obligations, before computing fresh commitments. Reserve the decoded spend, Escape
-and every rung together, including the spend's own journal and lineage obligations. If the
-reservation fails, return the node-local `HISTORY_CAPACITY` refusal with the nonce consumed,
-stage and propagate the unbound
-intent, release its in-flight marker and leave existing records and reservations untouched.
-The arm hook and a subsequent holder decision remain in force. No failed reservation computes a
-fresh id or enters the replay log. Refusal matching excludes the PIN and coordinator nonce.
+retirement obligations, before fresh evaluation. Reserve the decoded spend, Escape and every rung
+together, including the spend's own journal and lineage obligations.
+
+**Binding despite history refusal.** If either Spend reservation at gate 20a fails, the node MUST
+compute the canonical spend and Escape commitment ids from the incoming decoded pair
+(`CHN-24`–`CHN-27`). An exact index hit may supply its matching id. Store both in the already
+reserved nonce space (`SPN-11`) before staging. With the nonce consumed, stage and propagate
+the bound refused intent, release its in-flight marker and return `HISTORY_CAPACITY`. The ids grant no replay,
+registration, opening or signature authority. Leave existing history and reservations untouched
+and create no replay entry. Perform the same reservation attempt, lookup or computation,
+writes and refusal work under either PIN. The arm hook and subsequent holder decision remain
+in force, including `DUR-10`'s “only when its Escape entry already exists or has a reserved
+selection slot”. Refusal matching excludes the PIN and coordinator nonce.
 **Idempotency before cache**
 for the PIN: because the arm hook runs at gate 12, a duress resubmission of a previously
 normal-accepted commitment under a fresh nonce still records a duress intent before the cached
@@ -249,6 +260,14 @@ request's".
 
 The singleton claw-back matching rule is owned by `SPN-50`; accepting a SpendRequest creates no
 claw-back acceptance key.
+
+Formal scope: `BtcPolicy.RetainedRelease.spendAdmission` compares supplied exact keys and
+`BtcPolicy.RetainedRelease.SpendAdmission.stageCapacity` projects the refusal after earlier
+admission, with the ingress sample and canonical ids supplied.
+`BtcPolicy.Exhibits.EscapeAccounting.history_capacity_mark_freezes_at_exact_normal_replay`
+checks a resident pair, a capacity refusal, and a timely exact normal replay through the latter's
+holder decision. It checks the inherited freeze and absence of a new Hot share in that trace.
+Nonce byte allocation, canonical decoding, lock timings and real delivery are conformance duties.
 
 Here, "answer idempotently" specifies the retained-key replay behavior above. A fresh
 evaluation's response is selected by `SPN-34` and can differ from its later retained-key replay.

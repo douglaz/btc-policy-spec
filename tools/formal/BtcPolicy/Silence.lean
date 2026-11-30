@@ -1084,8 +1084,9 @@ theorem tombstones_any_pub {x y : Node} (h : pubNode r x = pubNode r y) (p : Tom
 
 theorem refuse_pub {r : Rules} (env : Env) {na nb : Node}
     (hn : pubNode r na = pubNode r nb) (cid : Nat) (da db : Bool) (E : Wall)
-    (pair : Option (Nat × Nat)) :
-    pubNode r (refuse r env na cid da E pair) = pubNode r (refuse r env nb cid db E pair) := by
+    (pair : Option (Nat × Nat)) (capacity : Bool := false) :
+    pubNode r (refuse r env na cid da E pair capacity) =
+      pubNode r (refuse r env nb cid db E pair capacity) := by
   simp only [refuse, pub_lockedDown hn, carriers_any_pub hn (fun k => k.cid == cid) (fun _ => rfl),
     tombstones_any_pub hn (fun k => k.cid == cid) (fun _ => rfl)]
   split
@@ -1292,26 +1293,38 @@ theorem inSel_insert_of_inSel (sel : List (Nat × Bool)) (id : Nat) (d : Bool) (
   · exact h
   · rw [inSel_append, h, Bool.true_or]
 
-theorem inSel_selectIntent_of_inSel (sel : List (Nat × Bool)) (k : Carrier) (d : Bool) (i : Nat)
-    (h : inSel (sel.map (·.1)) i = true) :
-    inSel ((selectIntent sel k d).map (·.1)) i = true := by
+theorem inSel_selectIntent_of_inSel (sel : List (Nat × Bool)) (k : Carrier) (d : Bool)
+    (reserved : List Nat) (i : Nat) (h : inSel (sel.map (·.1)) i = true) :
+    inSel ((selectIntent sel k d reserved).map (·.1)) i = true := by
   unfold selectIntent
   split
   · exact h
   · exact inSel_insert_of_inSel _ _ _ _ h
 
 theorem selectIntent_ids {a b : Node} (h : selIds a = selIds b) {ka kb : Carrier}
-    (hk : ka.pair = kb.pair) (da db : Bool) :
-    (selectIntent a.selected ka da).map (·.1) = (selectIntent b.selected kb db).map (·.1) := by
+    (hk : pubCarrier ka = pubCarrier kb) (da db : Bool) (reserved : List Nat) :
+    (selectIntent a.selected ka da reserved).map (·.1) =
+      (selectIntent b.selected kb db reserved).map (·.1) := by
+  have htarget : selectionTarget (selIds a) reserved ka = selectionTarget (selIds b) reserved kb := by
+    have hcapacity := congrArg Carrier.historyCapacity hk
+    have hpair := congrArg Carrier.pair hk
+    simp only [pubCarrier] at hcapacity hpair
+    simp [selectionTarget, h, hcapacity, hpair]
   unfold selectIntent
-  rw [hk]
-  cases hp : kb.pair with
+  change (match selectionTarget (selIds a) reserved ka with
+    | none => a.selected
+    | some id => insertSelected a.selected id da).map Prod.fst =
+      (match selectionTarget (selIds b) reserved kb with
+        | none => b.selected
+        | some id => insertSelected b.selected id db).map Prod.fst
+  rw [htarget]
+  cases selectionTarget (selIds b) reserved kb with
   | none => exact h
-  | some p =>
-    have hany : a.selected.any (·.1 == p.2) = b.selected.any (·.1 == p.2) := by
+  | some id =>
+    have hany : a.selected.any (·.1 == id) = b.selected.any (·.1 == id) := by
       rw [← inSel_selIds, ← inSel_selIds, h]
     simp only [selIds_insertSelected, hany]
-    change (if _ then selIds a else selIds a ++ [p.2]) = _
+    change (if _ then selIds a else selIds a ++ [id]) = _
     rw [h]
     rfl
 
@@ -1579,13 +1592,13 @@ theorem holderDecision_pub {r : Rules} {env : Env} {na nb : Node} (hn : pubNode 
   have hsel : selIds na = selIds nb := pub_sel hn
   have hopen := pubCarrier_opens_eq hk
   have hcid : ka.cid = kb.cid := pubCarrier_cid_eq hk
-  have hids := selectIntent_ids hsel (pubCarrier_pair_eq hk) (pairDuress r na ka) (pairDuress r nb kb)
+  have hids := selectIntent_ids hsel hk (pairDuress r na ka) (pairDuress r nb kb) env.reservedSelection
   refine pubNode_ext (by show na.id = nb.id; exact pub_id hn)
     (by show na.t = nb.t; exact pub_t hn)
     (by show na.poisoned = nb.poisoned; exact pub_poisoned hn)
     (by show na.lockedDown = nb.lockedDown; exact pub_lockedDown hn) ?_ ?_
-    (by show (selectIntent na.selected ka (pairDuress r na ka)).map (·.1)
-          = (selectIntent nb.selected kb (pairDuress r nb kb)).map (·.1); exact hids)
+    (by show (selectIntent na.selected ka (pairDuress r na ka) env.reservedSelection).map (·.1)
+          = (selectIntent nb.selected kb (pairDuress r nb kb) env.reservedSelection).map (·.1); exact hids)
     (by show na.duressDelay = nb.duressDelay; exact pub_duressDelay hn)
     (by show na.epsilon = nb.epsilon; exact pub_epsilon hn)
     (by show na.combineSlack = nb.combineSlack; exact pub_combineSlack hn)
@@ -1611,35 +1624,35 @@ theorem holderDecision_pub {r : Rules} {env : Env} {na nb : Node} (hn : pubNode 
         (fun k _ => rfl),
       pub_carriers hn]
   · have hGa : ∀ c ∈ na.cands,
-        (pubCand r ((selectIntent na.selected ka (pairDuress r na ka)).map (·.1))
-          (withWindow r (selectIntent na.selected ka (pairDuress r na ka)) (writtenDeadline r env na ka)
+        (pubCand r ((selectIntent na.selected ka (pairDuress r na ka) env.reservedSelection).map (·.1))
+          (withWindow r (selectIntent na.selected ka (pairDuress r na ka) env.reservedSelection) (writtenDeadline r env na ka)
             na.combineSlack
             { c with quorum := c.quorum || opens ka c.id,
                      frozen := c.frozen || (c.hot && (pairDuress r na ka)) }))
-          = holderG r ((selectIntent na.selected ka (pairDuress r na ka)).map (·.1)) (opens ka)
+          = holderG r ((selectIntent na.selected ka (pairDuress r na ka) env.reservedSelection).map (·.1)) (opens ka)
               (pubCand r (selIds na) c) := by
       intro c _
       exact pubCand_holder _ _ _ _ _ _ c
-        (fun i hi => inSel_selectIntent_of_inSel na.selected ka (pairDuress r na ka) i hi)
+        (fun i hi => inSel_selectIntent_of_inSel na.selected ka (pairDuress r na ka) env.reservedSelection i hi)
     have hGb : ∀ c ∈ nb.cands,
-        (pubCand r ((selectIntent nb.selected kb (pairDuress r nb kb)).map (·.1))
-          (withWindow r (selectIntent nb.selected kb (pairDuress r nb kb)) (writtenDeadline r env nb kb)
+        (pubCand r ((selectIntent nb.selected kb (pairDuress r nb kb) env.reservedSelection).map (·.1))
+          (withWindow r (selectIntent nb.selected kb (pairDuress r nb kb) env.reservedSelection) (writtenDeadline r env nb kb)
             nb.combineSlack
             { c with quorum := c.quorum || opens kb c.id,
                      frozen := c.frozen || (c.hot && (pairDuress r nb kb)) }))
-          = holderG r ((selectIntent nb.selected kb (pairDuress r nb kb)).map (·.1)) (opens kb)
+          = holderG r ((selectIntent nb.selected kb (pairDuress r nb kb) env.reservedSelection).map (·.1)) (opens kb)
               (pubCand r (selIds nb) c) := by
       intro c _
       exact pubCand_holder _ _ _ _ _ _ c
-        (fun i hi => inSel_selectIntent_of_inSel nb.selected kb (pairDuress r nb kb) i hi)
-    show (na.cands.map _).map (pubCand r ((selectIntent na.selected ka (pairDuress r na ka)).map (·.1)))
-      = (nb.cands.map _).map (pubCand r ((selectIntent nb.selected kb (pairDuress r nb kb)).map (·.1)))
+        (fun i hi => inSel_selectIntent_of_inSel nb.selected kb (pairDuress r nb kb) env.reservedSelection i hi)
+    show (na.cands.map _).map (pubCand r ((selectIntent na.selected ka (pairDuress r na ka) env.reservedSelection).map (·.1)))
+      = (nb.cands.map _).map (pubCand r ((selectIntent nb.selected kb (pairDuress r nb kb) env.reservedSelection).map (·.1)))
     simp only [List.map_map, Function.comp_def]
     rw [map_comm (pubCand r (selIds na))
-        (holderG r ((selectIntent na.selected ka (pairDuress r na ka)).map (·.1)) (opens ka))
+        (holderG r ((selectIntent na.selected ka (pairDuress r na ka) env.reservedSelection).map (·.1)) (opens ka))
         na.cands _ hGa,
       map_comm (pubCand r (selIds nb))
-        (holderG r ((selectIntent nb.selected kb (pairDuress r nb kb)).map (·.1)) (opens kb))
+        (holderG r ((selectIntent nb.selected kb (pairDuress r nb kb) env.reservedSelection).map (·.1)) (opens kb))
         nb.cands _ hGb,
       pub_cands hn, hids, hopen]
 
@@ -2261,11 +2274,13 @@ theorem step_pub {r : Rules} (ht : r.traversal = .always) (hcl : r.closeTime = .
   cases i with
   | request cid pin E sp es =>
     exact ⟨accept_pub ht env hn cid (tbl₀ pin) (tbl₁ pin) E sp es, hx, rfl⟩
-  | refusal cid pin E pair code => exact ⟨refuse_pub env hn cid (tbl₀ pin) (tbl₁ pin) E pair, hx, rfl⟩
+  | refusal cid pin E pair code =>
+    exact ⟨refuse_pub env hn cid (tbl₀ pin) (tbl₁ pin) E pair (code == .HISTORY_CAPACITY), hx, rfl⟩
   | pinless e =>
     cases e with
     | accept cid d E sp es => exact ⟨accept_pub ht env hn cid d d E sp es, hx, rfl⟩
-    | refuse cid d E pair code => exact ⟨refuse_pub env hn cid d d E pair, hx, rfl⟩
+    | refuse cid d E pair code =>
+      exact ⟨refuse_pub env hn cid d d E pair (code == .HISTORY_CAPACITY), hx, rfl⟩
     | receipt cid s => exact ⟨receipt_pub hn cid s, hx, rfl⟩
     | firePass =>
       obtain ⟨h1, h2⟩ := firePass_pub (r := r) (env := env) hcl hdr hn hia hib hpa hpb
@@ -2484,8 +2499,8 @@ theorem inv_frame {n n' : Node} {now : Effective} (hi : NodeInv r n now) (harm :
     exact ⟨by rw [hwc, hT, hcs]; exact h1, fun hh' => by rw [hfa, hT]; exact h2 (by rw [← hh]; exact hh')⟩
 
 theorem inv_refuse {r : Rules} {env : Env} {n : Node} {now : Effective} (hi : NodeInv r n now)
-    (cid : Nat) (d : Bool) (E : Wall) (pair : Option (Nat × Nat)) :
-    NodeInv r (refuse r env n cid d E pair) now := by
+    (cid : Nat) (d : Bool) (E : Wall) (pair : Option (Nat × Nat)) (capacity : Bool := false) :
+    NodeInv r (refuse r env n cid d E pair capacity) now := by
   apply inv_frame hi <;> try simp
   · exact hi.idsUnique
   intro c hc
@@ -2758,11 +2773,11 @@ theorem inv_holderDecision_at {r : Rules} {env : Env} {n : Node} {L : Effective}
     Effective.notAfter_trans (Effective.notAfter_latest_right _ _) hR
   have hsub : ∀ i, inSel (selIds (holderDecision r env n k)) i = false → inSel (selIds n) i = false := by
     intro i h
-    have h' : inSel ((selectIntent n.selected k (pairDuress r n k)).map (·.1)) i = false := h
+    have h' : inSel ((selectIntent n.selected k (pairDuress r n k) env.reservedSelection).map (·.1)) i = false := h
     cases hh : inSel (selIds n) i with
     | false => rfl
     | true =>
-      rw [inSel_selectIntent_of_inSel n.selected k (pairDuress r n k) i (by simpa [selIds] using hh)] at h'
+      rw [inSel_selectIntent_of_inSel n.selected k (pairDuress r n k) env.reservedSelection i (by simpa [selIds] using hh)] at h'
       exact absurd h' (by simp)
   have hsubE : ∀ {c' c : Cand}, c'.id = c.id → c'.pair = c.pair →
       selEsc r (selIds (holderDecision r env n k)) c' = false → selEsc r (selIds n) c = false := by
@@ -2790,7 +2805,7 @@ theorem inv_holderDecision_at {r : Rules} {env : Env} {n : Node} {L : Effective}
       · exact .inr (by simpa using (Bool.and_eq_true .. ▸ h : c.hot = true ∧ (pairDuress r n k) = true).1)
     · intro hs
       rw [selEsc_withWindow] at hs
-      have : (entryActs r c && (selectIntent n.selected k (pairDuress r n k)).any (·.1 == c.id)) = false := by
+      have : (entryActs r c && (selectIntent n.selected k (pairDuress r n k) env.reservedSelection).any (·.1 == c.id)) = false := by
         simpa [selEsc, selIds, inSel] using hs
       unfold withWindow
       split
@@ -2998,8 +3013,9 @@ theorem inv_step {r : Rules} (ht : r.traversal = .always) (hd : r.dynamics = .dy
       exact ⟨c, hc, h1, h2, h3, h4, h5, h6, h7, fun h => h8 ▸ h, h9⟩
   cases e with
   | refuse cid d E pair code =>
-    show NodeInv r (refuse r env w.node cid d E pair) (refuse r env w.node cid d E pair).ratchet
-    rw [refuse_ratchet]; exact inv_refuse hi cid d E pair
+    show NodeInv r (refuse r env w.node cid d E pair (code == .HISTORY_CAPACITY))
+      (refuse r env w.node cid d E pair (code == .HISTORY_CAPACITY)).ratchet
+    rw [refuse_ratchet]; exact inv_refuse hi cid d E pair (code == .HISTORY_CAPACITY)
   | accept cid d E sp es => exact inv_accept_ratchet ht hd hr hi cid d E sp es hlt hwf
   | receipt cid s =>
     simp only [step, receipt]

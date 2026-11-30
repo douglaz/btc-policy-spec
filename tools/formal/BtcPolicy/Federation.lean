@@ -337,7 +337,8 @@ def ingress (cid : Nat) : Event → Bool
   | _ => false
 
 theorem consumed_refuse (r : Rules) (env : Env) (n : Node) (c : Nat) (d : Bool) (E : Wall)
-    (p : Option (Nat × Nat)) (cid : Nat) (h : consumed (refuse r env n c d E p) cid = true) :
+    (p : Option (Nat × Nat)) (cid : Nat) {capacity : Bool}
+    (h : consumed (refuse r env n c d E p capacity) cid = true) :
     consumed n cid = true ∨ c = cid := by
   unfold refuse at h
   split at h

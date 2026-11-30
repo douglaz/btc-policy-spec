@@ -307,6 +307,9 @@ two outcomes: *in flight* — the owner is still ruling — or *derived* — nam
 senders whose alternate signatures have been resolved. A memo generation is `(signature_tag,
 expiry, deadline)`; the signature tag is the tagged hash `btc-policy/vault-node/arm-signature/v0`
 over the canonical DER of the verified coordinator signature, so hex-case aliases share one key.
+The intent's binding uses `SPN-11`'s “fixed space for two commitment ids and a presence tag”.
+Keep the gate 20a refusal outcome in the live intent so its holder decision can apply
+`DUR-10`'s “only when its Escape entry already exists or has a reserved selection slot”.
 
 **NCH-33** **Acceptance fixes lifetime once.** At the atomic nonce-acceptance transition for a
 channel-mode Spend (`SPN-14`) the node MUST compute `D = M + (E − W)` with `M` the monotonic
@@ -378,7 +381,8 @@ once no owner is ruling, executed by any store prune driver — the fire tick, i
 HTTP disconnect or timeout, a staged refusal, a receipt, a replay, an alternate signature, and
 every raw or effective wall value are NEVER retirement authority. There is no cross-lock
 release: `D` lapses. The nonce tombstone keeps `D` and, from retirement, the intent's duress
-bit, `first_seen` and optional computed pair ids. It remains a capacity entry until both wall
+bit, `first_seen` and optional bound pair ids, including those from gate 20a. The binding stays
+in the allowance charged to that same nonce under `SPN-11`. It remains a capacity entry until both wall
 expiry and `D` have ended; ordinary nonce pruning removes it only then. This metadata confers
 **no holder authority**: a retired or already committed Carrier MUST NOT become actionable
 again, admit a holder, reopen a candidate or move `D` because its metadata survives. The metadata

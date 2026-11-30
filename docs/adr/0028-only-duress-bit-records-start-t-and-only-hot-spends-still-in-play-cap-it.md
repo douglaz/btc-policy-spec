@@ -103,7 +103,7 @@ presented as a spend or as an Escape. A request refused after `SPN-23` computes 
 and before gate 25 verifies its Escape can name a resident hot spend's exact transaction as its
 Escape. In `SPN-5`'s table three refusals do so and stage: gate 21's failed prevout fetch, gate
 22's `HOT_BUDGET_EXCEEDED` and gate 24's `HOT_VELOCITY_EXCEEDED`. `DUR-10` says "A refused intent
-with computed ids MUST perform the same insertion", so the hot spend's id entered
+with computed ids MUST perform the applicable insertion", so the hot spend's id entered
 `selected_escapes`, and the window write and the release gate applied to any candidate carrying its
 id. Gate 29 is
 not such a route: gate 25 precedes it, and `SPN-27` says the Escape's verification runs "with

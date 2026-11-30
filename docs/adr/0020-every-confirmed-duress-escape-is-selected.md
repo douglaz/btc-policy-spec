@@ -26,8 +26,11 @@ within them.
 
 ## Decisions
 
-**1. The Armed overlay keeps the selected ids.** `DUR-10` says "Every holder decision whose
-intent names a pair adds that pair's Escape id". Release enumerates resident Escape-role
+**1. The Armed overlay keeps the selected ids.** `DUR-10` adds the pair's Escape id at the
+holder decision. The gate 20a narrowing (`bps-2egj`, comment 370) applies “only when its
+Escape entry already exists or has a reserved selection slot”. At exhaustion an unreserved
+Escape can stay unselected even though the refused intent still carries the spend mark.
+Release enumerates resident Escape-role
 candidates. The permanent accounting history keeps checked material independently of that
 registry. `DUR-22` owns the per-target compatibility filter, the never-exposed retirement
 mask and the counting restoration for a matching claw-back. Neither accounting exclusion nor

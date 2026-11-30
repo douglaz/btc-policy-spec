@@ -251,12 +251,13 @@ derives it from the request positions.
 
 ### Refused Carriers
 
-`DUR-4` owns pair availability: "its two commitment ids once `SPN-23` has computed them; an
-intent refused before then names no pair". No earlier decoding or gate reordering is introduced.
+`DUR-4` owns pair availability: "its two commitment ids once `SPN-23` has computed or exactly
+matched them". No earlier decoding or gate reordering is introduced.
 `DUR-5` owns opening authority: "A refused Carrier MUST NOT open any candidate". It preserves
 `DUR-4`'s "the duress bit MUST be set for a refused-but-staged duress request just as for an
-accepted one" and "Ingress never arms". Selection follows `DUR-10`: "Every holder decision
-whose intent names a pair". An unbound intent carries no fabricated selection id.
+accepted one" and "Ingress never arms". Selection follows `DUR-10`, including gate 20a's "only
+when its Escape entry already exists or has a reserved selection slot". An unbound intent
+carries no fabricated selection id.
 
 The kernel represents refused staging as ingress, and stores optional binding and local
 acceptance separately from the intent's duress bit. `Kernel.refused_receipt_preserves_opening`
@@ -377,8 +378,9 @@ retained candidates from new births, and `Kernel.ids_nodup_step` carries registr
 `Silence.inv_sysStep` preserves the invariant through the composed transition, including budget
 refusal. Its window bound applies to the candidates a selected entry acts on, those registered
 in the Escape role (`ADR-0028` decision 5), with opening authority: `DUR-10`
-says "Every holder decision whose intent names a pair", while `DUR-5` says "A refused Carrier
-MUST NOT open any candidate". Selection therefore implies neither residency nor opening.
+allows gate 20a selection "only when its Escape entry already exists or has a reserved selection
+slot", while `DUR-5` says "A refused Carrier MUST NOT open any candidate". Selection therefore
+implies neither residency nor opening.
 A later registration can create a closed selected Escape; its holder decision installs the
 window when it opens it.
 

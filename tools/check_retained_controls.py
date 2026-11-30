@@ -41,6 +41,17 @@ CONTROLS = {
         "RetainedRelease", "currentFinalizationRank", "FinalizationRank", "eligible", "held",
         ("journal_eligible_quorum_drives_rank",),
     ),
+    "history-capacity": (
+        "RetainedRelease", "currentCapacityBinding", "CapacityBinding", "paired", "unbound",
+        (
+            "cached_spend_refusal_binds_incoming_escape",
+            "history_capacity_stages_bound_refusal",
+            "history_capacity_preserves_exact_spend_replay",
+            "history_capacity_mark_freezes_at_exact_normal_replay",
+            "history_capacity_selection_requires_entry_or_slot",
+            "history_capacity_tombstone_keeps_bound_ids",
+        ),
+    ),
 }
 EXHIBIT = "BtcPolicy/Exhibits/EscapeAccounting.lean"
 DECLARATION = re.compile(

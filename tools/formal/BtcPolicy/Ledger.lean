@@ -592,8 +592,8 @@ theorem holds_of_mem {l : Ledger} {row : Res} (h : row ∈ l) : holds l row.cid 
 /-- A staged refusal's Carrier is never an accepted one: whatever `refuse` adds, it adds
 unaccepted. -/
 theorem refuse_accepted {r : Rules} {env : Env} {n : Node} {cid : Nat} {d : Bool} {E : Wall}
-    {pair : Option (Nat × Nat)} {c : Nat}
-    (h : (refuse r env n cid d E pair).carriers.any (fun k => k.cid == c && k.accepted) = true) :
+    {pair : Option (Nat × Nat)} {capacity : Bool} {c : Nat}
+    (h : (refuse r env n cid d E pair capacity).carriers.any (fun k => k.cid == c && k.accepted) = true) :
     n.carriers.any (·.cid == c) = true := by
   have sub : n.carriers.any (fun k => k.cid == c && k.accepted) = true → n.carriers.any (·.cid == c) = true := by
     intro h'

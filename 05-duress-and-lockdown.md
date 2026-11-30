@@ -130,8 +130,10 @@ SpendRequest under either PIN, keyed by the Carrier identity, holding: the set o
 until staged), whether it is ready to propagate, whether its owner is still ruling, its duress bit
 (monotonic OR with the constant-time-selected verdict), `first_seen`, its signed expiry `E` and
 its monotonic deadline `D` (`NCH-33`), and whether it is committed and locally accepted. The intent
-also holds its two commitment ids once `SPN-23` has computed them; an intent refused before then
-names no pair. The intent write MUST run before the PIN attempt budget is charged, so a
+also holds its two commitment ids once `SPN-23` has computed or exactly matched them, using
+`SPN-11`'s “fixed space for two commitment ids and a presence tag”. Gate 20a uses
+`SPN-23`'s “stage and propagate the bound refused intent”. An intent refused before then names no
+pair. The intent write MUST run before the PIN attempt budget is charged, so a
 locked-out node records a valid duress intent; the duress bit MUST be set for a refused-but-staged
 duress request just as for an accepted one. **Ingress never arms.** The cover overlay of `DUR-10` is rewritten under both
 PINs with `arm = false`.
@@ -147,11 +149,12 @@ under both PINs. An unbound intent uses only its own duress bit; absent bindings
 unbound intents. Apply this same bit to `sweep_active`, the selected Escape insertion and the
 hot-candidate freeze. Only for a Carrier this node accepted, or replayed as accepted under
 `SPN-23`, set `holder_quorum_reached` on both members of its pair, which opens their release
-gate; if the intent names a pair, add that pair's Escape to `selected_escapes` with the pair's
-duress bit (`DUR-10`); then retire the Carrier (`NCH-40`). A refused Carrier MUST NOT open any
-candidate. A history-capacity refusal before commitment computation leaves the intent unbound.
-Its holder decision MUST still perform the arm write, the scan over every hot
-candidate, and the applicable set and window work under both PINs. A normal holder decision
+gate. Apply `DUR-10`'s Escape selection with the pair duress bit, then retire the Carrier
+(`NCH-40`). A refused Carrier MUST NOT open any candidate. A gate 20a refusal binds under
+`SPN-23`'s “Binding despite history refusal” rule. Its bound spend id participates in the same
+pair duress bit even if its own holder decision has yet to run. Its decision MUST perform the
+arm write, scan every Hot candidate, and do the applicable set and window work under both PINs.
+A normal holder decision
 performs the identical scan, overlay write, applicable set insertion and window refresh as its
 duress twin with the same local acceptance and pair-binding outcome. The result separates
 `committed` (pin-uniform, the only thing production may consume) from `armed` (duress-only, never
@@ -297,9 +300,15 @@ observable as due-but-unfrozen.
 **DUR-10** The **Armed overlay** holds: `active`, the deadline `fire_at` (`T`), `sweep_active`,
 the set `selected_escapes` of Escape commitment ids, and `combine_slack_secs`. `active` has
 exactly one writer — the holder decision with `arm = true` — and once set it is never cleared.
-**Every** holder decision whose intent names a pair adds that pair's Escape id to
+Subject to the gate 20a exception below, every holder decision whose intent names a pair adds
+that pair's Escape id to
 `selected_escapes` together with the pair duress bit (`DUR-5`), under either PIN, in identical
-work. Selection keeps every admitted id. The release enumeration uses resident Escape-role
+work. For a gate 20a refusal, set the selection only when its Escape entry already exists or
+has a reserved selection slot. Under both PINs perform the same slot check and the same update
+for the same slot state. This decision MUST NOT allocate new retained-history capacity. A
+refused request at exhaustion can therefore leave an Escape with no reserved slot unselected.
+The spend mark, freeze, deadline and existing window refresh still apply.
+Selection keeps every admitted id. The release enumeration uses resident Escape-role
 candidates, and accounting uses the separate retained records of `DUR-22`. At the first local
 authorization of an automatic Escape partial, the node MUST fix its accounting cohort to the
 selected Escapes with complete checked material records at that instant. Selection of an id from
@@ -307,7 +316,7 @@ a refused intent, by itself, supplies no accounting record. A record materialize
 retained accounting under `DUR-22`, with first-cohort membership fixed. An intent
 refused before commitment computation has no Escape id to insert; that absence MUST NOT suppress its duress arm,
 hot-candidate freeze, deadline computation or the refresh of existing selected windows. A
-refused intent with computed ids MUST perform the same insertion without opening any candidate
+refused intent with computed ids MUST perform the applicable insertion without opening any candidate
 (`DUR-5`: "A refused Carrier MUST NOT open any candidate"). Entries are keyed by Escape commitment
 id alone; when two Carriers name the same Escape, the entry's duress bit becomes the OR of its
 old value and the newly inserted pair bit, so a normal-PIN replay can never clear a duress authorization,
@@ -317,7 +326,7 @@ the whole node by a holder decision with `arm = true`. It cannot by itself disti
 pair from an unrelated unmarked pair. An entry whose duress bit remains clear therefore sits in
 the set present and never released. A normal-PIN holder decision can insert a set bit through
 `DUR-5`'s "pair duress bit", inherited over the "same **spend commitment**", into the Escape id
-named by its own intent. This insertion also applies when that intent connects the spend of one
+named by its own intent. Subject to the gate 20a exception, this insertion also applies when that intent connects the spend of one
 registered pair to the already-open Escape of another and registration is refused; the stored
 pair identities do not isolate selection. `DUR-5`'s "A refused Carrier MUST NOT open any
 candidate" preserves the existing opening bits. Node-wide `sweep_active` alone grants no
@@ -339,8 +348,8 @@ re-authorized on its own (`DUR-20`–`DUR-31`): a node releases its partial on e
 fire-time checks pass. Nodes therefore need not agree on which Escape fires and
 are not asked to. Several distinct duress Carriers — a retry after a timeout, a re-composed
 spend — each carry their own Escape and reach nodes in different orders, and with a single
-selector honest nodes could split 2/2/1 on 3-of-5 so that nothing reached `t`. Selecting every
-holder-confirmed Escape gives each one an opportunity to finalize if it reaches `DUR-28`'s
+selector honest nodes could split 2/2/1 on 3-of-5 so that nothing reached `t`. Selecting eligible
+holder-confirmed Escapes gives each one an opportunity to finalize if it reaches `DUR-28`'s
 "`≥ t` distinct eligible signers on every input" and passes its own gates. `DUR-29` says
 "The finalized rung MUST pass package assembly and the backend's mempool-acceptance test".
 `CHN-14` requires an Escape to "pay every destination output to the escape descriptor".
@@ -492,7 +501,8 @@ the remaining censorship residual is `DUR-34`.
 naming the same spend commitment whose own duress bit is set, among this intent, every resident
 intent and every retained nonce tombstone (`NCH-40`). The pass visits every such record under
 **both** PINs, and a record's own duress bit masks only its contribution, by constant-time
-selection; the pair duress bit (`DUR-5`) still ORs every record. A decision with no duress-bit
+selection; the pair duress bit (`DUR-5`) still ORs every record. The visit includes the bound
+spend id of a gate 20a refusal under `SPN-23`'s “Binding despite history refusal”. A decision with no duress-bit
 record starts at the seed. An unbound intent reads only its own record: the seed, lowered to its
 own `first_seen` if its own duress bit is set. Each `first_seen` is the INGRESS-hold effective time at
 which the nonce was consumed, never the commit-hold time, so that slow or selective delivery
@@ -1240,8 +1250,9 @@ user-authored and user-destined, so the attacker reaches funds only if they also
 wallet's keys. Admission remains metered, but `POL-20` states: "The Hot budget provides an
 **acceptance-time admission bound**, not a rolling completion-loss bound." Gate 8's early
 PIN-independent nonce-log capacity refusal consumes, retains, signs and relays nothing.
-Gate 20a's history capacity refusal follows `SPN-23`: "with the nonce consumed, stage and
-propagate the unbound intent". A delivery-horizon refusal keeps the
+Gate 20a's history capacity refusal uses `SPN-23`'s “stage and propagate the bound refused
+intent”, so a later holder decision naming the same spend can inherit its mark. A
+delivery-horizon refusal keeps the
 nonce tombstone and the relay record and follows the gate-specific staging rules `SPN-9` owns —
 signing no partial on either path, creating no intent only at gate 10; neither contributes a
 coerced partial. Only a true total drop, or sustained admission censorship, leaves the previously admitted

@@ -272,6 +272,8 @@ _Avoid_: confirmer, acker, voter
 The same-shaped per-Carrier record every SpendRequest writes at ingress under either PIN
 (`DUR-4`); separate Carriers over one pair retain separate intents. What a holder decision reads
 from it is `DUR-5`'s and `DUR-13`'s; what retirement keeps of it is `NCH-40`'s.
+Gate 20a uses `SPN-23`'s “stage and propagate the bound refused intent”. Its Escape selection
+uses the reserved-slot rule in `DUR-10`.
 _Avoid_: arm, schedule, duress flag
 
 **Pair duress bit**:

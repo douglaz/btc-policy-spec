@@ -1373,23 +1373,181 @@ theorem cached_spend_refusal_binds_incoming_escape :
       usage := { records := 4096, bytes := historyByteCap - 1 } }
     let bound := RetainedRelease.bindCachedRefusal room old second 0 (fun _ => 13)
     let h : History := { room with usage := { room.usage with bytes := historyByteCap } }
-    bound.2 = .refused (8, 13) 42 ∧ bound.1.selected = [] ∧ bound.1.reservedIds = [13] ∧
+    bound.2 = .refused (8, 13) 42 ∧ bound.1.selected = [] ∧ bound.1.reservedSelection = [13] ∧
     bound.1.usage.records = room.usage.records ∧ bound.1.records = room.records ∧
     bound.1.pendingRecords = room.pendingRecords ∧ bound.1.usage.bytes = historyByteCap ∧
     RetainedRelease.bindCachedRefusal bound.1 old second 0 (fun _ => 99) = bound ∧
     (RetainedRelease.bindCachedRefusal bound.1 old { second with context := { context with expiry := 201 } }
-      0 (fun _ => 99)).2 = .unboundCapacity ∧
+      0 (fun _ => 99)).2 = .capacity (some (8, 99)) ∧
     (RetainedRelease.bindCachedRefusal bound.1 { old with key := { spend with psbt := [9] } }
-      second 0 (fun _ => 99)).2 = .unboundCapacity ∧
+      second 0 (fun _ => 99)).2 = .capacity (some (8, 99)) ∧
     (RetainedRelease.bindCachedRefusal bound.1 old { second with psbt := [3] } 0 (fun _ => 99)).2 =
-      .unboundCapacity ∧
+      .capacity (some (8, 99)) ∧
     (RetainedRelease.bindCachedRefusal h old first 0 (fun _ => 13)).2 = .refused (8, 9) 42 ∧
     (RetainedRelease.bindCachedRefusal room { old with escapeBinding := none } first 0 (fun _ => 13)).2 =
       .refused (8, 13) 42 ∧
-    (RetainedRelease.bindCachedRefusal h old second 0 (fun _ => 13)).2 = .unboundCapacity ∧
-    (RetainedRelease.bindCachedRefusal h old second 0 (fun _ => 13)).1 = h ∧
+    RetainedRelease.bindCachedRefusal h old second 0 (fun _ => 13) =
+      (h, .capacity (some (8, 13))) ∧
     (RetainedRelease.bindCachedRefusal h { old with escapeBinding := none } first 0 (fun _ => 13)).2 =
-      .unboundCapacity := by decide
+      .capacity (some (8, 13)) := by decide
+
+section SpendCapacity
+open Kernel.RegistrationCases (A c1 e1 envAt)
+open RetainedRelease (AcceptedSpend SpendKey spendAdmission receipt)
+
+private def capacityCfg : Lifetime.Cfg :=
+  ⟨Lifetime.current, guards, ledgerCfg, Kernel.current, BtcPolicy.Exhibits.Ingress.ctx0⟩
+
+private def capacitySpend := { c1 with fireAt := some (Wall.sample 160) }
+
+private def capacityMember (f : Family) (id : Nat) : FreshMember :=
+  ⟨f.freshMaterial, [], {}, fun _ => id⟩
+
+private def capacityKey : SpendKey :=
+  let context : CommitmentContext := ⟨List.replicate 32 1, 200, 1⟩
+  ⟨⟨context, [1]⟩, ⟨context, [2]⟩, []⟩
+
+private def fullSpendHistory : History :=
+  { usage := { records := 4096, bytes := historyByteCap }
+    records := [oldFamily]
+    reserved := [oldVariant.row oldCand.id 1 0]
+    reservedIds := [e1.id] }
+
+private def capacityStart : Lifetime.St :=
+  let cfg := capacityCfg
+  let st : Lifetime.St := { sys := ⟨⟨{ A with duressDelay := 30 }, []⟩, []⟩ }
+  let accepted := Lifetime.step cfg st
+    (.kernel (envAt 50 5) (.accept 10 false e1.expiry capacitySpend e1))
+  Lifetime.step cfg accepted (.claim 11)
+
+private def capacityAttempt (h : History) (key : SpendKey) (accepted : List AcceptedSpend) :=
+  spendAdmission h key accepted []
+    (capacityMember oldFamily capacitySpend.id) (capacityMember newFamily e1.id) [] 0
+
+private def firstAccepted : AcceptedSpend :=
+  ⟨capacityKey, (capacitySpend.id, e1.id),
+    .accepted capacitySpend.id (envAt 50 5).eff capacitySpend.fireAt⟩
+
+private def capacityExit (a : RetainedRelease.SpendAdmission) (d : Bool) :=
+  a.stageCapacity capacityCfg (envAt 60 15) capacityStart 11 11 d e1.expiry
+
+/-- A fresh bytes miss with the same canonical ids consumes its own nonce in the kernel
+projection, ends the marker and leaves previous retained and live authority in place. -/
+@[req "SPN-23"]
+theorem history_capacity_stages_bound_refusal :
+    let key := { capacityKey with spend := { capacityKey.spend with psbt := [3] } }
+    let (h, a) := capacityAttempt fullSpendHistory key [firstAccepted]
+    h = fullSpendHistory ∧
+    [false, true].all (fun d => (capacityExit a d).any fun (st, answer) =>
+      let n := st.sys.world.node
+      answer == .refusal .HISTORY_CAPACITY "retained_history_capacity" &&
+      st.inFlight.isEmpty && n.cands == capacityStart.sys.world.node.cands &&
+      n.pendingLog == capacityStart.sys.world.node.pendingLog &&
+      n.selected == capacityStart.sys.world.node.selected && !n.armed &&
+      st.sys.led == capacityStart.sys.led &&
+      st.sys.world.exposure == capacityStart.sys.world.exposure &&
+      n.carriers.any (fun k => k.cid == 11 && k.duress == d && !k.accepted && !k.mayOpen &&
+        k.historyCapacity && k.firstSeen == (envAt 60 15).eff &&
+        k.pair == some (capacitySpend.id, e1.id))) = true := by decide
+
+/-- Gates 19 and 20 reuse their own earlier answers at capacity. A changed Escape, ordered
+rung bytes or Spend context misses the corresponding exact key. -/
+@[req "SPN-23"]
+theorem history_capacity_preserves_exact_spend_replay :
+    let h := fullSpendHistory
+    let old : RetainedRelease.CachedSpendRefusal :=
+      ⟨7, capacityKey.spend, some (capacityKey.escape, 8), 42⟩
+    let changed := { capacityKey with escape := { capacityKey.escape with psbt := [4] } }
+    let changedContext := { changed with
+      spend := { changed.spend with context := { changed.spend.context with expiry := 201 } } }
+    let run := fun key accepted refusals => spendAdmission h key accepted refusals
+      (capacityMember oldFamily 99) (capacityMember newFamily 13) [] 0
+    let failed := run changed [firstAccepted] [old]
+    run capacityKey [firstAccepted] [old] = (h, .acceptedReplay firstAccepted.pair firstAccepted.response) ∧
+    run capacityKey [] [old] = (h, .refusedReplay (7, 8) 42) ∧
+    failed = (h, .capacity (some (7, 13))) ∧
+    [false, true].all (fun d => (capacityExit failed.2 d).any fun (st, reply) =>
+      reply == .refusal .HISTORY_CAPACITY "retained_history_capacity" &&
+      st.sys.world.node.carriers.any (fun k =>
+        k.cid == 11 && k.duress == d && k.pair == some (7, 13) && k.historyCapacity)) = true ∧
+    run { capacityKey with rungs := [[5]] } [firstAccepted] [] = (h, .capacity (some (99, 13))) ∧
+    run changedContext [firstAccepted] [old] = (h, .capacity (some (99, 13))) := by decide
+
+/-- The earlier pair remains closed until the exact normal replay's holder decision. The
+capacity Carrier is still awaiting its own receipt when the normal replay inherits its mark. -/
+@[req "DUR-5"]
+theorem history_capacity_mark_freezes_at_exact_normal_replay :
+    let key := { capacityKey with spend := { capacityKey.spend with psbt := [3] } }
+    let (h, a) := capacityAttempt fullSpendHistory key [firstAccepted]
+    let replayAt := envAt 70 25
+    let replay := fun (st : Lifetime.St) =>
+      match (capacityAttempt h capacityKey [firstAccepted]).2 with
+      | .acceptedReplay (sp, es) _ =>
+        Lifetime.step capacityCfg st
+          (.kernel replayAt (.accept 12 false e1.expiry { capacitySpend with id := sp } { e1 with id := es }))
+      | _ => st
+    [false, true].all (fun d => (capacityExit a d).any fun (st, _) =>
+      let repeated := replay st
+      let before := repeated.sys.world.node
+      let decided := receipt guards ledgerCfg Kernel.current (envAt 71 26)
+        { live := repeated.sys, history := h } 12 1
+      let after := decided.live.world.node
+      let due := (Kernel.step Kernel.current (envAt 160 115) decided.live.world .firePass).2
+      !before.armed && before.cands.all (fun c => !c.quorum) &&
+      after.carriers.any (·.cid == 11) && after.armed == d &&
+      after.cands.all (fun c => c.quorum && c.frozen == (d && c.hot)) &&
+      after.selected == [(e1.id, d)] &&
+      after.T == Wall.sample (if d then 90 else 101) &&
+      (due.any fun effect => effect == .queuePartial (Kernel.sighash capacitySpend.tx 0) 0 true capacitySpend.id) ==
+        !d) = true := by decide
+
+/-- Selection reads the entry and reservation at decision time. A reservation added after
+staging suffices. An id reserved only for another history obligation does not. -/
+@[req "DUR-10"]
+theorem history_capacity_selection_requires_entry_or_slot :
+    let h := { fullSpendHistory with usage := { records := 4096 } }
+    let (_, a) := capacityAttempt h capacityKey []
+    let reserved := (prepareBinding h 1 (fun _ => e1.id)).map (·.1)
+    let decideAt := fun (st : Lifetime.St) (h : History) (ids : List (Nat × Bool)) =>
+      let live := { st.sys with world := { st.sys.world with node := { st.sys.world.node with selected := ids } } }
+      receipt guards ledgerCfg Kernel.current (envAt 61 16) { live, history := h } 11 1
+    [false, true].all (fun d => (capacityExit a d).any fun (st, _) =>
+      let absent := decideAt st h []
+      let existing := decideAt st h [(e1.id, false)]
+      let noOpening := fun (s : RetainedRelease.State) =>
+        let n := s.live.world.node
+        n.cands.all (fun c => !c.quorum && c.frozen == (d && c.hot)) && n.armed == d &&
+        s.history.records == h.records && s.history.reserved == h.reserved &&
+        s.live.world.exposure == st.sys.world.exposure
+      noOpening absent && noOpening existing &&
+      absent.live.world.node.selected.isEmpty && absent.history == h &&
+      existing.live.world.node.selected == [(e1.id, d)] &&
+      reserved.any (fun paid =>
+        let selected := decideAt st paid []
+        noOpening selected && selected.live.world.node.selected == [(e1.id, d)] &&
+        selected.history.selected == [e1.id] && selected.history.usage == paid.usage)) = true := by decide
+
+/-- The completed refusal and a deadline retirement retain the same binding for inheritance.
+Neither tombstone processes a receipt, and both clocks must lapse before collection. -/
+@[req "NCH-40"]
+theorem history_capacity_tombstone_keeps_bound_ids :
+    let (_, a) := capacityAttempt fullSpendHistory capacityKey []
+    (capacityExit a true).any (fun (st, _) =>
+      let r := Kernel.current
+      let n := st.sys.world.node
+      let decided := Kernel.receipt r (envAt 61 16) n 11 1
+      let retired := Kernel.tick r (envAt 100 155) n
+      let get := fun (n : Kernel.Node) => n.tombstones.find? (·.cid == 11)
+      (get decided).any (fun k => k.duress && k.D == Clocks.Mono.sample 155 &&
+        k.firstSeen == (envAt 60 15).eff && k.pair == some (capacitySpend.id, e1.id)) &&
+      get retired == get decided && !retired.armed &&
+      Kernel.receipt r (envAt 101 156) retired 11 1 == retired &&
+      Kernel.receipt r (envAt 62 17) decided 11 1 == decided &&
+      get (Kernel.tick r (envAt 199 155) decided) == get decided &&
+      get (Kernel.tick r (envAt 200 154) decided) == get decided &&
+      (get (Kernel.tick r (envAt 200 155) decided)).isNone) = true := by decide
+
+end SpendCapacity
 
 @[req "SPN-50"]
 theorem full_history_keeps_earlier_refusal_and_exact_clawback_replay :

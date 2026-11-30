@@ -217,6 +217,8 @@ def withinHistory (use : Footprint) : Bool :=
 structure History where
   selected : List Nat := []
   reservedIds : List Nat := []
+  /-- Escape ids with a paid selection slot. A spend id reservation alone is insufficient. -/
+  reservedSelection : List Nat := []
   pendingRecords : List (Nat × Footprint) := []
   /-- Exact incoming Escape bindings retained under the matched Spend refusal's context. -/
   refusalBindings : List RefusalBinding := []
@@ -290,11 +292,15 @@ private def reserveId (h : History) (fresh : Unit → Nat) : History × Nat :=
   let id := fresh ()
   ({ h with reservedIds := (h.reservedIds ++ [id]).eraseDups }, id)
 
+private def reserveSelectionId (h : History) (fresh : Unit → Nat) : History × Nat :=
+  let (h, id) := reserveId h fresh
+  ({ h with reservedSelection := (h.reservedSelection ++ [id]).eraseDups }, id)
+
 /-- Cached Spend refusal already has its evaluation result. Reserve only the incoming
-Escape binding before computing its id. -/
+Escape binding and selection slot before computing its id for retained history. -/
 @[req "SPN-23"]
 def prepareBinding (h : History) (bytes : Nat) (fresh : Unit → Nat) : Option (History × Nat) :=
-  (reserve h [] [] { bytes := max 1 bytes }).map (reserveId · fresh)
+  (reserve h [] [] { bytes := max 1 bytes }).map (reserveSelectionId · fresh)
 
 structure FreshMaterial where
   claims : List Coin
@@ -329,7 +335,7 @@ def prepareFresh (h : History) (m : FreshMaterial) (rows : List (Nat → Partial
     (masks : List Shape) (cost : Footprint) (fresh : Unit → Nat) : Option (History × Nat) :=
   let charged := freshCharge m rows.length masks cost
   (reserveFresh h masks charged).map fun reserved =>
-    let (bound, id) := reserveId reserved fresh
+    let (bound, id) := reserveSelectionId reserved fresh
     ({ bindFreshRows bound id rows with pendingRecords := bound.pendingRecords ++ [(id, charged)] }, id)
 
 @[req "SPN-23"]
@@ -339,17 +345,18 @@ theorem fresh_capacity_refuses (h : History) (m : FreshMaterial) (rows : List (N
     (full : withinHistory (h.usage.add (freshCharge m rows.length masks cost)) = false) :
     prepareFresh h m rows masks cost fresh = none := by simp [prepareFresh, reserveFresh, reserve, full]
 
-/-- A decoded member's complete storage bound and the deferred bindings for its commitment
-and exact journal rows. The Escape member's variants include its ladder. -/
+/-- A decoded member's complete storage bound and the deferred bindings for its canonical
+`CHN-24` commitment and exact journal rows. The Escape member's variants include its ladder. -/
 structure FreshMember where
   material : FreshMaterial
   rows : List (Nat → Partial)
   cost : Footprint
   commitment : Unit → Nat
 
-/-- Reserve both decoded members in a single admission before either id is computed.
+/-- Reserve both decoded members in a single admission before binding either id to history.
 Both contribute journal, byte, variant and lineage obligations. The Escape owns the accounting
-record and its input references. Equal bindings still go to the ordered ingress gates. -/
+record, its input references and the selection slot. Equal bindings still go to the ordered
+ingress gates. -/
 @[req "SPN-23"]
 def prepareFreshPair (h : History) (spend escape : FreshMember) (masks : List Shape) :
     Option (History × (Nat × Nat)) := do
@@ -357,7 +364,7 @@ def prepareFreshPair (h : History) (spend escape : FreshMember) (masks : List Sh
   let escapeCost := memberCharge escape.material escape.rows.length 1 masks escape.cost
   let reserved ← reserveFresh h masks (spendCost.add escapeCost)
   let (withSpend, sp) := reserveId reserved spend.commitment
-  let (bound, es) := reserveId withSpend escape.commitment
+  let (bound, es) := reserveSelectionId withSpend escape.commitment
   let exact := bindFreshRows (bindFreshRows bound sp spend.rows) es escape.rows
   some ({ exact with pendingRecords := exact.pendingRecords ++ [(es, escapeCost)] }, (sp, es))
 

@@ -1308,6 +1308,14 @@ jobs:
           cp -r . "$tmp/repo"
           $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" finalization-rank
 
+      - name: Prove history refusals preserve their pair binding
+        if: matrix.shard == 13
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+          cp -r . "$tmp/repo"
+          $SHELL_CMD python3 -I "$tmp/repo/tools/check_retained_controls.py" history-capacity
+
       - name: Prove the Lean build rejects a denominator that excludes a spent external deposit (F59)
         if: matrix.shard == 6
         run: |

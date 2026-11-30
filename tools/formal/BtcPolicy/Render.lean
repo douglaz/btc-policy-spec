@@ -85,14 +85,13 @@ def adr0014Timeline : Region :=
 
 /-! ## `SPN-5`'s gate table: the three decided columns -/
 
-/-- A `match` region: the `#` column is the key, the gate and refusal columns are prose the
-declaration does not emit (left empty here, so nothing in them is compared), and the three
-columns `Gates.rows` decides are backticked so the gate compares them cell by cell. -/
+/-- A `match` region: the `#` column is the key. `Gates.rows` supplies the three decided
+columns and the check and refusal text for gate 20a. Backticked values are compared cell by cell. -/
 @[req "SPN-5"]
 def spn5Gates : Region :=
   { decl := "BtcPolicy.Render.spn5Gates", kind := "match", home := "SPN-5",
     text := "\n".intercalate (Gates.rows.map fun row =>
-      s!"| {row.label} |  |  | {Gates.nonceCell row.nonce} | {Gates.propagatesCell row.propagates} | {Gates.stagesCell row.stages} |") }
+      s!"| {row.label} | {row.check} | {row.refusal} | {Gates.nonceCell row.nonce} | {Gates.propagatesCell row.propagates} | {Gates.stagesCell row.stages} |") }
 
 /-! ## `ADR-0023`'s published trace exhibit -/
 

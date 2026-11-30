@@ -434,7 +434,7 @@ theorem earlier_normal (self : Nat) (hs : self = 1 ∨ self = 2) :
     envAt 21 21, Event.receipt 10 4), ?_, 10, 4,
     ((run current (initial self) (oldNormal.take 2)).1.node.carriers[0]?).getD
       ⟨10, false, [3], Wall.sample 900, Mono.sample 900, (envAt 10 10).eff,
-        some (1, 2), true, true⟩,
+        some (1, 2), true, true, false⟩,
     ((run current (initial self) (oldNormal.take 2)).1.node.cands[0]?).getD oldSpend, ?_⟩
   · rcases hs with rfl | rfl <;> decide +kernel
   · rcases hs with rfl | rfl <;> decide +kernel
