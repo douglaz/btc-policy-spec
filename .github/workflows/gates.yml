@@ -2691,13 +2691,18 @@ jobs:
           if $SHELL_CMD lake build > build.log 2>&1; then
             echo "::error::lake build passed with the acceptance response reading the Carrier nonce instead of the spend commitment id"
             exit 1
+          else
+            test "$?" -eq 1
           fi
           grep -A3 '^error: BtcPolicy/' build.log
+          $SHELL_CMD python3 -I ../check_retained_controls.py --check-log build.log \
+            frozen_and_ordinary_cleanup_agree_before_T
           $SHELL_CMD python3 - <<'PYTHON'
           import re
           from collections import Counter
           from pathlib import Path
           errors = re.findall(r"^error: BtcPolicy/([^:]+):(\d+):", Path("build.log").read_text(), re.M)
+          errors = [(file, line) for file, line in errors if file != "Exhibits/EscapeAccounting.lean"]
           assert len(errors) == 10, errors
           assert all(file in ("Exhibits/Ingress.lean", "Exhibits/Registration.lean", "Exhibits/TwoRun.lean") for file, _ in errors), errors
           lines = {f: Path("BtcPolicy/" + f).read_text().splitlines() for f in ("Exhibits/Ingress.lean", "Exhibits/Registration.lean", "Exhibits/TwoRun.lean")}
@@ -2715,7 +2720,7 @@ jobs:
               "removal_difference_outside_sticky_horizon": 1,
               "fed_duress_refund_leaks": 1,
           }, names
-          print("SPN-34's response carrying the Carrier nonce instead of the spend commitment id: exactly 10 errors, all in Exhibits/{Ingress,Registration,TwoRun}.lean, in the intended exhibits")
+          print("SPN-34's response carrying the Carrier nonce instead of the spend commitment id: one ordinary-cleanup exhibit failure and exactly the 10 intended earlier errors")
           PYTHON
 
       - name: Prove the Lean build rejects a holder decision that writes the computed T on an armed node (DUR-13)
@@ -3812,6 +3817,7 @@ jobs:
           for file, name in [("Admission.lean", "mem_kept"),
                              ("Ledger.lean", "retained_outside_prune_and_admission"),
                              ("Lifetime.lean", "hold_refusal_keeps_rows"),
+                             ("RetainedRelease.lean", "protected_prune_keeps_frozen"),
                              ("TxAccounting.lean", "proj_step")]:
               path = Path("BtcPolicy") / file
               text = path.read_text()
@@ -3828,6 +3834,8 @@ jobs:
           if $SHELL_CMD lake build > build.log 2>&1; then
             echo "::error::lake build passed with the Hot ledger release kept at a refused admission"
             exit 1
+          else
+            test "$?" -eq 1
           fi
           grep -A3 '^error: BtcPolicy/' build.log
           $SHELL_CMD python3 - <<'PYTHON'
@@ -3883,13 +3891,18 @@ jobs:
           if $SHELL_CMD lake build > build.log 2>&1; then
             echo "::error::lake build passed with a Hot ledger row dropped at an accepted hot admission"
             exit 1
+          else
+            test "$?" -eq 1
           fi
           grep -A3 '^error: BtcPolicy/' build.log
+          $SHELL_CMD python3 -I ../check_retained_controls.py --check-log build.log \
+            frozen_and_ordinary_cleanup_agree_before_T frozen_and_ordinary_receipts_agree_before_T
           $SHELL_CMD python3 - <<'PYTHON'
           import re
           from collections import Counter
           from pathlib import Path
           errors = re.findall(r"^error: BtcPolicy/([^:]+):(\d+):", Path("build.log").read_text(), re.M)
+          errors = [(file, line) for file, line in errors if file != "Exhibits/EscapeAccounting.lean"]
           assert len(errors) == 16, errors
           assert all(file in ("Exhibits/Admission.lean", "Exhibits/Ingress.lean", "Exhibits/Lifecycle.lean", "Exhibits/ReleaseKernel.lean") for file, _ in errors), errors
           lines = {f: Path("BtcPolicy/" + f).read_text().splitlines() for f in ("Exhibits/Admission.lean", "Exhibits/Ingress.lean", "Exhibits/Lifecycle.lean", "Exhibits/ReleaseKernel.lean")}
@@ -3912,7 +3925,7 @@ jobs:
               "exposed_reservation_stands": 1,
               "split_clock_refunds_later": 1,
           }, names
-          print("a Hot ledger row dropped at an accepted hot admission: exactly 16 errors, all in Exhibits/{Admission,Ingress,Lifecycle,ReleaseKernel}.lean, in the intended exhibits")
+          print("a Hot ledger row dropped at an accepted hot admission: two ordinary-cleanup exhibit failures and exactly the 16 intended earlier errors")
           PYTHON
 
       - name: Prove the Lean build rejects a Hot ledger row re-timed at exposure (SPN-33)
@@ -4101,13 +4114,18 @@ jobs:
           if $SHELL_CMD lake build > build.log 2>&1; then
             echo "::error::lake build passed with a Hot ledger exposure bit cleared once its candidate is gone"
             exit 1
+          else
+            test "$?" -eq 1
           fi
           grep -A3 '^error: BtcPolicy/' build.log
+          $SHELL_CMD python3 -I ../check_retained_controls.py --check-log build.log \
+            fresh_clawback_prunes_selected_pair_before_verification
           $SHELL_CMD python3 - <<'PYTHON'
           import re
           from collections import Counter
           from pathlib import Path
           errors = re.findall(r"^error: BtcPolicy/([^:]+):(\d+):", Path("build.log").read_text(), re.M)
+          errors = [(file, line) for file, line in errors if file != "Exhibits/EscapeAccounting.lean"]
           assert len(errors) == 4, errors
           assert all(file in ("Exhibits/Lifecycle.lean", "Exhibits/ReleaseKernel.lean") for file, _ in errors), errors
           lines = {f: Path("BtcPolicy/" + f).read_text().splitlines() for f in ("Exhibits/Lifecycle.lean", "Exhibits/ReleaseKernel.lean")}
@@ -4119,7 +4137,7 @@ jobs:
               "pruned_answers_unknown": 1,
               "exposed_reservation_stands": 1,
           }, names
-          print("a Hot ledger exposure bit cleared once its candidate is gone: exactly 4 errors, all in Exhibits/{Lifecycle,ReleaseKernel}.lean, in the intended exhibits")
+          print("a Hot ledger exposure bit cleared once its candidate is gone: one paired-prune exhibit failure and exactly the 4 intended earlier errors")
           PYTHON
 
       - name: Prove the Lean build rejects a refund while the candidate is resident (POL-18)
