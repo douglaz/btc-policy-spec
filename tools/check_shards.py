@@ -9,12 +9,13 @@ and a control that never runs proves nothing. So: build-formal unconditionally
 builds, packs, and uploads the formal layer in order, gates needs build-formal,
 the shard list is 0..N-1, the checkout, install-nix, and artifact download/restore
 steps are unconditional and run before any gate step with matching artifact and
-archive names, the full gate runs on shard 0 with its replay, and every other step
+archive paths, the full gate runs on shard 0 with its replay, and every other step
 names exactly one shard.
 """
 
 from pathlib import Path
 import re
+import shlex
 import sys
 
 import yaml
@@ -37,12 +38,21 @@ UNCONDITIONAL_USES = (
 UNCONDITIONAL_NAMES = (ARTIFACT_RESTORE,)
 
 
+def _extract_shell_paths(script: str, pattern: str) -> list[str]:
+    matches = []
+    for m in re.finditer(pattern, script):
+        raw = m.group(1)
+        matches.append(shlex.split(raw)[0] if raw else "")
+    return matches
+
+
 def main():
     workflow = yaml.safe_load((ROOT / ".github/workflows/gates.yml").read_text())
     jobs = workflow.get("jobs", {})
     errors = []
 
     upload_artifact_name = None
+    upload_path = None
     upload_archive_file = None
     build_job = jobs.get(BUILD_JOB)
     if not isinstance(build_job, dict):
@@ -72,7 +82,7 @@ def main():
                     errors.append(f"job '{BUILD_JOB}' step '{ARTIFACT_UPLOAD}' does not use actions/upload-artifact@")
                 w = s.get("with") or {}
                 upload_artifact_name = w.get("name")
-                upload_path = w.get("path", "")
+                upload_path = (w.get("path") or "").strip()
                 if not upload_artifact_name:
                     errors.append(f"job '{BUILD_JOB}' step '{ARTIFACT_UPLOAD}' is missing with.name")
                 if not upload_path:
@@ -89,10 +99,12 @@ def main():
             errors.append(f"job '{BUILD_JOB}' must run '{FORMAL_SETUP}' before '{ARTIFACT_PACK}'")
         if pack_idx is not None and upload_idx is not None and not (pack_idx < upload_idx):
             errors.append(f"job '{BUILD_JOB}' must run '{ARTIFACT_PACK}' before '{ARTIFACT_UPLOAD}'")
-        if upload_archive_file and upload_archive_file not in pack_run:
-            errors.append(
-                f"job '{BUILD_JOB}' step '{ARTIFACT_PACK}' does not write uploaded archive '{upload_archive_file}'"
-            )
+        if upload_path:
+            packed = _extract_shell_paths(pack_run, r'>\s*("[^"]+"|\'[^\']+\'|\S+)')
+            if packed != [upload_path]:
+                errors.append(
+                    f"job '{BUILD_JOB}' step '{ARTIFACT_PACK}' writes {packed!r}, expected [{upload_path!r}]"
+                )
 
     job = jobs["gates"]
     needs = job.get("needs")
@@ -109,6 +121,7 @@ def main():
     seen_names = set()
     download_idx = restore_idx = first_gate_idx = None
     download_artifact_name = None
+    download_path = ""
     restore_run = ""
     for idx, step in enumerate(job["steps"]):
         name = step.get("name") or step.get("uses") or "(unnamed)"
@@ -119,7 +132,11 @@ def main():
             seen_uses.append(uses)
         if name == ARTIFACT_DOWNLOAD:
             download_idx = idx
-            download_artifact_name = (step.get("with") or {}).get("name")
+            w = step.get("with") or {}
+            download_artifact_name = w.get("name")
+            download_path = (w.get("path") or ".").strip().rstrip("/")
+            if not download_artifact_name:
+                errors.append(f"step '{ARTIFACT_DOWNLOAD}' is missing with.name")
         if name == ARTIFACT_RESTORE:
             restore_idx = idx
             restore_run = step.get("run", "")
@@ -154,10 +171,13 @@ def main():
             f"artifact name mismatch: '{ARTIFACT_UPLOAD}' uses {upload_artifact_name!r}, "
             f"'{ARTIFACT_DOWNLOAD}' uses {download_artifact_name!r}"
         )
-    if upload_archive_file and restore_run and upload_archive_file not in restore_run:
-        errors.append(
-            f"step '{ARTIFACT_RESTORE}' does not read uploaded archive '{upload_archive_file}'"
-        )
+    if upload_archive_file and restore_run:
+        expected_restore = f"{download_path}/{upload_archive_file}"
+        restored = _extract_shell_paths(restore_run, r'-xzf\s+("[^"]+"|\'[^\']+\'|\S+)')
+        if restored != [expected_restore]:
+            errors.append(
+                f"step '{ARTIFACT_RESTORE}' reads {restored!r}, expected [{expected_restore!r}]"
+            )
     if download_idx is not None and restore_idx is not None and not (download_idx < restore_idx):
         errors.append(f"step '{ARTIFACT_DOWNLOAD}' must run before '{ARTIFACT_RESTORE}'")
     if restore_idx is not None and first_gate_idx is not None and not (restore_idx < first_gate_idx):
