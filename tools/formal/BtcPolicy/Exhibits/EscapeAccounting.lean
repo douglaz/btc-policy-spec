@@ -881,7 +881,10 @@ theorem hot_and_refresh_survive_failed_automatic_snapshot :
     (prepare { h with usage := { entries := 65530 } }).isNone = true ∧
     (prepare { h with usage := { edges := 262140 } }).isNone = true ∧
     (prepare { h with usage := { bytes := historyByteCap - 20 } }).isNone = true ∧
-    (prepareFreshPair h spend { escape with commitment := spend.commitment } [oldEscape.shape]).isNone = true ∧
+    (prepareFreshPair h spend { escape with commitment := spend.commitment } [oldEscape.shape]).any
+      (fun (h, spId, esId) => spId == hot.id && esId == hot.id &&
+        h.reserved == [refreshRow, hotRow, oldVariant.row hot.id 1 0] &&
+        h.usage == { records := 1, inputs := 1, entries := 7, edges := 5, bytes := 21 }) = true ∧
     (prepare h).any (fun (reserved, spId, esId) =>
       (spId, esId) == (hot.id, es.id) && reserved.reserved == [refreshRow, hotRow, escapeRow] &&
       reserved.usage == { records := 1, inputs := 1, entries := 7, edges := 5, bytes := 21 } &&
@@ -907,6 +910,48 @@ theorem hot_and_refresh_survive_failed_automatic_snapshot :
         ids (run incoming s hotPrevoutFailed) == some [refill.id] &&
         (run incoming s stale).map (·.2) == some [] &&
         (run incoming { s with history := bookkeepingFailed s.history } failed).map (·.2) == some [])) = true := by decide
+
+set_option maxRecDepth 4096 in
+open BtcPolicy.Exhibits.Ingress (ctx0 req0 sp0 es0 lcfg) in
+/-- Gate 20a supplies the two ids before the same request enters the checked verdict. The
+registration hold models staging and the ledger. Fault members and propagation are in SPN-5. -/
+@[req "SPN-5"]
+theorem equal_commitments_reach_class_or_velocity_gate :
+    let cfg : Lifetime.Cfg := ⟨Lifetime.current, Ledger.current, lcfg, Kernel.current, ctx0⟩
+    let env := Kernel.RegistrationCases.envAt 51 6
+    let duplicateEscape := { req0 with spend := req0.escape }
+    let duplicateHot := { req0 with escape := req0.spend, expiry := 201 }
+    let member := fun (q : Ingress.Request) (m : Ingress.Member) =>
+      let inputs := (Ingress.tx ctx0 m).inputs
+      let exactShape : Shape := ⟨m.version, m.lockTime, m.psbt.txInputs.map (·.sequence),
+        inputs, m.psbt.txOutputs.map (fun o => Ingress.code o.script)⟩
+      let tx : Tx := ⟨(Ingress.tx ctx0 m).id, exactShape,
+        inputs.zip (m.psbt.inputMaps.map (fun o => o.map (·.amount) |>.getD 0)), [], 0⟩
+      (⟨⟨tx.signedInputs, [tx]⟩, [], {}, fun _ =>
+        ctx0.commitId (Encode.encode (Ingress.commitment ctx0 q m))⟩ : FreshMember)
+    let prepare := fun q => prepareFreshPair {} (member q q.spend) (member q q.escape) []
+    let empty : Ledger.Sys := ⟨Kernel.RegistrationCases.w0, []⟩
+    let charged := (Ledger.sysStep Ledger.current lcfg Kernel.current Kernel.RegistrationCases.env0
+      empty (.accept 10 false (Wall.sample 200) sp0 es0)).1
+    let run := fun sys q => (Lifetime.hold cfg ⟨sys, [1], []⟩ 1 env 11 false (Wall.sample q.expiry) q).sys
+    Evaluate.evaluate ctx0.cfg duplicateEscape.spend.psbt = none ∧
+    Ingress.classOf ctx0 duplicateEscape.spend = some .escape ∧
+    (prepare duplicateEscape).any (fun (_, sp, es) =>
+      sp == es && es == es0.id &&
+      Lifetime.verdict cfg env empty.led 11 false (Wall.sample 200) duplicateEscape ==
+        .refused .PSBT_INCONSISTENT && run empty duplicateEscape == empty) = true ∧
+    Ledger.liveSum charged.led = 55 ∧
+    Evaluate.evaluate ctx0.cfg duplicateHot.spend.psbt = none ∧
+    Ingress.classOf ctx0 duplicateHot.spend = some .hot ∧
+    (prepare duplicateHot).any (fun (_, sp, es) =>
+      sp == es && sp != sp0.id &&
+      Lifetime.verdict cfg env charged.led 11 false (Wall.sample 201) duplicateHot ==
+        .staged .HOT_VELOCITY_EXCEEDED (sp, es) &&
+      (run charged duplicateHot).world.node.carriers.any (fun k =>
+        k.cid == 11 && k.pair == some (sp, es) && !k.accepted) &&
+      (run charged duplicateHot).led == charged.led &&
+      (run charged duplicateHot).world.node.cands == charged.world.node.cands) = true := by
+  decide +kernel
 
 @[req "DUR-10"]
 theorem release_freezes_checked_cohort :
@@ -1105,52 +1150,241 @@ theorem full_history_keeps_earlier_refusal_and_exact_clawback_replay :
 @[req "SPN-50"]
 theorem fresh_clawback_prunes_selected_pair_before_verification :
     let q := clawRequest 1059
-    let other := clawRequest 1060
-    let saved := oldVariant.row oldCand.id 1 0
-    let initial := clawStart { reserved := [saved], journal := [saved] }
+    let other := { clawRequest 1060 with nonce := 15 }
+    let maxCommitmentAge := 200
+    let cfg := { ledgerCfg with window := 200 }
+    let arrivalWall := 999
+    let cleanupWall := 1041
+    let arrival := Kernel.RegistrationCases.envAt arrivalWall 999
+    let jump := Kernel.RegistrationCases.envAt cleanupWall 1000
+    let nonceLog : Progress.NonceLog := { maxAge := maxCommitmentAge }
+    let node := { Kernel.RegistrationCases.A with id := 1, holdSecs := 6 }
+    let initial : RetainedRelease.State := { live := ⟨⟨node, []⟩, []⟩, history := {} }
     let handle := fun s env decoded check =>
-      RetainedRelease.clawback rules ledgerCfg env s (fun _ => decoded) {} clawId check
-    let prior := handle initial ingressAt (.ok other) (signedClaw other)
-    let n := prior.1.live.world.node
-    let selected := [(clawCand.id, true)]
-    let es := { clawCand with expiry := Wall.sample q.preimage.expiry }
-    let sp := Kernel.RegistrationCases.cand 106 { es.tx with id := 42, outflow := 1000 }
-      true (some 1000) q.preimage.expiry
-    let cands := Kernel.writeWindows rules selected n.T n.combineSlack
-      (Kernel.register rules n ingressAt sp es)
-    let before := Progress.driverStep rules ingressAt { n with selected, cands, sweepActive := true }
-    let withNode := fun (node : Kernel.Node) =>
-      { prior.1 with live := { prior.1.live with world := { prior.1.live.world with node } } }
-    let start := withNode before
-    let idle := withNode { n with armed := false }
-    let jump := Kernel.RegistrationCases.envAt 1041 1000
-    let policy : Silence.Resp := .refused .UNKNOWN_INPUT
-    let check := fun (registry : List Kernel.Cand) cid =>
-      if registry.any (fun c => c.id == cid && c.pair.isSome) then .refused policy else signedClaw q registry cid
-    let fresh := handle start jump (.ok q) check
-    let matched := handle idle jump (.ok q) check
-    let refused := handle start jump (.ok q) (fun _ _ => .refused policy)
-    let cached := handle start jump (.ok q) (fun _ _ => .cacheableRefusal policy)
-    let replay := handle start jump (.ok { other with nonce := 19 }) (fun _ _ => .refused policy)
-    let early := handle start jump (.error .retry) check
-    let locked := handle (withNode (Progress.driverStep rules jump before)) jump (.ok q) check
-    let full := { start with history := { start.history with usage := { bytes := historyByteCap } } }
-    let exhausted := handle full jump (.ok q) check
-    let resident := fun (s : RetainedRelease.State) => s.live.world.node.cands
-    ingressAt.eff.before before.T = true ∧ jump.eff.atOrBefore (before.T.plus before.combineSlack) = false ∧
-    before.lockedDown = false ∧ ClawbackIngress.paired before clawCand.id = true ∧
-    (handle start ingressAt (.ok q) (signedClaw q)).2 = .refusal .PSBT_INCONSISTENT "candidate_identity" ∧
-    fresh.2 = .accepted clawCand.id jump.eff (some (Wall.sample 1041)) ∧ fresh.2 = matched.2 ∧
-    resident fresh.1 = resident matched.1 ∧ fresh.1.history = matched.1.history ∧
-    (resident fresh.1).map (fun c => (c.id, c.pair)) = [(clawCand.id, none), (clawCand.id + 1, none)] ∧
-    fresh.1.history.journal = [saved] ∧ fresh.1.live.world.node.lockedDown = false ∧
-    resident refused.1 = n.cands ∧ refused.2 = policy ∧ refused.1.history = start.history ∧
-    resident cached.1 = n.cands ∧ cached.2 = policy ∧ cached.1.history.journal = [saved] ∧
-    cached.1.clawReplay.lookup q.key = some (clawCand.id, policy) ∧
-    resident replay.1 = before.cands ∧ replay.2 = prior.2 ∧ replay.1.history = start.history ∧
-    resident early.1 = before.cands ∧ early.2 = .retry ∧
-    resident locked.1 = before.cands ∧ locked.2 = .refusal .FRAUD_SUSPECTED "lockdown" ∧
-    resident exhausted.1 = before.cands ∧ exhausted.2 = .refusal .HISTORY_CAPACITY "retained_history_capacity" := by decide
+      RetainedRelease.clawback rules cfg env s (fun _ => decoded) {} clawId check
+    let admitted := handle initial arrival (.ok other) (signedClaw other)
+    let priorId := clawId (Encode.encode other.preimage)
+    let saved := clawVariant.row priorId node.id 0
+    let a := { secondPass viewConfirmed with history := admitted.1.history }
+    let view := (a.view.chain, a.view.sequence, (stamp a).registry)
+    let o := { observed a with
+      singletonRole := fun cid => if cid == priorId then some .clawback else none
+      ordinaryView := fun cid => if cid == priorId then some view else none
+      variantAt := fun cid k => if cid == priorId && k == 0 then some clawVariant else none }
+    let permit : Permit := ⟨o.stamp, [], some ⟨view, [saved]⟩⟩
+    let hotTx : Tx := { secondEscape with
+      txid := 42, shape := shape [2] [8, 9], outputs := [(8, 1000), (9, 898000)], delivered := 0 }
+    let sp := Kernel.RegistrationCases.cand 106 { kernelTx hotTx with outflow := 1000 }
+      true (some 1005) q.preimage.expiry
+    let es := { Kernel.RegistrationCases.cand clawCand.id newVariant.rung.tx false none
+      q.preimage.expiry with baseSig := newVariant.rung.userSig }
+    let hotVariant : Variant := ⟨⟨sp.tx, sp.baseSig⟩, hotTx, 1042, .hot, [842]⟩
+    let spend : FreshMember := ⟨(family sp.id hotTx).freshMaterial,
+      [fun id => hotVariant.row id node.id 0], {}, fun _ => sp.id⟩
+    let escape : FreshMember := ⟨(family es.id secondEscape).freshMaterial,
+      [fun id => newVariant.row id node.id 0], {}, fun _ => clawId (Encode.encode q.preimage)⟩
+    let setup := do
+      let (prior, sent) ← RetainedRelease.releaseWith .retained ladderCfg guards cfg rules
+        arrival admitted.1 .base o permit
+      let (reserved, spId, esId) ← prepareFreshPair prior.history spend escape [secondEscape.shape]
+      let history ← materialize reserved (family esId secondEscape)
+      some (prior, sent, history, spId, esId)
+    (setup.any fun (prior, sent, history, spId, esId) =>
+      let step := fun live event => (Ledger.sysStep guards cfg rules arrival live event).1
+      let born := { prior with live := step prior.live (.accept 16 true sp.expiry
+        { sp with id := spId } { es with id := esId }), history }
+      let opened := step born.live (.receipt 16 2)
+      let before := opened.world.node
+      let start := { born with live := opened, history := RetainedRelease.observeSelection born.history before }
+      let policy : Silence.Resp := .refused .UNKNOWN_INPUT
+      let check := fun (registry : List Kernel.Cand) cid =>
+        if registry.any (fun c => c.id == cid && c.pair.isSome) then .refused policy else signedClaw q registry cid
+      let identity := handle start arrival (.ok { q with nonce := 18 }) (signedClaw q)
+      let fresh := handle identity.1 jump (.ok q) check
+      let matched := handle prior jump (.ok q) check
+      let refused := handle start jump (.ok q) (fun _ _ => .refused policy)
+      let cached := handle start jump (.ok q) (fun _ _ => .cacheableRefusal policy)
+      let replay := handle start jump (.ok { other with nonce := 19 }) (fun _ _ => .refused policy)
+      let early := handle start jump (.error .retry) check
+      let lockedNode := Progress.driverStep rules jump before
+      let locked := handle { start with live := { opened with world := { opened.world with node := lockedNode } } }
+        jump (.ok q) check
+      let full := { start with
+        history := { start.history with usage := { start.history.usage with bytes := historyByteCap } } }
+      let exhausted := handle full jump (.ok q) check
+      let resident := fun (s : RetainedRelease.State) => s.live.world.node.cands
+      let sibling := before.cands.filter (·.id == spId)
+      -- Check the handler under both rules. The two cleanup exhibits below require protection.
+      let remainingSibling := if RetainedRelease.currentFrozenPrune == .protect then sibling else []
+      let withoutAlias := remainingSibling ++ resident prior
+      let charge : Ledger.Res := ⟨spId, sp.tx.outflow, arrival.mono, sp.expiry, false⟩
+      let freshRow := clawVariant.row esId node.id 0
+      let historyAfter := fun (h : History) rows =>
+        { h with reserved := h.reserved ++ rows, usage := h.usage.add (q.charge {}), generation := h.generation + 1 }
+      node.holdSecs < maxCommitmentAge && node.holdSecs + node.combineSlack ≤ maxCommitmentAge &&
+      node.duressDelay ≤ maxCommitmentAge && node.epsilon ≤ maxCommitmentAge &&
+      maxCommitmentAge ≤ cfg.window && 20 ≤ node.combineSlack &&
+      nonceLog.windowOk arrivalWall other.preimage.expiry && nonceLog.windowOk arrivalWall q.preimage.expiry &&
+      nonceLog.windowOk cleanupWall other.preimage.expiry && nonceLog.windowOk cleanupWall q.preimage.expiry &&
+      es.expiry == sp.expiry &&
+      sp.fireAt == some ((Wall.openAt arrival.eff).plus node.holdSecs) && Kernel.expiryAdmits rules node sp es &&
+      admitted.2 == .accepted priorId arrival.eff (some arrival.wall) &&
+      !prior.live.world.node.armed && !prior.live.world.node.sweepActive && prior.live.world.node.selected.isEmpty &&
+      sent == [RetainedRelease.project saved] && prior.live.world.exposure == sent &&
+      prior.history.reserved == [saved] && prior.history.journal == [saved] && prior.history.records.isEmpty &&
+      prior.history.usage == other.charge {} &&
+      history.reserved == [saved, hotVariant.row spId node.id 0, newVariant.row esId node.id 0] &&
+      history.reservedIds == [spId, esId] && history.reservedMasks == [secondEscape.shape] &&
+      history.pendingRecords.isEmpty && history.records == [family esId secondEscape] &&
+      history.usage == prior.history.usage.add { records := 1, inputs := 1, entries := 2, bytes := 8 } &&
+      start.history == { history with selected := [esId], generation := history.generation + 1 } &&
+      start.history.material == [family esId secondEscape] &&
+      (spId, esId) == (sp.id, clawCand.id) &&
+      !born.live.world.node.armed &&
+      (resident born).any (fun c => c.id == spId && c.pair == some (spId, esId) &&
+        c.hot && !c.frozen && !c.quorum) &&
+      born.live.led == [charge] && start.live.led == [charge] &&
+      before.armed && before.T == Wall.sample 1000 && before.selected == [(esId, true)] &&
+      arrival.eff.before before.T && !jump.eff.atOrBefore (before.T.plus before.combineSlack) &&
+      !before.lockedDown && ClawbackIngress.paired before esId &&
+      before.cands.any (fun c => c.id == spId && c.hot && c.frozen && c.quorum) &&
+      identity.2 == .refusal .PSBT_INCONSISTENT "candidate_identity" &&
+      resident identity.1 == before.cands && identity.1.history == start.history &&
+      (identity.1.clawReplay.lookup q.key).isNone &&
+      fresh.2 == .accepted esId jump.eff (some jump.wall) && fresh.2 == matched.2 &&
+      fresh.1.history == historyAfter start.history [freshRow] &&
+      matched.1.history == historyAfter prior.history [freshRow] &&
+      fresh.1.history.journal == [saved] && fresh.1.queued == prior.queued &&
+      fresh.1.clawReplay.lookup q.key == some (esId, fresh.2) &&
+      (resident fresh.1).head?.any (fun c => c.id == esId && c.pair.isNone) &&
+      (resident fresh.1).drop 1 == withoutAlias &&
+      fresh.1.live.led == [charge] && !fresh.1.live.world.node.lockedDown &&
+      resident refused.1 == withoutAlias && refused.2 == policy && refused.1.history == start.history &&
+      (refused.1.clawReplay.lookup q.key).isNone &&
+      refused.1.live.led == [charge] && cached.1.live.led == [charge] &&
+      resident cached.1 == withoutAlias && cached.2 == policy && cached.1.history == historyAfter start.history [] &&
+      cached.1.clawReplay.lookup q.key == some (esId, policy) &&
+      resident replay.1 == before.cands && replay.2 == admitted.2 && replay.1.history == start.history &&
+      resident early.1 == before.cands && early.2 == .retry &&
+      resident locked.1 == before.cands && locked.2 == .refusal .FRAUD_SUSPECTED "lockdown" &&
+      resident exhausted.1 == before.cands &&
+      exhausted.2 == .refusal .HISTORY_CAPACITY "retained_history_capacity") = true := by
+  decide
+
+open BtcPolicy.Exhibits.Ingress (ctx0 req0) in
+private def cleanupPair (tag now amount expiry : Nat) : Ingress.Request :=
+  let inputs := fun (m : Ingress.Member) =>
+    m.psbt.txInputs.map fun i => { i with txid := List.replicate 31 0 ++ [tag] }
+  { req0 with
+    expiry := expiry
+    fireAt := some (Wall.sample (now + 300))
+    spend := { req0.spend with psbt := { req0.spend.psbt with
+      txInputs := inputs req0.spend
+      txOutputs := [⟨[12, 0], 95 - amount⟩, ⟨[11, 1], amount⟩] } }
+    escape := { req0.escape with psbt := { req0.escape.psbt with txInputs := inputs req0.escape } } }
+
+open BtcPolicy.Exhibits.Ingress (ctx0) in
+private def cleanupCfg : Lifetime.Cfg :=
+  ⟨Lifetime.current, Ledger.current, ⟨100, 600⟩, Kernel.current, ctx0⟩
+
+private def cleanupAt (n : Nat) := Kernel.RegistrationCases.envAt n n
+
+private def cleanupStartingState (duress : Bool) : RetainedRelease.State :=
+  let base := BtcPolicy.Exhibits.HotLedger.sys0
+  let init := { base with world := { base.world with node :=
+    { base.world.node with holdSecs := 300, combineSlack := 40 } } }
+  let run := fun (st : Ledger.Sys) (time cid : Nat) d (q : Ingress.Request) =>
+    (Lifetime.hold cleanupCfg ⟨st, [cid], []⟩ cid (cleanupAt time) cid d (Wall.sample q.expiry) q).sys
+  let old := run init 0 10 false (cleanupPair 1 0 55 350)
+  let new := run old 351 11 duress (cleanupPair 2 351 25 700)
+  let live := (Ledger.sysStep Ledger.current cleanupCfg.cfg Kernel.current (cleanupAt 352) new
+    (.receipt 11 1)).1
+  ⟨live, {}, [], {}⟩
+
+private def cleanupRequest (s : RetainedRelease.State) :=
+  RetainedRelease.clawback Kernel.current cleanupCfg.cfg (cleanupAt 353) s
+    (fun _ => .ok (clawRequest 700)) {} clawId (fun _ _ =>
+      .cacheableRefusal (.refusal .USER_SIG_INVALID "user_signature"))
+
+set_option maxRecDepth 4096 in
+/-- The older pair never has a holder decision. Its window has closed at the later holder
+decision, whose freeze still reaches it. Both prunes keep its charge until the dedicated
+prune after the driver has latched. The older nonfrozen Escape remains ordinary prune work. -/
+@[req "SPN-41"]
+theorem frozen_charge_waits_for_latched_collecting_prune :
+    let s := cleanupStartingState true
+    let n := s.live.world.node
+    let old := cleanupPair 1 0 55 350
+    let later := cleanupPair 2 351 25 700
+    let sp := Lifetime.spendOf cleanupCfg.ctx old
+    let es := Lifetime.escapeOf cleanupCfg.ctx old
+    let selectedSpend := Lifetime.spendOf cleanupCfg.ctx later
+    let selectedEscape := Lifetime.escapeOf cleanupCfg.ctx later
+    let ids := fun (st : RetainedRelease.State) => st.live.world.node.cands.map (·.id)
+    let pass := RetainedRelease.prune Ledger.current cleanupCfg.cfg Kernel.current
+    let inHandler := cleanupRequest s
+    let dedicated := pass (cleanupAt 353) s
+    let delayed := pass (cleanupAt 592) s
+    let latch := Progress.driverStep Kernel.current (cleanupAt 551) inHandler.1.live.world.node
+    let latched := { inHandler.1 with live := { inHandler.1.live with
+      world := { inHandler.1.live.world with node := latch } } }
+    let collected := pass (cleanupAt 552) latched
+    n.armed = true ∧ n.lockedDown = false ∧ n.T = Wall.sample 551 ∧
+    (ids s).contains es.id = true ∧
+    n.cands.any (fun c => c.id == sp.id && c.hot && c.frozen && !Kernel.selectedPair n c &&
+      !((cleanupAt 352).eff.atOrBefore c.expiry) &&
+      !Kernel.windowOpen (n.ratchet.latest (cleanupAt 352).eff) n.combineSlack c &&
+      !Kernel.inHotDomain Kernel.current (cleanupAt 352) n c && !c.released && !c.broadcast) = true ∧
+    s.live.led.any (fun row => row.cid == sp.id && row.amount == 55 && !row.exposed) = true ∧
+    Ledger.liveSum (Ledger.ageOut (cleanupAt 353) cleanupCfg.cfg.window s.live.led) = 80 ∧
+    inHandler.2 = .refusal .USER_SIG_INVALID "user_signature" ∧ inHandler.1.live.world.node.lockedDown = false ∧
+    ids inHandler.1 = (ids s).erase es.id ∧ inHandler.1.live.led = s.live.led ∧
+    dedicated.live = inHandler.1.live ∧
+    delayed.live.world.node.lockedDown = false ∧
+    (ids delayed).contains selectedSpend.id = true ∧ (ids delayed).contains selectedEscape.id = false ∧
+    latch.lockedDown = true ∧ latched.live.led = s.live.led ∧
+    ids collected = (ids inHandler.1).erase sp.id ∧
+    collected.live.led = s.live.led.filter (·.cid != sp.id) ∧ Ledger.liveSum collected.live.led = 25 := by
+  decide +kernel
+
+set_option maxRecDepth 4096 in
+/-- Equal pin-less responses leave different Hot ledgers. With both latches still clear, the
+same subsequent checked Hot request receives a gate-24 refusal on the armed side alone. -/
+@[req "SPN-43"]
+theorem frozen_cleanup_can_split_later_velocity_before_T :
+    let a := cleanupStartingState true
+    let i := cleanupStartingState false
+    let cleanA := cleanupRequest a
+    let cleanI := cleanupRequest i
+    let env := cleanupAt 354
+    let q := cleanupPair 3 354 25 710
+    let verdict := fun (st : RetainedRelease.State) =>
+      Lifetime.verdict cleanupCfg env st.live.led 12 false (Wall.sample q.expiry) q
+    let response := fun (st : RetainedRelease.State) =>
+      ((verdict st).event 12 false (Wall.sample q.expiry)).map
+        (Silence.respond Kernel.current cleanupCfg.cfg env st.live)
+    let beforeA := a.live.world.node
+    let beforeI := i.live.world.node
+    let registry := fun (st : RetainedRelease.State) => st.live.world.node.cands.map (·.id)
+    registry a = registry i ∧ a.live.led = i.live.led ∧
+    beforeA.lockedDown = false ∧ beforeI.lockedDown = false ∧
+    beforeA.armed = true ∧ beforeI.armed = false ∧
+    Silence.preHorizon Kernel.current (cleanupAt 353) beforeA = true ∧
+    Silence.preHorizon Kernel.current (cleanupAt 353) beforeI = true ∧
+    cleanA.2 = cleanI.2 ∧ (registry cleanA.1).length = 3 ∧ (registry cleanI.1).length = 2 ∧
+    cleanA.1.live.world.node.lockedDown = false ∧ cleanI.1.live.world.node.lockedDown = false ∧
+    Silence.preHorizon Kernel.current env cleanA.1.live.world.node = true ∧
+    Silence.preHorizon Kernel.current env cleanI.1.live.world.node = true ∧
+    Kernel.pending Kernel.current env cleanA.1.live.world.node =
+      Kernel.pending Kernel.current env cleanI.1.live.world.node ∧
+    Ledger.liveSum (Ledger.ageOut env cleanupCfg.cfg.window cleanA.1.live.led) = 80 ∧
+    Ledger.liveSum (Ledger.ageOut env cleanupCfg.cfg.window cleanI.1.live.led) = 25 ∧
+    verdict cleanA.1 = .staged .HOT_VELOCITY_EXCEEDED
+      ((Lifetime.spendOf cleanupCfg.ctx q).id, (Lifetime.escapeOf cleanupCfg.ctx q).id) ∧
+    verdict cleanI.1 = .accepted (Lifetime.spendOf cleanupCfg.ctx q) (Lifetime.escapeOf cleanupCfg.ctx q) ∧
+    response cleanA.1 = some (.refused .HOT_VELOCITY_EXCEEDED) ∧
+    response cleanI.1 = some (.accepted (Lifetime.spendOf cleanupCfg.ctx q).id env.eff q.fireAt) := by
+  decide +kernel
 
 @[req "SPN-50"]
 theorem clawback_refusal_origin_controls_replay :

@@ -1292,6 +1292,14 @@ jobs:
           cp -r . "$tmp/repo"
           $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" depth
 
+      - name: Prove retained cleanup protects frozen Hot reservations
+        if: matrix.shard == 10
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+          cp -r . "$tmp/repo"
+          $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" frozen-prune
+
       - name: Prove the Lean build rejects a denominator that excludes a spent external deposit (F59)
         if: matrix.shard == 6
         run: |
@@ -4096,24 +4104,35 @@ jobs:
           if $SHELL_CMD lake build > build.log 2>&1; then
             echo "::error::lake build passed with a reservation refunded while its candidate is resident"
             exit 1
+          else
+            test "$?" -eq 1
           fi
           grep -A3 '^error: BtcPolicy/' build.log
           $SHELL_CMD python3 - <<'PYTHON'
           import re
           from collections import Counter
           from pathlib import Path
-          errors = re.findall(r"^error: BtcPolicy/([^:]+):(\d+):", Path("build.log").read_text(), re.M)
-          assert len(errors) == 3, errors
-          assert all(file in ("Exhibits/Admission.lean", "Exhibits/ReleaseKernel.lean") for file, _ in errors), errors
-          lines = {f: Path("BtcPolicy/" + f).read_text().splitlines() for f in ("Exhibits/Admission.lean", "Exhibits/ReleaseKernel.lean")}
-          names = [re.findall(r"^theorem (\w+)", "\n".join(lines[file][:int(line)]), re.M)[-1]
-                   for file, line in errors]
-          assert Counter(names) == {
-              "f63_twins_end_charging_nothing": 1,
-              "refund_exemption_closed_with_current": 1,
-              "adr0014_same_under_candidate": 1,
-          }, names
-          print("a refund while the candidate is resident (POL-18): exactly 3 errors, all in the intended exhibits")
+          expected = {
+              "Exhibits/Admission.lean": ("adr0014_same_under_candidate",),
+              "Exhibits/ReleaseKernel.lean": ("f63_twins_end_charging_nothing", "refund_exemption_closed_with_current"),
+              "Exhibits/EscapeAccounting.lean": (
+                  "frozen_charge_waits_for_latched_collecting_prune", "frozen_cleanup_can_split_later_velocity_before_T",
+              ),
+          }
+          output = Path("build.log").read_text().splitlines()
+          errors = [line for line in output if line.startswith("error:")
+                    and line not in ("error: Lean exited with code 1", "error: build failed")]
+          pattern = r"error: BtcPolicy/([^:]+):(\d+):\d+: Tactic `decide` proved that the proposition"
+          matches = [re.fullmatch(pattern, error) for error in errors]
+          count = sum(map(len, expected.values()))
+          assert len(matches) == count and all(matches) and output.count("is false") == count, errors
+          locations = [match.groups() for match in matches]
+          assert all(file in expected for file, _ in locations), locations
+          lines = {file: (Path("BtcPolicy") / file).read_text().splitlines() for file in expected}
+          failed = Counter((file, re.findall(r"^theorem (\w+)", "\n".join(lines[file][:int(line)]), re.M)[-1])
+                           for file, line in locations)
+          assert failed == Counter((file, name) for file, names in expected.items() for name in names), failed
+          print(f"a refund while the candidate is resident (POL-18): exactly {count} false propositions in the intended exhibits")
           PYTHON
 
       # SILENCE as a two-run relation (ADR-0023 decision 14): DEF-12's marker, which

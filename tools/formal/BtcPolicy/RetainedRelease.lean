@@ -42,10 +42,59 @@ theorem selection_does_not_materialize (h : History) (node : Kernel.Node) :
   dsimp only
   split <;> simp
 
+inductive FrozenPrune | ordinary | protect
+  deriving DecidableEq
+
+@[req "SPN-43"]
+def currentFrozenPrune : FrozenPrune := .protect
+
+/-- Use the ordinary prune result for all other candidates and the pending log. The
+refund reads the retained registry, so a protected resident still backs its charge. -/
+private def pruneProtectingFrozen (g : Ledger.Guards) (cfg : Ledger.Config)
+    (env : Kernel.Env) (live : Ledger.Sys) : Ledger.Sys :=
+  let before := live.world.node
+  let ordinary := Kernel.prune env before
+  let cands := before.cands.filter fun c => (c.hot && c.frozen) || ordinary.cands.contains c
+  let node := { ordinary with cands }
+  let checked := Ledger.checked g.release env cfg.window live.led .prune
+  { world := { live.world with node }
+    led := Ledger.markExposed node
+      (Ledger.refundAtPrune g.refund env node (Ledger.kept g.release checked live.led false)) }
+
+@[req "SPN-43"]
+theorem protected_prune_keeps_frozen (g : Ledger.Guards) (cfg : Ledger.Config)
+    (env : Kernel.Env) (live : Ledger.Sys) (c : Kernel.Cand)
+    (resident : c ∈ live.world.node.cands) (hot : c.hot = true) (frozen : c.frozen = true)
+    (release : g.release = .acceptedAdmission) (refund : g.refund = .onCollection) :
+    c ∈ (pruneProtectingFrozen g cfg env live).world.node.cands ∧
+      (Ledger.holds live.led c.id = true →
+        Ledger.holds (pruneProtectingFrozen g cfg env live).led c.id = true) := by
+  have kept : c ∈ (pruneProtectingFrozen g cfg env live).world.node.cands := by
+    simp [pruneProtectingFrozen, resident, hot, frozen]
+  refine ⟨kept, fun charged => ?_⟩
+  have found : ((pruneProtectingFrozen g cfg env live).world.node.cands.any (·.id == c.id)) = true :=
+    List.any_eq_true.mpr ⟨c, kept, by simp⟩
+  obtain ⟨row, rowIn, rowId⟩ := List.any_eq_true.mp charged
+  have id : row.cid = c.id := beq_iff_eq.mp rowId
+  let node := (pruneProtectingFrozen g cfg env live).world.node
+  change Ledger.holds (Ledger.markExposed node (Ledger.refundAtPrune g.refund env node
+    (Ledger.kept g.release (Ledger.checked g.release env cfg.window live.led .prune)
+      live.led false))) c.id = true
+  rw [Ledger.holds_markExposed]
+  exact List.any_eq_true.mpr ⟨row, List.mem_filter.mpr
+    ⟨by simp [Ledger.kept, release, rowIn], by simp [refund, id, node, found]⟩, rowId⟩
+
+private def pruneAt (rule : FrozenPrune) (g : Ledger.Guards) (cfg : Ledger.Config)
+    (r : Kernel.Rules) (env : Kernel.Env) (s : State) (pinless : Bool) : State :=
+  let live := if rule == .protect && (pinless || !s.live.world.node.lockedDown)
+    then pruneProtectingFrozen g cfg env s.live
+    else (Ledger.sysStep g cfg r env s.live .prune).1
+  { s with live }
+
 @[req "SPN-41"]
 def prune (g : Ledger.Guards) (cfg : Ledger.Config) (r : Kernel.Rules)
     (env : Kernel.Env) (s : State) : State :=
-  { s with live := (Ledger.sysStep g cfg r env s.live .prune).1 }
+  pruneAt currentFrozenPrune g cfg r env s false
 
 @[req "SPN-41"]
 theorem prune_retains_history (g : Ledger.Guards) (cfg : Ledger.Config) (r : Kernel.Rules)
@@ -157,8 +206,9 @@ theorem clawback_projects_when_reserved {r : Kernel.Rules} {cfg : Ledger.Config}
   simp only [registerClawback, exact, Bool.not_true, Bool.false_eq_true, if_false]
   split <;> rfl
 
+@[req "SPN-43"]
 private def pruneForClawback (cfg : Ledger.Config) (r : Kernel.Rules) (env : Kernel.Env) (s : State) : State :=
-  prune Ledger.current cfg r env s
+  pruneAt currentFrozenPrune Ledger.current cfg r env s true
 
 /-- Lockdown precedes the callback for the ordered expiry and decode checks. A replay hit supplies
 the stored commitment to the primary lookup. A miss reserves the complete applicable footprint,

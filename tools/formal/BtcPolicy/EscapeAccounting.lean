@@ -349,7 +349,7 @@ structure FreshMember where
 
 /-- Reserve both decoded members in a single admission before either id is computed.
 Both contribute journal, byte, variant and lineage obligations. The Escape owns the accounting
-record and its input references. -/
+record and its input references. Equal bindings still go to the ordered ingress gates. -/
 @[req "SPN-23"]
 def prepareFreshPair (h : History) (spend escape : FreshMember) (masks : List Shape) :
     Option (History × (Nat × Nat)) := do
@@ -358,9 +358,8 @@ def prepareFreshPair (h : History) (spend escape : FreshMember) (masks : List Sh
   let reserved ← reserveFresh h masks (spendCost.add escapeCost)
   let (withSpend, sp) := reserveId reserved spend.commitment
   let (bound, es) := reserveId withSpend escape.commitment
-  if sp == es then none else
-    let exact := bindFreshRows (bindFreshRows bound sp spend.rows) es escape.rows
-    some ({ exact with pendingRecords := exact.pendingRecords ++ [(es, escapeCost)] }, (sp, es))
+  let exact := bindFreshRows (bindFreshRows bound sp spend.rows) es escape.rows
+  some ({ exact with pendingRecords := exact.pendingRecords ++ [(es, escapeCost)] }, (sp, es))
 
 /-- The failure signal is for an unexpected failure of the history machinery. An ordinary
 capacity refusal returns none at its admission gate and does not invoke this transition. -/

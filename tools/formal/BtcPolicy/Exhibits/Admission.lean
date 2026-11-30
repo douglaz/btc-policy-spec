@@ -525,7 +525,8 @@ same under the candidate, effect for effect, by `same_steps_without_twins`. -/
 theorem adr0014_same_under_candidate :
     (tsysRun cfg Kernel.current t0 (steps plain adr0014)).2 =
       (sysRun Ledger.current cfg Kernel.current sys0 (steps plain adr0014)).2 := by
-  have h := same_steps_without_twins (name := fun tx => if tx = 200 then 1 else 5) Ledger.current rfl rfl rfl
+  have refund : Ledger.current.refund = .onCollection := by decide
+  have h := same_steps_without_twins (name := fun tx => if tx = 200 then 1 else 5) Ledger.current rfl rfl refund
     cfg Kernel.current (steps plain adr0014) t0 (fun _ hr => by cases hr) (by decide)
   exact h.2
 

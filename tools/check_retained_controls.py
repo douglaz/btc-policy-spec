@@ -31,6 +31,10 @@ CONTROLS = {
         "Retirement", "current", "Boundary", "inclusiveTen", "eleven",
         ("retirement_boundary", "retry_commit_uses_the_accepted_exact_range"),
     ),
+    "frozen-prune": (
+        "RetainedRelease", "currentFrozenPrune", "FrozenPrune", "protect", "ordinary",
+        ("frozen_charge_waits_for_latched_collecting_prune", "frozen_cleanup_can_split_later_velocity_before_T"),
+    ),
 }
 EXHIBIT = "BtcPolicy/Exhibits/EscapeAccounting.lean"
 DECLARATION = re.compile(r"^(?:private )?(?:def|theorem|abbrev|structure|inductive) (\w+)")

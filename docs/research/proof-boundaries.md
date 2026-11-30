@@ -3960,7 +3960,16 @@ arithmetic theorems retain their original statements and premises.
 | Reservation, selection and journal | `EscapeAccounting.fresh_capacity_refuses`, `prepareFreshPair`, `rebirth_keeps_history`, `reserve_before_egress`, `retire_refuses_exposed`, `retire_keeps_authority`, `observed_removal_latches`, `RetainedRelease.selection_does_not_materialize`, `prune_retains_history` | A fresh Spend pair charges both decoded members and their applicable footprints before computing either commitment. Rows bind to their own ids. The Escape owns the accounting record and its accounting input references. Materialization consumes a reservation for its computed id only when that reservation covers the record and actual input-reference and variant counts. Exact repeats retain their earlier reservation. Pruning preserves the separate history. Exact serialized byte costs, lineage and other index reservations, allocation and audit of every production route remain external. |
 | Percentage and same-node bound | `EscapeAccounting.controlled_coverage`, `own_input_floor`, `one_node_controlled` with the existing `Coverage.floor_single_sweep` and `Coverage.burn_bound_aggregate` | Per successful automatic authorization with exact ordered inputs and correct amounts. The two-pass theorem takes both fixed-cohort records present at the opposite attempts, growth of retired masks and the earlier journal, parent closure and txid identity on a shared valid branch, coverage at the policy floor, nonzero combined input sum and conservation. It derives each pass's input floor. The full scheduler's preservation of these premises is outside this theorem. |
 | Current release, assembly and send | `RetainedRelease.releaseStep`, `publish_records_before_fanout`, `assemble`, `send_refuses_changed_view` | Automatic release uses the coherent shared backend snapshot. Ordinary release uses its own applicable role and prevout preflight and registry generation. Release reads an exact authenticated rung and the book of input amounts and outputs, computes cursor changes and records one commitment-bound local journal row per input. Assembly reads exact held possession, finalized witness weights and package verdict. Send requires the stored exact assembly, matching current stamp and recorded local witnesses for that commitment. |
-| Claw-back result | `RetainedRelease.clawback_projects_when_reserved`, `EscapeAccounting.clawback_result`, `clawback_restores` | A reserved fresh miss runs the existing registry prune before the evaluator and the projected `Kernel.clawback` registration through `ClawbackIngress.register` and `Silence.respond`. The symbolic result relies on the original role eligibility, admitted exact slots, journal fault and permit inputs. |
+| Claw-back result | `RetainedRelease.clawback_projects_when_reserved`, `EscapeAccounting.clawback_result`, `clawback_restores` | A reserved fresh miss prunes before the evaluator and the projected `Kernel.clawback` registration through `ClawbackIngress.register` and `Silence.respond`. The symbolic result relies on the original role eligibility, admitted exact slots, journal fault and permit inputs. |
+
+`RetainedRelease.protected_prune_keeps_frozen` takes a resident Hot candidate with its frozen
+bit set, ledger release at `.acceptedAdmission` and refund at `.onCollection`. The protected
+prune keeps the candidate and preserves its ledger membership if charged on entry.
+`Exhibits.EscapeAccounting.frozen_charge_waits_for_latched_collecting_prune` checks a live
+unexposed charge, ordinary expiry pruning, and the removal and due refund in one retained
+prune step after the driver latches. `SPN-43` lists "reservation of retained history on a miss,
+pruning, verification" for refresh. The refresh ingress model supplies its other gates as a
+verdict and has no full fresh-miss transition.
 
 `Exhibits.EscapeAccounting` executes the confirmed and resident-authorized unconfirmed
 900,000-sat reads and 855,000-sat threshold through current release, rung selection and assembly,
@@ -3986,6 +3995,13 @@ request, cost, environment, commitment hash function and evaluator, with equal e
 charged history footprints, journal fault bits and exact replay lookup results. On a miss it
 takes equal evaluation results for the computed commitment and equal projected `Silence.respond`
 results for each candidate on the pruned registries.
+`Exhibits.EscapeAccounting.frozen_cleanup_can_split_later_velocity_before_T` checks both clear
+latches, equal entering candidate ids and ledgers, and equal pin-less responses. The older
+pair's Hot window is closed when the later decision freezes it on the armed run. The cleanup
+leaves different registry lengths and Hot charges, and a later Hot request has different
+gate-24 verdicts before the armed run's `T`. The model establishes these state and verdict
+differences. Production visit order, fixed-size work, allocation and observable equality
+remain unproved.
 `RetainedRelease.released_world_has_journal` connects a successful base or ladder proposal from
 the composed Hot ledger's own step to the exposure journal, with the premise that the journal
 already covers those earlier world rows signed by this node. Peer receipt preserves the local

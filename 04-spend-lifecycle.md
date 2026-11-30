@@ -746,6 +746,10 @@ now)`, read at `DUR-7`'s time ratchet".
 that spend to its fire time on an unarmed node,
 `BtcPolicy.Exhibits.TwoRun.armed_removal_keeps_pending` runs the removal and the entry it leaves,
 and `BtcPolicy.Exhibits.TwoRun.settlement_clears_removed_pending` the settlement that clears it.
+The dedicated prune pass MUST keep a frozen Hot candidate until Lockdown has latched.
+When the pass collects it strictly after Lockdown, `POL-21` requires that "a candidate's terminal
+removal and the refund it makes due are one atomic step". For pin-less ingress, `SPN-43` says
+"Fresh-miss cleanup MUST keep frozen Hot candidates and their existing reservations".
 The last authorized second is `now == expiry`; `expiry < now`
 is expired at lookup as well as at prune. A spend the exemption keeps resident past its expiry
 is not refunded while it is resident (`POL-18`: "never while the candidate is resident"), though
@@ -779,6 +783,9 @@ feerate, signing, registration, and the response.
 A fresh evaluation MUST reserve its applicable history before computing a fresh commitment or
 signing. The exact replay index in `SPN-23` uses the refresh role and its singleton bytes here.
 `HISTORY_CAPACITY` consumes the admitted nonce, propagates without staging and is never cached.
+
+Fresh-miss cleanup MUST keep frozen Hot candidates and their existing reservations. `POL-21` says
+"the frozen candidate's reservation is refunded at `SPN-41`'s prune pass that collects it, strictly after Lockdown".
 
 A refresh has no gate table of its own, so `SPN-19`'s classes are assigned here rather than left
 to be inferred. `SPN-19` states the rule: "**node-local refusals propagate; federation-uniform
@@ -897,6 +904,7 @@ reservation on a miss, pruning, verification
 as a spend (`SPN-26`, whose `POL-6` pass is the claw-back's only fee bound, `POL-12`), class —
 escape-class per `CHN-35`, with its no-change, `nSequence` and `nLockTime` rules, refused
 `PSBT_INCONSISTENT` / `transaction_class` otherwise — signing, registration, and the response.
+`SPN-43` says "Fresh-miss cleanup MUST keep frozen Hot candidates and their existing reservations".
 On that miss path, verification and registration use the registry after pruning, which persists
 if verification or registration refuses.
 It carries NONE of refresh's four guards, and each omission is deliberate: not `SPN-45`'s
