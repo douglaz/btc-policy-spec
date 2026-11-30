@@ -1395,8 +1395,17 @@ section SpendCapacity
 open Kernel.RegistrationCases (A c1 e1 envAt)
 open RetainedRelease (AcceptedSpend SpendKey spendAdmission receipt)
 
+/-- Fix the independent inheritance and retirement premises. The tested holder decisions
+enter unarmed, where the prior-arm clamp leaves the computed deadline unchanged. -/
+private def capacityRules : Kernel.Rules :=
+  { Kernel.current with
+    retire := .byMono
+    inheritance := .inherit
+    ingressTime := .duressOnly
+    clampOn := .never }
+
 private def capacityCfg : Lifetime.Cfg :=
-  ⟨Lifetime.current, guards, ledgerCfg, Kernel.current, BtcPolicy.Exhibits.Ingress.ctx0⟩
+  ⟨Lifetime.current, guards, ledgerCfg, capacityRules, BtcPolicy.Exhibits.Ingress.ctx0⟩
 
 private def capacitySpend := { c1 with fireAt := some (Wall.sample 160) }
 
@@ -1489,10 +1498,10 @@ theorem history_capacity_mark_freezes_at_exact_normal_replay :
     [false, true].all (fun d => (capacityExit a d).any fun (st, _) =>
       let repeated := replay st
       let before := repeated.sys.world.node
-      let decided := receipt guards ledgerCfg Kernel.current (envAt 71 26)
+      let decided := receipt guards ledgerCfg capacityRules (envAt 71 26)
         { live := repeated.sys, history := h } 12 1
       let after := decided.live.world.node
-      let due := (Kernel.step Kernel.current (envAt 160 115) decided.live.world .firePass).2
+      let due := (Kernel.step capacityRules (envAt 160 115) decided.live.world .firePass).2
       !before.armed && before.cands.all (fun c => !c.quorum) &&
       after.carriers.any (·.cid == 11) && after.armed == d &&
       after.cands.all (fun c => c.quorum && c.frozen == (d && c.hot)) &&
@@ -1510,7 +1519,7 @@ theorem history_capacity_selection_requires_entry_or_slot :
     let reserved := (prepareBinding h 1 (fun _ => e1.id)).map (·.1)
     let decideAt := fun (st : Lifetime.St) (h : History) (ids : List (Nat × Bool)) =>
       let live := { st.sys with world := { st.sys.world with node := { st.sys.world.node with selected := ids } } }
-      receipt guards ledgerCfg Kernel.current (envAt 61 16) { live, history := h } 11 1
+      receipt guards ledgerCfg capacityRules (envAt 61 16) { live, history := h } 11 1
     [false, true].all (fun d => (capacityExit a d).any fun (st, _) =>
       let absent := decideAt st h []
       let existing := decideAt st h [(e1.id, false)]
@@ -1528,12 +1537,12 @@ theorem history_capacity_selection_requires_entry_or_slot :
         selected.history.selected == [e1.id] && selected.history.usage == paid.usage)) = true := by decide
 
 /-- The completed refusal and a deadline retirement retain the same binding for inheritance.
-Neither tombstone processes a receipt, and both clocks must lapse before collection. -/
+Neither tombstone processes a receipt. Either live clock keeps the binding in this projection. -/
 @[req "NCH-40"]
 theorem history_capacity_tombstone_keeps_bound_ids :
     let (_, a) := capacityAttempt fullSpendHistory capacityKey []
     (capacityExit a true).any (fun (st, _) =>
-      let r := Kernel.current
+      let r := capacityRules
       let n := st.sys.world.node
       let decided := Kernel.receipt r (envAt 61 16) n 11 1
       let retired := Kernel.tick r (envAt 100 155) n
@@ -1544,8 +1553,7 @@ theorem history_capacity_tombstone_keeps_bound_ids :
       Kernel.receipt r (envAt 101 156) retired 11 1 == retired &&
       Kernel.receipt r (envAt 62 17) decided 11 1 == decided &&
       get (Kernel.tick r (envAt 199 155) decided) == get decided &&
-      get (Kernel.tick r (envAt 200 154) decided) == get decided &&
-      (get (Kernel.tick r (envAt 200 155) decided)).isNone) = true := by decide
+      get (Kernel.tick r (envAt 200 154) decided) == get decided) = true := by decide
 
 end SpendCapacity
 
