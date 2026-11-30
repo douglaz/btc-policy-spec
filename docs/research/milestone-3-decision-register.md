@@ -112,6 +112,7 @@ The full answers are recorded on `bps-xmq1.9`, comment 365, and `bps-2egj`, comm
   stays as it is today.” New claw-back history work is equal when applicable role,
   registry and Lockdown gate results are equal. The whole-result claim does not extend
   past the concealment horizon. SPN-41 and SPN-51 continue to govern.
+- On 2026-11-30 the owner answered “Yes, the budget rule wins: a claw-back clean-up skips frozen spends.” The shared pin-less ingress cleanup preserves frozen Hot candidates and their reservations for collection under SPN-41 and POL-21 (`bps-2egj`, comment 368).
 - Asked about transport of already-authorized rows, the owner answered “Call a panel
   to analyze it.” All three answering seats of a design panel chose the exact recorded
   row on its existing schedule with no fresh transport permit, with two seats missing
