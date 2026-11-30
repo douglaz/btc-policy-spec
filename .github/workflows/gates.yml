@@ -127,7 +127,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n**OVR-9999** A citation to `DOM-9999`, which does not exist.\n' >> 00-overview.md
           if $SHELL_CMD python3 tools/check_ids.py; then
@@ -141,7 +141,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n**OVR-9998** The node `DOM-1` MUST record `a_column_dom1_never_mentions`.\n' \
             >> 00-overview.md
@@ -206,7 +206,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n`OVR-1` says "a phrase OVR-1 has never contained anywhere".\n' \
             >> 00-overview.md
@@ -230,7 +230,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n/-- `OVR-1` says "a phrase OVR-1 has never contained anywhere". -/\n' \
             >> tools/formal/BtcPolicy/Delivery.lean
@@ -262,7 +262,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           $SHELL_CMD python3 - <<'EOF'
           import pathlib
@@ -736,7 +736,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           $SHELL_CMD python3 - <<'PY'
           import pathlib
@@ -788,7 +788,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           $SHELL_CMD python3 - <<'PY'
           import pathlib
@@ -841,7 +841,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           $SHELL_CMD python3 - <<'PY'
           import pathlib
@@ -919,7 +919,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           $SHELL_CMD python3 - <<'PY'
           import pathlib
@@ -1001,7 +1001,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n%s\n%s\n' \
             '/-! Intro /-/ remark -/ `OVR-1` says "a phrase OVR-1 has never contained anywhere". -/' \
@@ -1033,7 +1033,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n/-- `OVR-1`: "No signature path MAY bypass the policy checks"; `DOM-1`: "a phrase DOM-1 has never contained anywhere". -/\n' \
             >> tools/formal/BtcPolicy/Delivery.lean
@@ -1064,7 +1064,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n/-- `OVR-1`: "the original phrase OVR-1 has never contained anywhere". -/\n' \
             >> tools/formal/BtcPolicy/Delivery.lean
@@ -1090,7 +1090,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           if [ "$(grep -cF 'Its fire window is `[fire_at, min(expiry' 06-node-channel.md)" -ne 1 ] \
               || ! grep -qF 'whose close it reads "at' 06-node-channel.md; then
@@ -1124,7 +1124,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n/-- `MAN-2`: "Unsealed they were not adjustable either — `OPS-1` states “Once a vault is sealed, nothing an Operator can do reconfigures it”, and". -/\n' \
             >> tools/formal/BtcPolicy/Delivery.lean
@@ -1154,7 +1154,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n%s\n' '/-- Field is 6" wide and `OVR-1` says "this phrase OVR-1 does not contain at all". -/' \
             >> tools/formal/BtcPolicy/Delivery.lean
@@ -1185,7 +1185,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           sed -i 's/“definitely not sent”/"definitely not sent"/; s/“possibly delivered, exact bytes”/"possibly delivered, exact bytes"/' \
             tools/formal/BtcPolicy/Delivery.lean
@@ -1211,7 +1211,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           # Flip the first hex digit of the first published digest.
           $SHELL_CMD python3 - <<'EOF'
@@ -1260,7 +1260,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : Anchor := .onF$/def current : Anchor := .onCursor/' BtcPolicy/Cursor.lean
           grep -q 'def current : Anchor := .onCursor' BtcPolicy/Cursor.lean
@@ -1304,7 +1304,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : Source := .chainMtp$/def current : Source := .perNodeLog/' BtcPolicy/RefreshAge.lean
           grep -q 'def current : Source := .perNodeLog' BtcPolicy/RefreshAge.lean
@@ -1327,7 +1327,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : Denominator := .restoreAll$/def current : Denominator := .restoreOne/' BtcPolicy/Coverage.lean
           grep -q 'def current : Denominator := .restoreOne' BtcPolicy/Coverage.lean
@@ -1401,7 +1401,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def currentExternal : External := .countedWhenSpent$/def currentExternal : External := .alwaysExcluded/' BtcPolicy/Coverage.lean
           grep -q 'def currentExternal : External := .alwaysExcluded' BtcPolicy/Coverage.lean
@@ -1419,7 +1419,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : NoChange := .required$/def current : NoChange := .permitted/' BtcPolicy/Classification.lean
           grep -q 'def current : NoChange := .permitted' BtcPolicy/Classification.lean
@@ -1439,7 +1439,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^\(  else if dest.contains (some .escape) && dest.contains (some .hot) then \)none -- mixed$/\1some .escape -- mixed/' BtcPolicy/Classification.lean
           grep -q 'dest.contains (some .hot) then some .escape -- mixed$' BtcPolicy/Classification.lean
@@ -1480,7 +1480,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -1529,7 +1529,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^      (if recognised cfg o then none else some (hs.headD false)) :: -- hint-trust$/      (if recognised cfg o || hs.headD false then none else some (hs.headD false)) :: -- hint-trust/' BtcPolicy/Evaluate.lean
           grep -qxF '      (if recognised cfg o || hs.headD false then none else some (hs.headD false)) :: -- hint-trust' BtcPolicy/Evaluate.lean
@@ -1568,7 +1568,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  else destinationFaults cfg p -- fault-output-order$/  else (destinationFaults cfg p).reverse -- fault-output-order/' BtcPolicy/Evaluate.lean
           grep -qxF '  else (destinationFaults cfg p).reverse -- fault-output-order' BtcPolicy/Evaluate.lean
@@ -1608,7 +1608,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^      if c.id == cid && input == 0 && msg == sighash c.tx 0 then$/s/input == 0 && //' BtcPolicy/Kernel.lean
           grep -qxF '      if c.id == cid && msg == sighash c.tx 0 then' BtcPolicy/Kernel.lean
@@ -1643,7 +1643,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def send (r : Rules) (env : Env) (n : Node) (cid : Nat) : Node × List Effect :=$/,/^\/--/s/^    let go := c.packageOk && (r.reauth == .beforeAssembly || (due r env n c && releaseAuthorized r n c))$/    let go := c.packageOk \&\& !n.lockedDown \&\& (r.reauth == .beforeAssembly || (due r env n c \&\& releaseAuthorized r n c))/' BtcPolicy/Kernel.lean
           grep -qxF '    let go := c.packageOk && !n.lockedDown && (r.reauth == .beforeAssembly || (due r env n c && releaseAuthorized r n c))' BtcPolicy/Kernel.lean
@@ -1680,7 +1680,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+1 s/  { retire := .byMono, /  { retire := .byWall, /' BtcPolicy/Kernel.lean
           grep -q '^  { retire := .byWall, reauth := .beforeSend, poison := .asserted, defeat := .terminalFlag,$' BtcPolicy/Kernel.lean
@@ -1707,7 +1707,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+1 s/\(  { retire := .byMono, \)reauth := .beforeSend, /\1reauth := .beforeAssembly, /' BtcPolicy/Kernel.lean
           grep -q '^  { retire := .byMono, reauth := .beforeAssembly, poison := .asserted, defeat := .terminalFlag,$' BtcPolicy/Kernel.lean
@@ -1760,7 +1760,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+1 s/\(  { retire := .byMono, reauth := .beforeSend, \)poison := .asserted, /\1poison := .byLockOrder, /' BtcPolicy/Kernel.lean
           grep -q '^  { retire := .byMono, reauth := .beforeSend, poison := .byLockOrder, defeat := .terminalFlag,$' BtcPolicy/Kernel.lean
@@ -1778,7 +1778,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+1 s/\(  { retire := .byMono, reauth := .beforeSend, poison := .asserted, \)defeat := .terminalFlag,$/\1defeat := .mempoolResidency,/' BtcPolicy/Kernel.lean
           grep -q '^  { retire := .byMono, reauth := .beforeSend, poison := .asserted, defeat := .mempoolResidency,$' BtcPolicy/Kernel.lean
@@ -1804,7 +1804,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+2 s/registration := .preserve/registration := .rebirth/' BtcPolicy/Kernel.lean
           grep -q '^    traversal := .always, dynamics := .dynamic, registration := .rebirth,$' BtcPolicy/Kernel.lean
@@ -1881,7 +1881,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+3 s/refusedOpening := .acceptedOnly/refusedOpening := .allStaged/' BtcPolicy/Kernel.lean
           grep -q '^    refusedOpening := .allStaged, inheritance := .inherit,$' BtcPolicy/Kernel.lean
@@ -1927,7 +1927,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -1964,7 +1964,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -2001,7 +2001,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -2054,7 +2054,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -2106,7 +2106,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -2150,7 +2150,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -2214,7 +2214,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -2258,7 +2258,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -2307,7 +2307,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -2358,7 +2358,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def withWindow (r : Rules) (sel : List (Nat × Bool)) (T : Wall) (slack : Secs) (c : Cand) : Cand :=$/,/^$/s/^  if entryActs r c \&\& sel\.any (·\.1 == c\.id) then /  if sel.any (·.1 == c.id) then /' BtcPolicy/Kernel.lean
           grep -qxF '  if sel.any (·.1 == c.id) then { c with fireAt := some T, windowClose := some (T.plus slack) }' BtcPolicy/Kernel.lean
@@ -2413,7 +2413,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def releaseAuthorized (r : Rules) (n : Node) (c : Cand) : Bool :=$/,/^$/s/^  !entryActs r c || match n\.selected\.find? (·\.1 == c\.id) with$/  match n.selected.find? (·.1 == c.id) with/' BtcPolicy/Kernel.lean
           grep -qxF '  match n.selected.find? (·.1 == c.id) with' BtcPolicy/Kernel.lean
@@ -2471,7 +2471,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def inHotDomain (r : Rules) (env : Env) (n : Node) (c : Cand) : Bool :=$/,/^$/s/^    (entryActs r c \&\& n\.selected\.any (·\.1 == c\.id)) ||$/    n.selected.any (·.1 == c.id) ||/' BtcPolicy/Kernel.lean
           grep -qxF '    n.selected.any (·.1 == c.id) ||' BtcPolicy/Kernel.lean
@@ -2530,7 +2530,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def shrinkTarget (r : Rules) (env : Env) (n : Node) (sp es : Cand) : Cand :=$/,/^$/s/^  | _, _ => born n\.id n\.armed env { sp with pair := some (sp\.id, es\.id) }$/  | _, _ => born n.id n.armed env sp/' BtcPolicy/Kernel.lean
           grep -qxF '  | _, _ => born n.id n.armed env sp' BtcPolicy/Kernel.lean
@@ -2583,7 +2583,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def register (r : Rules) (n : Node) (now : Env) (sp es : Cand) : List Cand :=$/,/^$/s/^    born n\.id n\.armed now { es with pair := some (sp\.id, es\.id), fireAt := none } :: n\.cands$/    born n.id n.armed now { es with pair := some (sp.id, es.id) } :: n.cands/' BtcPolicy/Kernel.lean
           grep -qxF '    born n.id n.armed now { es with pair := some (sp.id, es.id) } :: n.cands' BtcPolicy/Kernel.lean
@@ -2635,7 +2635,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def respond (r : Rules) (cfg : Config) (env : Env) (sys : Sys) : Event → Resp$/,/^$/s/^      \.accepted sp\.id times\.1 times\.2$/      .accepted sp.id times.1 sp.fireAt/' BtcPolicy/Silence.lean
           grep -qxF '      .accepted sp.id times.1 sp.fireAt' BtcPolicy/Silence.lean
@@ -2690,7 +2690,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def respond (r : Rules) (cfg : Config) (env : Env) (sys : Sys) : Event → Resp$/,/^$/s/^      \.accepted sp\.id times\.1 times\.2$/      .accepted sp.id env.eff times.2/' BtcPolicy/Silence.lean
           grep -qxF '      .accepted sp.id env.eff times.2' BtcPolicy/Silence.lean
@@ -2746,7 +2746,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def respond (r : Rules) (cfg : Config) (env : Env) (sys : Sys) : Event → Resp$/,/^$/s/^      \.accepted sp\.id times\.1 times\.2$/      .accepted cid times.1 times.2/' BtcPolicy/Silence.lean
           grep -qxF '      .accepted cid times.1 times.2' BtcPolicy/Silence.lean
@@ -2808,7 +2808,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+8 s/^    clampOn := .priorArm,$/    clampOn := .never,/' BtcPolicy/Kernel.lean
           grep -q '^    clampOn := .never,$' BtcPolicy/Kernel.lean
@@ -2857,7 +2857,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+9 s/^    holdCheck := .hotClock,$/    holdCheck := .windowOnly,/' BtcPolicy/Kernel.lean
           grep -q '^    holdCheck := .windowOnly,$' BtcPolicy/Kernel.lean
@@ -2896,7 +2896,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+10 s/^    pendingSource := .record }$/    pendingSource := .projection }/' BtcPolicy/Kernel.lean
           grep -qxF '    pendingSource := .projection }' BtcPolicy/Kernel.lean
@@ -2932,7 +2932,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  | \.ratchet, true => n\.ratchet\.latest env\.eff$/  | .ratchet, _ => n.ratchet.latest env.eff/' BtcPolicy/Kernel.lean
           grep -qxF '  | .ratchet, _ => n.ratchet.latest env.eff' BtcPolicy/Kernel.lean
@@ -2962,7 +2962,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^               ratchet := if sp\.hot then advanceRatchet env n else n\.ratchet,$/               ratchet := advanceRatchet env n,/' BtcPolicy/Kernel.lean
           grep -qxF '               ratchet := advanceRatchet env n,' BtcPolicy/Kernel.lean
@@ -3000,7 +3000,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^    ratchet := advanceRatchet env n,$/    ratchet := if k.mayOpen then advanceRatchet env n else n.ratchet,/' BtcPolicy/Kernel.lean
           grep -qxF '    ratchet := if k.mayOpen then advanceRatchet env n else n.ratchet,' BtcPolicy/Kernel.lean
@@ -3054,7 +3054,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  (match c\.fireAt with | none => false | some f => env\.eff\.atOrAfter f) &&$/  (match c.fireAt with | none => false | some f => (n.ratchet.latest env.eff).atOrAfter f) \&\&/' BtcPolicy/Kernel.lean
           grep -qxF '  (match c.fireAt with | none => false | some f => (n.ratchet.latest env.eff).atOrAfter f) &&' BtcPolicy/Kernel.lean
@@ -3118,7 +3118,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  | \.priorArm => n\.armed$/  | .priorArm => n.armed || pairDuress r n k/' BtcPolicy/Kernel.lean
           grep -qxF '  | .priorArm => n.armed || pairDuress r n k' BtcPolicy/Kernel.lean
@@ -3398,7 +3398,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  | \.priorArm => n\.armed$/  | .priorArm => pairDuress r n k/' BtcPolicy/Kernel.lean
           grep -qxF '  | .priorArm => pairDuress r n k' BtcPolicy/Kernel.lean
@@ -3670,7 +3670,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def prune (env : Env) (n : Node) : Node :=$/,/^$/s/^      !(n\.armed && !env\.eff\.atOrBefore (n\.T\.plus n\.combineSlack) && selectedPair n c),$/      !(!env.eff.atOrBefore (n.T.plus n.combineSlack) \&\& selectedPair n c),/' BtcPolicy/Kernel.lean
           grep -qxF '      !(!env.eff.atOrBefore (n.T.plus n.combineSlack) && selectedPair n c),' BtcPolicy/Kernel.lean
@@ -3724,7 +3724,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def prune (env : Env) (n : Node) : Node :=$/,/^$/s/^      !(n\.armed && !env\.eff\.atOrBefore (n\.T\.plus n\.combineSlack) && selectedPair n c),$/      !(n.armed \&\& !(n.ratchet.latest env.eff).atOrBefore (n.T.plus n.combineSlack) \&\& selectedPair n c),/' BtcPolicy/Kernel.lean
           grep -qxF '      !(n.armed && !(n.ratchet.latest env.eff).atOrBefore (n.T.plus n.combineSlack) && selectedPair n c),' BtcPolicy/Kernel.lean
@@ -3775,7 +3775,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : Subordination := \.pendingAndMarker$/def current : Subordination := .pendingOnly/' BtcPolicy/Lifetime.lean
           grep -qxF 'def current : Subordination := .pendingOnly' BtcPolicy/Lifetime.lean
@@ -3807,7 +3807,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Guards :=$/,+3 s/^  { settlement := .retainOnMempool,$/  { settlement := .refundOnAnySettlement,/' BtcPolicy/Ledger.lean
           grep -q '^  { settlement := .refundOnAnySettlement,$' BtcPolicy/Ledger.lean
@@ -3842,7 +3842,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Guards :=$/,+3 s/^    release := .acceptedAdmission,$/    release := .everyStep,/' BtcPolicy/Ledger.lean
           grep -q '^    release := .everyStep,$' BtcPolicy/Ledger.lean
@@ -3885,7 +3885,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  | \.acceptedAdmission => if accepted then chk else l$/  | .acceptedAdmission => chk/' BtcPolicy/Ledger.lean
           grep -qxF '  | .acceptedAdmission => chk' BtcPolicy/Ledger.lean
@@ -3941,7 +3941,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/reserve l sp env.mono/reserve (l.drop 1) sp env.mono/' BtcPolicy/Ledger.lean
           grep -qxF '  | e@(.accept _ _ _ sp _), l => if admitted before after e then reserve (l.drop 1) sp env.mono else l' BtcPolicy/Ledger.lean
@@ -4013,7 +4013,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^      { r with exposed := true }$/      { r with exposed := true, reservedAt := Mono.sample 0 }/' BtcPolicy/Ledger.lean
           grep -qxF '      { r with exposed := true, reservedAt := Mono.sample 0 }' BtcPolicy/Ledger.lean
@@ -4065,7 +4065,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  if holds l c.id then l$/  if holds l c.id then l.map (fun r => if r.cid == c.id then { r with reservedAt := now } else r)/' BtcPolicy/Ledger.lean
           grep -qxF '  if holds l c.id then l.map (fun r => if r.cid == c.id then { r with reservedAt := now } else r)' BtcPolicy/Ledger.lean
@@ -4119,7 +4119,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  l.filter fun r => reservationLive r.reservedAt env.mono window env.wall r.expiry$/  l.filter fun r => reservationLive r.reservedAt env.mono (window - 1) env.wall r.expiry/' BtcPolicy/Ledger.lean
           grep -qxF '  l.filter fun r => reservationLive r.reservedAt env.mono (window - 1) env.wall r.expiry' BtcPolicy/Ledger.lean
@@ -4169,7 +4169,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^    else r$/    else { r with exposed := false }/' BtcPolicy/Ledger.lean
           grep -qxF '    else { r with exposed := false }' BtcPolicy/Ledger.lean
@@ -4225,7 +4225,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Guards :=$/,+3 s/^    refund := .onCollection }$/    refund := .atExpiry }/' BtcPolicy/Ledger.lean
           grep -q '^    refund := .atExpiry }$' BtcPolicy/Ledger.lean
@@ -4272,7 +4272,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : Marker := .committed$/def current : Marker := .armBit/' BtcPolicy/Silence.lean
           grep -q 'def current : Marker := .armBit' BtcPolicy/Silence.lean
@@ -4332,7 +4332,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+2 s/^    traversal := .always, dynamics := .dynamic, registration := .preserve,$/    traversal := .onlyWhenMoved, dynamics := .dynamic, registration := .preserve,/' BtcPolicy/Kernel.lean
           grep -q '^    traversal := .onlyWhenMoved, dynamics := .dynamic, registration := .preserve,$' BtcPolicy/Kernel.lean
@@ -4379,7 +4379,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+2 s/^    traversal := .always, dynamics := .dynamic, registration := .preserve,$/    traversal := .always, dynamics := .static, registration := .preserve,/' BtcPolicy/Kernel.lean
           grep -q '^    traversal := .always, dynamics := .static, registration := .preserve,$' BtcPolicy/Kernel.lean
@@ -4430,7 +4430,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+6 s/^    closeTime := .ratchet,$/    closeTime := .effective,/' BtcPolicy/Kernel.lean
           grep -q '^    closeTime := .effective,$' BtcPolicy/Kernel.lean
@@ -4479,7 +4479,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+7 s/^    driverTime := .ratchet,$/    driverTime := .effective,/' BtcPolicy/Kernel.lean
           grep -q '^    driverTime := .effective,$' BtcPolicy/Kernel.lean
@@ -4529,7 +4529,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : Rules := { notSent := .preConnectOnly, /def current : Rules := { notSent := .failureReadAsNotSent, /' BtcPolicy/Delivery.lean
           grep -q '^def current : Rules := { notSent := .failureReadAsNotSent, watch := .byKind }$' BtcPolicy/Delivery.lean
@@ -4554,7 +4554,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^\(def current : Rules := { notSent := .preConnectOnly, \)watch := .byKind }$/\1watch := .outputOne }/' BtcPolicy/Delivery.lean
           grep -q '^def current : Rules := { notSent := .preConnectOnly, watch := .outputOne }$' BtcPolicy/Delivery.lean
@@ -4581,7 +4581,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : CursorShape := .anchored$/def current : CursorShape := .bareHeight/' BtcPolicy/Watchtower.lean
           grep -q '^def current : CursorShape := .bareHeight$' BtcPolicy/Watchtower.lean
@@ -4612,7 +4612,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def currentTipTest : TipTest := .capturedHeight$/def currentTipTest : TipTest := .chainTip/' BtcPolicy/Watchtower.lean
           grep -q '^def currentTipTest : TipTest := .chainTip$' BtcPolicy/Watchtower.lean
@@ -4643,7 +4643,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : ImportBracket := .reProve$/def current : ImportBracket := .unbracketed/' BtcPolicy/VaultUnspent.lean
           grep -q '^def current : ImportBracket := .unbracketed$' BtcPolicy/VaultUnspent.lean
@@ -4676,7 +4676,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def currentMarkerAnchor : MarkerAnchor := .settled$/def currentMarkerAnchor : MarkerAnchor := .scanTip/' BtcPolicy/VaultUnspent.lean
           grep -q '^def currentMarkerAnchor : MarkerAnchor := .scanTip$' BtcPolicy/VaultUnspent.lean
@@ -4715,7 +4715,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def currentDeltaCommit : DeltaCommit := .partialWalk$/def currentDeltaCommit : DeltaCommit := .tipOnly/' BtcPolicy/VaultUnspent.lean
           grep -q '^def currentDeltaCommit : DeltaCommit := .tipOnly$' BtcPolicy/VaultUnspent.lean
@@ -4750,7 +4750,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def currentWalkRange : WalkRange := .whole$/def currentWalkRange : WalkRange := .asRead/' BtcPolicy/VaultUnspent.lean
           grep -q '^def currentWalkRange : WalkRange := .asRead$' BtcPolicy/VaultUnspent.lean
@@ -4785,7 +4785,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def currentRetryTrigger : RetryTrigger := .neededScan$/def currentRetryTrigger : RetryTrigger := .everyRefresh/' BtcPolicy/VaultUnspent.lean
           grep -q '^def currentRetryTrigger : RetryTrigger := .everyRefresh$' BtcPolicy/VaultUnspent.lean
@@ -4826,7 +4826,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def currentRetryTrigger : RetryTrigger := .neededScan$/def currentRetryTrigger : RetryTrigger := .noFirstScan/' BtcPolicy/VaultUnspent.lean
           grep -q '^def currentRetryTrigger : RetryTrigger := .noFirstScan$' BtcPolicy/VaultUnspent.lean
@@ -4862,7 +4862,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def currentChainTie : ChainTie := .untied$/def currentChainTie : ChainTie := .tied/' BtcPolicy/VaultUnspent.lean
           grep -q '^def currentChainTie : ChainTie := .tied$' BtcPolicy/VaultUnspent.lean
@@ -4895,7 +4895,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def currentLatchScope : LatchScope := .scoped$/def currentLatchScope : LatchScope := .vacuous/' BtcPolicy/VaultUnspent.lean
           grep -q '^def currentLatchScope : LatchScope := .vacuous$' BtcPolicy/VaultUnspent.lean
@@ -4930,7 +4930,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : Recognition := .validated$/def current : Recognition := .coSigned/' BtcPolicy/Alerts.lean
           grep -q '^def current : Recognition := .coSigned$' BtcPolicy/Alerts.lean
@@ -4959,7 +4959,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : Recognition := .validated$/def current : Recognition := .evaluated/' BtcPolicy/Alerts.lean
           grep -q '^def current : Recognition := .evaluated$' BtcPolicy/Alerts.lean
@@ -4997,7 +4997,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : ReplacementAncestry := .overResident$/def current : ReplacementAncestry := .plainRead/' BtcPolicy/Package.lean
           grep -q '^def current : ReplacementAncestry := .plainRead$' BtcPolicy/Package.lean
@@ -5049,7 +5049,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD lake build BtcPolicy.Kernel
           cat > "$tmp/Def1.lean" <<'EOF'
@@ -5136,7 +5136,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^theorem width : past + future = 360 := by decide$/theorem width : past + future = 360 := by sorry/' BtcPolicy/Freshness.lean
           grep -q ':= by sorry' BtcPolicy/Freshness.lean
@@ -5153,7 +5153,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           cat >> BtcPolicy/Exhibits.lean <<'EOF'
 
@@ -5179,7 +5179,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           printf '\nnamespace BtcPolicy.Explore\naxiom leak : 1 = 1\nend BtcPolicy.Explore\n' >> BtcPolicy/Exhibits.lean
           $SHELL_CMD lake build BtcPolicy gate
@@ -5197,7 +5197,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           printf '\naxiom rootLeak : 1 = 1\n' >> BtcPolicy/Exhibits.lean
           $SHELL_CMD lake build BtcPolicy gate
@@ -5214,7 +5214,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           printf '\nnamespace BtcPolicy.Explore\n/-- looks minted -/ @[simp] axiom foo._native.native_decide.ax_1_1 : False\nend BtcPolicy.Explore\n' >> BtcPolicy/Exhibits.lean
           $SHELL_CMD lake build BtcPolicy gate
@@ -5233,7 +5233,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n/-- a leak -/ @[simp] axiom rootExeLeak : (1 : Nat) = 1\n' >> tools/formal/Values.lean
           if $SHELL_CMD bash tools/check_formal.sh > formal.log 2>&1; then
@@ -5248,7 +5248,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           printf '\n/-- a leak -/ @[simp] axiom BtcPolicy.Exe.leak : (1 : Nat) = 1\n' >> BtcPolicy/Exe.lean
           $SHELL_CMD lake build BtcPolicy gate
@@ -5265,7 +5265,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n@[req "CHN-4"] theorem leak : False := by sorry\n' >> tools/formal/Gate.lean
           if $SHELL_CMD bash tools/check_formal.sh > formal.log 2>&1; then
@@ -5281,7 +5281,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf 'import BtcPolicy.Req\nnamespace BtcPolicy.Orphan\ndef unread : Nat := 1\nend BtcPolicy.Orphan\n' > tools/formal/BtcPolicy/Orphan.lean
           printf '\n-- import BtcPolicy.Orphan\n' >> tools/formal/BtcPolicy.lean
@@ -5298,7 +5298,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\nnamespace BtcPolicy.Exhibits\n@[req "CHN-33"] def onWithdrawn : Nat := 1\nend BtcPolicy.Exhibits\n' >> tools/formal/BtcPolicy/Exhibits.lean
           $SHELL_CMD bash tools/check_formal.sh --no-replay > formal.log 2>&1
@@ -5315,7 +5315,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\ndef fastCap := BtcPolicy.Cursor.quotaRungCap\nattribute [\n  implemented_by fastCap\n] BtcPolicy.Cursor.quotaRungCap\n' >> tools/formal/BtcPolicy/Exhibits.lean
           if $SHELL_CMD bash tools/check_formal.sh > formal.log 2>&1; then
@@ -5332,7 +5332,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^@\[req "CHN-2"\] def nodeLimit : Nat := 15$/@[req "CHN-2"] def nodeLimit : Nat := 17/' BtcPolicy/Shapes.lean
           grep -q 'def nodeLimit : Nat := 17' BtcPolicy/Shapes.lean
@@ -5349,7 +5349,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           mkdir -p tools/formal/Scratch && printf 'axiom stray : False\n' > tools/formal/Scratch/Proof.lean
           if $SHELL_CMD bash tools/check_formal.sh > formal.log 2>&1; then
@@ -5366,7 +5366,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           printf '\nnamespace BtcPolicy.Exhibits\n@[req "CNF-\\x337"] def escaped : Nat := 1\nend BtcPolicy.Exhibits\n' >> BtcPolicy/Exhibits.lean
           $SHELL_CMD lake build BtcPolicy gate
@@ -5384,7 +5384,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'EOF'
           import pathlib
@@ -5410,7 +5410,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'EOF'
           import pathlib
@@ -5438,7 +5438,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\nnamespace BtcPolicy.Exhibits\n@[req "CHN-4", req "CHN-2"] def twice : Nat := 1\nend BtcPolicy.Exhibits\n' >> tools/formal/BtcPolicy/Exhibits.lean
           if $SHELL_CMD bash tools/check_formal.sh > formal.log 2>&1; then
@@ -5455,7 +5455,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\nnamespace BtcPolicy.Exhibits\n@[req\n  "CHN-4", req\n  "CHN-2"] def twice : Nat := 1\nend BtcPolicy.Exhibits\n' >> tools/formal/BtcPolicy/Exhibits.lean
           if $SHELL_CMD bash tools/check_formal.sh > formal.log 2>&1; then
@@ -5470,7 +5470,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\nattribute [\n  req "CHN-4"\n] BtcPolicy.Cursor.quotaRungCap\n' >> tools/formal/BtcPolicy/Exhibits.lean
           if $SHELL_CMD bash tools/check_formal.sh > formal.log 2>&1; then
@@ -5485,7 +5485,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n-- exercised by CNF-47\n' >> tools/formal/BtcPolicy/Deadline.lean
           if $SHELL_CMD bash tools/check_formal.sh > formal.log 2>&1; then
@@ -5500,7 +5500,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           printf '\nnamespace BtcPolicy.Explore\n@[req "CHN-4"] def tagged_here : Nat := 1\nend BtcPolicy.Explore\n' >> BtcPolicy/Exhibits.lean
           $SHELL_CMD lake build BtcPolicy gate
@@ -5516,7 +5516,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf 'import BtcPolicy.Req\nnamespace BtcPolicy.Orphan\ndef unread : Nat := 1\nend BtcPolicy.Orphan\n' > tools/formal/BtcPolicy/Orphan.lean
           if $SHELL_CMD bash tools/check_formal.sh > formal.log 2>&1; then
@@ -5533,7 +5533,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           sed -i '0,/`BtcPolicy.Render.spn38Table`/s//`BtcPolicy.Render.spn38Tabl`/' 04-spend-lifecycle.md
           grep -q 'spn38Tabl`' 04-spend-lifecycle.md
@@ -5551,7 +5551,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           record=docs/research/proof-boundaries.md
           cp "$record" record.orig
@@ -5581,7 +5581,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n/-- See `BtcPolicy.Delivery.neverDeclared`. -/\n' >> tools/formal/BtcPolicy/Delivery.lean
           rc=0; $SHELL_CMD python3 tools/check_citations.py > citations.log 2>&1 || rc=$?
@@ -5604,7 +5604,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\nSee `Kernel.neverDeclared`.\n' >> 00-overview.md
           rc=0; $SHELL_CMD python3 tools/check_citations.py > citations.log 2>&1 || rc=$?
@@ -5629,7 +5629,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           resolved() { sed -n 's/^BtcPolicy names resolved: \([0-9]*\),.*/\1/p' citations.log; }
           $SHELL_CMD python3 tools/check_citations.py > citations.log 2>&1
@@ -5683,7 +5683,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\nnamespace BtcPolicy.Exhibits\n@[req "CHN-9999"] def bogus : Nat := 1\nend BtcPolicy.Exhibits\n' >> tools/formal/BtcPolicy/Exhibits.lean
           $SHELL_CMD bash tools/check_formal.sh --no-replay > formal.log 2>&1
@@ -5701,7 +5701,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           sed -i '0,/^<!-- \/formal -->$/s//<!-- \/formal -->\n**SPN-9999** is the line right after the closing marker, outside the region./' 04-spend-lifecycle.md
           $SHELL_CMD python3 tools/check_regions.py
@@ -5714,7 +5714,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  | .deliver i _ m => honest.contains i \&\& f.net.contains m$/  | .deliver i _ m => honest.contains i/' BtcPolicy/Federation.lean
           grep -qxF '  | .deliver i _ m => honest.contains i' BtcPolicy/Federation.lean
@@ -5760,7 +5760,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  | .emit i cid => honest.contains i \&\& consumed (f.worlds i).node cid$/  | .emit i cid => honest.contains i/' BtcPolicy/Federation.lean
           grep -qxF '  | .emit i cid => honest.contains i' BtcPolicy/Federation.lean
@@ -5806,7 +5806,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  | .inject m => !honest.contains m.sender$/  | .inject m => true/' BtcPolicy/Federation.lean
           grep -qxF '  | .inject m => true' BtcPolicy/Federation.lean
@@ -5852,7 +5852,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  | .forge x => f.extracted.contains x.signer$/  | .forge x => true/' BtcPolicy/Federation.lean
           grep -qxF '  | .forge x => true' BtcPolicy/Federation.lean
@@ -5901,7 +5901,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  | .deliverPartial i _ x => honest.contains i \&\& f.parts.contains x$/  | .deliverPartial i _ x => honest.contains i/' BtcPolicy/Federation.lean
           grep -qxF '  | .deliverPartial i _ x => honest.contains i' BtcPolicy/Federation.lean
@@ -5986,7 +5986,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^    | some a => decide (lockSecs cfg.sealedLock ≤ a)$/    | some _ => true/' BtcPolicy/Recovery.lean
           grep -qxF '    | some _ => true' BtcPolicy/Recovery.lean
@@ -6044,7 +6044,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def threshold : Nat := 2$/def threshold : Nat := 1/' BtcPolicy/Recovery.lean
           grep -qxF 'def threshold : Nat := 1' BtcPolicy/Recovery.lean
@@ -6077,7 +6077,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  published.all fun p => !Settlement.confirmedAt b p.2.tx || includedOk cfg b p.2$/  published.all fun _ => true/' BtcPolicy/Recovery.lean
           grep -qxF '  published.all fun _ => true' BtcPolicy/Recovery.lean
@@ -6125,7 +6125,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^    (if capable cfg st.op then \[\] else \[.missingCustody\]) ++$/    (if matured cfg st.sw.truth sc.coin then [] else [.missingCustody]) ++/' BtcPolicy/Recovery.lean
           grep -qxF '    (if matured cfg st.sw.truth sc.coin then [] else [.missingCustody]) ++' BtcPolicy/Recovery.lean
@@ -6182,7 +6182,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^@\[req "OPR-35"\] def retainedCap : Nat := 64 \* 1024 \* 1024$/@[req "OPR-35"] def retainedCap : Nat := 128 * 1024 * 1024/' BtcPolicy/Feasibility.lean
           grep -qxF '@[req "OPR-35"] def retainedCap : Nat := 128 * 1024 * 1024' BtcPolicy/Feasibility.lean
@@ -6213,7 +6213,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^    | some o => .error (.mempoolSpent o)$/    | some _ => .ok (everyRequest lim txid s)/' BtcPolicy/Feasibility.lean
           grep -qxF '    | some _ => .ok (everyRequest lim txid s)' BtcPolicy/Feasibility.lean
@@ -6262,7 +6262,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def denominator (s : Vault) (q : Request) : Nat :=$/,+1 s/^  Coverage.denominator s.cfg.denominator s.cfg.external (s.pass q) (s.escape q)$/  sumValues (s.coins q.inputs)/' BtcPolicy/Feasibility.lean
           grep -qxF '  sumValues (s.coins q.inputs)' BtcPolicy/Feasibility.lean
@@ -6314,7 +6314,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def ancestorLimit : Nat := 24$/def ancestorLimit : Nat := 25/' BtcPolicy/Package.lean
           grep -qxF 'def ancestorLimit : Nat := 25' BtcPolicy/Package.lean
@@ -6352,7 +6352,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           if ! $SHELL_CMD python3 tools/check_shards.py; then
             echo "::error::shard guard rejected the workflow as committed"
@@ -6377,7 +6377,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -6413,7 +6413,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -6456,7 +6456,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           import re
@@ -6507,7 +6507,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           import re
@@ -6566,7 +6566,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           import re
@@ -6622,7 +6622,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           import re
@@ -6668,7 +6668,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           import re
@@ -6731,7 +6731,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -6769,7 +6769,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^        if extraCovers (sumValues acc.inventory - q.fee) (sumValues acc.inventory) acc.value s.cfg.pct then .ok q$/        if extraCovers (sumValues acc.inventory - q.fee) (sumValues acc.inventory) 0 s.cfg.pct then .ok q/' BtcPolicy/Coinbase.lean
           grep -qxF '        if extraCovers (sumValues acc.inventory - q.fee) (sumValues acc.inventory) 0 s.cfg.pct then .ok q' BtcPolicy/Coinbase.lean
@@ -6823,7 +6823,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def mature (tip h : Nat) : Bool := maturity ≤ confirmations tip h$/def mature (tip h : Nat) : Bool := maturity < confirmations tip h/' BtcPolicy/Coinbase.lean
           grep -qxF 'def mature (tip h : Nat) : Bool := maturity < confirmations tip h' BtcPolicy/Coinbase.lean
@@ -6877,7 +6877,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -6932,7 +6932,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^    | some ch => if max ch latch < len \&\& adm (max ch latch) then some (max ch latch) else none$/    | some ch => if ch < len \&\& adm ch then some ch else none/' BtcPolicy/Ladder.lean
           grep -qxF '    | some ch => if ch < len && adm ch then some ch else none' BtcPolicy/Ladder.lean
@@ -6985,7 +6985,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7052,7 +7052,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7107,7 +7107,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7161,7 +7161,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7215,7 +7215,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7276,7 +7276,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7336,7 +7336,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7393,7 +7393,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7454,7 +7454,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7513,7 +7513,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7571,7 +7571,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7628,7 +7628,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7692,7 +7692,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7753,7 +7753,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7809,7 +7809,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7866,7 +7866,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7922,7 +7922,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7978,7 +7978,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -8035,7 +8035,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -8092,7 +8092,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -8173,7 +8173,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -8228,7 +8228,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -8283,7 +8283,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -8356,7 +8356,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -8415,7 +8415,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -8476,7 +8476,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -8537,7 +8537,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
