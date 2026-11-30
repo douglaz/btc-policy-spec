@@ -1341,7 +1341,7 @@ jobs:
           echo "lake build correctly failed on f54_refused_with_current and the ten feasibility theorems over its guard"
 
       - name: Prove retained Escape preparation and assembly reject historical accounting
-        if: matrix.shard == 10
+        if: matrix.shard == 4
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -1365,7 +1365,7 @@ jobs:
           $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" clawback
 
       - name: Prove retirement admits ten inclusive confirmations
-        if: matrix.shard == 13
+        if: matrix.shard == 12
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -1373,7 +1373,7 @@ jobs:
           $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" depth
 
       - name: Prove frozen Hot spends take ordinary expiry cleanup
-        if: matrix.shard == 10
+        if: matrix.shard == 16
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -1381,7 +1381,7 @@ jobs:
           $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" frozen-prune
 
       - name: Prove Escape finalization ranks journal-eligible witnesses
-        if: matrix.shard == 13
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -1389,7 +1389,7 @@ jobs:
           $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" finalization-rank
 
       - name: Prove history refusals preserve their pair binding
-        if: matrix.shard == 13
+        if: matrix.shard == 3
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
