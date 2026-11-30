@@ -13,6 +13,7 @@ step's own sample:
   its pair (`Kernel.exemptEscape`). The comparison is strict: at `now == expiry` the candidate is unexpired
   (`Exhibits.ReceiptExpiry.equality_unexpired`). The exemption reads the installed window and no duress bit, so it
   holds for the normal PIN's inert slot as for the duress slot.
+  A frozen spend takes the same test as an ordinary spend.
 - `ReceiptExpiry.lookup` finds the first record under the commitment id: none is `unknown`, a record the keep test
   rejects is `expired`, any other is `live`. `ReceiptExpiry.answer` is `UNKNOWN_CANDIDATE` unless the lookup is
   live.

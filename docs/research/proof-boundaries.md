@@ -1344,7 +1344,7 @@ node's own ladder (`Ladder.stores`). The adversary extracts any key and forges u
 | Latch on the run | `Ladder.latch_bounded`, `Ladder.track_mono` | Every reachable state: each node's latch is below the length of the ladder it retains, and no step lowers a latch or a floor |
 | Inventory provenance | `Ladder.inventory_provenance`, `Ladder.Emitted` | Every partial in the inventory names a signer in the cumulative extracted set, or an honest signer that emitted it at one of its passes, for a rung of its own ladder with that txid and user-signature hash, admissible at that pass's read and at or below the rung its verdict released. No premise says the release was authorized |
 | Possession | `Ladder.held_origin`, `Ladder.held` | What a node holds is its own signature on a rung it retains, or an inventory partial that passed `NCH-24` against its own ladder |
-| Finalization | `Ladder.finalize`, `Ladder.finalize_sound`, `Ladder.finalize_highest` | The highest rung at or below the latch with `Authority.quorum` over the node's possession, never the inventory: what it returns has the quorum on every input, and no rung with the quorum at or below the latch is passed over |
+| Historical finalization | `Ladder.finalize`, `Ladder.finalize_sound`, `Ladder.finalize_highest` | Successful finalization gives the per-input quorum at or below the latch over the node's possession. No higher rung within the latch has quorum in that possession |
 | No pooling | `Ladder.quorum_own_rung`, `Ladder.quorum_other_rung` | A rung's count reads only the records on its own transaction; records on other transactions alone give no quorum at a positive threshold |
 | Who can be counted | `Ladder.counted_retains` | A signer counted on a rung at node `j` is `j`, an extracted key, or an honest node retaining a rung of that txid with the user-signature hash `j` stores it against |
 | Common-base fallback | `Ladder.common_base_fallback` | No key extracted; the finalizing node honest and holding the base's quorum on every input, where `DUR-28`'s delivery, quota and window conditions enter, taken and not derived; every rung above the base up to its latch retained with matching user-signature material by fewer than `t` honest nodes. Then it finalizes the base. Nothing makes the base admissible or confirms it |
@@ -2886,10 +2886,10 @@ Existing controls this change moved:
 
 **Remaining exclusions.**
 - The kernel's package test, `Kernel.packageAccepted`, is unchanged and still reads the node's own `released` bit, so
-  on that path a node whose account never lets it release its own base passes no package test from Held partials,
-  while `SPN-39` asks it to "finalize on a clone at the highest rung at or below the latch that carries at least `t`
-  distinct valid partials on every input". The lifecycle run's rung assembly (`ClassAssembly.assembleOk`) does not
-  read the bit.
+  on that path a node whose account never lets it release its own base passes no package test from Held partials.
+  The lifecycle run's rung assembly (`ClassAssembly.assembleOk`) uses variant-bound possession at the latch.
+  The retained path supplies eligible possession to the same walk, as described in `DUR-28`'s formal scope.
+  `DUR-29` says "A quorum of exact remote witnesses can satisfy assembly without a local signature".
 - At a starved node `DUR-27`'s cumulative prefix has no pass that discharges it: with `affordable_rungs = 0` no pass
   releases anything for the candidate (`ReleaseQuota.starved_silent`, `Cursor.stuck_forever`), and `DUR-27`'s text is
   unchanged.
@@ -3959,17 +3959,43 @@ arithmetic theorems retain their original statements and premises.
 | Transaction families and live value | `RetainedRelease.accepted_rung_shape`, `EscapeAccounting.co_confirmable_not_excluded`, `counted_precedes_exclusions`, `live_value_preserved`, `own_input_floor`, `compatible_input_floor` | Decoded accepted Escape rungs with the same symbolic outpoint and script encoders, exact transaction identity, a parent-closed branch spending each outpoint once, an accepted checked denominator, and duplicate-free inputs where a summed floor is claimed. The live view, independently grounded values and authorization provenance are supplied by the read and ingress owners. |
 | Reservation, selection and journal | `EscapeAccounting.fresh_capacity_refuses`, `prepareFreshPair`, `rebirth_keeps_history`, `reserve_before_egress`, `retire_refuses_exposed`, `retire_keeps_authority`, `observed_removal_latches`, `RetainedRelease.selection_does_not_materialize`, `prune_retains_history` | A fresh Spend pair charges both decoded members and their applicable footprints before computing either commitment. Rows bind to their own ids. The Escape owns the accounting record and its accounting input references. Materialization consumes a reservation for its computed id only when that reservation covers the record and actual input-reference and variant counts. Exact repeats retain their earlier reservation. Pruning preserves the separate history. Exact serialized byte costs, lineage and other index reservations, allocation and audit of every production route remain external. |
 | Percentage and same-node bound | `EscapeAccounting.controlled_coverage`, `own_input_floor`, `one_node_controlled` with the existing `Coverage.floor_single_sweep` and `Coverage.burn_bound_aggregate` | Per successful automatic authorization with exact ordered inputs and correct amounts. The two-pass theorem takes both fixed-cohort records present at the opposite attempts, growth of retired masks and the earlier journal, parent closure and txid identity on a shared valid branch, coverage at the policy floor, nonzero combined input sum and conservation. It derives each pass's input floor. The full scheduler's preservation of these premises is outside this theorem. |
-| Current release, assembly and send | `RetainedRelease.releaseStep`, `publish_records_before_fanout`, `assemble`, `send_refuses_changed_view` | Automatic release uses the coherent shared backend snapshot. Ordinary release uses its own applicable role and prevout preflight and registry generation. Release reads an exact authenticated rung and the book of input amounts and outputs, computes cursor changes and records one commitment-bound local journal row per input. Assembly reads exact held possession, finalized witness weights and package verdict. Send requires the stored exact assembly, matching current stamp and recorded local witnesses for that commitment. |
+| Current release, assembly and send | `RetainedRelease.releaseStep`, `publish_records_before_fanout`, `assemble_uses_projected_rank`, `send_records_exact_witnesses`, `send_refuses_changed_view`, `send_refuses_later_pass` | Automatic release uses the coherent shared backend snapshot. Ordinary release uses its own applicable role and prevout preflight and registry generation. Release reads an exact authenticated rung and the book of input amounts and outputs, computes cursor changes and records one commitment-bound local journal row per input. The rank and send premises are below. |
 | Claw-back result | `RetainedRelease.clawback_projects_when_reserved`, `EscapeAccounting.clawback_result`, `clawback_restores` | A reserved fresh miss prunes before the evaluator and the projected `Kernel.clawback` registration through `ClawbackIngress.register` and `Silence.respond`. The symbolic result relies on the original role eligibility, admitted exact slots, journal fault and permit inputs. |
 
-`RetainedRelease.protected_prune_keeps_frozen` takes a resident Hot candidate with its frozen
-bit set, ledger release at `.acceptedAdmission` and refund at `.onCollection`. The protected
-prune keeps the candidate and preserves its ledger membership if charged on entry.
-`Exhibits.EscapeAccounting.frozen_charge_waits_for_latched_collecting_prune` checks a live
-unexposed charge, ordinary expiry pruning, and the removal and due refund in one retained
-prune step after the driver latches. `SPN-43` lists "reservation of retained history on a miss,
-pruning, verification" for refresh. The refresh ingress model supplies its other gates as a
-verdict and has no full fresh-miss transition.
+`Exhibits.EscapeAccounting.fresh_clawback_prunes_selected_pair_before_verification` starts
+with both selected members resident and the armed node's Lockdown latch clear. The pair is
+kept at effective window close and collected together strictly after it. At raw expiry equality
+the unexposed charge remains. When the first collecting prune runs strictly after raw expiry,
+it removes both members and refunds the unexposed charge in that transition. An exposed charge
+stays. The pending log expires independently. `SPN-43` lists "reservation of retained history on
+a miss, pruning, verification" for refresh. The refresh ingress model supplies its other gates
+as a verdict and has no full fresh-miss transition.
+
+`Exhibits.EscapeAccounting.base_pass_keeps_admitted_prefix_under_higher_pressure` starts with a
+fresh, due and release-authorized Escape, an admissible base and a one-rung quota. Pressure
+selects latch 1 with rung 0 available to release. The fire pass journals and queues the base,
+keeps latch 0 and advances the release floor to 1. The subsequent ladder pass queues the bump,
+moves the latch to 1 and advances the floor to 2.
+
+`RetainedRelease.projectedRank` supplies the same `eligiblePossession` rows to the latch-down
+walk and to witness selection. Given `finalAtWith` returns `some m`,
+`RungAssembly.finalAtWith_sound` gives per-input quorum in the supplied records at `m`, the
+latch bound and no quorum in those records at any higher rung within it. Given a successful
+`assembleWithRank`, `RetainedRelease.assemble_uses_projected_rank` identifies the resident,
+checked ladder, rank, exact variant, assembly pass and selected eligible witnesses. The model
+takes the node's canonical first-retained signature bytes and current registry lifetime for
+each commitment, the authenticated bindings, exact witness weights, coherent view and backend
+verdict as inputs. The current walk uses a held canonical row bound to that lifetime and exact
+commitment, rung, transaction variant, user-signature hash, input, sighash and signer. A local row
+also needs exact journal membership. A quorum of remote rows can meet the witness check.
+Assembly still checks coverage, exact-vsize fees, ancestry, package acceptance and the quiet
+backend verdict. Send checks the stored assembly against the current driver pass and view stamp,
+the current resident, authorization, due window, and exact local journal rows. The driver
+advances pass identity at each fire or ladder pass, including one with an exhausted cursor.
+Given a permit from the entering pass, `RetainedRelease.send_refuses_later_pass` rejects it
+after that advance. `Exhibits.EscapeAccounting.journal_eligible_quorum_drives_rank` checks that
+an eligible higher rung's later package refusal ends that pass even when the base would pass
+without the higher quorum.
 
 `Exhibits.EscapeAccounting` executes the confirmed and resident-authorized unconfirmed
 900,000-sat reads and 855,000-sat threshold through current release, rung selection and assembly,
@@ -3995,13 +4021,15 @@ request, cost, environment, commitment hash function and evaluator, with equal e
 charged history footprints, journal fault bits and exact replay lookup results. On a miss it
 takes equal evaluation results for the computed commitment and equal projected `Silence.respond`
 results for each candidate on the pruned registries.
-`Exhibits.EscapeAccounting.frozen_cleanup_can_split_later_velocity_before_T` checks both clear
-latches, equal entering candidate ids and ledgers, and equal pin-less responses. The older
-pair's Hot window is closed when the later decision freezes it on the armed run. The cleanup
-leaves different registry lengths and Hot charges, and a later Hot request has different
-gate-24 verdicts before the armed run's `T`. The model establishes these state and verdict
-differences. Production visit order, fixed-size work, allocation and observable equality
-remain unproved.
+`Exhibits.EscapeAccounting.frozen_and_ordinary_cleanup_agree_before_T` starts with equal
+candidate ids and Hot charges, clear Lockdown latches and an older unexposed Hot candidate
+outside the window exemption with raw expiry strictly past. Periodic prune and a fresh
+claw-back miss's cleanup leave equal registry occupancy and Hot charges under either PIN.
+A later Hot request is admitted in both runs. `Exhibits.EscapeAccounting.frozen_and_ordinary_receipts_agree_before_T`
+supplies the same authenticated receipt with both latches clear, effective time past expiry and
+no applicable exemption. Both lookups evict the named candidate, preserve its sibling and pending
+record, retain the charge at raw expiry equality and refund it strictly past raw expiry.
+Production visit order, fixed-size work, allocation and observable equality remain unproved.
 `RetainedRelease.released_world_has_journal` connects a successful base or ladder proposal from
 the composed Hot ledger's own step to the exposure journal, with the premise that the journal
 already covers those earlier world rows signed by this node. Peer receipt preserves the local

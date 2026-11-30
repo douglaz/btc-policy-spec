@@ -994,8 +994,8 @@ def frozenPrune : List (Env × Event) :=
     (envAt 10 10, .receipt 10 1),
     (envAt 121 121, .prune) ]
 
-/-- `POL-21`: "the frozen candidate's reservation is refunded at `SPN-41`'s prune pass that
-collects it". The freeze leaves the charge standing; the prune pass at 121 collects `s1` and its Escape, and the
+/-- `POL-21`: "a candidate's terminal removal and the refund it makes due are one atomic step".
+The freeze leaves the charge standing; the prune pass at 121 collects `s1` and its Escape, and the
 same composed step refunds the charge. A refund that waited for a later prune pass would leave it. -/
 @[req "POL-21"]
 theorem frozen_charge_refunded_at_collecting_prune :

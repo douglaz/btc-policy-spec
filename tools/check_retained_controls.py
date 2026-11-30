@@ -21,6 +21,7 @@ CONTROLS = {
             "distinct_commitments_need_distinct_authority_slots",
             "ordinary_clawback_survives_failed_sweep_snapshot",
             "ordinary_clawback_survives_automatic_journal_advance",
+            "fresh_clawback_prunes_selected_pair_before_verification",
         ),
     ),
     "cohort": (
@@ -32,8 +33,13 @@ CONTROLS = {
         ("retirement_boundary", "retry_commit_uses_the_accepted_exact_range"),
     ),
     "frozen-prune": (
-        "RetainedRelease", "currentFrozenPrune", "FrozenPrune", "protect", "ordinary",
-        ("frozen_charge_waits_for_latched_collecting_prune", "frozen_cleanup_can_split_later_velocity_before_T"),
+        "RetainedRelease", "currentFrozenPrune", "FrozenPrune", "ordinary", "protect",
+        ("fresh_clawback_prunes_selected_pair_before_verification",
+         "frozen_and_ordinary_cleanup_agree_before_T"),
+    ),
+    "finalization-rank": (
+        "RetainedRelease", "currentFinalizationRank", "FinalizationRank", "eligible", "held",
+        ("journal_eligible_quorum_drives_rank",),
     ),
 }
 EXHIBIT = "BtcPolicy/Exhibits/EscapeAccounting.lean"

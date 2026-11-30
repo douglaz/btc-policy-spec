@@ -339,9 +339,11 @@ re-authorized on its own (`DUR-20`–`DUR-31`): a node releases its partial on e
 fire-time checks pass. Nodes therefore need not agree on which Escape fires and
 are not asked to. Several distinct duress Carriers — a retry after a timeout, a re-composed
 spend — each carry their own Escape and reach nodes in different orders, and with a single
-selector honest nodes could split 2/2/1 on 3-of-5 so that nothing reached `t`. With every
-confirmed Escape selected, whichever one `t` nodes happened to see completes. This grants nothing
-new: `CHN-14` requires an Escape to "pay every destination output to the escape descriptor".
+selector honest nodes could split 2/2/1 on 3-of-5 so that nothing reached `t`. Selecting every
+holder-confirmed Escape gives each one an opportunity to finalize if it reaches `DUR-28`'s
+"`≥ t` distinct eligible signers on every input" and passes its own gates. `DUR-29` says
+"The finalized rung MUST pass package assembly and the backend's mempool-acceptance test".
+`CHN-14` requires an Escape to "pay every destination output to the escape descriptor".
 `DUR-28` limits authority from this node in its first-authorization cohort: "One honest node MUST
 NOT give automatic Escape partial authority to two distinct co-confirmable transactions in its
 fixed first-authorization cohort". The same clause says "Two transactions can confirm through
@@ -940,9 +942,10 @@ the node queues it. The ancestry check at `DUR-21` applies to the selected rung.
 that passes fee and coverage remains in the unscheduled prefix even when the replacement's view
 reads its prevouts as spent by the base itself. Transport of queued rows follows `DUR-29`.
 
-**DUR-28** Finalization takes the highest rung at or below the latch with `≥ t` distinct valid
-partials on every input; quorum on an Escape's own commitment id IS cross-node agreement on that
-Escape, and it is reached per Escape — several selected Escapes may each gather `t` on different
+**DUR-28** Automatic Escape finalization takes the highest rung at or below the latch with
+`≥ t` distinct eligible signers on every input. `DUR-29` owns which held witnesses are eligible.
+Quorum on an Escape's own commitment id IS cross-node agreement on that Escape, and it is
+reached per Escape — several selected Escapes may each gather `t` on different
 subsets of nodes. That agreement covers the base transaction, not the ladder. `SPN-32` requires
 "the same **ordered rung txids**, including the empty list" on a compatible repeat; first accepted
 deliveries can nevertheless leave different nodes retaining different subsets of already signed
@@ -951,10 +954,8 @@ so a higher rung present at fewer than `t` nodes cannot gather a quorum from tha
 With a common base and matching user-signature material, stripping can therefore downgrade the
 sweep to the base at its own fee when that base is admissible. This fallback requires enough
 successful fire passes, quotas and partial delivery within the fire windows; it promises neither
-unconditional admissibility nor confirmation. The partials counted are the finalizing node's
-*Held partial* set, defined in
-`CONTEXT.md`: `SPN-36`'s "the partials received per `(input, signer)`", under `NCH-24` and
-`NCH-25`. One honest node MUST NOT give automatic Escape partial authority to two distinct
+unconditional admissibility nor confirmation. The *Held partial* set defined in `CONTEXT.md`
+describes possession. One honest node MUST NOT give automatic Escape partial authority to two distinct
 co-confirmable transactions in its fixed first-authorization cohort (`DUR-10`). The scope is
 this node's two automatic authorizations. The argument needs both complete retained cohort
 records in both passes, stable grounded values, distinct actual txids, valid transactions on
@@ -979,12 +980,17 @@ Formal scope: for `DUR-26` to `DUR-28`, over one selected Escape and reads suppl
 ladder it retains and never decreases. `BtcPolicy.Ladder.inventory_provenance` proves that every partial in
 the inventory names an extracted key or was emitted by its honest signer for a rung admissible at that
 pass, inside `SPN-38`'s interval, and `BtcPolicy.Ladder.refused_not_released` that a refused rung is
-released to nobody. `BtcPolicy.Ladder.finalize` reads the finalizing node's *Held partial* set
+released to nobody. The historical `BtcPolicy.Ladder.finalize` reads the finalizing node's *Held partial* set
 (`BtcPolicy.Ladder.held`), and a rung's count reads only its own transaction's records
 (`BtcPolicy.Ladder.quorum_own_rung`). `BtcPolicy.Ladder.common_base_fallback` is the downgrade under its
 premises, the base's quorum in that node's possession among them, which the theorem takes and does not
-derive. On the composed run, `BtcPolicy.RungRelease.releaseOk` admits a ladder pass only with the release
-`BtcPolicy.Ladder.release` computes at the node's own read, the rungs the candidate retains and its own latch;
+derive. The journaled path supplies per-rung eligible possession to the same projected walk
+through `BtcPolicy.RetainedRelease.projectedRank`. Given a successful
+`BtcPolicy.RungAssembly.finalAtWith` at `m`, `BtcPolicy.RungAssembly.finalAtWith_sound` gives
+quorum in the supplied records at `m`, the latch bound and absence of quorum in the supplied
+records at every higher rung within that bound. On the composed run, `BtcPolicy.RungRelease.releaseOk` admits
+a ladder pass only with the release `BtcPolicy.Ladder.release` computes at the node's own read, the rungs
+the candidate retains and its own latch.
 `BtcPolicy.RungRelease.rung_origin` proves that every partial such a pass emits is a rung that release lists, the
 base only while the candidate's `released` bit is clear,
 `BtcPolicy.RungRelease.inventory_provenance` adds those rungs to the inventory's alternatives, and
@@ -1054,11 +1060,21 @@ the outer envelope for every endpoint. Apply `NCH-24`–`NCH-26` at the receiver
 expiry and retry semantics. Verify exact recorded authority before dispatch. `DUR-9`'s poison
 stop applies. Ordinary Lockdown still permits the in-flight Escape combine under `DUR-7`.
 
-Finalized transaction broadcast is a separate authorization. Assembly MUST use only exact
-held witnesses and select a quorum on every input of the finalized rung. Every selected local
-witness MUST already be in this node's exact journal before assembly can authorize its use
-and MUST still be there at the send check. A quorum of exact remote witnesses can satisfy
-assembly without a local signature. The final send MUST pass its own current check above.
+Finalized transaction broadcast is a separate authorization. Assembly MUST use only eligible
+witnesses. An eligible witness is a valid partial held in this resident candidate's canonical PSBT,
+with its exact signature bytes bound to the commitment, exact rung and transaction variant,
+user-signature hash, signed input, sighash and signer. `NCH-25` says a duplicate "never displaces
+the first". Re-registration after removal
+starts a new candidate lifetime with its own retained rows, even under the same commitment.
+A local witness additionally requires the exact row in this node's authority journal. For automatic
+Escape finalization, use the same eligible witness set to count the quorum and to select the
+witnesses on every input of the finalized rung. A quorum of exact remote witnesses can satisfy
+assembly without a local signature.
+Every selected local witness MUST still be journaled at the send check. The prepared assembly
+must belong to the current pass. `SPN-39` requires assembly and mempool acceptance work "On
+every fire pass". An eligible top rung that
+fails a later assembly or send check ends that attempt without trying a lower rung on the same
+pass. The final send MUST pass its own current check above.
 First delivery of an already-authorized row can complete a peer's quorum after this sender
 would refuse to authorize the row again. An honest finalizer still applies its own assembly
 and current send checks. A recipient with enough authority can use the earlier signature.
@@ -1077,8 +1093,10 @@ permit. `BtcPolicy.RetainedRelease.send_refuses_changed_view` rejects a rung sub
 member changed. `BtcPolicy.RetainedRelease.send_records_exact_witnesses` takes a successful send
 and proves that the broadcast records the prepared permit's witnesses and that each local witness
 is in the current journal. Production must supply the checked current generations,
-authenticated variants and receipts, witness weights from the selected bytes, complete retained
-history, and the physical release lock. Network scheduling, endpoint envelopes, ingress/receipt
+authenticated variants and the first-retained canonical rows for the registry's current birth,
+witness weights from the selected bytes, complete retained history, and the physical release
+lock. `BtcPolicy.RetainedRelease.send_refuses_later_pass` takes a permit for the entering pass
+and rejects it after the driver advances that node's pass identity. Network scheduling, endpoint envelopes, ingress/receipt
 correspondence and paired PIN work remain open.
 
 Historical formal scope: on the composed run with the check before release, `BtcPolicy.Assembly.Execution` admits an
@@ -1095,7 +1113,7 @@ counts (`BtcPolicy.Exhibits.Assembly.frozen_after_assembly`) and a backend that 
 (`BtcPolicy.Exhibits.Assembly.backend_moves_after_assembly`). Over a ladder's per-pass reads,
 `BtcPolicy.Assembly.rungCheck` is a rung's assembly as a replacement of the resident lower rung. On the composed run,
 as a layer over the run whose fire passes check the whole ladder, `BtcPolicy.RungAssembly.assemble_sound` proves that an
-admitted rung assembly is `DUR-28`'s finalization over the node's possession on the ladder, counted on that rung's own
+admitted rung assembly is the historical possession-only finalization on the ladder, counted on that rung's own
 transaction, and passes that check at the node's own read, and `BtcPolicy.RungAssembly.sent_in_order` that every rung a
 node sends was assembled by it earlier and is re-authorized at the send's own state. Over the store that compares the
 user-signature hash, `BtcPolicy.ClassAssembly.guard_sound` proves that an assembly on that run's base path passes
@@ -1103,10 +1121,13 @@ each resident's class check and, for an Escape, is the finalization of rung 0, a
 `BtcPolicy.ClassAssembly.assemble_sound` that a rung's assembly is the finalization over that store. The backend's
 verdict, the witness weights and the per-pass ladder reads are inputs, and nothing here says anything confirms.
 
-The current modeled decision is `BtcPolicy.RetainedRelease.assemble`. It uses the retained
-denominator, the highest rung at or below the latch with exact held quorum on each input,
-the existing fee check at actual finalized vsize, replacement ancestry and package verdict.
-On success it records the exact checked rung and shared view stamp for `BtcPolicy.RetainedRelease.send`.
+The current decision is `BtcPolicy.RetainedRelease.assemble`. It uses the retained denominator,
+the projected eligible rank, the fee check at actual finalized vsize, replacement ancestry and
+the package verdict. On successful retained assembly,
+`BtcPolicy.RetainedRelease.assemble_uses_projected_rank` identifies the resident Escape, checked
+ladder, projected rank and selected witnesses from that rung's eligible possession.
+The transition records the exact checked rung and shared view stamp for
+`BtcPolicy.RetainedRelease.send`.
 The premises are the supplied coherent read, exact transaction and signature-message authentication
 and finalized witness weights. This transition concerns admission and send.
 
@@ -1117,9 +1138,9 @@ block at `anchor` in sat/vB, computed by the algorithm `WTC-2`'s backend contrac
 and no wall clock may enter it: two honest nodes reading different medians select different rungs.
 The following convergence argument assumes `SPN-38`'s "common ladder with compatible
 user-signature hashes" and enough successful passes and partial delivery within the fire windows.
-That is not fatal — the cumulative prefix release of `SPN-38` and `DUR-27` makes their released
-sets overlap, and `DUR-28` finalizes "the highest rung at or below the latch with `≥ t` distinct
-valid partials on every input", so a rung that enough nodes reached still completes. The cost of a
+The cumulative prefix release of `SPN-38` and `DUR-27` makes their released sets overlap.
+`DUR-28` finalizes "the highest rung at or below the latch with `≥ t` distinct eligible signers
+on every input". Completion also requires the later checks for the selected rung. The cost of a
 split is a sweep at a cheaper rung than the chain is asking for, which under fee pressure is the
 difference between a confirmed sweep and coins left for Recovery. The three reducers each narrow
 the split without closing it: quantising the anchor to six blocks means nodes whose tips differ by
@@ -1131,13 +1152,19 @@ leaves `required` at the sealed floor — it does NOT mean the base rung is sele
 `DUR-26` still takes the cheapest ADMISSIBLE rung at or above `needed` and still applies
 `selected = max(choice, current latch)`.
 
+`BtcPolicy.Cursor.split_finalizes_lower_latch` concerns supplied release intervals. It takes a
+positive affordable-rung count, a common lowest admissible rung `a ≤ L`, space for rung `L + 1`,
+enough passes that `L < a + k × affordableRungs`, and a finalizer latch at least `L`. With
+fresh cursors at latches `L` and `L + 1` the interval walk selects `L`. Delivery, exact eligibility
+and later checks are separate premises for sending a transaction.
+
 **DUR-31** A selected Escape MUST NOT be marked broadcast. On every pass the node re-classifies
 each selected Escape's ladder: any rung confirmed ⇒ the paired spend's Hold and every conflicting
 hot candidate are cleared (`SPN-33`) and that Escape stays resident and unlatched so an in-window
-reorg re-sends the same rung; a rung resident at or above the latch ⇒ nothing; otherwise ⇒
-combine and send the latched rung. Re-sending the same rung means only that a reorg does not raise
-the latch: the rung sent is the one `DUR-28` finalizes, "the highest rung at or below the latch with
-`≥ t` distinct valid partials on every input". A confirmation that spends another target's
+reorg permits a new attempt; a rung resident at or above the latch ⇒ nothing; otherwise ⇒
+combine and send subject to `DUR-28`'s rank, "the highest rung at or below the latch with
+`≥ t` distinct eligible signers on every input", and `DUR-29`'s later checks. A reorg does not
+itself raise the latch. A confirmation that spends another target's
 required input bars that target while the spend is in its checked view. A confirmation by
 itself does not bar a co-confirmable target. Apply `DUR-22`'s compatibility and retirement
 checks and `DUR-29`'s current permit and egress fence on each new authorization and finalized
@@ -1145,14 +1172,15 @@ send. Already-authorized partial transport follows the exact recorded authority 
 `DUR-29`. Registry removal still
 follows `SPN-41`. The journal, retained input values and retirement masks survive that removal.
 
-Formal scope: on the classed run, `BtcPolicy.Lifecycle.Execution` refuses a kernel send under a commitment with an
+On the historical classed run, `BtcPolicy.Lifecycle.Execution` refuses a kernel send under a commitment with an
 Escape-role resident, so a selected Escape's sends, rung 0 included, take the rung path, and
 `BtcPolicy.Lifecycle.escape_never_broadcast` proves that no Escape of an honest node is marked broadcast. A rung send
 needs a live permit left by the same node's assembly of that rung's txid; the observation that assembly read must
 show no rung of the ladder confirmed and none at or above the latch, nor the rung itself, resident
-(`BtcPolicy.Lifecycle.quiet`). A rung's assembly is admitted only for the rung `Ladder.finalize` picks at the node's
-latch and possession (`DUR-28`, `BtcPolicy.ClassAssembly.assembleOk`), a re-send after a reorganization included. A
-permit ends at the node's next fire or ladder pass or pruning, at a step that
+(`BtcPolicy.Lifecycle.quiet`). A rung's assembly is admitted only for the rung the shared walk picks at the node's
+latch over variant-bound possession (`BtcPolicy.ClassAssembly.assembleOk`), a re-send after a reorganization included.
+The journaled path supplies eligible possession to that walk and checks `BtcPolicy.Lifecycle.quiet` at assembly and
+send. In the historical run, a permit ends at the node's next fire or ladder pass or pruning, at a step that
 births a record under its commitment at the node, a fresh registration or a rebirth, at the node's settlement of a
 transaction of that Escape's ladder, and at the send that uses it (`BtcPolicy.Lifecycle.permit_lifetime`,
 `BtcPolicy.Lifecycle.permit_birth`, `BtcPolicy.Lifecycle.permit_settle`, `BtcPolicy.Lifecycle.permit_consumed`),

@@ -134,10 +134,11 @@ with the ladder's key list as the store's. -/
 def heldAt (cfg : Cfg) (st : State) (T : LTrace) (i : Nat) : List Authority.Sig :=
   VariantReceipt.held cfg.lc.pre.sweep.keys i (fedL T) st.sw.fed
 
-/-- `DUR-28`'s finalization at node `i` for candidate `c` over that possession, at its latch. -/
+/-- Historical finalization at the latch over variant-bound possession. The store has no
+authority journal, so this projection alone cannot establish a journaled rank. -/
 @[req "DUR-28"]
 def finalAt (cfg : Cfg) (st : State) (T : LTrace) (i : Nat) (c : Cand) : Option Nat :=
-  Ladder.finalize cfg.lc.pre.sweep.keys (st.sw.fed.worlds i).node.t c.ladder (heldAt cfg st T i) c.track.latch
+  RungAssembly.finalAtWith cfg (st.sw.fed.worlds i).node c (fun _ => heldAt cfg st T i)
 
 /-- Node `i`'s own read for candidate `c`: `RungRelease.readAt` on the sweep trace. -/
 def readAt (st : State) (T : LTrace) (i : Nat) (c : Cand) : Ladder.Read := RungRelease.readAt st.sw (sweepT T) i c
@@ -605,9 +606,9 @@ theorem checkAt_mono {cfg : Assembly.Cfg} {A C : List Nat} {n : Node} {R R' : Li
 /-- On a ladder of the base alone, the finalization is rung 0 exactly when the base has the quorum. -/
 theorem finalize_single (keys : List Nat) (t : Nat) (g : Rung) (R : List Authority.Sig) :
     ∀ top, Ladder.finalize keys t [g] R top = if Authority.quorum keys t g.tx R then some 0 else none
-  | 0 => by simp [Ladder.finalize, Ladder.quorumAt]
+  | 0 => by simp [Ladder.finalize, Ladder.finalizeBy, Ladder.quorumAt]
   | top + 1 => by
-    simp only [Ladder.finalize, Ladder.quorumAt, List.getElem?_cons_succ, List.getElem?_nil]
+    simp only [Ladder.finalize, Ladder.finalizeBy, Ladder.quorumAt, List.getElem?_cons_succ, List.getElem?_nil]
     exact finalize_single keys t g R top
 
 /-- With no rung retained at the node, the node's own read lists no rung. -/
@@ -641,7 +642,8 @@ theorem candOk_bare {cfg : Cfg} {st : State} {T : LTrace} {i : Nat} {c : Cand}
       rw [Assembly.rungCheck_base cfg.asm (readAt st T i c) (Assembly.clawTxsAt st.sw (sweepT T) i) b c _
         (readAt_bare hn hca) he]
       have hl : c.ladder = [⟨c.tx, c.baseSig⟩] := by simp [Cand.ladder, hca]
-      unfold finalAt
+      change (Ladder.finalize cfg.lc.pre.sweep.keys (st.sw.fed.worlds i).node.t c.ladder
+        (heldAt cfg st T i) c.track.latch == some 0 && _) = _
       rw [hl, finalize_single]
       have hq : Authority.quorum cfg.lc.pre.sweep.keys (st.sw.fed.worlds i).node.t c.tx (heldAt cfg st T i) =
           Sweep.possessed cfg.asm.pre.sweep (st.sw.fed.worlds i).node.t (heldAt cfg st T i) c := rfl

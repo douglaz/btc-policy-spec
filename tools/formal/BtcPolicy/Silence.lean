@@ -355,7 +355,7 @@ only under duress is the break that clause exists to prevent; it is not a guard 
 no dated amendment ever made it — the set has always required the inert entry (`DUR-10`: "An
 entry whose duress bit remains clear therefore sits in the set present and never released"). The visit trace of the
 holder decision differs at once, and `SPN-41`'s exemption — "the exemption is granted to the normal
-PIN's inert slot too, so probing `CANDIDATE_CAPACITY` before `T` reveals nothing" — is the surface
+PIN's inert slot too" — is the surface
 it would open later. -/
 def workDuressOnly (env : Env) (n : Node) : Event → List Op
   | .receipt cid s =>
@@ -2316,7 +2316,7 @@ theorem step_pub {r : Rules} (ht : r.traversal = .always) (hcl : r.closeTime = .
 
 /-! ## The Hot ledger is one ledger between the two runs
 
-`POL-21`: "The duress freeze MUST NOT touch the ledger: a refund that happened only under duress
+`POL-21`: "The duress freeze MUST NOT touch the ledger because a refund that happened only under duress
 would be the timing signal `DUR-1` forbids". Every ledger transition reads the candidate's
 commitment id, its exposure flags and its settlement flags, and none of them is the overlay's. -/
 

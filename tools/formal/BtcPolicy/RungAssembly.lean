@@ -10,14 +10,14 @@ sweep state with the rungs each node assembled and sent (`RungAssembly.State`); 
 rung's assembly and a rung's send (`RungAssembly.Step`); the sweep steps are admitted exactly as `LadderRelease.admits`
 admits them, and the two rung steps change nothing of the sweep state (`RungAssembly.apply_sw`).
 
-**The assembly.** `RungAssembly.assembleOk`: at an honest node with an observation, for its first Escape-role resident
-under the commitment id (`RungAssembly.escapeAt`), the rung index is `DUR-28`'s finalization, "the highest rung at or
-below the latch with `≥ t` distinct valid partials on every input" (`Ladder.finalize`), over the node's possession on
-the ladder (`RungIngress.held`), and that rung passes `Assembly.rungCheck` at the node's own read
+**The historical assembly.** `RungAssembly.assembleOk`: at an honest node with an observation, for its first Escape-role resident
+under the commitment id (`RungAssembly.escapeAt`), the rung index is the highest rung at or below the latch with
+quorum in the node's possession on the ladder (`RungIngress.held`), and that rung passes `Assembly.rungCheck` at the node's own read
 (`RungRelease.readAt`) and observation: its quorum, its coverage, the floor at its exact finalized vsize, its ancestry
 as a replacement of a resident lower rung, and the backend's package verdict. `RungAssembly.assemble_sound` unfolds
 what an admitted assembly established; the count reads only the rung's own transaction's records
 (`Ladder.quorum_own_rung`), so authority on one rung never counts for another.
+The journaled path uses the same projected walk, `finalAtWith`, with a different source of records.
 
 **The send.** `RungAssembly.sendOk`: the rung at that index of the same resident was assembled by this node, as a
 txid, and the send's own state and instant re-authorize the Escape: `DUR-29`'s "this Escape still in
@@ -94,11 +94,34 @@ def rungAt (n : Node) (cid m : Nat) : Option Rung := (escapeAt n cid).bind fun c
 def heldAt (st : Sweep.State) (T : Sweep.Trace) (i : Nat) : List Authority.Sig :=
   RungIngress.held i (Sweep.fedTrace T) st.fed
 
-/-- `DUR-28`'s finalization at node `i` for candidate `c`: the highest rung at or below its latch with the quorum on
-every input in the node's possession. -/
+/-- Projected rank using the records supplied for each rung. The source owns their eligibility. -/
+@[req "DUR-28"]
+def finalAtWith (cfg : Cfg) (n : Node) (c : Cand) (records : Nat → List Authority.Sig) : Option Nat :=
+  Ladder.finalizeBy (fun k => Ladder.quorumAt cfg.lc.pre.sweep.keys n.t c.ladder (records k) k) c.track.latch
+
+/-- The selected rung has quorum in its supplied records at or below the latch, and every
+higher rung within that bound lacks quorum in its own supplied records. -/
+@[req "DUR-28"]
+theorem finalAtWith_sound {cfg : Cfg} {n : Node} {c : Cand} {records : Nat → List Authority.Sig} {m : Nat}
+    (ranked : finalAtWith cfg n c records = some m) :
+    Ladder.quorumAt cfg.lc.pre.sweep.keys n.t c.ladder (records m) m = true ∧ m ≤ c.track.latch ∧
+      ∀ k, m < k → k ≤ c.track.latch →
+        Ladder.quorumAt cfg.lc.pre.sweep.keys n.t c.ladder (records k) k = false := by
+  have ⟨quorum, withinLatch⟩ := Ladder.finalizeBy_sound _ _ _ ranked
+  refine ⟨quorum, withinLatch, fun k above within => ?_⟩
+  cases hasQuorum : Ladder.quorumAt cfg.lc.pre.sweep.keys n.t c.ladder (records k) k
+  · rfl
+  · obtain ⟨j, chosen, atLeast⟩ := Ladder.finalizeBy_highest
+      (fun j => Ladder.quorumAt cfg.lc.pre.sweep.keys n.t c.ladder (records j) j) _ _ within hasQuorum
+    change finalAtWith cfg n c records = some j at chosen
+    rw [ranked, Option.some.injEq] at chosen
+    omega
+
+/-- Historical finalization over the node's raw possession, with the same records supplied at
+each rung. A local ingress signature is possession evidence. -/
 @[req "DUR-28"]
 def finalAt (cfg : Cfg) (st : Sweep.State) (T : Sweep.Trace) (i : Nat) (c : Cand) : Option Nat :=
-  Ladder.finalize cfg.lc.pre.sweep.keys (st.fed.worlds i).node.t c.ladder (heldAt st T i) c.track.latch
+  finalAtWith cfg (st.fed.worlds i).node c (fun _ => heldAt st T i)
 
 /-- A rung's assembly at node `i`: an observation, the rung is the finalization's, and it passes `Assembly.rungCheck`
 at the node's own read and observation over its possession. -/

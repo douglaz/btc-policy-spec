@@ -39,7 +39,7 @@ every theorem over `current`, so a flip goes red there and nowhere else. Beside 
 sits the twin under the withdrawn value.
 
 **The bridge to the kernel.** `Kernel.packageAccepted` stands for the whole of `SPN-39`'s
-"assemble the package (`WTC-24`); test it for mempool acceptance" as one transition whose result
+"Assemble the package (`WTC-24`) and test it for mempool acceptance" as one transition whose result
 is `packageOk`. The kernel's chain view is `{mtp, seen}`: no prevout set, no confirmed-versus-
 resident distinction, no ancestor graph, so it carries none of the facts this rule reads, and
 the rule is stated here over the `WTC-10` snapshot where those facts live. `validate`'s admitted

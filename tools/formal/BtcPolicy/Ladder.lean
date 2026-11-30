@@ -71,8 +71,8 @@ signer, or an honest signer that emitted it at one of its passes, for a rung of 
 txid and user-signature hash, admissible at that pass's read, at or below the rung its verdict released
 there (`Ladder.Emitted`). `Ladder.latch_bounded`: every node's latch stays inside its ladder.
 `Ladder.held_origin`: a node possesses its own signatures and partials from the inventory on rungs it
-retains with matching user-signature material. `Ladder.finalize` is `DUR-28`'s "highest rung at or below the
-latch with `≥ t` distinct valid partials on every input" over that possession and not over the
+retains with matching user-signature material. Historical `Ladder.finalize` searches down from
+the latch for the per-input quorum over that possession, independently of the
 inventory, with `Authority.quorum` per rung; a rung's count reads only its own transaction's records
 (`Ladder.quorum_own_rung`, `Ladder.quorum_other_rung`). `Ladder.counted_retains`: a counted signer of a rung
 is the finalizing node, an extracted key, or an honest node that retains a rung of that txid with the
@@ -922,39 +922,44 @@ def quorumAt (keys : List Nat) (t : Nat) (l : List Rung) (R : List Authority.Sig
   | none => false
   | some r => Authority.quorum keys t r.tx R
 
-/-- `DUR-28`: "the highest rung at or below the latch with `≥ t` distinct valid partials on every input", over
-the records `R`, which for a node are its *Held partial* set (`Ladder.held`), never the inventory. -/
+/-- Walk down from the latch using the caller's per-rung quorum test. -/
 @[req "DUR-28"]
-def finalize (keys : List Nat) (t : Nat) (l : List Rung) (R : List Authority.Sig) : Nat → Option Nat
-  | 0 => if quorumAt keys t l R 0 then some 0 else none
-  | m + 1 => if quorumAt keys t l R (m + 1) then some (m + 1) else finalize keys t l R m
+def finalizeBy (quorum : Nat → Bool) : Nat → Option Nat
+  | 0 => if quorum 0 then some 0 else none
+  | m + 1 => if quorum (m + 1) then some (m + 1) else finalizeBy quorum m
+
+/-- Historical possession-only finalization. The caller supplies its held records, and the
+journaled path supplies rung-specific eligible records through the shared walk. -/
+@[req "DUR-28"]
+def finalize (keys : List Nat) (t : Nat) (l : List Rung) (R : List Authority.Sig) : Nat → Option Nat :=
+  finalizeBy (quorumAt keys t l R)
 
 /-- What `finalize` returns has the quorum on every input and is at or below the latch. -/
 @[req "DUR-28"]
-theorem finalize_sound (keys : List Nat) (t : Nat) (l : List Rung) (R : List Authority.Sig) (top m : Nat)
-    (h : finalize keys t l R top = some m) : quorumAt keys t l R m = true ∧ m ≤ top := by
+theorem finalizeBy_sound (quorum : Nat → Bool) (top m : Nat)
+    (h : finalizeBy quorum top = some m) : quorum m = true ∧ m ≤ top := by
   induction top with
   | zero =>
-    unfold finalize at h
+    unfold finalizeBy at h
     split at h <;> simp_all
   | succ top ih =>
-    unfold finalize at h
+    unfold finalizeBy at h
     split at h
     · simp at h; subst h; simp_all
     · exact ⟨(ih h).1, by have := (ih h).2; omega⟩
 
 /-- No rung with the quorum at or below the latch is passed over. -/
 @[req "DUR-28"]
-theorem finalize_highest (keys : List Nat) (t : Nat) (l : List Rung) (R : List Authority.Sig) (top m : Nat)
-    (hm : m ≤ top) (hq : quorumAt keys t l R m = true) :
-    ∃ m', finalize keys t l R top = some m' ∧ m ≤ m' := by
+theorem finalizeBy_highest (quorum : Nat → Bool) (top m : Nat)
+    (hm : m ≤ top) (hq : quorum m = true) :
+    ∃ m', finalizeBy quorum top = some m' ∧ m ≤ m' := by
   induction top with
   | zero =>
     have : m = 0 := by omega
     subst this
-    exact ⟨0, by simp [finalize, hq], Nat.le_refl 0⟩
+    exact ⟨0, by simp [finalizeBy, hq], Nat.le_refl 0⟩
   | succ top ih =>
-    unfold finalize
+    unfold finalizeBy
     split
     · exact ⟨top + 1, rfl, hm⟩
     · rename_i hno
@@ -964,6 +969,17 @@ theorem finalize_highest (keys : List Nat) (t : Nat) (l : List Rung) (R : List A
         · have : m = top + 1 := by omega
           subst this; exact absurd hq hno
       exact ih this
+
+@[req "DUR-28"]
+theorem finalize_sound (keys : List Nat) (t : Nat) (l : List Rung) (R : List Authority.Sig) (top m : Nat)
+    (h : finalize keys t l R top = some m) : quorumAt keys t l R m = true ∧ m ≤ top :=
+  finalizeBy_sound _ _ _ h
+
+@[req "DUR-28"]
+theorem finalize_highest (keys : List Nat) (t : Nat) (l : List Rung) (R : List Authority.Sig) (top m : Nat)
+    (hm : m ≤ top) (hq : quorumAt keys t l R m = true) :
+    ∃ m', finalize keys t l R top = some m' ∧ m ≤ m' :=
+  finalizeBy_highest _ _ _ hm hq
 
 theorem signers_filter (keys : List Nat) (X : Tx) (k : Nat) (R : List Authority.Sig) :
     Authority.signers keys X k R = Authority.signers keys X k (R.filter fun s => s.msg.1 == X.id) := by
@@ -1069,10 +1085,9 @@ theorem finalize_base (keys : List Nat) (t : Nat) (l : List Rung) (R : List Auth
     (h0 : quorumAt keys t l R 0 = true) (hup : ∀ m, 1 ≤ m → m ≤ top → quorumAt keys t l R m = false) :
     finalize keys t l R top = some 0 := by
   induction top with
-  | zero => simp [finalize, h0]
+  | zero => simp [finalize, finalizeBy, h0]
   | succ top ih =>
-    unfold finalize
-    rw [hup (top + 1) (by omega) (Nat.le_refl _)]
+    simp only [finalize, finalizeBy, hup (top + 1) (by omega) (Nat.le_refl _), Bool.false_eq_true, if_false]
     exact ih fun m h1 h2 => hup m h1 (by omega)
 
 /-- **The common-base fallback** (`DUR-28`): "stripping can therefore downgrade the sweep to the base at its own

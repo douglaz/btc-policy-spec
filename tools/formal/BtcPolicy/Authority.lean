@@ -7,7 +7,7 @@ rung.
 (`Authority.Sig`). The rung and the commitment it was released under are provenance, carried by
 `Kernel.Exp` and dropped by `Authority.sig`: two commitments over one transaction share every
 per-input message, because `Kernel.sighash` reads only the transaction's identity and the input
-index. `Authority.normal` is `DUR-28`'s "`≥ t` distinct valid partials on every input" together
+index. `Authority.normal` is a quorum among the supplied records together
 with the user's signature on every input (`CHN-12`). The signers may differ from input to input:
 nothing asks for one common signer set (`Authority.normal_iff`). A signer outside the federation's
 keys counts for nothing, and a signer counts once per input however many copies are held.
@@ -51,7 +51,7 @@ def signers (keys : List Nat) (X : Tx) (k : Nat) (R : List Sig) : List Nat :=
   ((R.filter fun s => s.msg == sighash X k && s.input == k && keys.contains s.signer).map
     Sig.signer).eraseDups
 
-/-- `DUR-28`'s "`≥ t` distinct valid partials on every input", over the records `R`: a transaction
+/-- The per-input count over the supplied records `R`: a transaction
 with at least one input, and at each of its inputs `t` distinct signers among `keys`. -/
 @[req "DUR-28"]
 def quorum (keys : List Nat) (t : Nat) (X : Tx) (R : List Sig) : Bool :=

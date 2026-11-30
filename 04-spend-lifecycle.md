@@ -413,10 +413,9 @@ whether or not the registry still holds it, and mark the resident input-conflict
 removal from the registry, and a terminal candidate stays resident until `SPN-41`'s pruning
 collects it or `NCH-24`'s lookup evicts it, as either would any other candidate, and is never due
 (`SPN-38`), so a hot spend a claw-back has defeated is not finalized once its Hold has matured even
-if the claw-back is later evicted. That pruning includes the removal on an armed node: `SPN-41` says
-"On a node whose `active` bit (`DUR-10`) is set, the registry MUST remove every selected Escape, its
-entry's duress bit set or clear, together with its pair … once effective time is strictly past `T +
-combine_slack_secs`". The pending-log removal reads the entry
+if the claw-back is later evicted. That pruning includes `SPN-41`'s armed removal "on the first
+prune pass at effective time strictly past `T + combine_slack_secs`, even with the Lockdown latch
+clear". The pending-log removal reads the entry
 alone, its own id, its sibling's and its inputs, so it reaches, by any of the three, an entry whose
 candidate has already left the registry by either route; the terminal mark is the registry's and
 reaches resident candidates only. Reservation refunds follow `POL-18`: "invalidated by a
@@ -683,10 +682,12 @@ caps agree, because the budget from the cursor reaches past `a` (`F51`).
 <!-- /formal -->
 
 **SPN-39** On every fire pass, for each due candidate, the node MUST: settle it if the network
-already shows it (in mempool or confirmed) rather than re-sending; otherwise finalize on a clone
-at the highest rung at or below the latch that carries at least `t` distinct valid partials on
-every input, walking downward; assemble the package (`WTC-24`); test it for mempool acceptance;
-re-check the slot, the freeze and the window under the store lock as the linearization point
+already shows it (in mempool or confirmed) rather than re-sending; otherwise finalize on a clone.
+For automatic Escape finalization, walk down from the latch using `DUR-28`'s "highest rung at or
+below the latch with `≥ t` distinct eligible signers on every input". For other candidates,
+finalization requires at least `t` distinct valid partials on every input. Assemble the package
+(`WTC-24`) and test it for mempool acceptance. Re-check the slot, the freeze and the window under
+the store lock as the linearization point
 between arming and sending; then broadcast. The window re-checked there is the one `SPN-38`
 defines. With it the send re-checks a hot candidate's HotClock check, which `SPN-38` states as
 "`now_mono − reserved_at ≥ hold_secs`", so the fire pass, the package test and the send read one
@@ -705,14 +706,16 @@ formal scope of `DUR-31` records how far each layer reads it.
 
 **SPN-41** The registry MUST prune every candidate whose `expiry < now` on each pass, EXCEPT a
 non-broadcast Escape whose fire window has not closed and its paired spend — the exemption is
-granted to the normal PIN's inert slot too, so probing `CANDIDATE_CAPACITY` before `T` reveals
-nothing. On a node whose `active` bit (`DUR-10`) is set, the registry MUST remove every selected
-Escape, its entry's duress bit set or clear, together with its pair, the spend registered as its
-sibling (`SPN-32`, `SPN-36`), regardless of their own expiries, once effective time is strictly
-past `T + combine_slack_secs`; at equality the window is still open and the removal removes
-nothing. Once that removal has taken a selected pair, a re-signed request matching neither a retained
-acceptance key nor a recorded refusal undergoes fresh evaluation (`SPN-23`) if Lockdown has not
-yet landed. It can be refused; if accepted, its response is selected by `SPN-34`, and a later
+granted to the normal PIN's inert slot too. Here `now` is effective time. Apply the same test to
+frozen and ordinary Hot candidates. On a node whose `active` bit (`DUR-10`) is set, the registry
+MUST remove every selected Escape, its entry's duress bit set or clear, together with its pair,
+the spend registered as its sibling (`SPN-32`, `SPN-36`), regardless of their own expiries, on the
+first prune pass at effective time strictly past `T + combine_slack_secs`, even with the
+Lockdown latch clear.
+At equality the special removal is inapplicable. Once that removal has taken a selected pair,
+a re-signed request matching neither a retained acceptance key nor a recorded refusal undergoes
+fresh evaluation (`SPN-23`) if Lockdown has not yet landed. It can be refused; if accepted,
+its response is selected by `SPN-34`, and a later
 retained-key replay follows `SPN-23`. The formal model's re-signed request can be refused or
 accepted with its own `first_seen` and `remaining_secs` in the duress-PIN run where the normal-PIN
 run answers with the first acceptance's instants
@@ -746,10 +749,16 @@ now)`, read at `DUR-7`'s time ratchet".
 that spend to its fire time on an unarmed node,
 `BtcPolicy.Exhibits.TwoRun.armed_removal_keeps_pending` runs the removal and the entry it leaves,
 and `BtcPolicy.Exhibits.TwoRun.settlement_clears_removed_pending` the settlement that clears it.
-The dedicated prune pass MUST keep a frozen Hot candidate until Lockdown has latched.
-When the pass collects it strictly after Lockdown, `POL-21` requires that "a candidate's terminal
-removal and the refund it makes due are one atomic step". For pin-less ingress, `SPN-43` says
-"Fresh-miss cleanup MUST keep frozen Hot candidates and their existing reservations".
+When the pass collects a candidate, `POL-21` requires that "a candidate's terminal removal and
+the refund it makes due are one atomic step". If an armed pair leaves while its signed expiry
+is still live on the raw wall sample, the charge stands pending refund under `POL-18`, which
+requires that it be "unexposed, its signed expiry has strictly passed on the wall sample
+`POL-19`'s expiry disjunct reads, and its candidate is no longer resident".
+`BtcPolicy.Exhibits.EscapeAccounting.fresh_clawback_prunes_selected_pair_before_verification`
+starts from a registered pair selected by a holder decision, with its charge unexposed and
+the latch clear. It checks retention at the window close, joint removal with the charge
+still held just past close, and joint removal with the refund when the first collecting
+prune is delayed past raw expiry. The pending entry follows its own expiry.
 The last authorized second is `now == expiry`; `expiry < now`
 is expired at lookup as well as at prune. A spend the exemption keeps resident past its expiry
 is not refunded while it is resident (`POL-18`: "never while the candidate is resident"), though
@@ -784,8 +793,16 @@ A fresh evaluation MUST reserve its applicable history before computing a fresh 
 signing. The exact replay index in `SPN-23` uses the refresh role and its singleton bytes here.
 `HISTORY_CAPACITY` consumes the admitted nonce, propagates without staging and is never cached.
 
-Fresh-miss cleanup MUST keep frozen Hot candidates and their existing reservations. `POL-21` says
-"the frozen candidate's reservation is refunded at `SPN-41`'s prune pass that collects it, strictly after Lockdown".
+On a fresh miss, run the `SPN-41` prune before verification. It says "Apply the same test to
+frozen and ordinary Hot candidates". The cleanup persists if verification or registration
+refuses. `POL-21` requires that "a candidate's terminal removal and the refund it makes due are
+one atomic step".
+`BtcPolicy.RetainedRelease.pruneFreshMiss` takes a state after the preceding gates and uses the
+same transition as periodic prune. The retained claw-back handler applies it directly.
+`BtcPolicy.Exhibits.EscapeAccounting.frozen_and_ordinary_cleanup_agree_before_T` compares
+these paths with both latches clear, the old spend's unexposed charge still live on the
+HotClock and the old pair outside the expiry exemption. It checks equal remaining registry
+ids and charges and equal acceptance of the next Hot pair in that trace.
 
 A refresh has no gate table of its own, so `SPN-19`'s classes are assigned here rather than left
 to be inferred. `SPN-19` states the rule: "**node-local refusals propagate; federation-uniform
@@ -904,7 +921,7 @@ reservation on a miss, pruning, verification
 as a spend (`SPN-26`, whose `POL-6` pass is the claw-back's only fee bound, `POL-12`), class —
 escape-class per `CHN-35`, with its no-change, `nSequence` and `nLockTime` rules, refused
 `PSBT_INCONSISTENT` / `transaction_class` otherwise — signing, registration, and the response.
-`SPN-43` says "Fresh-miss cleanup MUST keep frozen Hot candidates and their existing reservations".
+`SPN-43` says "On a fresh miss, run the `SPN-41` prune before verification".
 On that miss path, verification and registration use the registry after pruning, which persists
 if verification or registration refuses.
 It carries NONE of refresh's four guards, and each omission is deliberate: not `SPN-45`'s

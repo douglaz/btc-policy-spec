@@ -2,10 +2,9 @@ import BtcPolicy.Ladder
 import BtcPolicy.Recovery
 /-! The assembly and the send for each candidate class the formal model admits: a Hot spend, a selected paired
 Escape, and a singleton claw-back. `SPN-39` asks of every due candidate, whatever its class, that the node
-"finalize on a clone at the highest rung at or below the latch that carries at least `t` distinct valid partials
-on every input, walking downward; assemble the package (`WTC-24`); test it for mempool acceptance; re-check the
-slot, the freeze and the window under the store lock as the linearization point between arming and sending; then
-broadcast." `BtcPolicy.Sweep` puts a backend check on the assembly of a candidate in the Escape role only
+"finalize on a clone" and "re-check the slot, the freeze and the window under the store lock as the
+linearization point between arming and sending; then broadcast." This historical layer takes
+possession as its signature input. `BtcPolicy.Sweep` puts a backend check on the assembly of a candidate in the Escape role only
 (`Sweep.assemblyOk`); this module puts the check each class owes on every assembly, and changes nothing else.
 There is no second release machine: the state, the steps and the step function are `BtcPolicy.Sweep`'s, the fire
 passes carry `PreRelease`'s verdict, the ladder passes list no release (`PreRelease.releaseOk`), and only the
@@ -18,7 +17,7 @@ what its registration writes (`Assembly.clawbackBorn_class`), never the Escape r
 Escape", and the check it gets is not the Escape's (`Assembly.checkAt_clawback`).
 
 **What every class's assembly reads.** From the node's latest observation (`Sweep.State.obs`) and its own history,
-all at the assembly's state: `DUR-28`'s "`≥ t` distinct valid partials on every input" over the node's possession
+all at the assembly's state: a quorum per input over the node's possession
 (`Sweep.possessed`, `Federation.held`); `WTC-24`'s ancestry with `WTC-25`'s replacement (`Assembly.ancestry`, which
 is `Package.validate` over the snapshot, one membership read and the authorized set, as a replacement of the
 resident `Assembly.target` derives, if any); and `WTC-26`'s package acceptance (`Assembly.packageOk`) over the

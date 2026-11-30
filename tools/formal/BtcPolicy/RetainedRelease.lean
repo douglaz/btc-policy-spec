@@ -2,6 +2,7 @@ import BtcPolicy.EscapeAccounting
 import BtcPolicy.LadderShape
 import BtcPolicy.Lifecycle
 import BtcPolicy.ClawHandler
+import BtcPolicy.ReceiptExpiry
 
 /-! Checked retained transitions. The registry and Hot ledger keep their existing owners.
 The retained gate builds the exact rows before asking the kernel to project their effects. -/
@@ -46,7 +47,7 @@ inductive FrozenPrune | ordinary | protect
   deriving DecidableEq
 
 @[req "SPN-43"]
-def currentFrozenPrune : FrozenPrune := .protect
+def currentFrozenPrune : FrozenPrune := .ordinary
 
 /-- Use the ordinary prune result for all other candidates and the pending log. The
 refund reads the retained registry, so a protected resident still backs its charge. -/
@@ -85,16 +86,22 @@ theorem protected_prune_keeps_frozen (g : Ledger.Guards) (cfg : Ledger.Config)
     ⟨by simp [Ledger.kept, release, rowIn], by simp [refund, id, node, found]⟩, rowId⟩
 
 private def pruneAt (rule : FrozenPrune) (g : Ledger.Guards) (cfg : Ledger.Config)
-    (r : Kernel.Rules) (env : Kernel.Env) (s : State) (pinless : Bool) : State :=
-  let live := if rule == .protect && (pinless || !s.live.world.node.lockedDown)
+    (r : Kernel.Rules) (env : Kernel.Env) (s : State) : State :=
+  let live := if rule == .protect && !s.live.world.node.lockedDown
     then pruneProtectingFrozen g cfg env s.live
     else (Ledger.sysStep g cfg r env s.live .prune).1
   { s with live }
 
+private theorem pruneAt_id (rule : FrozenPrune) (g : Ledger.Guards) (cfg : Ledger.Config)
+    (r : Kernel.Rules) (env : Kernel.Env) (s : State) :
+    (pruneAt rule g cfg r env s).live.world.node.id = s.live.world.node.id := by
+  unfold pruneAt
+  split <;> rfl
+
 @[req "SPN-41"]
 def prune (g : Ledger.Guards) (cfg : Ledger.Config) (r : Kernel.Rules)
     (env : Kernel.Env) (s : State) : State :=
-  pruneAt currentFrozenPrune g cfg r env s false
+  pruneAt currentFrozenPrune g cfg r env s
 
 @[req "SPN-41"]
 theorem prune_retains_history (g : Ledger.Guards) (cfg : Ledger.Config) (r : Kernel.Rules)
@@ -206,9 +213,10 @@ theorem clawback_projects_when_reserved {r : Kernel.Rules} {cfg : Ledger.Config}
   simp only [registerClawback, exact, Bool.not_true, Bool.false_eq_true, if_false]
   split <;> rfl
 
+/-- After the ordered pin-less gates and a replay miss, the fresh path uses periodic pruning. -/
 @[req "SPN-43"]
-private def pruneForClawback (cfg : Ledger.Config) (r : Kernel.Rules) (env : Kernel.Env) (s : State) : State :=
-  pruneAt currentFrozenPrune Ledger.current cfg r env s true
+def pruneFreshMiss (cfg : Ledger.Config) (r : Kernel.Rules) (env : Kernel.Env) (s : State) : State :=
+  prune Ledger.current cfg r env s
 
 /-- Lockdown precedes the callback for the ordered expiry and decode checks. A replay hit supplies
 the stored commitment to the primary lookup. A miss reserves the complete applicable footprint,
@@ -227,7 +235,7 @@ def clawback (r : Kernel.Rules) (cfg : Ledger.Config) (env : Kernel.Env) (s : St
       | none => match reserve s.history [] [] (q.charge cost) with
         | none => (s, .refusal .HISTORY_CAPACITY "retained_history_capacity")
         | some reserved =>
-          let pruned := pruneForClawback cfg r env s
+          let pruned := pruneFreshMiss cfg r env s
           let cid := commitId (Encode.encode q.preimage)
           match evaluate pruned.live.world.node.cands cid with
           | .signed c rows => registerClawback r cfg env pruned reserved q { c with id := cid } rows
@@ -255,12 +263,12 @@ theorem clawback_response_eq {r : Kernel.Rules} {cfg : Ledger.Config} {env : Ker
     (used : left.history.usage = right.history.usage)
     (fault : left.history.journalFault = right.history.journalFault)
     (replay : left.clawReplay.lookup q.key = right.clawReplay.lookup q.key)
-    (evaluated : evaluate (pruneForClawback cfg r env left).live.world.node.cands
+    (evaluated : evaluate (pruneFreshMiss cfg r env left).live.world.node.cands
         (commitId (Encode.encode q.preimage)) =
-      evaluate (pruneForClawback cfg r env right).live.world.node.cands
+      evaluate (pruneFreshMiss cfg r env right).live.world.node.cands
         (commitId (Encode.encode q.preimage)))
-    (prior : ∀ c, Silence.respond r cfg env (pruneForClawback cfg r env left).live (.clawback c) =
-      Silence.respond r cfg env (pruneForClawback cfg r env right).live (.clawback c)) :
+    (prior : ∀ c, Silence.respond r cfg env (pruneFreshMiss cfg r env left).live (.clawback c) =
+      Silence.respond r cfg env (pruneFreshMiss cfg r env right).live (.clawback c)) :
     (clawback r cfg env left (fun _ => .ok q) cost commitId evaluate).2 =
       (clawback r cfg env right (fun _ => .ok q) cost commitId evaluate).2 := by
   cases latched : right.live.world.node.lockedDown
@@ -271,13 +279,14 @@ theorem clawback_response_eq {r : Kernel.Rules} {cfg : Ledger.Config} {env : Ker
     | none =>
       by_cases room : (!right.history.journalFault &&
           withinHistory (right.history.usage.add (q.charge cost))) = true
-      · cases evaluation : evaluate (pruneForClawback cfg r env right).live.world.node.cands
+      · cases evaluation : evaluate (pruneFreshMiss cfg r env right).live.world.node.cands
             (commitId (Encode.encode q.preimage)) with
         | signed c rows =>
           simp [clawback, locked, latched, replay, hit, reserve, used, fault, room, evaluated, evaluation]
-          have prunedSigner : (pruneForClawback cfg r env left).live.world.node.id =
-              (pruneForClawback cfg r env right).live.world.node.id := signer
-          by_cases exact : q.exactRows (pruneForClawback cfg r env right).live.world.node.id
+          have prunedSigner : (pruneFreshMiss cfg r env left).live.world.node.id =
+              (pruneFreshMiss cfg r env right).live.world.node.id := by
+            simpa only [pruneFreshMiss, prune, pruneAt_id] using signer
+          by_cases exact : q.exactRows (pruneFreshMiss cfg r env right).live.world.node.id
               { c with id := commitId (Encode.encode q.preimage) } rows = true
           · rw [clawback_projects_when_reserved (by simpa only [prunedSigner] using exact),
                 clawback_projects_when_reserved exact, prior]
@@ -444,8 +453,8 @@ def candidateProposal (rule : AccountingRule) (cfg : Ladder.Cfg) (r : Kernel.Rul
           let (track, indices) ← choose cfg o node c ladder
           match pass with
           | .base =>
-            if track.latch == c.track.latch && indices.contains 0 then
-              some ({ c.track with floor := 1 }, [0])
+            if indices.contains 0 then
+              some ({ c.track with floor := max c.track.floor 1 }, [0])
             else none
           | .ladder => if c.hot then none else some (track, indices)
       else
@@ -619,33 +628,95 @@ theorem transport_exact {r : Kernel.Rules} {s : State} {now : Wall} {slot : Nat}
     exact ⟨guards.1.2, guards.2, guards.1.1.2⟩
   · contradiction
 
-/-- Receiving another signer's row changes the world and its possession projection only. -/
-def receivePeer (r : Kernel.Rules) (env : Kernel.Env) (s : State) (x : Kernel.Exp) : State :=
+/-- The single-candidate expiry lookup and its ledger update apply on retained receipts too.
+The caller supplies the authenticated peer row at the receipt boundary. -/
+@[req "NCH-24"]
+def receivePeer (g : Ledger.Guards) (cfg : Ledger.Config) (env : Kernel.Env) (s : State)
+    (x : Kernel.Exp) : State :=
   if x.signer == s.live.world.node.id then s else
-    { s with live := { s.live with world :=
-      (Kernel.step r env s.live.world (.receivePartial x.msg x.input x.signer x.cid)).1 } }
+    { s with live := ReceiptExpiry.sysRecv g cfg env s.live x.msg x.input x.signer x.cid }
 
-theorem receipt_keeps_journal (r : Kernel.Rules) (env : Kernel.Env) (s : State) (x : Kernel.Exp) :
-    (receivePeer r env s x).history.journal = s.history.journal := by
+theorem receipt_keeps_journal (g : Ledger.Guards) (cfg : Ledger.Config) (env : Kernel.Env)
+    (s : State) (x : Kernel.Exp) :
+    (receivePeer g cfg env s x).history.journal = s.history.journal := by
   unfold receivePeer
   split <;> rfl
 
-/-- Proof that a held, projected partial authenticates a separate exact input message. -/
-structure Receipt where
-  commitment : Nat
-  held : Authority.Sig
-  message : SignedMessage
-  signature : Nat := 0
+structure StoredWitness where
+  lifetime : Nat
+  rung : Nat
+  row : Partial
 
-def exactPossession (held : List Authority.Sig) (receipts : List Receipt)
-    (cid : Nat) (v : Variant) : List Partial :=
-  receipts.filterMap fun p =>
-    let row := v.row cid p.held.signer p.held.input p.signature
-    if p.commitment == cid && held.contains p.held && p.message == row.message && p.held.msg == row.sighash && row.bound
-    then some row else none
+/-- Projection of one node's canonical PSBTs. The registry owner supplies the current
+lifetime for each commitment, with a fresh identity at every birth even under the same
+commitment. Rows carry the exact bytes from ingress or the first accepted receipt for
+their slot in that lifetime. The projection may retain old rows for comparison. -/
+structure WitnessStore where
+  node : Nat
+  currentLifetime : Nat → Option Nat
+  rows : List StoredWitness := []
+
+/-- Capture an authenticated, admitted row. `NCH-25` says a duplicate "never displaces
+the first". A new lifetime starts with empty slots. -/
+@[req "NCH-25"]
+def WitnessStore.retain (store : WitnessStore) (rung : Nat) (row : Partial) : WitnessStore :=
+  match store.currentLifetime row.commitment with
+  | none => store
+  | some lifetime =>
+    if store.rows.any (fun p => p.lifetime == lifetime && p.rung == rung &&
+        p.row.commitment == row.commitment && p.row.input == row.input && p.row.signer == row.signer)
+    then store else { store with rows := store.rows ++ [⟨lifetime, rung, row⟩] }
+
+@[req "NCH-25"]
+def exactPossession (store : WitnessStore) (self cid rung : Nat) (v : Variant)
+    (held : List Authority.Sig) : List Partial :=
+  if store.node != self then [] else
+    match store.currentLifetime cid with
+    | none => []
+    | some lifetime => store.rows.filterMap fun p =>
+      let row := p.row
+      if p.lifetime == lifetime && p.rung == rung &&
+          row == v.row cid row.signer row.input row.signature && row.bound &&
+          held.contains ⟨row.sighash, row.input, row.signer⟩
+      then some row else none
 
 def localRecorded (h : History) (self cid : Nat) (row : Partial) : Bool :=
   row.signer != self || (row.commitment == cid && h.journal.contains row)
+
+/-- Use the current resident's exact held rows and require exact journal membership for
+local witnesses. -/
+@[req "DUR-29"]
+def eligiblePossession (h : History) (store : WitnessStore) (self cid rung : Nat)
+    (v : Variant) (held : List Authority.Sig) : List Partial :=
+  (exactPossession store self cid rung v held).filter (localRecorded h self cid)
+
+@[req "DUR-29"]
+theorem eligible_local_recorded {h : History} {store : WitnessStore} {self cid rung : Nat}
+    {held : List Authority.Sig} {v : Variant} {row : Partial}
+    (eligible : row ∈ eligiblePossession h store self cid rung v held) (localSigner : row.signer = self) :
+    row.commitment = cid ∧ row ∈ h.journal := by
+  have recorded := (List.mem_filter.mp eligible).2
+  simpa [localRecorded, localSigner] using recorded
+
+/-- The symbolic signature projection retains input and signer after checking the canonical
+row and, on the journaled path, the exact local journal row. -/
+def projectPossession (rows : List Partial) : List Authority.Sig :=
+  rows.map fun p => ⟨p.sighash, p.input, p.signer⟩
+
+inductive FinalizationRank | eligible | held
+  deriving DecidableEq
+
+@[req "DUR-28"]
+def currentFinalizationRank : FinalizationRank := .eligible
+
+@[req "DUR-28"]
+def projectedRank (rule : FinalizationRank) (cfg : RungAssembly.Cfg) (n : Kernel.Node)
+    (c : Kernel.Cand) (h : History) (held : List Authority.Sig) (store : WitnessStore)
+    (l : CheckedLadder) : Option Nat :=
+  RungAssembly.finalAtWith cfg n c fun k => projectPossession ((l.variants[k]?.map fun v =>
+    match rule with
+    | .eligible => eligiblePossession h store n.id c.id k v held
+    | .held => exactPossession store n.id c.id k v held).getD [])
 
 def selectWitnesses (keys : List Nat) (t : Nat) (v : Variant) (rows : List Partial) : List Partial :=
   (List.range v.rung.tx.inputs.length).flatMap fun input =>
@@ -654,6 +725,7 @@ def selectWitnesses (keys : List Nat) (t : Nat) (v : Variant) (rows : List Parti
 
 structure AssemblyPermit where
   stamp : ViewStamp
+  pass : Nat
   node : Nat
   commitment : Nat
   index : Nat
@@ -663,39 +735,81 @@ structure AssemblyPermit where
 
 structure AssemblyState where
   projected : RungAssembly.State
+  passAt : Nat → Option Nat := fun _ => none
   prepared : List AssemblyPermit := []
   broadcasts : List AssemblyPermit := []
 
+/-- At the driver boundary, advance the node's pass identity on entry to each fire or
+ladder pass, including a pass that has no more releases to queue. `sw` is the driver's
+current sweep projection. The pass identity is independent of the clocks and view. -/
+@[req "SPN-39"]
+def beginPass (st : AssemblyState) (i : Nat) (sw : Sweep.State) : AssemblyState :=
+  { st with projected := { st.projected with sw }
+            passAt := fun j => if j == i then some ((st.passAt j).getD 0 + 1) else st.passAt j }
+
 @[req "DUR-29"]
-def assembleWith (rule : AccountingRule) (cfg : RungAssembly.Cfg) (r : Kernel.Rules) (st : AssemblyState)
-    (t : Sweep.Trace) (h : History) (o : Observation) (receipts : List Receipt)
+def assembleWithRank (rankRule : FinalizationRank) (rule : AccountingRule)
+    (cfg : RungAssembly.Cfg) (r : Kernel.Rules) (st : AssemblyState)
+    (t : Sweep.Trace) (h : History) (o : Observation) (store : WitnessStore)
     (weights : Variant → List Partial → List Nat)
     (i cid m : Nat) : Option (AssemblyState × AssemblyPermit) := do
+  let pass ← st.passAt i
   let sw := st.projected.sw
   let n := (sw.fed.worlds i).node
   let c ← RungAssembly.escapeAt n cid
   if !(o.coherent h && sw.obs i == some o.backend) then none else do
     let l ← checkLadder rule cfg.lc.pre o h n c
     let held := RungAssembly.heldAt sw t i
-    let exact := exactPossession held receipts cid
-    let hasQuorum := fun v rows => Authority.quorum cfg.lc.pre.sweep.keys n.t v.rung.tx
-      (rows.map fun (p : Partial) => ⟨p.sighash, p.input, p.signer⟩)
-    let quorum := fun k => l.variants[k]?.any fun v => hasQuorum v (exact v)
-    let top := min c.track.latch (l.variants.length - 1)
-    if (List.range (top + 1)).reverse.find? quorum != some m then none else do
+    if projectedRank rankRule cfg n c h held store l != some m then none else do
       let v ← l.variants[m]?
       let tx := v.rung.tx
-      let selected := selectWitnesses cfg.lc.pre.sweep.keys n.t v ((exact v).filter (localRecorded h n.id cid))
+      let selected := selectWitnesses cfg.lc.pre.sweep.keys n.t v (eligiblePossession h store n.id c.id m v held)
       let witness := weights v selected
       let vs := Assembly.exactVsize { cfg.asm with witnesses := fun _ => witness } tx
-      if hasQuorum v selected && l.covers v cfg.lc.pre.sweep.pct && witness.length == tx.inputs.length &&
+      if Authority.quorum cfg.lc.pre.sweep.keys n.t tx (projectPossession selected) &&
+          l.covers v cfg.lc.pre.sweep.pct && witness.length == tx.inputs.length &&
           0 < vs && PreRelease.feeOk cfg.lc.pre vs tx &&
           ancestryAt cfg.lc.pre.sweep o c m tx && Assembly.packageOk cfg.asm o.backend tx &&
           Lifecycle.quiet o.backend c m then
-        let p := ⟨o.stamp, i, cid, m, v, selected⟩
+        let p := ⟨o.stamp, pass, i, cid, m, v, selected⟩
         some ({ st with projected := RungAssembly.apply r st.projected (.assemble i cid m),
                         prepared := p :: st.prepared }, p)
       else none
+
+/-- Successful retained assembly uses the projected rank at the actual resident's latch
+and selects witnesses from that rung's eligible possession. The alternate rank only
+changes the walk. -/
+@[req "DUR-28"]
+theorem assemble_uses_projected_rank {rankRule : FinalizationRank} {rule : AccountingRule}
+    {cfg : RungAssembly.Cfg} {r : Kernel.Rules} {st next : AssemblyState} {t : Sweep.Trace}
+    {h : History} {o : Observation} {store : WitnessStore} {weights : Variant → List Partial → List Nat}
+    {i cid m : Nat} {permit : AssemblyPermit}
+    (ok : assembleWithRank rankRule rule cfg r st t h o store weights i cid m = some (next, permit)) :
+    let sw := st.projected.sw
+    let n := (sw.fed.worlds i).node
+    let held := RungAssembly.heldAt sw t i
+    ∃ c l v, RungAssembly.escapeAt n cid = some c ∧ checkLadder rule cfg.lc.pre o h n c = some l ∧
+      projectedRank rankRule cfg n c h held store l = some m ∧ l.variants[m]? = some v ∧
+      st.passAt i = some permit.pass ∧ permit.exact = v ∧
+      permit.witnesses = selectWitnesses cfg.lc.pre.sweep.keys n.t v (eligiblePossession h store n.id c.id m v held) := by
+  unfold assembleWithRank at ok
+  obtain ⟨pass, entered, ok⟩ := Option.bind_eq_some_iff.mp ok
+  obtain ⟨c, hc, ok⟩ := Option.bind_eq_some_iff.mp ok
+  split at ok
+  · contradiction
+  obtain ⟨l, hl, ok⟩ := Option.bind_eq_some_iff.mp ok
+  dsimp only at ok
+  split at ok
+  · contradiction
+  rename_i ranked
+  obtain ⟨v, hv, ok⟩ := Option.bind_eq_some_iff.mp ok
+  split at ok
+  · cases ok
+    exact ⟨c, l, v, hc, hl, by simpa [bne_iff_ne] using ranked, hv, entered, rfl, rfl⟩
+  · contradiction
+
+@[req "DUR-29"]
+def assembleWith := assembleWithRank currentFinalizationRank
 
 @[req "DUR-29"]
 def assemble := assembleWith currentAccounting
@@ -704,7 +818,7 @@ def assemble := assembleWith currentAccounting
 def sendOk (rule : AccountingRule) (cfg : RungAssembly.Cfg) (r : Kernel.Rules) (env : Kernel.Env) (st : AssemblyState)
     (h : History) (saved : AssemblyPermit) (o : Observation) : Bool :=
   let n := (st.projected.sw.fed.worlds saved.node).node
-  st.prepared.contains saved && saved.stamp == o.stamp && o.coherent h &&
+  st.passAt saved.node == some saved.pass && st.prepared.contains saved && saved.stamp == o.stamp && o.coherent h &&
     !h.journalFault && !h.retirementFault &&
     !(r.poison == .asserted && n.poisoned) &&
     n.sweepActive && n.selected.any (fun e => e.1 == saved.commitment && e.2) &&
@@ -755,5 +869,12 @@ theorem send_refuses_changed_view (cfg : RungAssembly.Cfg) (r : Kernel.Rules) (e
     (st : AssemblyState) (h : History) (saved : AssemblyPermit) (now : Observation)
     (changed : saved.stamp ≠ now.stamp) : send cfg r env st h saved now = none := by
   simp [send, sendWith, sendOk, changed]
+
+@[req "SPN-39"]
+theorem send_refuses_later_pass (cfg : RungAssembly.Cfg) (r : Kernel.Rules) (env : Kernel.Env)
+    (st : AssemblyState) (h : History) (saved : AssemblyPermit) (now : Observation) (sw : Sweep.State)
+    (assembledHere : st.passAt saved.node = some saved.pass) :
+    send cfg r env (beginPass st saved.node sw) h saved now = none := by
+  simp [send, sendWith, sendOk, beginPass, assembledHere]
 
 end BtcPolicy.RetainedRelease

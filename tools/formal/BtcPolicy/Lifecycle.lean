@@ -24,6 +24,9 @@ and with it the package check of that attempt (`Lifecycle.permit_lifetime`, `Lif
 resident births nothing (`Lifecycle.accept_repeat_count`), so it keeps the permit. A rung's assembly needs a node whose current observation no rung assembly has read (`Lifecycle.State.used`);
 the node's next observation clears it. This is the sweep's one assembly per observation, kept beside the sweep state so
 that `ClassAssembly`'s state is the same.
+This historical run takes `ClassAssembly`'s variant-bound possession rank. The journaled
+path supplies eligible possession to `RungAssembly.finalAtWith` and shares this module's
+classification through `Lifecycle.quiet`.
 
 **The send.** Besides the permit, `DUR-31`'s classification at the permit's observation: no rung of the Escape's
 ladder confirmed, none at or above the latch resident ("a rung resident at or above the latch ⇒ nothing"), and the

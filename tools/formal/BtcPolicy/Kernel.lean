@@ -165,8 +165,8 @@ structure Cand where
   broadcast : Bool
   /-- `SPN-36`'s `released`: this node's partial has been queued for transport. -/
   released : Bool
-  /-- `CONTEXT.md`'s *Held partial* as a set of signers, which is `DUR-28`'s "`≥ t` distinct
-  valid partials on every input" read as THIS node holds them. That entry owns what the set is
+  /-- `CONTEXT.md`'s *Held partial* as a set of signers for the historical possession quorum.
+  That entry owns what the set is
   and how it stands to exposed authority; here is the representation alone. This node's own
   signature is a member from registration. `SPN-36` says a candidate is "born fully signed and
   fully withheld". `SPN-32` says "The node MUST sign the spend, the Escape and every rung at
@@ -2023,7 +2023,7 @@ def exposedQuorum (w : World) (c : Cand) : Bool :=
   w.node.t ≤ ((w.exposure.filter fun (e : Exp) => e.msg == sighash c.tx 0 && e.input == 0).map
     Exp.signer).eraseDups.length
 
-/-- `DUR-28`'s "`≥ t` distinct valid partials on every input", counted over the set the node
+/-- The historical per-input quorum, counted over the set the node
 finalizes from: `Cand.heldSigners`, which owns what that set is and how it is counted. One
 candidate is one rung, so "the highest rung at or below the latch" collapses here.
 
@@ -2037,10 +2037,9 @@ that test is `packageAccepted` while `DUR-29`'s re-authorization is `send`'s own
 def heldQuorum (t : Nat) (c : Cand) : Bool :=
   t ≤ c.heldSigners.eraseDups.length
 
-/-- `SPN-39`: "assemble the package (`WTC-24`); test it for mempool acceptance" — the candidate
-must be due, authorized to release (`DUR-10`), released by this node, and carry a quorum. The
-quorum conjunct is `heldQuorum`, the possession `DUR-28` counts, never the world's exposed
-authority: a node cannot assemble from partials it was never delivered.
+/-- `SPN-39` says "Assemble the package (`WTC-24`) and test it for mempool acceptance". This
+transition requires a due candidate, release authorization (`DUR-10`), the node's own release
+and a quorum. Its historical quorum conjunct, `heldQuorum`, counts possession at this node.
 `released_held_exposed` is the bridge back — on every reachable world what this test admits
 `exposedQuorum` admits too.
 
@@ -2073,7 +2072,7 @@ send may trust — `send` reads it again.
 The ancestry rule the assembly reads, `WTC-24`'s validation and `WTC-25`'s replacement, is
 `Package.validate`, stated over the `WTC-10` snapshot in `Package.lean`, and it is not a conjunct
 here for the reason the ladder is not: this transition stands for the whole of `SPN-39`'s
-"assemble the package (`WTC-24`); test it for mempool acceptance" as one step whose result is
+"Assemble the package (`WTC-24`) and test it for mempool acceptance" as one step whose result is
 `packageOk`, and the kernel's chain view is `{mtp, seen}` — no prevout set, no
 confirmed-versus-resident distinction, no ancestor graph, none of the facts the rule reads.
 `Package.validate`'s admitted verdict is what the assembly step reads before this flag is set. -/
@@ -4287,7 +4286,7 @@ def NoHonestNormalDecision (r : Rules) (histories : Nat → History) (compromise
 normal decision for this message, and fewer than `t` DISTINCT compromised signers. The world
 contains one node; this is no unconditional federation theorem. It counts the same input-0
 message rows as `exposedQuorum`, with no commitment or hot-class filter, and deduplicates signers.
-`DUR-28` requires "`≥ t` distinct valid partials on every input"; preventing input 0 suffices
+The per-input quorum requires the threshold on each input. Preventing input 0 suffices
 here without establishing full per-input or per-rung finalizability. -/
 @[req "DUR-8"]
 theorem no_exposed_quorum_without_normal (r : Rules) (histories : Nat → History)

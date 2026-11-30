@@ -238,8 +238,15 @@ refund its unexposed reservation when `POL-18` makes it refundable (`POL-18`: "w
 prune pass collected it or `NCH-24`'s lookup evicted it"), and answer `UNKNOWN_CANDIDATE`; the rung is
 found by txid; the user-signature hash matches; the input and signer are in range; the signature
 verifies against this node's own recomputed sighash for that rung and input and the signer's
-descriptor key (`CHN-11`); then store it. Eviction removes the candidate only. The accounting
+descriptor key (`CHN-11`); then store it. This lookup reads effective time for frozen and
+ordinary Hot candidates alike. Eviction removes the candidate only. The accounting
 history and authority journal follow `DUR-22` and `DUR-29`.
+
+`BtcPolicy.Exhibits.EscapeAccounting.frozen_and_ordinary_receipts_agree_before_T` checks the
+same authenticated receipt for a pair outside the expiry exemption, with both latches clear
+and effective time past expiry. Both runs evict the named Hot spend and return
+`UNKNOWN_CANDIDATE`. Its charge stays at raw expiry equality and is refunded when the raw
+sample is strictly past expiry.
 
 **NCH-25** The store holds at most one partial per `(rung, input, signer)`. A duplicate is an
 idempotent `ACCEPTED` and never displaces the first. Storing inserts the signature into this

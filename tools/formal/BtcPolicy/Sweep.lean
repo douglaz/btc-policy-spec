@@ -33,8 +33,8 @@ observation and its own projected history:
 In this historical execution, an assembly consumes its observation and the next needs another.
 
 **The guard.** `Sweep.check` is `DUR-24`'s coverage at that pass (`Coverage.covers` against
-`Coverage.denominator`), `WTC-24`'s ancestry at that snapshot (`Package.validate`) and `DUR-28`'s
-"`≥ t` distinct valid partials on every input" over the node's possession (`Authority.quorum`).
+`Coverage.denominator`), `WTC-24`'s ancestry at that snapshot (`Package.validate`) and
+per-input quorum over the node's possession (`Authority.quorum`).
 `Sweep.admits` lets a node take the kernel's `Event.packageAccepted` only when every resident
 registered in the Escape role under that id passes it. No other step reads the backend.
 

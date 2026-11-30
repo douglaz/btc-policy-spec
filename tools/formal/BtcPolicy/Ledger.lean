@@ -728,8 +728,7 @@ theorem released_never_due (g : Guards) (hs : g.settlement = .retainOnMempool)
 
 /-! ## `POL-21`: the freeze is the identity on the ledger -/
 
-/-- `POL-21`: "The duress freeze MUST NOT touch the ledger: a refund that happened only under
-duress would be the timing signal `DUR-1` forbids". `DUR-11` freezes "every candidate with
+/-- `POL-21`: "The duress freeze MUST NOT touch the ledger". `DUR-11` freezes "every candidate with
 `hot = true`, existing and future", so the bit is written in two places: the holder decision, and
 the birth of a hot candidate on an armed node. This is the first — one write of `quorum`, `frozen`,
 `armed`, `T`, `sweep_active`, the selected set and every selected window, with the Carrier's
@@ -752,25 +751,11 @@ theorem freeze_pin_uniform (r : Rules) (env : Env) (n : Node) (k : Carrier) (l :
       markExposed (holderDecision r env n { k with duress := false }) l := by
   rw [holderDecision_is_identity_on_ledger, holderDecision_is_identity_on_ledger]
 
-/-- `POL-21`: "the frozen candidate's reservation is refunded at `SPN-41`'s prune pass that
-collects it, strictly after Lockdown, or at the first later prune pass whose wall sample has passed its expiry
-if that one's has not". The first half is here: under `.onCollection`, the value the statement
-names, the prune pass refunds only an unexposed charge whose signed expiry has strictly passed
-(`POL-18`) and whose candidate the node the prune pass left no longer holds — never while it is
-resident — and an exposed charge is never refunded. `retained_outside_prune_and_admission`
-shows that no other event refunds at all, so a frozen candidate's refund never comes before the
-prune pass that collects it.
-
-The second half, the ordering against Lockdown, is NOT proved here and this module claims no part
-of it. The prune pass reads `T` and the arm bit in one place, `Kernel.prune`'s removal conjunct, which
-collects a selected pair only on an armed node and only once effective time is strictly past
-`T + combine_slack_secs`, so a pass collecting on that route runs at or after `T`; no theorem here
-states even that. The expiry route reads neither, and the kernel has no transition for `DUR-7`'s
-entry into Lockdown at `T`, so the model has nothing to order a refund against Lockdown by. What
-would carry it is the two-run relation in `Silence` (`ADR-0023` decision 14),
-where the ledger is not in `Obs` but is part of the relational invariant; the point of the
-clause is that no ledger write differs between the two PINs, and the piece of that available here
-is `freeze_pin_uniform` above. -/
+/-- `POL-21`: "a candidate's terminal removal and the refund it makes due are one atomic
+step". Under `.onCollection`, a row dropped by the refund filter is unexposed, past signed
+expiry on raw wall time, and nonresident in the node the filter receives. This same filter
+serves periodic and fresh-miss prune and the expiry-aware receipt. The freeze itself
+leaves the ledger alone (`freeze_pin_uniform`). -/
 @[req "POL-21"]
 theorem prune_refunds_only_unexposed_and_expired (g : Refund) (hg : g = .onCollection) (env : Env)
     (n : Node) (l : Ledger) (r : Res) (hr : r ∈ l) (hgone : r ∉ refundAtPrune g env n l) :

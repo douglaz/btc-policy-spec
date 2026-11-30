@@ -455,7 +455,7 @@ theorem late_material_stays_outside_first_cohort :
 
 /-! The current transition uses the same retained floor at local preparation and assembly. -/
 
-open RetainedRelease (Observation Variant ReleasePass Receipt ClawRequest ClawEvaluation)
+open RetainedRelease (Observation Variant ReleasePass WitnessStore ClawRequest ClawEvaluation)
 
 def kernelTx (tx : Tx) : Kernel.Tx := ⟨tx.txid, tx.shape.inputs, 0⟩
 
@@ -529,10 +529,21 @@ def releaseProjection (result : Option (RetainedRelease.State × List Kernel.Exp
     (state.live.world.node.cands.map Kernel.Cand.track, sent.map Kernel.Exp.cid)
 
 def assemblyState (o : Observation) (world : Kernel.World) : RetainedRelease.AssemblyState :=
-  { projected := { sw := { fed := ⟨fun _ => world, [], [], []⟩, truth := o.backend,
-                           obs := fun _ => some o.backend } } }
+  let sw : Sweep.State := {
+    fed := ⟨fun _ => world, [], [], []⟩
+    truth := o.backend
+    obs := fun _ => some o.backend }
+  RetainedRelease.beginPass { projected := { sw } } world.node.id sw
 
-def receipt : Receipt := ⟨newCand.id, ⟨(secondEscape.txid, 0), 0, 1⟩, newVariant.message 0, 830⟩
+private def witnessStore (cid : Nat) : WitnessStore :=
+  { node := 1, currentLifetime := fun id => if id == cid then some 1 else none }
+
+private def retainRung (store : WitnessStore) (rung : Nat) (rows : List Partial) : WitnessStore :=
+  rows.foldl (fun s p => s.retain rung p) store
+
+def localWitness : Partial := newVariant.row newCand.id 1 0
+
+private def localStore := (witnessStore newCand.id).retain 0 localWitness
 
 def finalWeights (_ : Variant) (_ : List Partial) : List Nat := [100]
 
@@ -545,7 +556,7 @@ def currentDecision (a : Attempt) : Bool :=
     let st := assemblyState current next.live.world
     next.live.world.node.cands.map Kernel.Cand.track == [⟨0, 0⟩, ⟨0, 1⟩] &&
       sent.map Kernel.Exp.cid == [newCand.id] &&
-      (RetainedRelease.assemble assemblyCfg rules st [] next.history current [receipt]
+      (RetainedRelease.assemble assemblyCfg rules st [] next.history current localStore
         finalWeights 1 newCand.id 0).isSome
 
 @[req "DUR-21"]
@@ -564,7 +575,7 @@ theorem historical_gate_rebars_second_spend :
       (RetainedRelease.readFor o worldFor.node newCand) o.backend a newCand.tx = some 1900000 ∧
     releaseProjection (RetainedRelease.releaseWith .historical ladderCfg guards ledgerCfg rules incoming
       s .ladder o (permitFor a)) = some ([⟨0, 0⟩, ⟨0, 0⟩], []) ∧
-    (RetainedRelease.assembleWith .historical assemblyCfg rules st [] s.history o [receipt]
+    (RetainedRelease.assembleWith .historical assemblyCfg rules st [] s.history o localStore
       finalWeights 1 newCand.id 0).isNone =
       true := by decide
 
@@ -585,7 +596,7 @@ theorem historical_gate_ignores_unproved_conflict_after_prune :
       let now := { o with stamp := { o.stamp with ledger := next.history.generation } }
       let st := assemblyState now next.live.world
       sent.map Kernel.Exp.cid == [newCand.id] &&
-        (RetainedRelease.assembleWith .historical assemblyCfg rules st [] next.history now [receipt]
+        (RetainedRelease.assembleWith .historical assemblyCfg rules st [] next.history now localStore
           finalWeights 1 newCand.id 0).any (fun (assembled, p) =>
             (RetainedRelease.sendWith .historical assemblyCfg rules incoming assembled next.history p now).isSome)) =
       true := by decide
@@ -992,15 +1003,16 @@ theorem send_checks_the_assembled_variant_and_current_view :
     let st := assemblyState o s.live.world
     let recorded := { s.history with journal := [newVariant.row newCand.id 1 0] }
     let otherAlias := { recorded with journal := [newVariant.row (newCand.id + 1) 1 0] }
-    let assemble := fun history receipts =>
-      RetainedRelease.assembleWith .retained assemblyCfg rules st [] history o receipts finalWeights 1 newCand.id 0
+    let assemble := fun history store =>
+      RetainedRelease.assembleWith .retained assemblyCfg rules st [] history o store finalWeights 1 newCand.id 0
     let send := RetainedRelease.sendWith .retained assemblyCfg rules incoming
-    let assembled := assemble recorded [receipt]
-    let altered := { receipt with message := { receipt.message with variant := 1111 } }
-    (assemble s.history [receipt]).isNone = true ∧
-    (assemble otherAlias [receipt]).isNone = true ∧
-    (assemble recorded [altered]).isNone = true ∧
-    (assemble recorded [{ receipt with signature := 831 }]).isNone = true ∧
+    let assembled := assemble recorded localStore
+    let altered := { localWitness with message := { localWitness.message with variant := 1111 } }
+    let only := fun row => (witnessStore newCand.id).retain 0 row
+    (assemble s.history localStore).isNone = true ∧
+    (assemble otherAlias localStore).isNone = true ∧
+    (assemble recorded (only altered)).isNone = true ∧
+    (assemble recorded (only { localWitness with signature := 831 })).isNone = true ∧
     (assembled.any fun (next, p) =>
       !(send next s.history p o).isSome &&
       !(send next otherAlias p o).isSome &&
@@ -1021,20 +1033,272 @@ theorem remote_only_witnesses_can_finalize_and_send :
     let three := newVariant.row newCand.id 3 0 833
     let x := RetainedRelease.project two
     let y := RetainedRelease.project three
+    let otherTwo := { two with signature := 834 }
     let sw := s.projected.sw
     let pending := { sw with fed := { sw.fed with parts := [x, y] } }
     let sx := Sweep.Step.fed (.deliverPartial 1 incoming x)
     let sy := Sweep.Step.fed (.deliverPartial 1 incoming y)
     let between := Sweep.apply rules pending sx
-    let st := { s with projected := { s.projected with sw := Sweep.apply rules between sy } }
-    let trace := [(between, sy), (pending, sx)]
-    let fromPeer := fun row : Partial =>
-      (⟨row.commitment, ⟨row.sighash, row.input, row.signer⟩, row.message, row.signature⟩ : Receipt)
+    let beforeDuplicate := Sweep.apply rules between sy
+    let sw := Sweep.apply rules beforeDuplicate sx
+    let st := { s with projected := { s.projected with sw } }
+    let trace := [(beforeDuplicate, sx), (between, sy), (pending, sx)]
+    let store := retainRung localStore 0 [two, three, otherTwo]
     ss.history.journal = [] ∧
-    (RetainedRelease.assembleWith .retained assemblyCfg rules st trace ss.history o [receipt, fromPeer two, fromPeer three]
+    RetainedRelease.project otherTwo = x ∧
+    RetainedRelease.eligiblePossession ss.history store 1 newCand.id 0 newVariant
+        (RungAssembly.heldAt sw trace 1) = [two, three] ∧
+    (RetainedRelease.assembleWith .retained assemblyCfg rules st trace ss.history o store
         finalWeights 1 newCand.id 0).any (fun (assembled, p) =>
       p.witnesses == [two, three] &&
       (RetainedRelease.sendWith .retained assemblyCfg rules incoming assembled ss.history p o).isSome) = true := by decide
+
+/-- The same projected peer signature can be held again under the same commitment.
+Only bytes retained in the current birth can supply its exact row. -/
+@[req "NCH-25"]
+theorem rebirth_requires_its_own_witness_bytes :
+    let cid := newCand.id
+    let first := newVariant.row cid 2 0 832
+    let fresh := { first with signature := 833 }
+    let held := RetainedRelease.projectPossession [first]
+    let old := (witnessStore cid).retain 0 first
+    let evicted := { old with currentLifetime := fun _ => none }
+    let reborn := { evicted with currentLifetime := fun id => if id == cid then some 2 else none }
+    let eligible := fun store => RetainedRelease.eligiblePossession {} store 1 cid 0 newVariant held
+    RetainedRelease.projectPossession [fresh] = held ∧ eligible old = [first] ∧
+      eligible evicted = [] ∧ eligible reborn = [] ∧ eligible (reborn.retain 0 fresh) = [fresh] := by decide
+
+private def finalizationBase : Variant :=
+  let tx : Tx := ⟨51, shape [51, 52] [7], [(51, 60000), (52, 40000)], [(53, 98800)], 98800⟩
+  ⟨⟨kernelTx tx, 8⟩, tx, 1051, .automatic, [810, 811]⟩
+
+private def finalizationBump : Variant :=
+  let tx := { finalizationBase.tx with txid := 52, outputs := [(54, 95200)], delivered := 95200 }
+  ⟨⟨kernelTx tx, 9⟩, tx, 1052, .automatic, [820, 821]⟩
+
+private def finalizationFamily : Family :=
+  { family 103 finalizationBase.tx with variants := [finalizationBase.tx, finalizationBump.tx] }
+
+private def finalizationCreator (outpoint : Nat) : Nat :=
+  if outpoint == 53 then 51 else if outpoint == 54 then 52 else 1
+
+private def finalizationWeights (_ : Variant) (_ : List Partial) : List Nat := [476, 476]
+
+private def finalizationCfg : RungAssembly.Cfg :=
+  let value := fun i => ([(51, 60000), (52, 40000), (53, 98800), (54, 95200)].lookup i).getD 0
+  let bk : Sweep.Book := {
+    value, outputs := fun id => if id == 51 then [53] else if id == 52 then [54] else [],
+    delivered := fun id => if id == 51 then 98800 else if id == 52 then 95200 else 0 }
+  let sweep := { ladderCfg.pre.sweep with book := bk, creator := finalizationCreator }
+  ⟨{ ladderCfg with pre := ⟨sweep, fun _ => 135, 2⟩, quota := 4 },
+    fun _ => finalizationWeights finalizationBase [], fun _ txs => txs.map (fun _ => .allowed)⟩
+
+private def finalizationAt (wall : Nat) := Kernel.RegistrationCases.envAt wall wall
+private def finalizationLedgerCfg : Ledger.Config := { ledgerCfg with window := 200 }
+private def registrationWall := 970
+
+private def finalizationObservation (h : History) : Observation :=
+  let view : View := { viewBefore with
+    confirmed := finalizationFamily.claims, authorized := [], creator := finalizationCreator }
+  let a : Attempt := ⟨view, h, finalizationFamily, fun _ => []⟩
+  let o := observed a
+  { o with
+    backend := { o.backend with medians := [(BumpTarget.anchor view.chain.height, 10)] }
+    variantAt := fun cid index =>
+      if cid == finalizationFamily.id then [finalizationBase, finalizationBump][index]? else none }
+
+/-- Start from empty history and an unarmed node. This boundary takes the authenticated
+transaction shapes and ingress signatures as given, like the checked release path. -/
+private def finalizationStart (signer other : Nat) : Option RetainedRelease.State := do
+  let f := finalizationFamily
+  let hotTx := { finalizationBase.tx with
+    txid := 59, shape := shape [51, 52] [8, 9], outputs := [(56, 1000), (57, 98800)], delivered := 0 }
+  let hold := 35
+  let fire := registrationWall + hold
+  let sp := Kernel.RegistrationCases.cand 107 { kernelTx hotTx with outflow := 1000 } true (some fire) 1059
+  let es := { Kernel.RegistrationCases.cand f.id finalizationBase.rung.tx false none 1059 with
+    baseSig := finalizationBase.rung.userSig, above := [finalizationBump.rung] }
+  let hot : Variant := ⟨⟨sp.tx, sp.baseSig⟩, hotTx, 1059, .hot, [830, 831]⟩
+  let rows := fun v : Variant => [0, 1].map (fun k id => v.row id signer k)
+  let spend : FreshMember := ⟨(family sp.id hotTx).freshMaterial, rows hot, {}, fun _ => sp.id⟩
+  let escape : FreshMember := ⟨f.freshMaterial, rows finalizationBase ++ rows finalizationBump, {}, fun _ => f.id⟩
+  let (reserved, spId, esId) ← prepareFreshPair {} spend escape [f.envelope]
+  let history ← materialize reserved f
+  let node := { Kernel.RegistrationCases.A with id := signer, t := 2, holdSecs := hold }
+  let env := finalizationAt registrationWall
+  let nonceLog : Progress.NonceLog := { maxAge := 200 }
+  let deliveryHorizon := 60
+  -- The timing and threshold constraints in MAN-9 that this schedule uses.
+  let manifestOk := hold < nonceLog.maxAge && hold + node.combineSlack ≤ nonceLog.maxAge &&
+    finalizationLedgerCfg.window ≥ nonceLog.maxAge && node.combineSlack ≥ 20 &&
+    node.epsilon ≤ nonceLog.maxAge && node.duressDelay ≤ nonceLog.maxAge &&
+    0 < deliveryHorizon && deliveryHorizon < nonceLog.maxAge &&
+    node.t ≥ 2 && finalizationCfg.lc.pre.sweep.keys.length == 2 * node.t - 1
+  let accepted := nonceLog.accept registrationWall registrationWall 16 1059 true
+  if !manifestOk || registrationWall + deliveryHorizon > 1059 ||
+      !accepted.entries.any (·.nonce == 16) || !Kernel.expiryAdmits rules node sp es then none else do
+    let step := fun s e => (Ledger.sysStep guards finalizationLedgerCfg rules env s e).1
+    let born := step ⟨⟨node, []⟩, []⟩ (.accept 16 true sp.expiry { sp with id := spId } { es with id := esId })
+    if !Kernel.commits env born.world.node 16 other then none else do
+      let opened := step born (.receipt 16 other)
+      let locked := Progress.driverStep rules (finalizationAt 1000) opened.world.node
+      some { live := { opened with world := { opened.world with node := locked } },
+             history := RetainedRelease.observeSelection history locked }
+
+private def finalizationRelease (s : RetainedRelease.State) (wall : Nat) :=
+  let o := finalizationObservation s.history
+  RetainedRelease.releaseStep finalizationCfg.lc guards finalizationLedgerCfg rules (finalizationAt wall) s .ladder o
+    ⟨o.stamp, s.history.reserved, none⟩
+
+/-- A higher fee target leaves the base pass free to queue its admitted rung 0. The
+ladder pass then applies the higher latch without revisiting the queued base. -/
+@[req "SPN-38"]
+theorem base_pass_keeps_admitted_prefix_under_higher_pressure :
+    ((do
+      let started ← finalizationStart 1 2
+      let node := started.live.world.node
+      let cid := finalizationFamily.id
+      let candidate ← RungAssembly.escapeAt node cid
+      let cfg := finalizationCfg.lc
+      let now := finalizationAt 1038
+      let o := finalizationObservation started.history
+      let l ← RetainedRelease.checkLadder .retained cfg.pre o started.history node candidate
+      let (base, released) ← RetainedRelease.releaseStep cfg guards finalizationLedgerCfg rules now started
+        .base o ⟨o.stamp, started.history.reserved, none⟩
+      let afterBase ← RungAssembly.escapeAt base.live.world.node cid
+      let (higher, bumped) ← finalizationRelease base 1039
+      let afterLadder ← RungAssembly.escapeAt higher.live.world.node cid
+      let baseRows := [0, 1].map (finalizationBase.row cid 1 ·)
+      let topRows := [0, 1].map (finalizationBump.row cid 1 ·)
+      some (candidate.track == ⟨0, 0⟩ && !candidate.released &&
+        Kernel.due rules now node candidate && Kernel.releaseAuthorized rules node candidate &&
+        Cursor.affordableRungs cfg.quota 2 == 1 &&
+        RetainedRelease.choose cfg o node candidate l == some (⟨1, 1⟩, [0]) &&
+        afterBase.track == ⟨0, 1⟩ && afterBase.released &&
+        released == baseRows.map RetainedRelease.project && base.history.journal == baseRows &&
+        (base.queued.filter (·.recipient == 2)).map (fun q => (q.rung, q.row)) == baseRows.map (0, ·) &&
+        afterLadder.track == ⟨1, 2⟩ && afterLadder.released && bumped == topRows.map RetainedRelease.project &&
+        higher.history.journal == topRows ++ baseRows)) : Option Bool) = some true := by decide
+
+/-- Check the actual envelope schedule at A. Each entry supplies an authenticated sender and
+arrival sample. Each endpoint uses its own nonce and the arrival sample as its timestamp. -/
+private def wireSchedule (arrivals : List (Nat × Nat)) : Bool :=
+  (arrivals.zipIdx.foldlM (m := Option) (fun (g, charged) ((sender, wall), nonce) =>
+    let live := charged.filter fun (peer, atWall) => peer == sender && wall < atWall + 60
+    let (next, result) := Progress.ingress g wall sender nonce wall
+    if live.length < finalizationCfg.lc.quota && result == .accepted then
+      some (next, (sender, wall) :: charged) else none)
+    (({} : Progress.Guard), ([] : List (Nat × Nat)))).isSome
+
+private def dispatchToA (s : RetainedRelease.State) (wall : Nat) : Option (List RetainedRelease.QueuedPartial) :=
+  (s.queued.zipIdx.filter fun (q, _) => q.recipient == 1).mapM fun (q, k) =>
+    RetainedRelease.transport rules s (Wall.sample wall) k q
+
+private def finalizationCase (rule : RetainedRelease.FinalizationRank) : Option Bool := do
+  let a ← finalizationStart 1 2
+  let b ← finalizationStart 2 1
+  let c ← finalizationStart 3 1
+  let (a, fromA) ← finalizationRelease a 1038
+  let (b, baseB) ← finalizationRelease b 1036
+  let (b, bumpB) ← finalizationRelease b 1037
+  let (c, baseC) ← finalizationRelease c 1037
+  let (c, bumpC) ← finalizationRelease c 1038
+  let sentToAFromB ← dispatchToA b 1039
+  let sentToAFromC ← dispatchToA c 1039
+  let cfg := finalizationCfg
+  let cid := finalizationFamily.id
+  let o := finalizationObservation a.history
+  let world := a.live.world
+  let sw := { (assemblyState o world).projected.sw with
+    fed := ⟨(fun i => if i == 1 then world else if i == 2 then b.live.world else c.live.world), [],
+      fromA ++ baseB ++ bumpB ++ baseC ++ bumpC, []⟩ }
+  let now := finalizationAt 1039
+  let deliver := fun x => Sweep.Step.fed (.deliverPartial 1 now x)
+  let orders := (baseB ++ bumpB).map deliver
+  let (trace, received) := Sweep.record rules [] sw orders
+  let st := RetainedRelease.beginPass { projected := { sw } } 1 received
+  let (laterA, bumpA) ← finalizationRelease { a with live := { a.live with world := received.fed.worlds 1 } } 1039
+  let laterView := finalizationObservation laterA.history
+  let laterSw := { received with
+    fed := { received.fed with worlds := fun i => if i == 1 then laterA.live.world else received.fed.worlds i }
+    obs := fun i => if i == 1 then some laterView.backend else received.obs i }
+  let laterState := RetainedRelease.beginPass st 1 laterSw
+  let (afterFire, fromFire) ← RetainedRelease.releaseStep cfg.lc guards finalizationLedgerCfg rules now laterA
+    .base laterView ⟨laterView.stamp, laterA.history.reserved, none⟩
+  let afterFireSw := { laterSw with fed := { laterSw.fed with
+    worlds := fun i => if i == 1 then afterFire.live.world else laterSw.fed.worlds i } }
+  let second := (baseC ++ bumpC).map deliver
+  let (fullTrace, full) := Sweep.record rules trace received second
+  let fullState := { st with projected := { st.projected with sw := full } }
+  let n := (received.fed.worlds 1).node
+  let e ← RungAssembly.escapeAt n cid
+  let l ← RetainedRelease.checkLadder .retained cfg.lc.pre o a.history n e
+  let held := RungAssembly.heldAt received trace 1
+  let rows := fun (v : Variant) signer => [0, 1].map (v.row cid signer ·)
+  let localBump := rows finalizationBump 1
+  let ingressStore := retainRung (retainRung (witnessStore cid) 0 (rows finalizationBase 1)) 1 localBump
+  let retainPeer := fun (s : WitnessStore) (q : RetainedRelease.QueuedPartial) => s.retain q.rung q.row
+  let store := sentToAFromB.foldl retainPeer ingressStore
+  let assemble := fun rank cfg st trace h store k =>
+    RetainedRelease.assembleWithRank rank .retained cfg rules st trace h o store finalizationWeights 1 cid k
+  let exactBase := [0, 1].flatMap fun k => [finalizationBase.row cid 1 k, finalizationBase.row cid 2 k]
+  let exactTop := [0, 1].flatMap fun k => [finalizationBump.row cid 2 k, finalizationBump.row cid 3 k]
+  let exactLocalTop := [0, 1].flatMap fun k => [finalizationBump.row cid 1 k, finalizationBump.row cid 2 k]
+  let wrongBinding := localBump.map fun row => { row with message := { row.message with userSig := 10 } }
+  let wrongHistory := { a.history with journal := a.history.journal ++ wrongBinding }
+  let rank := fun rule history => RetainedRelease.projectedRank rule cfg n e history held store l
+  let fullStore := sentToAFromC.foldl retainPeer store
+  let rejectTop : RungAssembly.Cfg := { cfg with
+    test := fun _ txs => txs.map fun txid => if txid == finalizationBump.tx.txid then .rejected 1 else .allowed }
+  let permitsSend := fun st p => (RetainedRelease.send cfg rules now st a.history p o).isSome
+  let partialArrivals := (baseB ++ bumpB ++ baseC ++ bumpC).map fun x => (x.signer, 1039)
+  some (wireSchedule ((2, registrationWall) :: partialArrivals) &&
+    wireSchedule [(1, registrationWall)] &&
+    sentToAFromB.map (RetainedRelease.project ∘ (·.row)) == baseB ++ bumpB &&
+    sentToAFromC.map (RetainedRelease.project ∘ (·.row)) == baseC ++ bumpC &&
+    Sweep.legal cfg.lc.pre.sweep rules [1, 2, 3] [] sw orders &&
+    Sweep.legal cfg.lc.pre.sweep rules [1, 2, 3] trace received second &&
+    n.armed && n.lockedDown && n.T == Wall.sample 1000 && e.windowClose == some (Wall.sample 1040) &&
+    n.cands.any (fun c => c.hot && c.fireAt == some (Wall.sample 1005)) &&
+    e.track == ⟨1, 1⟩ && Cursor.affordableRungs cfg.lc.quota 2 == 1 &&
+    fromA == ([0, 1].map (finalizationBase.row cid 1 ·)).map RetainedRelease.project &&
+    baseB == ([0, 1].map (finalizationBase.row cid 2 ·)).map RetainedRelease.project &&
+    bumpB == ([0, 1].map (finalizationBump.row cid 2 ·)).map RetainedRelease.project &&
+    baseC == (rows finalizationBase 3).map RetainedRelease.project &&
+    bumpC == (rows finalizationBump 3).map RetainedRelease.project &&
+    a.history.journal == [finalizationBase.row cid 1 0, finalizationBase.row cid 1 1] &&
+    RungAssembly.finalAt cfg received trace 1 e == some 1 && rank .held a.history == some 1 &&
+    (assemble .held cfg st trace a.history store 0).isNone &&
+    (assemble .held cfg st trace a.history store 1).isNone &&
+    rank rule a.history == some 0 && rank rule wrongHistory == some 0 &&
+    (assemble rule cfg st trace a.history store 0).any (fun (assembled, p) =>
+      p.witnesses == exactBase && assembled.projected.assembled == [(1, cid, finalizationBase.tx.txid)] &&
+      (assembled.projected.sw.fed.worlds 1).node.cands == n.cands && permitsSend assembled p) &&
+    bumpA == localBump.map RetainedRelease.project &&
+    (RetainedRelease.assembleWithRank rule .retained cfg rules laterState trace laterA.history laterView
+        store finalizationWeights 1 cid 1).any (fun (assembled, p) =>
+      let nextPass := RetainedRelease.beginPass assembled 1 afterFireSw
+      p.witnesses == exactLocalTop &&
+      (RetainedRelease.send cfg rules now assembled laterA.history p laterView).isSome &&
+      fromFire.isEmpty && afterFire.live == laterA.live && afterFire.history == laterA.history &&
+      (finalizationObservation afterFire.history).stamp == laterView.stamp &&
+      RungAssembly.sendOk rules now nextPass.projected 1 cid 1 &&
+      (RetainedRelease.send cfg rules now nextPass afterFire.history p laterView).isNone) &&
+    (assemble rule cfg fullState fullTrace a.history fullStore 1).any (fun (assembled, p) =>
+      p.witnesses == exactTop && permitsSend assembled p) &&
+    (assemble rule rejectTop st trace a.history store 0).isSome &&
+    (assemble rule rejectTop fullState fullTrace a.history fullStore 1).isNone &&
+    (assemble rule rejectTop fullState fullTrace a.history fullStore 0).isNone)
+
+set_option maxRecDepth 4096 in
+/-- A releases only its base before ordered peer deliveries. Its ingress bump rows are
+held, and an exact local bump row is still absent from its journal. The shared walk
+selects base until there is an exact all-remote bump quorum. A later package refusal
+of that eligible bump ends the pass. -/
+@[req "DUR-28"]
+theorem journal_eligible_quorum_drives_rank :
+    finalizationCase RetainedRelease.currentFinalizationRank = some true := by
+  decide
 
 @[req "DUR-29"]
 theorem first_and_retry_transport_use_exact_queued_dispatch :
@@ -1067,7 +1331,7 @@ theorem peer_receipt_only_extends_world_authority :
     let a := secondPass viewConfirmed
     let s := stateFor a
     let x := RetainedRelease.project (newVariant.row newCand.id 2 0)
-    let after := RetainedRelease.receivePeer rules incoming s x
+    let after := RetainedRelease.receivePeer guards ledgerCfg incoming s x
     after.history.journal = s.history.journal ∧ after.live.world.exposure.any (·.signer == 2) = true := by decide
 
 @[req "STO-7"]
@@ -1213,11 +1477,17 @@ theorem fresh_clawback_prunes_selected_pair_before_verification :
         history := { start.history with usage := { start.history.usage with bytes := historyByteCap } } }
       let exhausted := handle full jump (.ok q) check
       let resident := fun (s : RetainedRelease.State) => s.live.world.node.cands
-      let sibling := before.cands.filter (·.id == spId)
-      -- Check the handler under both rules. The two cleanup exhibits below require protection.
-      let remainingSibling := if RetainedRelease.currentFrozenPrune == .protect then sibling else []
-      let withoutAlias := remainingSibling ++ resident prior
+      let withoutPair := resident prior
       let charge : Ledger.Res := ⟨spId, sp.tx.outflow, arrival.mono, sp.expiry, false⟩
+      let prune := RetainedRelease.prune Ledger.current cfg rules
+      let atClose := prune (Kernel.RegistrationCases.envAt 1040 1000) start
+      let liveClose := prune jump atClose
+      let signedExpiry := prune (Kernel.RegistrationCases.envAt 1059 1000) liveClose
+      let afterExpiry := Kernel.RegistrationCases.envAt 1060 1000
+      let expiredClose := prune afterExpiry atClose
+      let laterRefund := prune afterExpiry signedExpiry
+      let exposedCharge := { charge with exposed := true }
+      let exposed := prune afterExpiry { atClose with live := { atClose.live with led := [exposedCharge] } }
       let freshRow := clawVariant.row esId node.id 0
       let historyAfter := fun (h : History) rows =>
         { h with reserved := h.reserved ++ rows, usage := h.usage.add (q.charge {}), generation := h.generation + 1 }
@@ -1248,6 +1518,17 @@ theorem fresh_clawback_prunes_selected_pair_before_verification :
       arrival.eff.before before.T && !jump.eff.atOrBefore (before.T.plus before.combineSlack) &&
       !before.lockedDown && ClawbackIngress.paired before esId &&
       before.cands.any (fun c => c.id == spId && c.hot && c.frozen && c.quorum) &&
+      resident atClose == before.cands && atClose.live.led == [charge] &&
+      resident liveClose == withoutPair && liveClose.live.led == [charge] &&
+      resident expiredClose == withoutPair.filter (fun c => afterExpiry.eff.atOrBefore c.expiry) &&
+      expiredClose.live.led.isEmpty && laterRefund.live == expiredClose.live &&
+      exposed.live.led == [exposedCharge] && resident exposed == resident expiredClose &&
+      [atClose, liveClose, expiredClose, laterRefund].all (fun s =>
+        !s.live.world.node.lockedDown && s.history == start.history && s.queued == prior.queued) &&
+      (Kernel.pending rules jump liveClose.live.world.node) == [spId] &&
+      (Kernel.pending rules (Kernel.RegistrationCases.envAt 1059 1000) signedExpiry.live.world.node) == [spId] &&
+      signedExpiry.live.led == [charge] &&
+      (Kernel.pending rules afterExpiry expiredClose.live.world.node).isEmpty &&
       identity.2 == .refusal .PSBT_INCONSISTENT "candidate_identity" &&
       resident identity.1 == before.cands && identity.1.history == start.history &&
       (identity.1.clawReplay.lookup q.key).isNone &&
@@ -1257,12 +1538,12 @@ theorem fresh_clawback_prunes_selected_pair_before_verification :
       fresh.1.history.journal == [saved] && fresh.1.queued == prior.queued &&
       fresh.1.clawReplay.lookup q.key == some (esId, fresh.2) &&
       (resident fresh.1).head?.any (fun c => c.id == esId && c.pair.isNone) &&
-      (resident fresh.1).drop 1 == withoutAlias &&
+      (resident fresh.1).drop 1 == withoutPair &&
       fresh.1.live.led == [charge] && !fresh.1.live.world.node.lockedDown &&
-      resident refused.1 == withoutAlias && refused.2 == policy && refused.1.history == start.history &&
+      resident refused.1 == withoutPair && refused.2 == policy && refused.1.history == start.history &&
       (refused.1.clawReplay.lookup q.key).isNone &&
       refused.1.live.led == [charge] && cached.1.live.led == [charge] &&
-      resident cached.1 == withoutAlias && cached.2 == policy && cached.1.history == historyAfter start.history [] &&
+      resident cached.1 == withoutPair && cached.2 == policy && cached.1.history == historyAfter start.history [] &&
       cached.1.clawReplay.lookup q.key == some (esId, policy) &&
       resident replay.1 == before.cands && replay.2 == admitted.2 && replay.1.history == start.history &&
       resident early.1 == before.cands && early.2 == .retry &&
@@ -1307,51 +1588,11 @@ private def cleanupRequest (s : RetainedRelease.State) :=
       .cacheableRefusal (.refusal .USER_SIG_INVALID "user_signature"))
 
 set_option maxRecDepth 4096 in
-/-- The older pair never has a holder decision. Its window has closed at the later holder
-decision, whose freeze still reaches it. Both prunes keep its charge until the dedicated
-prune after the driver has latched. The older nonfrozen Escape remains ordinary prune work. -/
-@[req "SPN-41"]
-theorem frozen_charge_waits_for_latched_collecting_prune :
-    let s := cleanupStartingState true
-    let n := s.live.world.node
-    let old := cleanupPair 1 0 55 350
-    let later := cleanupPair 2 351 25 700
-    let sp := Lifetime.spendOf cleanupCfg.ctx old
-    let es := Lifetime.escapeOf cleanupCfg.ctx old
-    let selectedSpend := Lifetime.spendOf cleanupCfg.ctx later
-    let selectedEscape := Lifetime.escapeOf cleanupCfg.ctx later
-    let ids := fun (st : RetainedRelease.State) => st.live.world.node.cands.map (·.id)
-    let pass := RetainedRelease.prune Ledger.current cleanupCfg.cfg Kernel.current
-    let inHandler := cleanupRequest s
-    let dedicated := pass (cleanupAt 353) s
-    let delayed := pass (cleanupAt 592) s
-    let latch := Progress.driverStep Kernel.current (cleanupAt 551) inHandler.1.live.world.node
-    let latched := { inHandler.1 with live := { inHandler.1.live with
-      world := { inHandler.1.live.world with node := latch } } }
-    let collected := pass (cleanupAt 552) latched
-    n.armed = true ∧ n.lockedDown = false ∧ n.T = Wall.sample 551 ∧
-    (ids s).contains es.id = true ∧
-    n.cands.any (fun c => c.id == sp.id && c.hot && c.frozen && !Kernel.selectedPair n c &&
-      !((cleanupAt 352).eff.atOrBefore c.expiry) &&
-      !Kernel.windowOpen (n.ratchet.latest (cleanupAt 352).eff) n.combineSlack c &&
-      !Kernel.inHotDomain Kernel.current (cleanupAt 352) n c && !c.released && !c.broadcast) = true ∧
-    s.live.led.any (fun row => row.cid == sp.id && row.amount == 55 && !row.exposed) = true ∧
-    Ledger.liveSum (Ledger.ageOut (cleanupAt 353) cleanupCfg.cfg.window s.live.led) = 80 ∧
-    inHandler.2 = .refusal .USER_SIG_INVALID "user_signature" ∧ inHandler.1.live.world.node.lockedDown = false ∧
-    ids inHandler.1 = (ids s).erase es.id ∧ inHandler.1.live.led = s.live.led ∧
-    dedicated.live = inHandler.1.live ∧
-    delayed.live.world.node.lockedDown = false ∧
-    (ids delayed).contains selectedSpend.id = true ∧ (ids delayed).contains selectedEscape.id = false ∧
-    latch.lockedDown = true ∧ latched.live.led = s.live.led ∧
-    ids collected = (ids inHandler.1).erase sp.id ∧
-    collected.live.led = s.live.led.filter (·.cid != sp.id) ∧ Ledger.liveSum collected.live.led = 25 := by
-  decide +kernel
-
-set_option maxRecDepth 4096 in
-/-- Equal pin-less responses leave different Hot ledgers. With both latches still clear, the
-same subsequent checked Hot request receives a gate-24 refusal on the armed side alone. -/
+/-- With the old unexposed pair outside the delayed-window exemption and both latches clear,
+periodic and fresh-miss cleanup leave the same ids and charge under each PIN. The next
+checked request fits the velocity and four-slot arithmetic in each run. -/
 @[req "SPN-43"]
-theorem frozen_cleanup_can_split_later_velocity_before_T :
+theorem frozen_and_ordinary_cleanup_agree_before_T :
     let a := cleanupStartingState true
     let i := cleanupStartingState false
     let cleanA := cleanupRequest a
@@ -1363,27 +1604,79 @@ theorem frozen_cleanup_can_split_later_velocity_before_T :
     let response := fun (st : RetainedRelease.State) =>
       ((verdict st).event 12 false (Wall.sample q.expiry)).map
         (Silence.respond Kernel.current cleanupCfg.cfg env st.live)
+    let accepted := fun (st : RetainedRelease.State) =>
+      (Lifetime.hold cleanupCfg ⟨st.live, [12], []⟩ 12 env 12 false (Wall.sample q.expiry) q).sys
     let beforeA := a.live.world.node
     let beforeI := i.live.world.node
     let registry := fun (st : RetainedRelease.State) => st.live.world.node.cands.map (·.id)
+    let old := cleanupPair 1 0 55 350
+    let sp := Lifetime.spendOf cleanupCfg.ctx old
+    let es := Lifetime.escapeOf cleanupCfg.ctx old
+    let prune := RetainedRelease.prune Ledger.current cleanupCfg.cfg Kernel.current (cleanupAt 353)
     registry a = registry i ∧ a.live.led = i.live.led ∧
     beforeA.lockedDown = false ∧ beforeI.lockedDown = false ∧
-    beforeA.armed = true ∧ beforeI.armed = false ∧
+    beforeA.armed = true ∧ beforeI.armed = false ∧ beforeA.T = Wall.sample 551 ∧
+    beforeA.cands.any (fun c => c.id == sp.id && c.hot && c.frozen && !Kernel.selectedPair beforeA c &&
+      !ReceiptExpiry.keepsAt (cleanupAt 353) beforeA c &&
+      !Kernel.inHotDomain Kernel.current (cleanupAt 353) beforeA c && !c.released && !c.broadcast) = true ∧
+    beforeI.cands.any (fun c => c.id == sp.id && c.hot && !c.frozen &&
+      !ReceiptExpiry.keepsAt (cleanupAt 353) beforeI c) = true ∧
+    a.live.led.any (fun row => row.cid == sp.id && row.amount == 55 && !row.exposed) = true ∧
+    Ledger.liveSum (Ledger.ageOut env cleanupCfg.cfg.window a.live.led) = 80 ∧
     Silence.preHorizon Kernel.current (cleanupAt 353) beforeA = true ∧
     Silence.preHorizon Kernel.current (cleanupAt 353) beforeI = true ∧
-    cleanA.2 = cleanI.2 ∧ (registry cleanA.1).length = 3 ∧ (registry cleanI.1).length = 2 ∧
+    cleanA.2 = .refusal .USER_SIG_INVALID "user_signature" ∧ cleanA.2 = cleanI.2 ∧
+    registry cleanA.1 = ((registry a).erase sp.id).erase es.id ∧
+    registry cleanA.1 = registry cleanI.1 ∧ (registry cleanA.1).length + 2 = 4 ∧
+    cleanA.1.live = (prune a).live ∧ cleanI.1.live = (prune i).live ∧
     cleanA.1.live.world.node.lockedDown = false ∧ cleanI.1.live.world.node.lockedDown = false ∧
     Silence.preHorizon Kernel.current env cleanA.1.live.world.node = true ∧
     Silence.preHorizon Kernel.current env cleanI.1.live.world.node = true ∧
     Kernel.pending Kernel.current env cleanA.1.live.world.node =
       Kernel.pending Kernel.current env cleanI.1.live.world.node ∧
-    Ledger.liveSum (Ledger.ageOut env cleanupCfg.cfg.window cleanA.1.live.led) = 80 ∧
+    cleanA.1.live.led = a.live.led.filter (·.cid != sp.id) ∧ cleanA.1.live.led = cleanI.1.live.led ∧
+    Ledger.liveSum (Ledger.ageOut env cleanupCfg.cfg.window cleanA.1.live.led) = 25 ∧
     Ledger.liveSum (Ledger.ageOut env cleanupCfg.cfg.window cleanI.1.live.led) = 25 ∧
-    verdict cleanA.1 = .staged .HOT_VELOCITY_EXCEEDED
-      ((Lifetime.spendOf cleanupCfg.ctx q).id, (Lifetime.escapeOf cleanupCfg.ctx q).id) ∧
-    verdict cleanI.1 = .accepted (Lifetime.spendOf cleanupCfg.ctx q) (Lifetime.escapeOf cleanupCfg.ctx q) ∧
-    response cleanA.1 = some (.refused .HOT_VELOCITY_EXCEEDED) ∧
-    response cleanI.1 = some (.accepted (Lifetime.spendOf cleanupCfg.ctx q).id env.eff q.fireAt) := by
+    verdict cleanA.1 = .accepted (Lifetime.spendOf cleanupCfg.ctx q) (Lifetime.escapeOf cleanupCfg.ctx q) ∧
+    verdict cleanA.1 = verdict cleanI.1 ∧
+    response cleanA.1 = some (.accepted (Lifetime.spendOf cleanupCfg.ctx q).id env.eff q.fireAt) ∧
+    response cleanA.1 = response cleanI.1 ∧
+    (accepted cleanA.1).world.node.cands.length = 4 ∧
+    (accepted cleanA.1).world.node.cands.map (·.id) = (accepted cleanI.1).world.node.cands.map (·.id) ∧
+    Ledger.liveSum (accepted cleanA.1).led = 50 ∧ (accepted cleanA.1).led = (accepted cleanI.1).led ∧
+    (accepted cleanA.1).world.node.cands.any
+      (fun c => c.id == (Lifetime.spendOf cleanupCfg.ctx q).id && c.frozen) = true := by
+  decide +kernel
+
+set_option maxRecDepth 4096 in
+/-- The same peer partial reaches the expired old spend on both runs. The lookup removes
+only that candidate. Effective time drives this decision even at raw expiry equality. -/
+@[req "NCH-24"]
+theorem frozen_and_ordinary_receipts_agree_before_T :
+    let a := cleanupStartingState true
+    let i := cleanupStartingState false
+    let q := cleanupPair 1 0 55 350
+    let sp := Lifetime.spendOf cleanupCfg.ctx q
+    let es := Lifetime.escapeOf cleanupCfg.ctx q
+    let x : Kernel.Exp := ⟨Kernel.sighash sp.tx 0, 0, 2, true, sp.id⟩
+    let env := cleanupAt 353
+    let rawLive := { cleanupAt 352 with wall := sp.expiry, hw := Clocks.HighWater.sample 352 }
+    let recv := fun now s => RetainedRelease.receivePeer Ledger.current cleanupCfg.cfg now s x
+    let ids := fun (s : RetainedRelease.State) => s.live.world.node.cands.map (·.id)
+    ([a, i].all fun s =>
+      let n := s.live.world.node
+      let due := recv env s
+      let pending := recv rawLive s
+      !n.lockedDown && Silence.preHorizon Kernel.current env n &&
+      ReceiptExpiry.answer env n sp.id == .unknownCandidate &&
+      ReceiptExpiry.answer rawLive n sp.id == .unknownCandidate &&
+      due.live.world.node.cands == n.cands.filter (·.id != sp.id) &&
+      ids pending == ids due && (ids due).contains es.id && (ids due).length == 3 &&
+      due.live.world.node.pendingLog == n.pendingLog &&
+      due.live.led == s.live.led.filter (·.cid != sp.id) &&
+      pending.live.led == s.live.led &&
+      Ledger.liveSum due.live.led == 25 && Ledger.liveSum pending.live.led == 80) = true ∧
+    ids (recv env a) = ids (recv env i) ∧ (recv env a).live.led = (recv env i).live.led := by
   decide +kernel
 
 @[req "SPN-50"]

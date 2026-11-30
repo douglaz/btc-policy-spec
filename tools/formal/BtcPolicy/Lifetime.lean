@@ -31,8 +31,9 @@ charges the spend (`hold_admitted_charges`).
 Escape's input registers during the spend's preflight and both stay registered
 (`Exhibits.Lifetime.preflight_race_without_marker`).
 
-**What is not modelled.** A refresh's own gates other than Lockdown and subordination are one
-supplied verdict (`Op.refresh`'s `ok`), and a registered refresh is kept beside the registry
+**Refresh scope.** This layer projects the second lock section onto the Lockdown and
+subordination checks. The other gates, including the fresh-miss prune before verification,
+are outside the transition; `Op.refresh` supplies their verdict as `ok`. A registered refresh is kept beside the registry
 (`St.refreshes`): its broadcast, settlement and replacement are not modelled. The ingress and commit
 holds' writes (the nonce log, `D`, the PIN budget, `DUR-4`'s intent) are outside; the kernel writes
 the Carrier at the registration hold. An exit before the registration hold that stages a refusal is
@@ -106,7 +107,7 @@ inductive Section
   | registrationHold
   /-- The marker's release at an exit before the registration hold. -/
   | exit
-  /-- `SPN-43`'s second lock section, from Lockdown through registration. -/
+  /-- The Lockdown, subordination and registration projection of `SPN-43`'s second lock section. -/
   | refreshHold
   /-- One kernel event other than ingress. -/
   | kernel

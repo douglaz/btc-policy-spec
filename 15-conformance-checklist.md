@@ -286,7 +286,7 @@ before. They are pointers, not the requirement.
       cap, refuses at 4 096 reservations naming capacity, ages against the monotonic clock while
       also holding until wall expiry, keeps a reservation whose partial was released or
       broadcast, and refunds an unexposed one only once its candidate is no longer resident and
-      the wall has passed its signed expiry. A forward wall step does not free a live
+      the wall has passed its signed expiry. A forward wall step alone does not free a live
       reservation. A reservation dead on both of `POL-19`'s disjuncts is released only by an
       accepted hot admission, and a backward wall step after that release does not revive it,
       nor make its candidate due. A hot request refused for any reason (`POL-16`), at
@@ -296,7 +296,15 @@ before. They are pointers, not the requirement.
       hot admission leaves it never due. Within a live reservation
       window, a registration refusal preserves an earlier acceptance's reservation for the same
       commitment, but unwinds a reservation newly placed by this request. Exercise the complete
-      ingress/registration transition. (`POL-16`–`POL-19`, `SPN-29`, `SPN-41`)
+      ingress/registration transition. In a paired run with both latches clear and before the
+      concealment horizon, freeze an older unexposed Hot spend on one run only. Place that pair
+      outside the delayed-window exemption and past its signed expiry at effective and raw wall
+      time. In separate runs use periodic prune, a fresh refresh miss, and a fresh claw-back miss
+      before verification.
+      Compare registry membership, refunded amounts, later velocity and four-slot pair admission
+      results on both sides. Show the returned headroom can admit a new frozen candidate and
+      that the frozen node cannot give it new partial authority or send it.
+      (`POL-16`–`POL-19`, `POL-21`, `SPN-29`, `SPN-41`, `SPN-43`, `SPN-50`, `DUR-11`)
       *(reference: `censorship-residual-bounded`)*
 - [ ] **CNF-31** A refresh is `REFRESH_SUBORDINATED` while any spend is pending or in its
       preflight, including one whose inputs do not overlap the refresh; the two halves of the
@@ -392,10 +400,15 @@ before. They are pointers, not the requirement.
       sorted. An entry remains before and at its expiry and is removed strictly after it;
       before expiry, only settlement of it, its sibling, or an input-conflicting transaction
       removes it. On an armed node, after `SPN-41`'s removal has collected the spend and its
-      pair, `/pending` still lists the spend until its expiry, and a confirmation of its Escape
-      then removes it before that expiry. Refresh stays subordinated while that entry is live after
+      pair with the Lockdown latch still clear, `/pending` lists the spend until its expiry, and
+      a confirmation of its Escape then removes it before that expiry. Assert the still-wall-live
+      unexposed charge stands after collection, then is refunded on the first prune strictly past
+      its raw expiry. From the same starting state delay the first collecting prune until signed
+      expiry has strictly passed. Assert both removals and the unexposed refund occur atomically
+      with the latch clear, and the pending entry expires by its own rule. Repeat with a previously
+      exposed charge and assert it stands. Refresh stays subordinated while that entry is live after
       the in-flight marker ends, under both PINs. (`SPN-30`, `SPN-33`, `SPN-41`, `SPN-42`,
-      `SPN-45`, `API-21`, `DUR-33`)
+      `SPN-45`, `API-21`, `DUR-33`, `POL-18`, `POL-21`)
 - [ ] **CNF-36** `EXPIRY_TOO_SHORT` fires with check `delivery_horizon` at `expiry = now +
       horizon − 1` and passes at equality; with check `commitment_expiry` at `expiry = fire_at +
       slack − 1` for a hot spend and passes at equality. (`SPN-9`, `SPN-30`)
@@ -438,7 +451,11 @@ before. They are pointers, not the requirement.
       new key preserves both earlier keys and the first response. Changed commitment, spend-role
       refusal, live reused nonce, stale expiry and Lockdown exercise their respective paths.
       Cacheable claw-back evaluation refusals match role/id/exact bytes and preserve fault bytes;
-      registration identity refusals are re-decided. (`SPN-50`, `SPN-24`)
+      registration identity refusals are re-decided. With a clear latch, repeat the matching
+      claw-back after the selected pair's effective close and before its signed expiry. On a
+      fresh miss the cleanup takes both pair members before verification, and the singleton
+      acceptance records its own first-seen time. Compare the retained records and prior journal
+      across cleanup, refusal, acceptance and exact replay. (`SPN-50`, `SPN-41`, `SPN-24`)
 
 ## Duress and Lockdown
 
@@ -604,7 +621,8 @@ before. They are pointers, not the requirement.
       conflict, a rung-child with a stripped old rung, conflicting retained claims, an unchecked
       output-capture attempt and a counted Escape-change input. Expiry, removal and rebirth
       must keep retained history. Exhaust each history ceiling independently and show no fresh
-      id or authority on failure, staged unbound arm for the Spend path, and no refund on removal.
+      id or authority on failure and staged unbound arm for the Spend path. Check the refund
+      boundary in `CNF-35`.
       (`DUR-10`, `DUR-20`, `DUR-21`, `DUR-24`, `DUR-28`, `DUR-31`, `SPN-38`, `SPN-41`, `ADR-0020`,
       `ADR-0027`)
 - [ ] **CNF-149** On `n = 5`, `t = 3`, use honest nodes with no prior candidate or partials
@@ -630,8 +648,8 @@ before. They are pointers, not the requirement.
       partials come only from its original two, two or one nodes, never a quorum. Partials
       computed during a later refused registration do not enter the resident ladder or release.
       Observe each node's finalization result
-      as the base, under `DUR-28`'s "highest rung at or below the latch with `≥ t` distinct valid
-      partials on every input". Hold backend submission until all local finalization results
+      as the base, under `DUR-28`'s "highest rung at or below the latch with `≥ t` distinct eligible
+      signers on every input". Hold backend submission until all local finalization results
       have been captured, so another node's broadcast or settlement cannot hide a result.
       No initial delivery fails ingress; no node dies, expires, exhausts quota or loses required
       delivery, and no input conflict or admissibility failure explains the absence of higher-rung
@@ -640,9 +658,9 @@ before. They are pointers, not the requirement.
       or progress under arbitrary delivery failure. (`CHN-15`, `CHN-16`, `SPN-27`, `SPN-32`,
       `SPN-35`, `SPN-38`, `DUR-5`, `DUR-10`, `DUR-21`, `DUR-23`–`DUR-28`, `NCH-24`, `NCH-27`,
       `SEC-21`)
-- [ ] **CNF-143** `SPN-39` requires finalization "at the highest rung at or below the latch that
-      carries at least `t` distinct valid partials on every input, walking downward"; a rung
-      ABOVE the latch holding `t` partials is not finalized. Demonstrate per-input finalization
+- [ ] **CNF-143** `DUR-28` requires finalization at "the highest rung at or below the latch with
+      `≥ t` distinct eligible signers on every input". Show that a rung above the latch with an
+      eligible quorum is skipped. Demonstrate per-input finalization
       in separate runs with a common, accepted Escape ladder consisting of a base and a higher
       rung, each with exactly inputs 0 and 1. Reach the holder quorum, select and activate the
       Escape under duress, and reach its open fire window with the latch at the higher rung.
@@ -654,9 +672,9 @@ before. They are pointers, not the requirement.
       partial delivery and all backend submissions until the finalization result is captured;
       no rung is already visible in the mempool or chain.
 
-      First, for `t ≥ 2`, arrange exactly `t` distinct held signers on input 0 of the higher
+      First, for `t ≥ 2`, arrange exactly `t` distinct eligible signers on input 0 of the higher
       rung and exactly `t − 1` on input 1, including the finalizing node's own partial in each
-      set. Give the base `t` distinct valid held partials on every input, again including that
+      set. Give the base `t` distinct eligible signers on every input, again including that
       node's own. On the fire pass, observe successful finalization of the base and no
       finalization of the higher rung: merely observing no broadcast does not pass.
 
@@ -676,9 +694,17 @@ before. They are pointers, not the requirement.
       check placed before assembly instead of before the send passes every other item here and
       leaves the window `DUR-11` exists to close.
       Inject a history, registry, lineage or view generation change between proof and final send.
-      A held unjournaled local signature cannot supply the broadcast quorum. The same local
-      witness works after authorization and journaling. A quorum of exact remote witnesses
-      works without a local witness.
+      In a separate 2-of-3 run, use one-rung quota per pass. At A, authorize only the base
+      locally. Deliver B's authorized base then bump witnesses for every input while the window
+      is open. The higher rung has a raw held quorum using A's unjournaled ingress rows. Observe
+      the base finalize and pass the same later checks. A local journal row for the wrong exact
+      binding leaves that result unchanged. In one continuation authorize and journal A's
+      exact bump rows and observe that those witnesses now count. In another, deliver C's
+      authorized bump rows and show the higher rung finalizes using B and C alone. With that
+      eligible top quorum present, refuse the
+      selected rung at the package check and observe the pass ends without a base attempt,
+      although base passes on the same view when the eligible top quorum is absent. Verify the
+      fee latch and cumulative release cursor through these attempts.
       Exercise a linked retirement observation at nine, ten and eleven inclusive confirmations,
       a returned-tip fork straddle, a range exceeding its independent reservation, an incomplete
       or timed-out scan, and the race between
@@ -686,7 +712,7 @@ before. They are pointers, not the requirement.
       retirement, and a retirement committed first prevents fresh automatic authorization.
       Show that a removed certificate anchor suppresses new automatic authority without
       clearing masks or the journal.
-      (`DUR-11`, `DUR-28`, `DUR-29`, `SPN-39`, `NCH-23`, `NCH-25`)
+      (`DUR-11`, `DUR-27`, `DUR-28`, `DUR-29`, `DUR-31`, `SPN-38`, `SPN-39`, `NCH-23`, `NCH-25`)
 - [ ] **CNF-51** Coverage and the floor are evaluated in overflow-safe arithmetic on outputs at
       the maximum finalized vsize before release and on the exact vsize after finalization; a
       rung that overpays past `100 − coverage` percent is never selected. (`DUR-23`–`DUR-25`)
@@ -786,7 +812,12 @@ before. They are pointers, not the requirement.
       the expired one is evicted, its unexposed reservation refunded when `POL-18` makes it
       refundable), a duplicate is an idempotent
       `ACCEPTED` that never displaces the first, and a partial on an inadmissible rung is
-      released to nobody. (`NCH-24`–`NCH-26`, `DUR-27`)
+      released to nobody. Deliver the same authenticated partial naming an expired unexposed
+      Hot spend to frozen and ordinary twins before the horizon, with the same delayed-window
+      exemption result. Compare the expired reply, single-candidate eviction, pending log
+      and due refund. Repeat with effective time past expiry and the raw sample at expiry:
+      the lookup evicts in both runs and the charge stands. (`NCH-24`–`NCH-26`, `POL-18`, `POL-21`,
+      `SPN-41`, `DUR-27`)
 - [ ] **CNF-69** A peer assertion or partial never authorizes a new signature or early release.
       A positive control shows the same listener parses a validated share from every honest
       node while the federation is whole. A relayed coordinator-authenticated request executes

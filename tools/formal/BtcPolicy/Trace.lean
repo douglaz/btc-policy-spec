@@ -1542,10 +1542,9 @@ set_option maxRecDepth 100000 in
 theorem framed_flatten : (framed published).flatten = encode published := by decide +kernel
 
 set_option maxRecDepth 100000 in
-/-- The decided verdict: the fire pass carried through to `SPN-39`'s broadcast. `SPN-39`: "assemble
-the package (`WTC-24`); test it for mempool acceptance; re-check the slot, the freeze and the
-window under the store lock as the linearization point between arming and sending; then
-broadcast". The published bytes decode to the trace; the trace maps to `publishedInputs`; the
+/-- The fire pass carried through to broadcast. `SPN-39` says "Assemble the package (`WTC-24`)
+and test it for mempool acceptance" and "Re-check the slot, the freeze and the window under the
+store lock". The published bytes decode to the trace. The trace maps to `publishedInputs`. The
 replay under `current` accepts every step's effects and ends in `finalWorld`, where the hot
 candidate is released and broadcast with its `packageOk` consumed by `Kernel.send`, its Escape
 opened with it but neither released nor broadcast, the Carrier retired by the holder decision, the
