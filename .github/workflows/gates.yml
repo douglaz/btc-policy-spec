@@ -4952,7 +4952,7 @@ jobs:
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
           mkdir -p "$tmp/repo" && find . -maxdepth 1 -mindepth 1 ! -name .git -exec cp -a --reflink=auto -t "$tmp/repo" {} +
           cd "$tmp/repo/tools/formal"
-          $SHELL_CMD lake build BtcPolicy BtcPolicy.Kernel
+          $SHELL_CMD lake build BtcPolicy.Kernel
           cat > "$tmp/Def1.lean" <<'EOF'
           import BtcPolicy.Kernel
           open BtcPolicy.Clocks BtcPolicy.Kernel
@@ -4986,7 +4986,7 @@ jobs:
           grep -q 'Constructor for `BtcPolicy.Clocks.Mono` is marked as private' minted.log
           sed -i 's/^end BtcPolicy.Clocks$/instance : Coe Wall Mono := ⟨fun w => ⟨w.s⟩⟩\nend BtcPolicy.Clocks/' BtcPolicy/Clocks.lean
           grep -q '^instance : Coe Wall Mono' BtcPolicy/Clocks.lean
-          $SHELL_CMD lake build BtcPolicy BtcPolicy.Kernel
+          $SHELL_CMD lake build BtcPolicy.Kernel
           if ! $SHELL_CMD lake env lean "$tmp/Def1.lean" > coe.log 2>&1; then
             echo "::error::the DEF-1 term still failed with a Wall-to-Mono coercion declared -- the type check is not what refuses it"
             exit 1
@@ -5027,7 +5027,7 @@ jobs:
           theorem consumer_sees_W : W 2 3 = 480 := by decide
           EOF
           cd "$tmp/consumer"
-          $SHELL_CMD lake build BtcPolicy
+          $SHELL_CMD lake build
           grep -q '"subDir": "tools/formal"' lake-manifest.json
           grep -q "\"rev\": \"$sha\"" lake-manifest.json
           echo "a consumer project built against tools/formal at $sha from the subdirectory"
