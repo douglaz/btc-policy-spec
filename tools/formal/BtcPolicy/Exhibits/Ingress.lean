@@ -77,12 +77,11 @@ nothing under the withdrawn one (`f51_refused_on_cursor`), forever (`stuck_forev
 theorem f51_current_admits :
     (pass current 3 1 f51Candidate).1 = some (1, 1) := by decide
 
-/-- `F51`'s `DUR-30` row: a median split does not stop the sweep. Two honest nodes, `a = 1`,
-latches 2 and 3 from two medians, quota 3, one input, three passes: under the anchor as it stands
-both release `[1, 2]` and `DUR-28` finalizes rung 2 from either latch — the lower latch, as
-`DUR-30` now says: "so a rung that enough nodes reached still completes"
-(`split_finalizes_lower_latch`, for every such pair). Under the withdrawn anchor nothing is
-released and nothing finalizes (`split_on_cursor_finalizes_nothing`). -/
+/-- `F51`'s historical quorum example for a median split. With two honest nodes, `a = 1`,
+latches 2 and 3, quota 3, one input and three passes, both release rungs 1 and 2 under the
+current anchor. The historical quorum walk picks rung 2 at either latch
+(`split_finalizes_lower_latch`). The withdrawn anchor releases nothing and the walk yields
+no rung (`split_on_cursor_finalizes_nothing`). -/
 @[req "DUR-28"]
 theorem dur30_split_finalizes_lower_latch :
     let lower := releases Cursor.current 3 1 3 { floor := 0, latch := 2, a := 1, last := 3 }
@@ -177,9 +176,8 @@ theorem late_selection_admits_both :
   decide
 
 /-- **Cross-node.** One honest node selected only `E1` and another only `E2`; each measures
-against its own set, each covers, and two quorums form. The guarantee is per node over the
-Escapes it had selected at its first release, which is why `DUR-28`'s "at most one can confirm" is
-scoped that way. -/
+against its own set, each covers, and two quorums form in the historical restore-all model.
+The current signer-level claim in `DUR-28` is scoped to this node's own automatic authorizations. -/
 @[req "DUR-22"]
 theorem cross_node_admits_both :
     covers e1.delivered (denominator .restoreAll .countedWhenSpent passOnlyE1 e1) 51 = true ∧

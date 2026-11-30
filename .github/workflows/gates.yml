@@ -1340,6 +1340,62 @@ jobs:
           grep -A3 'proved that the proposition' build.log | grep -q 'denominator'
           echo "lake build correctly failed on f54_refused_with_current and the ten feasibility theorems over its guard"
 
+      - name: Prove retained Escape preparation and assembly reject historical accounting
+        if: matrix.shard == 10
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+          cp -r . "$tmp/repo"
+          $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" accounting
+
+      - name: Prove the first Escape exposure fixes the checked material cohort
+        if: matrix.shard == 6
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+          cp -r . "$tmp/repo"
+          $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" cohort
+
+      - name: Prove ordinary claw-back authority can restore retired accounting
+        if: matrix.shard == 9
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+          cp -r . "$tmp/repo"
+          $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" clawback
+
+      - name: Prove retirement admits ten inclusive confirmations
+        if: matrix.shard == 13
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+          cp -r . "$tmp/repo"
+          $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" depth
+
+      - name: Prove frozen Hot spends take ordinary expiry cleanup
+        if: matrix.shard == 10
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+          cp -r . "$tmp/repo"
+          $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" frozen-prune
+
+      - name: Prove Escape finalization ranks journal-eligible witnesses
+        if: matrix.shard == 13
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+          cp -r . "$tmp/repo"
+          $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" finalization-rank
+
+      - name: Prove history refusals preserve their pair binding
+        if: matrix.shard == 13
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
+          cp -r . "$tmp/repo"
+          $SHELL_CMD python3 -I "$tmp/repo/tools/check_retained_controls.py" history-capacity
+
       - name: Prove the Lean build rejects a denominator that excludes a spent external deposit (F59)
         if: matrix.shard == 17
         run: |
@@ -2715,13 +2771,18 @@ jobs:
           if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the acceptance response reading the Carrier nonce instead of the spend commitment id"
             exit 1
+          else
+            test "$?" -eq 1
           fi
           grep -A3 '^error: BtcPolicy/' build.log
+          $SHELL_CMD python3 -I ../check_retained_controls.py --check-log build.log \
+            frozen_and_ordinary_cleanup_agree_before_T
           $SHELL_CMD python3 - <<'PYTHON'
           import re
           from collections import Counter
           from pathlib import Path
           errors = re.findall(r"^error: BtcPolicy/([^:]+):(\d+):", Path("build.log").read_text(), re.M)
+          errors = [(file, line) for file, line in errors if file != "Exhibits/EscapeAccounting.lean"]
           assert len(errors) == 10, errors
           assert all(file in ("Exhibits/Ingress.lean", "Exhibits/Registration.lean", "Exhibits/TwoRun.lean") for file, _ in errors), errors
           lines = {f: Path("BtcPolicy/" + f).read_text().splitlines() for f in ("Exhibits/Ingress.lean", "Exhibits/Registration.lean", "Exhibits/TwoRun.lean")}
@@ -2739,7 +2800,7 @@ jobs:
               "removal_difference_outside_sticky_horizon": 1,
               "fed_duress_refund_leaks": 1,
           }, names
-          print("SPN-34's response carrying the Carrier nonce instead of the spend commitment id: exactly 10 errors, all in Exhibits/{Ingress,Registration,TwoRun}.lean, in the intended exhibits")
+          print("SPN-34's response carrying the Carrier nonce instead of the spend commitment id: one ordinary-cleanup exhibit failure and exactly the 10 intended earlier errors")
           PYTHON
 
       - name: Prove the Lean build rejects a holder decision that writes the computed T on an armed node (DUR-13)
@@ -3093,11 +3154,18 @@ jobs:
             exit 1
           fi
           grep -A3 '^error: BtcPolicy/' build.log
+          $SHELL_CMD python3 -I ../check_retained_controls.py --check-log build.log \
+            base_pass_keeps_admitted_prefix_under_higher_pressure \
+            journal_eligible_quorum_drives_rank \
+            fresh_clawback_prunes_selected_pair_before_verification \
+            frozen_and_ordinary_cleanup_agree_before_T \
+            frozen_and_ordinary_receipts_agree_before_T
           $SHELL_CMD python3 - <<'PYTHON'
           import re
           from collections import Counter
           from pathlib import Path
           errors = re.findall(r"^error: BtcPolicy/([^:]+):(\d+):", Path("build.log").read_text(), re.M)
+          errors = [(file, line) for file, line in errors if file != "Exhibits/EscapeAccounting.lean"]
           assert len(errors) == 211, errors
           assert all(file in ("Exhibits/Admission.lean", "Exhibits/EndToEnd.lean", "Exhibits/Feasibility.lean", "Exhibits/Ingress.lean", "Exhibits/Ladder.lean", "Exhibits/Lifecycle.lean", "Exhibits/LifecycleSilence.lean", "Exhibits/ReceiptPossession.lean", "Exhibits/ReceiptQuota.lean", "Exhibits/Registration.lean", "Exhibits/ReleaseKernel.lean", "Exhibits/RungIngress.lean", "Exhibits/TwoRun.lean") for file, _ in errors), errors
           lines = {f: Path("BtcPolicy/" + f).read_text().splitlines() for f in ("Exhibits/Admission.lean", "Exhibits/EndToEnd.lean", "Exhibits/Feasibility.lean", "Exhibits/Ingress.lean", "Exhibits/Ladder.lean", "Exhibits/Lifecycle.lean", "Exhibits/LifecycleSilence.lean", "Exhibits/ReceiptPossession.lean", "Exhibits/ReceiptQuota.lean", "Exhibits/Registration.lean", "Exhibits/ReleaseKernel.lean", "Exhibits/RungIngress.lean", "Exhibits/TwoRun.lean")}
@@ -3308,7 +3376,7 @@ jobs:
               "layer_pruned_after": 1,
               "layer_label_mismatch": 1,
           }, names
-          print("the T clamp selected on the bit the holder decision writes: exactly 178 errors, all in Exhibits/{Admission,EndToEnd,Feasibility,Ingress,Ladder,Lifecycle,Registration,ReleaseKernel,RungIngress,TwoRun}.lean, in the intended exhibits")
+          print("the T clamp selected on the bit the holder decision writes: exactly 216 errors, all in the intended exhibits")
           PYTHON
 
       # Stubs Kernel.holderDecision_bounds_T and Kernel.own_ingress_stretches_window, whose
@@ -3366,11 +3434,18 @@ jobs:
             exit 1
           fi
           grep -A3 '^error: BtcPolicy/' build.log
+          $SHELL_CMD python3 -I ../check_retained_controls.py --check-log build.log \
+            base_pass_keeps_admitted_prefix_under_higher_pressure \
+            journal_eligible_quorum_drives_rank \
+            fresh_clawback_prunes_selected_pair_before_verification \
+            frozen_and_ordinary_cleanup_agree_before_T \
+            frozen_and_ordinary_receipts_agree_before_T
           $SHELL_CMD python3 - <<'PYTHON'
           import re
           from collections import Counter
           from pathlib import Path
           errors = re.findall(r"^error: BtcPolicy/([^:]+):(\d+):", Path("build.log").read_text(), re.M)
+          errors = [(file, line) for file, line in errors if file != "Exhibits/EscapeAccounting.lean"]
           assert len(errors) == 213, errors
           assert all(file in ("Exhibits/Admission.lean", "Exhibits/EndToEnd.lean", "Exhibits/Feasibility.lean", "Exhibits/Ingress.lean", "Exhibits/Ladder.lean", "Exhibits/Lifecycle.lean", "Exhibits/LifecycleSilence.lean", "Exhibits/ReceiptPossession.lean", "Exhibits/ReceiptQuota.lean", "Exhibits/Registration.lean", "Exhibits/ReleaseKernel.lean", "Exhibits/RungIngress.lean", "Exhibits/TwoRun.lean") for file, _ in errors), errors
           lines = {f: Path("BtcPolicy/" + f).read_text().splitlines() for f in ("Exhibits/Admission.lean", "Exhibits/EndToEnd.lean", "Exhibits/Feasibility.lean", "Exhibits/Ingress.lean", "Exhibits/Ladder.lean", "Exhibits/Lifecycle.lean", "Exhibits/LifecycleSilence.lean", "Exhibits/ReceiptPossession.lean", "Exhibits/ReceiptQuota.lean", "Exhibits/Registration.lean", "Exhibits/ReleaseKernel.lean", "Exhibits/RungIngress.lean", "Exhibits/TwoRun.lean")}
@@ -3583,7 +3658,7 @@ jobs:
               "layer_pruned_after": 1,
               "layer_label_mismatch": 1,
           }, names
-          print("the T clamp selected on the holder decision's pair duress bit: exactly 180 errors, all in Exhibits/{Admission,EndToEnd,Feasibility,Ingress,Ladder,Lifecycle,Registration,ReleaseKernel,RungIngress,TwoRun}.lean, in the intended exhibits")
+          print("the T clamp selected on the holder decision's pair duress bit: exactly 218 errors, all in the intended exhibits")
           PYTHON
 
       # Stubs Silence.prune_pub: its proof reads SPN-41's removal through
@@ -3822,6 +3897,7 @@ jobs:
           for file, name in [("Admission.lean", "mem_kept"),
                              ("Ledger.lean", "retained_outside_prune_and_admission"),
                              ("Lifetime.lean", "hold_refusal_keeps_rows"),
+                             ("RetainedRelease.lean", "protected_prune_keeps_frozen"),
                              ("TxAccounting.lean", "proj_step")]:
               path = Path("BtcPolicy") / file
               text = path.read_text()
@@ -3838,6 +3914,8 @@ jobs:
           if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the Hot ledger release kept at a refused admission"
             exit 1
+          else
+            test "$?" -eq 1
           fi
           grep -A3 '^error: BtcPolicy/' build.log
           $SHELL_CMD python3 - <<'PYTHON'
@@ -3893,13 +3971,18 @@ jobs:
           if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a Hot ledger row dropped at an accepted hot admission"
             exit 1
+          else
+            test "$?" -eq 1
           fi
           grep -A3 '^error: BtcPolicy/' build.log
+          $SHELL_CMD python3 -I ../check_retained_controls.py --check-log build.log \
+            frozen_and_ordinary_cleanup_agree_before_T frozen_and_ordinary_receipts_agree_before_T
           $SHELL_CMD python3 - <<'PYTHON'
           import re
           from collections import Counter
           from pathlib import Path
           errors = re.findall(r"^error: BtcPolicy/([^:]+):(\d+):", Path("build.log").read_text(), re.M)
+          errors = [(file, line) for file, line in errors if file != "Exhibits/EscapeAccounting.lean"]
           assert len(errors) == 16, errors
           assert all(file in ("Exhibits/Admission.lean", "Exhibits/Ingress.lean", "Exhibits/Lifecycle.lean", "Exhibits/ReleaseKernel.lean") for file, _ in errors), errors
           lines = {f: Path("BtcPolicy/" + f).read_text().splitlines() for f in ("Exhibits/Admission.lean", "Exhibits/Ingress.lean", "Exhibits/Lifecycle.lean", "Exhibits/ReleaseKernel.lean")}
@@ -3922,7 +4005,7 @@ jobs:
               "exposed_reservation_stands": 1,
               "split_clock_refunds_later": 1,
           }, names
-          print("a Hot ledger row dropped at an accepted hot admission: exactly 16 errors, all in Exhibits/{Admission,Ingress,Lifecycle,ReleaseKernel}.lean, in the intended exhibits")
+          print("a Hot ledger row dropped at an accepted hot admission: two ordinary-cleanup exhibit failures and exactly the 16 intended earlier errors")
           PYTHON
 
       - name: Prove the Lean build rejects a Hot ledger row re-timed at exposure (SPN-33)
@@ -4111,13 +4194,18 @@ jobs:
           if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a Hot ledger exposure bit cleared once its candidate is gone"
             exit 1
+          else
+            test "$?" -eq 1
           fi
           grep -A3 '^error: BtcPolicy/' build.log
+          $SHELL_CMD python3 -I ../check_retained_controls.py --check-log build.log \
+            fresh_clawback_prunes_selected_pair_before_verification
           $SHELL_CMD python3 - <<'PYTHON'
           import re
           from collections import Counter
           from pathlib import Path
           errors = re.findall(r"^error: BtcPolicy/([^:]+):(\d+):", Path("build.log").read_text(), re.M)
+          errors = [(file, line) for file, line in errors if file != "Exhibits/EscapeAccounting.lean"]
           assert len(errors) == 4, errors
           assert all(file in ("Exhibits/Lifecycle.lean", "Exhibits/ReleaseKernel.lean") for file, _ in errors), errors
           lines = {f: Path("BtcPolicy/" + f).read_text().splitlines() for f in ("Exhibits/Lifecycle.lean", "Exhibits/ReleaseKernel.lean")}
@@ -4129,7 +4217,7 @@ jobs:
               "pruned_answers_unknown": 1,
               "exposed_reservation_stands": 1,
           }, names
-          print("a Hot ledger exposure bit cleared once its candidate is gone: exactly 4 errors, all in Exhibits/{Lifecycle,ReleaseKernel}.lean, in the intended exhibits")
+          print("a Hot ledger exposure bit cleared once its candidate is gone: one paired-prune exhibit failure and exactly the 4 intended earlier errors")
           PYTHON
 
       - name: Prove the Lean build rejects a refund while the candidate is resident (POL-18)
@@ -4144,24 +4232,32 @@ jobs:
           if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a reservation refunded while its candidate is resident"
             exit 1
+          else
+            test "$?" -eq 1
           fi
           grep -A3 '^error: BtcPolicy/' build.log
           $SHELL_CMD python3 - <<'PYTHON'
           import re
           from collections import Counter
           from pathlib import Path
-          errors = re.findall(r"^error: BtcPolicy/([^:]+):(\d+):", Path("build.log").read_text(), re.M)
-          assert len(errors) == 3, errors
-          assert all(file in ("Exhibits/Admission.lean", "Exhibits/ReleaseKernel.lean") for file, _ in errors), errors
-          lines = {f: Path("BtcPolicy/" + f).read_text().splitlines() for f in ("Exhibits/Admission.lean", "Exhibits/ReleaseKernel.lean")}
-          names = [re.findall(r"^theorem (\w+)", "\n".join(lines[file][:int(line)]), re.M)[-1]
-                   for file, line in errors]
-          assert Counter(names) == {
-              "f63_twins_end_charging_nothing": 1,
-              "refund_exemption_closed_with_current": 1,
-              "adr0014_same_under_candidate": 1,
-          }, names
-          print("a refund while the candidate is resident (POL-18): exactly 3 errors, all in the intended exhibits")
+          expected = {
+              "Exhibits/Admission.lean": ("adr0014_same_under_candidate",),
+              "Exhibits/ReleaseKernel.lean": ("f63_twins_end_charging_nothing", "refund_exemption_closed_with_current"),
+          }
+          output = Path("build.log").read_text().splitlines()
+          errors = [line for line in output if line.startswith("error:")
+                    and line not in ("error: Lean exited with code 1", "error: build failed")]
+          pattern = r"error: BtcPolicy/([^:]+):(\d+):\d+: Tactic `decide` proved that the proposition"
+          matches = [re.fullmatch(pattern, error) for error in errors]
+          count = sum(map(len, expected.values()))
+          assert len(matches) == count and all(matches) and output.count("is false") == count, errors
+          locations = [match.groups() for match in matches]
+          assert all(file in expected for file, _ in locations), locations
+          lines = {file: (Path("BtcPolicy") / file).read_text().splitlines() for file in expected}
+          failed = Counter((file, re.findall(r"^theorem (\w+)", "\n".join(lines[file][:int(line)]), re.M)[-1])
+                           for file, line in locations)
+          assert failed == Counter((file, name) for file, names in expected.items() for name in names), failed
+          print(f"a refund while the candidate is resident (POL-18): exactly {count} false propositions in the intended exhibits")
           PYTHON
 
       # SILENCE as a two-run relation (ADR-0023 decision 14): DEF-12's marker, which
@@ -6392,12 +6488,17 @@ jobs:
           from collections import Counter
           from pathlib import Path
           errors = re.findall(r"^error: BtcPolicy/([^:]+):(\d+):", Path("build.log").read_text(), re.M)
-          assert len(errors) == 2, errors
-          assert all(file == "Exhibits/EndToEnd.lean" for file, _ in errors), errors
-          lines = Path("BtcPolicy/Exhibits/EndToEnd.lean").read_text().splitlines()
-          names = [re.findall(r"^theorem (\w+)", "\n".join(lines[:int(line)]), re.M)[-1]
-                   for _, line in errors]
-          assert Counter(names) == {'collision_both_families': 1, 'pair_collision': 1}, names
+          expected = Counter({
+              ("Exhibits/EndToEnd.lean", "collision_both_families"): 1,
+              ("Exhibits/EndToEnd.lean", "pair_collision"): 1,
+              ("Exhibits/EscapeAccounting.lean", "fresh_clawback_prunes_selected_pair_before_verification"): 1,
+          })
+          modules = {file for file, _ in expected}
+          assert len(errors) == expected.total() and all(file in modules for file, _ in errors), errors
+          lines = {file: (Path("BtcPolicy") / file).read_text().splitlines() for file in modules}
+          failed = Counter((file, re.findall(r"^theorem (\w+)", "\n".join(lines[file][:int(line)]), re.M)[-1])
+                           for file, line in errors)
+          assert failed == expected, failed
           print("paired claw-back identity acceptance: exact intended exhibit errors")
           PYTHON
 
@@ -6497,14 +6598,22 @@ jobs:
           from collections import Counter
           from pathlib import Path
           errors = re.findall(r"^error: BtcPolicy/([^:]+):(\d+):", Path("build.log").read_text(), re.M)
-          assert len(errors) == 5, errors
-          assert all(file == "Exhibits/EndToEnd.lean" for file, _ in errors), errors
-          lines = Path("BtcPolicy/Exhibits/EndToEnd.lean").read_text().splitlines()
-          names = [re.findall(r"^theorem (\w+)", "\n".join(lines[:int(line)]), re.M)[-1]
-                   for _, line in errors]
-          assert Counter(names) == {'clawback_inside_walk': 1, 'handler_inside_walk': 1,
-                                    'retry_changes_nothing': 1, 'replay_after_prune': 1,
-                                    'retry_replays_first': 1}, names
+          expected = Counter({
+              ("Exhibits/EndToEnd.lean", "clawback_inside_walk"): 1,
+              ("Exhibits/EndToEnd.lean", "handler_inside_walk"): 1,
+              ("Exhibits/EndToEnd.lean", "retry_changes_nothing"): 1,
+              ("Exhibits/EndToEnd.lean", "replay_after_prune"): 1,
+              ("Exhibits/EndToEnd.lean", "retry_replays_first"): 1,
+              ("Exhibits/EscapeAccounting.lean", "signed_clawback_first_queues_after_lockdown"): 1,
+              ("Exhibits/EscapeAccounting.lean", "full_history_keeps_earlier_refusal_and_exact_clawback_replay"): 1,
+              ("Exhibits/EscapeAccounting.lean", "fresh_clawback_prunes_selected_pair_before_verification"): 1,
+          })
+          modules = {file for file, _ in expected}
+          assert len(errors) == expected.total() and all(file in modules for file, _ in errors), errors
+          lines = {file: (Path("BtcPolicy") / file).read_text().splitlines() for file in modules}
+          failed = Counter((file, re.findall(r"^theorem (\w+)", "\n".join(lines[file][:int(line)]), re.M)[-1])
+                           for file, line in errors)
+          assert failed == expected, failed
           print("claw-back response reading the arm bit: exact intended exhibit errors")
           PYTHON
 
@@ -7141,11 +7250,14 @@ jobs:
             exit 1
           fi
           grep -A3 '^error: BtcPolicy/' build.log
+          $SHELL_CMD python3 -I ../check_retained_controls.py --check-log build.log \
+            journal_eligible_quorum_drives_rank
           $SHELL_CMD python3 - <<'PYTHON'
           import re
           from collections import Counter
           from pathlib import Path
           errors = re.findall(r"^error: BtcPolicy/([^:]+):(\d+):", Path("build.log").read_text(), re.M)
+          errors = [(file, line) for file, line in errors if file != "Exhibits/EscapeAccounting.lean"]
           assert len(errors) == 4, errors
           assert all(file in ("Exhibits/Ladder.lean", "Exhibits/RungIngress.lean") for file, _ in errors), errors
           lines = {f: Path("BtcPolicy/" + f).read_text().splitlines() for f in ("Exhibits/Ladder.lean", "Exhibits/RungIngress.lean")}
@@ -7153,7 +7265,7 @@ jobs:
                    for file, line in errors]
           assert Counter(names) == {"clawback_assembled": 1, "package_entries": 1, "rung_assembled": 1,
                                     "clawback_refused": 1}, names
-          print("an assembly that ignores the backend's package verdict: exactly 4 errors, all in the intended exhibits")
+          print("an assembly that ignores the backend's package verdict: exactly 5 errors, all in the intended exhibits")
           PYTHON
 
       # Stubs RungRelease.escape_nodup, RungRelease.ladderAt_own, RungRelease.pre_iff and
@@ -7316,11 +7428,14 @@ jobs:
             exit 1
           fi
           grep -A3 '^error: BtcPolicy/' build.log
+          $SHELL_CMD python3 -I ../check_retained_controls.py --check-log build.log \
+            journal_eligible_quorum_drives_rank
           $SHELL_CMD python3 - <<'PYTHON'
           import re
           from collections import Counter
           from pathlib import Path
           errors = re.findall(r"^error: BtcPolicy/([^:]+):(\d+):", Path("build.log").read_text(), re.M)
+          errors = [(file, line) for file, line in errors if file != "Exhibits/EscapeAccounting.lean"]
           assert len(errors) == 8, errors
           assert all(file == "Exhibits/RungIngress.lean" for file, _ in errors), errors
           lines = Path("BtcPolicy/Exhibits/RungIngress.lean").read_text().splitlines()
@@ -7329,7 +7444,7 @@ jobs:
           assert Counter(names) == {"rung_held_on_run": 1, "rung_sent_on_run": 1, "hash_mismatch_sent": 1,
                                     "matching_held": 1, "mismatch_refused": 1, "wrong_signer_refused": 1,
                                     "duplicate_unchanged": 1, "mismatch_unassembled": 1}, names
-          print("a store test that reads a candidate's base alone: exactly 8 errors, in the intended exhibits")
+          print("a store test that reads a candidate's base alone: exactly 9 errors, all in the intended exhibits")
           PYTHON
 
       # Stubs VariantReceipt.storable_iff: its proof reads the hash conjunct. Exhibits.VariantReceipt.mismatch_refused

@@ -300,11 +300,11 @@ theorem batch_fits (quota inputs : Nat) (c : Candidate) (F U : Nat)
 
 `DUR-27`: "**Prefix** here is the CUMULATIVE release obligation across fire passes, not a
 retransmission of its beginning on every pass; `SPN-38` owns how the passes are batched and
-advances the cursor that makes them cumulative." `DUR-30`: "the cumulative prefix release of
-`SPN-38` and `DUR-27` makes their released sets overlap, and `DUR-28` finalizes “the highest rung
-at or below the latch with `≥ t` distinct valid partials on every input”, so a rung that enough
-nodes reached still completes." `F51` records the sentence this replaced: that a median split
-stops the sweep. -/
+advances the cursor that makes them cumulative."
+
+The `DUR-30` argument below takes a shared first admissible rung and enough affordable
+passes. Actual eligible delivery and the send checks remain separate premises.
+`F51` records the former claim that a median split stops the sweep. -/
 
 /-- Every interval `k` passes released, in order. -/
 @[req "SPN-38"]
@@ -317,9 +317,9 @@ def releases (anchor : Anchor) (quota inputs : Nat) : Nat → Candidate → List
 @[req "SPN-38"]
 def released (rs : List (Nat × Nat)) (rung : Nat) : Bool := rs.any fun (F, U) => F ≤ rung && rung ≤ U
 
-/-- `DUR-28`: "the highest rung at or below the latch with `≥ t` distinct valid partials on every
-input", searched down from the finalizing node's latch over every node's released intervals;
-`none` when no rung has `t`. One input stands for every input, which the same lists cover. -/
+/-- Search down from the latch over the supplied released intervals. One input stands for
+every input, which the same lists cover. This models overlap of releases. Finalization
+requires eligible possession and the subsequent checks. -/
 @[req "DUR-28"]
 def finalized (t : Nat) (nodes : List (List (Nat × Nat))) : Nat → Option Nat
   | 0 => if t ≤ nodes.countP (released · 0) then some 0 else none
@@ -418,8 +418,8 @@ theorem finalized_sound (t : Nat) (nodes : List (List (Nat × Nat))) (top m : Na
     · simp at h; subst h; simp_all
     · have := ih h; omega
 
-/-- A rung with `t` partials at or below the latch is not passed over: finalization returns it or
-a higher one. -/
+/-- With `t` supplied release intervals covering a rung at or below the latch, the interval
+walk selects it or a higher rung. -/
 @[req "DUR-28"]
 theorem finalized_reaches (t : Nat) (nodes : List (List (Nat × Nat))) (top m : Nat)
     (hm : m ≤ top) (hcount : t ≤ nodes.countP (released · m)) :
@@ -441,10 +441,10 @@ theorem finalized_reaches (t : Nat) (nodes : List (List (Nat × Nat))) (top m : 
           subst this; exact absurd hcount hno
       exact ih this
 
-/-- `DUR-30`'s split, in general: two honest nodes with the same lowest admissible rung `a`, fresh
-cursors, and latches one apart — `L` and `L + 1` from two medians — both release `[a, L]` once
-enough passes have run, and `DUR-28` from any latch at or above `L` finalizes exactly `L`, the
-lower latch: the rung both reached. For every `a`, `L`, ladder and budget. -/
+/-- Under `haff`, `haL`, `hlast`, `hk` and `htop`, fresh cursors with the same first admissible
+rung and latches one rung apart both release through the lower latch. The interval walk
+selects that lower latch. Delivery, exact eligibility and the subsequent checks are
+separate premises for a transaction to be sent. -/
 @[req "DUR-28"]
 theorem split_finalizes_lower_latch (quota inputs a L last k top : Nat)
     (haff : affordableRungs quota inputs ≠ 0) (haL : a ≤ L) (hlast : L + 1 ≤ last)

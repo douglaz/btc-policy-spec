@@ -1,0 +1,123 @@
+#!/usr/bin/env python3
+"""Plant one retained Escape guard value and require exactly its designated failures."""
+
+from collections import Counter
+from pathlib import Path
+import re
+import subprocess
+import sys
+
+
+CONTROLS = {
+    "accounting": (
+        "RetainedRelease", "currentAccounting", "AccountingRule", "retained", "historical",
+        ("retained_second_spend_releases_and_assembles",),
+    ),
+    "clawback": (
+        "EscapeAccounting", "currentClawback", "ClawbackRule", "coverageExempt", "coverageControlled",
+        (
+            "clawback_after_retirement",
+            "signed_clawback_first_queues_after_lockdown",
+            "distinct_commitments_need_distinct_authority_slots",
+            "ordinary_clawback_survives_failed_sweep_snapshot",
+            "ordinary_clawback_survives_automatic_journal_advance",
+            "fresh_clawback_prunes_selected_pair_before_verification",
+        ),
+    ),
+    "cohort": (
+        "EscapeAccounting", "currentCohort", "CohortRule", "checkedMaterial", "selectedIds",
+        ("release_freezes_checked_cohort",),
+    ),
+    "depth": (
+        "Retirement", "current", "Boundary", "inclusiveTen", "eleven",
+        ("retirement_boundary", "retry_commit_uses_the_accepted_exact_range"),
+    ),
+    "frozen-prune": (
+        "RetainedRelease", "currentFrozenPrune", "FrozenPrune", "ordinary", "protect",
+        ("fresh_clawback_prunes_selected_pair_before_verification",
+         "frozen_and_ordinary_cleanup_agree_before_T"),
+    ),
+    "finalization-rank": (
+        "RetainedRelease", "currentFinalizationRank", "FinalizationRank", "eligible", "held",
+        ("journal_eligible_quorum_drives_rank",),
+    ),
+    "history-capacity": (
+        "RetainedRelease", "currentCapacityBinding", "CapacityBinding", "paired", "unbound",
+        (
+            "cached_spend_refusal_binds_incoming_escape",
+            "history_capacity_stages_bound_refusal",
+            "history_capacity_preserves_exact_spend_replay",
+            "history_capacity_mark_freezes_at_exact_normal_replay",
+            "history_capacity_selection_requires_entry_or_slot",
+            "history_capacity_tombstone_keeps_bound_ids",
+        ),
+    ),
+}
+EXHIBIT = "BtcPolicy/Exhibits/EscapeAccounting.lean"
+DECLARATION = re.compile(
+    r"^(?:(?:private|protected|noncomputable|unsafe|partial) )*"
+    r"(theorem|def|abbrev|opaque|lemma|structure|inductive|class|instance|example)\b(?:\s+(\w+))?"
+)
+FALSE_PROPOSITION = re.compile(
+    rf"error: {re.escape(EXHIBIT)}:(\d+):\d+: Tactic `decide` proved that the proposition"
+)
+
+
+def require_exhibit_failures(root, output, expected):
+    lines = (root / EXHIBIT).read_text().splitlines()
+    failures = Counter()
+    for diagnostic in re.split(r"(?m)(?=^(?:error|warning|info|trace): )", output):
+        if not diagnostic.startswith(f"error: {EXHIBIT}:"):
+            continue
+        header, _, body = diagnostic.partition("\n")
+        match = FALSE_PROPOSITION.fullmatch(header)
+        if not match or body.splitlines().count("is false") != 1:
+            raise SystemExit(f"Expected a false proposition, found {header}")
+        source_line = int(match[1])
+        declarations = filter(None, map(DECLARATION.match, reversed(lines[:source_line])))
+        enclosing = next(declarations, None)
+        if source_line > len(lines) or not enclosing or enclosing[1] != "theorem":
+            raise SystemExit(f"Expected a theorem failure at {EXHIBIT}:{source_line}")
+        failures[enclosing[2]] += 1
+    if failures != Counter(expected):
+        raise SystemExit(f"Expected {Counter(expected)}, found {failures}")
+
+
+def main():
+    root = Path(__file__).resolve().parent / "formal"
+    if len(sys.argv) >= 4 and sys.argv[1] == "--check-log":
+        require_exhibit_failures(root, Path(sys.argv[2]).read_text(), sys.argv[3:])
+        return
+    if len(sys.argv) != 2 or sys.argv[1] not in CONTROLS:
+        raise SystemExit(f"Usage: {sys.argv[0]} {'|'.join(CONTROLS)} or --check-log LOG THEOREM...")
+    module, guard, typ, current, alternate, expected = CONTROLS[sys.argv[1]]
+    source = root / "BtcPolicy" / f"{module}.lean"
+    original = source.read_bytes()
+    old = f"def {guard} : {typ} := .{current}\n".encode()
+    new = f"def {guard} : {typ} := .{alternate}\n".encode()
+    if original.count(old) != 1:
+        raise SystemExit(f"Expected one matching guard in {source.name}")
+
+    try:
+        source.write_bytes(original.replace(old, new))
+        built = subprocess.run(
+            ["lake", "build", "BtcPolicy", "BtcPolicy.Exhibits"],
+            cwd=root, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        )
+    finally:
+        source.write_bytes(original)
+
+    errors = [
+        line for line in built.stdout.splitlines() if line.startswith("error:")
+        and line not in ("error: Lean exited with code 1", "error: build failed")
+    ]
+    if (built.returncode != 1 or len(errors) != len(expected)
+            or not all(FALSE_PROPOSITION.fullmatch(error) for error in errors)):
+        print(built.stdout, end="")
+        raise SystemExit(f"Expected exactly {len(expected)} false proposition(s) in {EXHIBIT}")
+    require_exhibit_failures(root, built.stdout, expected)
+    print(f"{guard}: exactly {len(expected)} error(s) in {EXHIBIT}: {', '.join(expected)}")
+
+
+if __name__ == "__main__":
+    main()

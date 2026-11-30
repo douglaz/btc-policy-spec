@@ -362,7 +362,8 @@ def idleRun : List Sweep.Step := clSteps
 /-- The claw-back's rows in the partial inventory. -/
 def clRows (st : St) : List Exp := st.sw.fed.parts.filter (·.cid == cl0.id)
 
-/-- **`DUR-36`, run.** "An armed node MUST sign a claw-back exactly as an idle node does": nodes 1 and 2,
+/-- **`DUR-36`, run.** "An armed node MUST sign a claw-back under the same applicable role and registry
+rules as an idle node". Nodes 1 and 2,
 armed at their holder decisions with the hot spend frozen and `T` at 95, take the claw-back at 70, during
 `[arm, T]`; both release its partial, and node 1 assembles and submits its transaction. The same steps on
 idle nodes leave the same claw-back rows and submit the same transaction. -/
@@ -405,8 +406,8 @@ def envLater : Env := envAt 1010 1010
 def latched : List BtcPolicy.Recovery.Step :=
   base toRelease ++ [BtcPolicy.Recovery.Step.latch 1 envLatch, .latch 2 envLatch]
 
-/-- **`DUR-7`, run.** "After Lockdown a claw-back is refused with every other request" (`DUR-36`). A latched
-node takes no claw-back step, before or after one is offered; node 3, not latched, takes it and releases
+/-- **`DUR-7`, run.** "Lockdown blocks NEW signing". This fixture offers a new claw-back request. A latched
+node takes no claw-back step when it is offered. Node 3 remains unlatched, takes it and releases
 alone, one signer of the two needed, so the Normal path over this target is blocked. Before the latch the
 same target reads open. The kernel's own refusal is `Kernel.clawback_refused_locked`. -/
 @[req "DUR-7"]
@@ -450,15 +451,12 @@ def escapeGuard (xs : List Sweep.Step) : Bool × Bool × Bool :=
   (Sweep.covered rcfg.sweep A (p.2.sw.fed.worlds 1).node b es0, Sweep.ancestryOk rcfg.sweep A b es0,
     Sweep.admits rcfg.sweep honest p.2.sw (sweepTrace p.1) (assemble 1 es0.id envFire))
 
-/-- **`DUR-36`'s defeat, run.** "If it is still mempool-resident or confirmed when the Escape is evaluated,
-the Escape releases nothing, failing no later than `DUR-21`'s ancestry step (`WTC-24`) and never at
-coverage": the claw-back taken and submitted before `T`, at node 1's read of it resident, or confirmed, the
-Escape released past `T` covers and fails ancestry, and its assembly is refused. "Accepting or signing the
-claw-back alone settles nothing": with the claw-back signed and submitted and node 1 reading the vault
-without it, the assembly is admitted. "One evicted before `T` leaves the Escape admissible": resident, then
-gone, both in the schedule before node 1's step at 90, before `T` at 95, and node 1's samples increase along
-it; the assembly at 120 is admitted. A chain move carries no clock of its own, so this is the sense of
-"before `T`" the model has. The guard sits
+/-- **Claw-back residency in the historical sweep execution.** When node 1 reads the submitted
+claw-back resident or confirmed, the Escape clears the historical coverage check and fails ancestry.
+When node 1 reads the vault without the claw-back, assembly is admitted. The eviction case schedules
+residency and eviction before node 1's step at 90 and its `T` at 95, with increasing node samples.
+The assembly at 120 is admitted by the historical guard. Current retained history can still count a
+matching claw-back's authority after eviction. The guard in this execution sits
 at assembly, as in `Sweep`: `DUR-21`'s check before release is not modelled in `Sweep` (it is in
 `Exhibits.PreRelease.clawback_residency_pair`), so the Escape's partials are
 released in every case. -/

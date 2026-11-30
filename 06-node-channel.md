@@ -228,7 +228,8 @@ reallocates.
 | `partial_sig` | string | lowercase hex DER ECDSA |
 
 The sender is a node whose candidate fired; it sends one message per released rung per signed
-input to every peer, with deadline = the candidate's window deadline.
+input to every peer, with deadline = the candidate's window deadline. The first dispatch,
+each endpoint attempt and each retry use `DUR-29`'s recorded authority and original queue entry.
 
 **NCH-24** On a `partial` the receiver MUST, in order: check wallet equality, signer equals
 sender, sighash type; then under the store lock: the candidate exists, else `UNKNOWN_CANDIDATE`;
@@ -237,11 +238,21 @@ refund its unexposed reservation when `POL-18` makes it refundable (`POL-18`: "w
 prune pass collected it or `NCH-24`'s lookup evicted it"), and answer `UNKNOWN_CANDIDATE`; the rung is
 found by txid; the user-signature hash matches; the input and signer are in range; the signature
 verifies against this node's own recomputed sighash for that rung and input and the signer's
-descriptor key (`CHN-11`); then store it.
+descriptor key (`CHN-11`); then store it. This lookup reads effective time for frozen and
+ordinary Hot candidates alike. Eviction removes the candidate only. The accounting
+history and authority journal follow `DUR-22` and `DUR-29`.
+
+`BtcPolicy.Exhibits.EscapeAccounting.frozen_and_ordinary_receipts_agree_before_T` checks the
+same authenticated receipt for a pair outside the expiry exemption, with both latches clear
+and effective time past expiry. Both runs evict the named Hot spend and return
+`UNKNOWN_CANDIDATE`. Its charge stays at raw expiry equality and is refunded when the raw
+sample is strictly past expiry.
 
 **NCH-25** The store holds at most one partial per `(rung, input, signer)`. A duplicate is an
 idempotent `ACCEPTED` and never displaces the first. Storing inserts the signature into this
-node's canonical PSBT for that rung; a node MUST NOT merge a peer's PSBT wholesale.
+node's canonical PSBT for that rung; a node MUST NOT merge a peer's PSBT wholesale. Receiving
+or holding a peer partial does not authorize any local signature export. `DUR-29` owns the
+binding between the outgoing payload, the journaled authority and the original queue entry.
 
 **NCH-26** `UNKNOWN_CANDIDATE` is retriable: the peer may not have registered the candidate yet,
 or has already pruned it. It is never an error the sender treats as permanent.
@@ -296,6 +307,9 @@ two outcomes: *in flight* — the owner is still ruling — or *derived* — nam
 senders whose alternate signatures have been resolved. A memo generation is `(signature_tag,
 expiry, deadline)`; the signature tag is the tagged hash `btc-policy/vault-node/arm-signature/v0`
 over the canonical DER of the verified coordinator signature, so hex-case aliases share one key.
+The intent's binding uses `SPN-11`'s “fixed space for two commitment ids and a presence tag”.
+Keep the gate 20a refusal outcome in the live intent so its holder decision can apply
+`DUR-10`'s “only when its Escape entry already exists or has a reserved selection slot”.
 
 **NCH-33** **Acceptance fixes lifetime once.** At the atomic nonce-acceptance transition for a
 channel-mode Spend (`SPN-14`) the node MUST compute `D = M + (E − W)` with `M` the monotonic
@@ -340,7 +354,7 @@ outside every lock, and revalidate after reacquisition. The final decision brief
 sign lock then store lock so it cannot observe the acceptance-to-claim gap. Outcomes map to
 `STALE_TIMESTAMP` (terminal), `RATE_LIMITED{30}` (actionable), or `RATE_LIMITED{1}`
 (derivation pending). The exception never enters ordinary ingress, reads the PIN, or does
-signing, candidate or outbox work.
+signing, candidate, history-reservation or outbox work.
 
 **NCH-38** A receiver's wall-clock correction MUST NOT lower the freshness high-water. A stale
 sender recovers only when elapsed real time brings its timestamps back inside the 300-second
@@ -367,7 +381,8 @@ once no owner is ruling, executed by any store prune driver — the fire tick, i
 HTTP disconnect or timeout, a staged refusal, a receipt, a replay, an alternate signature, and
 every raw or effective wall value are NEVER retirement authority. There is no cross-lock
 release: `D` lapses. The nonce tombstone keeps `D` and, from retirement, the intent's duress
-bit, `first_seen` and optional computed pair ids. It remains a capacity entry until both wall
+bit, `first_seen` and optional bound pair ids, including those from gate 20a. The binding stays
+in the allowance charged to that same nonce under `SPN-11`. It remains a capacity entry until both wall
 expiry and `D` have ended; ordinary nonce pruning removes it only then. This metadata confers
 **no holder authority**: a retired or already committed Carrier MUST NOT become actionable
 again, admit a holder, reopen a candidate or move `D` because its metadata survives. The metadata

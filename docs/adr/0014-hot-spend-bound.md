@@ -55,12 +55,13 @@ signing:
    refuse if over per-tx or over window); `release(commitment_id)`, the refund, once the candidate
    has reached a terminal state **without having released its partial or broadcast**
    (`POL-18`'s "expired unbroadcast, or invalidated by a conflicting confirmation while
-   unexposed"; of a frozen candidate `POL-21` says "the frozen candidate's reservation is refunded at
-   `SPN-41`'s prune pass that collects it, strictly after Lockdown, or at the first later prune
-   pass whose wall sample has passed its expiry if that one's has not") and has left the registry. `POL-18`
+   unexposed") and has left the registry. `POL-18`
    says "a reservation is refundable exactly when it is unexposed, its signed expiry has strictly
    passed on the wall sample `POL-19`'s expiry disjunct reads, and its candidate is no longer
-   resident". This hook is the refund, not `POL-19`'s release of a charge. The predicate is
+   resident". `POL-21` says "The duress freeze MUST NOT touch the ledger" and requires that
+   "a candidate's terminal removal and the refund it makes due are one atomic step".
+   Collection and the due refund follow those rules even before Lockdown. This hook is the
+   refund, not `POL-19`'s release of a charge. The predicate is
    `hot && !released && !broadcast`: a released partial is already in peer hands and
    could still be combined into a completing spend, so it meters exactly as a
    broadcast one does. Either way the reservation is held until `POL-19` releases it, and `POL-19` says "a

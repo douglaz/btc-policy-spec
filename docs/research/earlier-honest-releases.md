@@ -40,7 +40,7 @@ node's own partial. Durable exposure therefore does not establish possession at 
 hands". `SPN-32` says "MUST transmit none of those partials in the response or to any peer at this point";
 local ingress signing is not exposure. The counterexample counts earlier queued hot partials
 and the compromised key, not the honest withheld signatures created at ingress.
-`DUR-11` says "a frozen candidate is never due, never released, never finalized";
+`DUR-11` says "A frozen candidate is never due, cannot authorize a new partial or finalize";
 that resident-state rule does not retract a signature already outside the node.
 
 ## Premises and limits
@@ -65,8 +65,8 @@ that resident-state rule does not retract a signature already outside the node.
   ids. Applying it to Bitcoin requires binding each symbolic identity to the same actual
   BIP143 message, including transaction, input, witness script and coin value, and
   excluding honest non-hot authority for that target. Neither signature binding nor
-  collision resistance is proved. `SPN-23` says "compute the spend's and the Escape's commitments";
-  replay identity does not change the identity of an already signed message.
+  collision resistance is proved. `SPN-23` requires reservation "before computing fresh commitments".
+  Replay identity does not change the identity of an already signed message.
 * **Validity and completeness:** the exposure rows stand for valid usable signatures of
   the named authorized distinct node keys. Cryptographic verification, unforgeability,
   valid user authority, actual storage/availability to a spender and completeness of

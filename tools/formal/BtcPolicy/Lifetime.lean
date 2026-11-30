@@ -31,8 +31,9 @@ charges the spend (`hold_admitted_charges`).
 Escape's input registers during the spend's preflight and both stay registered
 (`Exhibits.Lifetime.preflight_race_without_marker`).
 
-**What is not modelled.** A refresh's own gates other than Lockdown and subordination are one
-supplied verdict (`Op.refresh`'s `ok`), and a registered refresh is kept beside the registry
+**Refresh scope.** This layer projects the second lock section onto the Lockdown and
+subordination checks. The other gates, including the fresh-miss prune before verification,
+are outside the transition; `Op.refresh` supplies their verdict as `ok`. A registered refresh is kept beside the registry
 (`St.refreshes`): its broadcast, settlement and replacement are not modelled. The ingress and commit
 holds' writes (the nonce log, `D`, the PIN budget, `DUR-4`'s intent) are outside; the kernel writes
 the Carrier at the registration hold. An exit before the registration hold that stages a refusal is
@@ -106,7 +107,7 @@ inductive Section
   | registrationHold
   /-- The marker's release at an exit before the registration hold. -/
   | exit
-  /-- `SPN-43`'s second lock section, from Lockdown through registration. -/
+  /-- The Lockdown, subordination and registration projection of `SPN-43`'s second lock section. -/
   | refreshHold
   /-- One kernel event other than ingress. -/
   | kernel
@@ -304,6 +305,24 @@ theorem hold_event (c : Cfg) (env : Env) (l : Ledger.Ledger) (cid : Nat) (d : Bo
     obtain ⟨-, -, -, -, -, -, -, -, rfl, rfl⟩ := Ingress.accepted_validates hv
     exact .inr (.inr rfl)
 
+private theorem hold_staged_after_capacity {c : Cfg} {env : Env} {l : Ledger.Ledger}
+    {cid : Nat} {d : Bool} {E : Wall} {q : Ingress.Request} {code : Policy.Code}
+    {pair : Nat × Nat} (h : verdict c env l cid d E q = .staged code pair) :
+    (code == .HISTORY_CAPACITY) = false := by
+  unfold verdict Ingress.check at h
+  dsimp only at h
+  split at h; · contradiction
+  split at h; · contradiction
+  split at h; · contradiction
+  split at h
+  · cases h
+    decide
+  · contradiction
+  · split at h
+    · cases h
+      decide
+    · split at h <;> contradiction
+
 /-- A ledger's rows without the exposure bit. -/
 def rows (l : Ledger.Ledger) : List (Nat × Nat × Mono × Wall) :=
   l.map fun x => (x.cid, x.amount, x.reservedAt, x.expiry)
@@ -378,8 +397,12 @@ theorem hold_world (c : Cfg) (st : St) (k : Nat) (env : Env) (cid : Nat) (d : Bo
                                     (escapeOf c.ctx q) } := by
   rcases hold_event c env st.sys.led cid d E q with he | ⟨code, pair, he⟩ | he
   · exact .inl (by simp only [hold, he])
-  · exact .inr (.inl ⟨some pair, by simp only [hold, he, Ledger.sysStep, Ledger.refusedByBudget,
-      Bool.false_eq_true, if_false, Kernel.step]⟩)
+  · have staged : verdict c env st.sys.led cid d E q = .staged code pair := by
+      revert he
+      cases verdict c env st.sys.led cid d E q <;> simp [Ingress.Verdict.event]
+      exact fun hp hc => ⟨hc, hp⟩
+    exact .inr (.inl ⟨some pair, by simp only [hold, he, Ledger.sysStep, Ledger.refusedByBudget,
+      Bool.false_eq_true, if_false, Kernel.step, hold_staged_after_capacity staged]⟩)
   · simp only [hold, he, Ledger.sysStep]
     split
     · exact .inr (.inl ⟨_, rfl⟩)
@@ -500,7 +523,8 @@ theorem hold_admitted_charges (c : Cfg) (st : St) (k : Nat) (env : Env) (cid : N
     rw [hnew] at this; cases this
   · obtain ⟨-, hnew⟩ := hold_admitted_accept c st k env cid d E q ha
     have hw' : (hold c st k env cid d E q).sys.world =
-        { st.sys.world with node := refuse c.r env st.sys.world.node cid d E (some pair) } := by
+        { st.sys.world with
+          node := refuse c.r env st.sys.world.node cid d E (some pair) (code == .HISTORY_CAPACITY) } := by
       simp only [hold, he, Ledger.sysStep, Ledger.refusedByBudget, Bool.false_eq_true, if_false,
         Kernel.step]
     have hacc := ha

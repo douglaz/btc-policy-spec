@@ -104,9 +104,9 @@ so nodes already diverge from their own history. This was the author's position 
 survive: `POL-17` seals `hot_window_secs` even though `POL-16`'s reservation ledger is equally per
 node. The same argument would unseal that one. The asymmetry was unprincipled.
 
-**Justify sealing from `OVR-9`** — "Every honest node MUST reach the same verdict, and select the
-same fee-bump rung, from the same chain state." Proposed by one reviewer and rejected: it proves
-far too much. `SPN-9` makes the delivery horizon per-node by design, and `hold_secs`,
+**Justify sealing from the former same-chain promise.** This argument was rejected because it
+would also require agreement for deliberately local admission decisions. `SPN-9` makes the
+delivery horizon per-node by design, and `hold_secs`,
 `max_commitment_age_secs` and `delivery_horizon_secs` all produce divergent verdicts on identical
 bytes, with `SPN-19` existing precisely to absorb that. An argument that would forbid those is not
 an argument for sealing these.

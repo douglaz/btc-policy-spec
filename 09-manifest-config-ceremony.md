@@ -160,6 +160,8 @@ as a fatal error. The top level:
 | `chain_backend` | table | required with `[channel]` | | no |
 | `channel` | table | required to serve | | partly |
 
+The fixed retained-history limits are owned by `STO-7` and have no configuration keys.
+
 There is no fee-cap field (`POL-12` is a constant) and no `duress_response` toggle (duress is
 one mandatory mechanism). `escape_bump_max_fee_pct` has no default so an omitted field is
 reported as such rather than as an opaque manifest mismatch. `duress_delay_secs` defaults to 0,
@@ -199,10 +201,9 @@ interval); `refresh_min_interval_secs = 0`; `refresh_max_feerate = 0`, which wou
 refresh of even one satoshi and so silently strand the vault toward its recovery timelock; `epsilon_secs > max_commitment_age_secs`;
 `duress_delay_secs > max_commitment_age_secs`; with `[channel]`: `delivery_horizon_secs = 0` or
 `≥ max_commitment_age_secs`; `escape_coverage_pct` outside `51..=100` — at fifty or below two
-input-disjoint Escapes could each pass `DUR-24` and both confirm, and `ADR-0020`'s guarantee that
-at most one of a node's selected Escapes sweeps rests on any two admissible Escapes sharing a
-coin, which the bound implies only because `DUR-22`'s denominator is never smaller than the
-combined inputs of the Escapes the node had selected when it first released;
+input-disjoint Escapes delivering a half each can both cover one common denominator
+(`BtcPolicy.Coverage.fifty_admits_two`). `DUR-28` uses the bound for "this node's two automatic
+authorizations" when both passes restore the two complete compatible cohort records;
 `escape_coverage_pct = 100`
 with a positive `escape_feerate_floor`; `hold_secs + combine_slack_secs >
 max_commitment_age_secs`; an escape descriptor absent from the allowlist; a network flavour

@@ -46,8 +46,9 @@ decides which one the nodes complete. The normal PIN completes the spend after a
 **Duress is two independent tracks** (`ADR-0012`). The **safety track** is keyed on the duress PIN
 alone plus confirmation that `t` nodes hold the request: it freezes hot-class completion and enters
 **Lockdown** at a deadline `T` unconditionally — no chain view, no sweep outcome, no further
-authorization can skip it. The **sweep track** is best-effort: the Escape fires at `T` if it is
-admissible, and if it is not the coins stay frozen and exit through Recovery. Lockdown is
+authorization can skip it. The **sweep track** is best-effort. From `T` an Escape can fire if
+enough nodes release compatible shares in time and the finalizer passes its checks. One common
+tip can still leave it short of quorum (`SEC-21`). Lockdown is
 irreversible by anyone, including the Operator. The timelocked Recovery path is the only exit
 for coins no already-signed payment, in-flight Escape or claw-back, user-signed refresh, or other
 permitted Normal-path spend can still move (`SEC-54`). The
@@ -114,10 +115,9 @@ deadline at acceptance from the monotonic clock and makes wall readings attempt 
 receiver's freshness high-water that latches forward can still blackhole an honest peer for
 unbounded real time (`F3`).
 
-**Determinism across the honest set.** Every node must pick the same fee-bump rung from the same
-chain, or partials cover different transactions and no rung reaches `t`. The one fee signal is the
-median of the block at `tip − (tip mod 6)`, quantised down to 5 sat/vB; no mempool reading may
-enter it.
+**Local Escape decisions.** The fee target uses only confirmed block data. The actual rung and
+admissibility also depend on the node's own observations, release state and retained history.
+Nodes at the same tip can give different answers (`OVR-9`).
 
 **Reboot-death.** Every node runs from tmpfs and starts exactly once; a reboot leaves a bare
 machine. That single decision is load-bearing for five separate RAM-only security states, and

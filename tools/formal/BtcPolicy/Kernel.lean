@@ -85,7 +85,7 @@ structure Env where
   mono : Mono
   chain : ChainView
   /-- `DUR-21`'s verdict at this step, as the commitment ids of the Escape-role candidates whose check
-  before release failed: "MUST release nothing of it and burn none of its rungs if any step fails". The
+  before release failed: "MUST release nothing of it and advance no release bookkeeping if any step fails". The
   kernel reads no backend, so the verdict is an input here, read only by `firePass` (`Env.withholds`);
   every kernel result holds for every value. With the empty list and an empty `starved`, the fire pass
   releases what this kernel released before the check was represented, and also moves the floor of each
@@ -112,6 +112,8 @@ structure Env where
   (`Kernel.firePass_nothing_withheld`). `BtcPolicy.LadderRelease` computes it from the quota and the
   record (`LadderRelease.starvedAt`). -/
   starved : List Nat := []
+  /-- The retained selection slots at the holder decision, from `STO-7` history. -/
+  reservedSelection : List Nat := []
   deriving DecidableEq, Repr
 
 def Env.eff (e : Env) : Effective := Effective.ofWall e.wall e.hw
@@ -165,8 +167,8 @@ structure Cand where
   broadcast : Bool
   /-- `SPN-36`'s `released`: this node's partial has been queued for transport. -/
   released : Bool
-  /-- `CONTEXT.md`'s *Held partial* as a set of signers, which is `DUR-28`'s "`≥ t` distinct
-  valid partials on every input" read as THIS node holds them. That entry owns what the set is
+  /-- `CONTEXT.md`'s *Held partial* as a set of signers for the historical possession quorum.
+  That entry owns what the set is
   and how it stands to exposed authority; here is the representation alone. This node's own
   signature is a member from registration. `SPN-36` says a candidate is "born fully signed and
   fully withheld". `SPN-32` says "The node MUST sign the spend, the Escape and every rung at
@@ -253,6 +255,8 @@ structure Carrier where
   /-- Local opening authority. Accepted registration grants it; refused staging does not,
   except under the withdrawn `RefusedOpening` rule. -/
   mayOpen : Bool := true
+  /-- Gate 20a carries the pair for inheritance and uses the capacity selection rule. -/
+  historyCapacity : Bool := false
   deriving DecidableEq, Repr
 
 /-- The nonce tombstone's retained intent metadata (`NCH-40`). No holder set, acceptance
@@ -875,7 +879,7 @@ theorem earliestHotFire_le (r : Rules) (env : Env) (n : Node) (c : Cand) (hc : c
     simp [hd, hf]
   exact foldEarliest_le_mem _ none f hmem
 
-/-- `DUR-10`: "nothing is ever displaced", and "Entries are keyed by Escape commitment id alone;
+/-- `DUR-10`: "Selection keeps every admitted id" and "Entries are keyed by Escape commitment id alone;
 when two Carriers name the same Escape, the entry's duress bit becomes the OR of its old value and
 the newly inserted pair bit". -/
 @[req "DUR-10"]
@@ -1135,14 +1139,19 @@ below the ratchet that acceptance leaves (`Ledger.released_below_ratchet`). -/
 @[req "DUR-7"]
 def advanceRatchet (env : Env) (n : Node) : Effective := n.ratchet.latest env.eff
 
-/-- `DUR-10`: "Every holder decision whose intent names a pair" inserts its Escape with
-`DUR-5`'s "pair duress bit", passed explicitly by the holder decision. Unbound intents select
-nothing; the bit does not confer opening authority. -/
+/-- A gate 20a refusal may select an existing Escape entry or use a reserved selection slot.
+The test reads the public ids at the holder decision. -/
+def selectionTarget (ids reserved : List Nat) (k : Carrier) : Option Nat := do
+  let (_, es) ← k.pair
+  if !k.historyCapacity || ids.contains es || reserved.contains es then some es else none
+
+/-- Insert the eligible Escape with `DUR-5`'s "pair duress bit". -/
 @[req "DUR-10"]
-def selectIntent (sel : List (Nat × Bool)) (k : Carrier) (duress : Bool) : List (Nat × Bool) :=
-  match k.pair with
+def selectIntent (sel : List (Nat × Bool)) (k : Carrier) (duress : Bool)
+    (reserved : List Nat) : List (Nat × Bool) :=
+  match selectionTarget (sel.map (·.1)) reserved k with
   | none => sel
-  | some (_, es) => insertSelected sel es duress
+  | some es => insertSelected sel es duress
 
 /-- `DUR-5`: "A refused Carrier MUST NOT open any candidate". -/
 @[req "DUR-5"]
@@ -1156,15 +1165,16 @@ intent's metadata on its nonce tombstone, not the derived pair bit or time. `T` 
 window are written at `writtenDeadline`, read on the node as it stood before the decision. -/
 @[req "DUR-5"]
 def holderDecision (r : Rules) (env : Env) (n : Node) (k : Carrier) : Node :=
+  let selected := selectIntent n.selected k (pairDuress r n k) env.reservedSelection
   { n with
     ratchet := advanceRatchet env n,
     armed := n.armed || pairDuress r n k,
     sweepActive := n.sweepActive || pairDuress r n k,
     T := writtenDeadline r env n k,
     unarmedT := unarmedDeadline r env n k,
-    selected := selectIntent n.selected k (pairDuress r n k),
+    selected := selected,
     cands := n.cands.map fun c =>
-      withWindow r (selectIntent n.selected k (pairDuress r n k)) (writtenDeadline r env n k) n.combineSlack
+      withWindow r selected (writtenDeadline r env n k) n.combineSlack
         { c with quorum := c.quorum || opens k c.id,
                  frozen := c.frozen || (c.hot && pairDuress r n k) },
     carriers := n.carriers.filter (·.cid != k.cid),
@@ -1401,18 +1411,19 @@ theorem shrunkDeadline_ignores_request_pair (r : Rules) (env : Env) (n : Node) (
 No resident candidate, overlay or held partial changes here. -/
 @[req "DUR-4"]
 def refuse (r : Rules) (env : Env) (n : Node) (cid : Nat) (d : Bool) (E : Wall)
-    (pair : Option (Nat × Nat)) : Node :=
+    (pair : Option (Nat × Nat)) (capacity : Bool := false) : Node :=
   if n.lockedDown || n.carriers.any (·.cid == cid) || n.tombstones.any (·.cid == cid) then n
   else match Mono.deadline env.mono E env.eff with
     | none => n
     | some D => { n with carriers :=
         { cid := cid, duress := d, relaySenders := [], E := E, D := D,
           firstSeen := env.eff, pair := pair, accepted := false,
-          mayOpen := r.refusedOpening == .allStaged } :: n.carriers }
+          mayOpen := !capacity && r.refusedOpening == .allStaged,
+          historyCapacity := capacity } :: n.carriers }
 
 theorem refuse_carrier_origin (r : Rules) (env : Env) (n : Node) (cid : Nat) (d : Bool)
-    (E : Wall) (pair : Option (Nat × Nat)) (k : Carrier)
-    (hk : k ∈ (refuse r env n cid d E pair).carriers) :
+    (E : Wall) (pair : Option (Nat × Nat)) (k : Carrier) {capacity : Bool}
+    (hk : k ∈ (refuse r env n cid d E pair capacity).carriers) :
     k ∈ n.carriers ∨ (k.cid = cid ∧ k.relaySenders = []) := by
   unfold refuse at hk
   split at hk
@@ -1424,68 +1435,68 @@ theorem refuse_carrier_origin (r : Rules) (env : Env) (n : Node) (cid : Nat) (d 
       · exact .inl hk
 
 @[simp] theorem refuse_id (r : Rules) (env : Env) (n : Node) (cid : Nat) (d : Bool)
-    (E : Wall) (pair : Option (Nat × Nat)) :
-    (refuse r env n cid d E pair).id = n.id := by
+    (E : Wall) (pair : Option (Nat × Nat)) {capacity : Bool} :
+    (refuse r env n cid d E pair capacity).id = n.id := by
   unfold refuse; split; rfl; split <;> rfl
 
 @[simp] theorem refuse_t (r : Rules) (env : Env) (n : Node) (cid : Nat) (d : Bool)
-    (E : Wall) (pair : Option (Nat × Nat)) :
-    (refuse r env n cid d E pair).t = n.t := by
+    (E : Wall) (pair : Option (Nat × Nat)) {capacity : Bool} :
+    (refuse r env n cid d E pair capacity).t = n.t := by
   unfold refuse; split; rfl; split <;> rfl
 
 @[simp] theorem refuse_armed (r : Rules) (env : Env) (n : Node) (cid : Nat) (d : Bool)
-    (E : Wall) (pair : Option (Nat × Nat)) :
-    (refuse r env n cid d E pair).armed = n.armed := by
+    (E : Wall) (pair : Option (Nat × Nat)) {capacity : Bool} :
+    (refuse r env n cid d E pair capacity).armed = n.armed := by
   unfold refuse; split; rfl; split <;> rfl
 
 @[simp] theorem refuse_poisoned (r : Rules) (env : Env) (n : Node) (cid : Nat) (d : Bool)
-    (E : Wall) (pair : Option (Nat × Nat)) :
-    (refuse r env n cid d E pair).poisoned = n.poisoned := by
+    (E : Wall) (pair : Option (Nat × Nat)) {capacity : Bool} :
+    (refuse r env n cid d E pair capacity).poisoned = n.poisoned := by
   unfold refuse; split; rfl; split <;> rfl
 
 @[simp] theorem refuse_lockedDown (r : Rules) (env : Env) (n : Node) (cid : Nat) (d : Bool)
-    (E : Wall) (pair : Option (Nat × Nat)) :
-    (refuse r env n cid d E pair).lockedDown = n.lockedDown := by
+    (E : Wall) (pair : Option (Nat × Nat)) {capacity : Bool} :
+    (refuse r env n cid d E pair capacity).lockedDown = n.lockedDown := by
   unfold refuse; split; rfl; split <;> rfl
 
 @[simp] theorem refuse_cands (r : Rules) (env : Env) (n : Node) (cid : Nat) (d : Bool)
-    (E : Wall) (pair : Option (Nat × Nat)) :
-    (refuse r env n cid d E pair).cands = n.cands := by
+    (E : Wall) (pair : Option (Nat × Nat)) {capacity : Bool} :
+    (refuse r env n cid d E pair capacity).cands = n.cands := by
   unfold refuse; split; rfl; split <;> rfl
 
 @[simp] theorem refuse_T (r : Rules) (env : Env) (n : Node) (cid : Nat) (d : Bool)
-    (E : Wall) (pair : Option (Nat × Nat)) :
-    (refuse r env n cid d E pair).T = n.T := by
+    (E : Wall) (pair : Option (Nat × Nat)) {capacity : Bool} :
+    (refuse r env n cid d E pair capacity).T = n.T := by
   unfold refuse; split; rfl; split <;> rfl
 
 @[simp] theorem refuse_sweepActive (r : Rules) (env : Env) (n : Node) (cid : Nat) (d : Bool)
-    (E : Wall) (pair : Option (Nat × Nat)) :
-    (refuse r env n cid d E pair).sweepActive = n.sweepActive := by
+    (E : Wall) (pair : Option (Nat × Nat)) {capacity : Bool} :
+    (refuse r env n cid d E pair capacity).sweepActive = n.sweepActive := by
   unfold refuse; split; rfl; split <;> rfl
 
 @[simp] theorem refuse_selected (r : Rules) (env : Env) (n : Node) (cid : Nat) (d : Bool)
-    (E : Wall) (pair : Option (Nat × Nat)) :
-    (refuse r env n cid d E pair).selected = n.selected := by
+    (E : Wall) (pair : Option (Nat × Nat)) {capacity : Bool} :
+    (refuse r env n cid d E pair capacity).selected = n.selected := by
   unfold refuse; split; rfl; split <;> rfl
 
 @[simp] theorem refuse_duressDelay (r : Rules) (env : Env) (n : Node) (cid : Nat) (d : Bool)
-    (E : Wall) (pair : Option (Nat × Nat)) :
-    (refuse r env n cid d E pair).duressDelay = n.duressDelay := by
+    (E : Wall) (pair : Option (Nat × Nat)) {capacity : Bool} :
+    (refuse r env n cid d E pair capacity).duressDelay = n.duressDelay := by
   unfold refuse; split; rfl; split <;> rfl
 
 @[simp] theorem refuse_epsilon (r : Rules) (env : Env) (n : Node) (cid : Nat) (d : Bool)
-    (E : Wall) (pair : Option (Nat × Nat)) :
-    (refuse r env n cid d E pair).epsilon = n.epsilon := by
+    (E : Wall) (pair : Option (Nat × Nat)) {capacity : Bool} :
+    (refuse r env n cid d E pair capacity).epsilon = n.epsilon := by
   unfold refuse; split; rfl; split <;> rfl
 
 @[simp] theorem refuse_unarmedT (r : Rules) (env : Env) (n : Node) (cid : Nat) (d : Bool)
-    (E : Wall) (pair : Option (Nat × Nat)) :
-    (refuse r env n cid d E pair).unarmedT = n.unarmedT := by
+    (E : Wall) (pair : Option (Nat × Nat)) {capacity : Bool} :
+    (refuse r env n cid d E pair capacity).unarmedT = n.unarmedT := by
   unfold refuse; split; rfl; split <;> rfl
 
 @[simp] theorem refuse_combineSlack (r : Rules) (env : Env) (n : Node) (cid : Nat) (d : Bool)
-    (E : Wall) (pair : Option (Nat × Nat)) :
-    (refuse r env n cid d E pair).combineSlack = n.combineSlack := by
+    (E : Wall) (pair : Option (Nat × Nat)) {capacity : Bool} :
+    (refuse r env n cid d E pair capacity).combineSlack = n.combineSlack := by
   unfold refuse; split; rfl; split <;> rfl
 
 /-- Registration retains residents before schedule reapplication: `SPN-23` says an accepted
@@ -1680,13 +1691,15 @@ theorem clawback_records_nothing (env : Env) (n : Node) (c : Cand) :
       (clawback env n c).ratchet = n.ratchet ∧ (clawback env n c).pendingLog = n.pendingLog := by
   simp
 
-/-- `DUR-7`: a locked-down node refuses a claw-back "with every other request" and changes nothing. -/
+/-- In Lockdown, `DUR-7` says "every subsequent spend, refresh and claw-back answers
+`FRAUD_SUSPECTED`". The kernel leaves the candidate state unchanged. -/
 @[req "DUR-7"]
 theorem clawback_refused_locked (env : Env) (n : Node) (c : Cand) (h : n.lockedDown = true) :
     clawback env n c = n := by
   simp [clawback, h]
 
-/-- `DUR-36`: "An armed node MUST sign a claw-back exactly as an idle node does". One candidate that holds
+/-- `DUR-36`: "An armed node MUST sign a claw-back under the same applicable role and registry
+rules as an idle node". One candidate that holds
 no role of a pair, as every candidate `clawbackBorn` writes, with its freeze bit clear on armed and idle
 nodes alike, is due and authorized to release at one node exactly when it is at any other with the same time ratchet, `hold_secs` and
 `combine_slack_secs`, whatever either holds of the overlay: the arm bit, `sweep_active`, `T`, the selection,
@@ -2021,7 +2034,7 @@ def exposedQuorum (w : World) (c : Cand) : Bool :=
   w.node.t ≤ ((w.exposure.filter fun (e : Exp) => e.msg == sighash c.tx 0 && e.input == 0).map
     Exp.signer).eraseDups.length
 
-/-- `DUR-28`'s "`≥ t` distinct valid partials on every input", counted over the set the node
+/-- The historical per-input quorum, counted over the set the node
 finalizes from: `Cand.heldSigners`, which owns what that set is and how it is counted. One
 candidate is one rung, so "the highest rung at or below the latch" collapses here.
 
@@ -2035,10 +2048,9 @@ that test is `packageAccepted` while `DUR-29`'s re-authorization is `send`'s own
 def heldQuorum (t : Nat) (c : Cand) : Bool :=
   t ≤ c.heldSigners.eraseDups.length
 
-/-- `SPN-39`: "assemble the package (`WTC-24`); test it for mempool acceptance" — the candidate
-must be due, authorized to release (`DUR-10`), released by this node, and carry a quorum. The
-quorum conjunct is `heldQuorum`, the possession `DUR-28` counts, never the world's exposed
-authority: a node cannot assemble from partials it was never delivered.
+/-- `SPN-39` says "Assemble the package (`WTC-24`) and test it for mempool acceptance". This
+transition requires a due candidate, release authorization (`DUR-10`), the node's own release
+and a quorum. Its historical quorum conjunct, `heldQuorum`, counts possession at this node.
 `released_held_exposed` is the bridge back — on every reachable world what this test admits
 `exposedQuorum` admits too.
 
@@ -2071,7 +2083,7 @@ send may trust — `send` reads it again.
 The ancestry rule the assembly reads, `WTC-24`'s validation and `WTC-25`'s replacement, is
 `Package.validate`, stated over the `WTC-10` snapshot in `Package.lean`, and it is not a conjunct
 here for the reason the ladder is not: this transition stands for the whole of `SPN-39`'s
-"assemble the package (`WTC-24`); test it for mempool acceptance" as one step whose result is
+"Assemble the package (`WTC-24`) and test it for mempool acceptance" as one step whose result is
 `packageOk`, and the kernel's chain view is `{mtp, seen}` — no prevout set, no
 confirmed-versus-resident distinction, no ancestor graph, none of the facts the rule reads.
 `Package.validate`'s admitted verdict is what the assembly step reads before this flag is set. -/
@@ -2252,7 +2264,8 @@ def ladderPass (r : Rules) (env : Env) (n : Node) : Node × List Effect :=
 def step (r : Rules) (env : Env) (w : World) : Event → World × List Effect
   | .accept cid d E sp es => ({ w with node := accept r env w.node cid d E sp es }, [])
   | .receipt cid s => ({ w with node := receipt r env w.node cid s }, [])
-  | .refuse cid d E pair _ => ({ w with node := refuse r env w.node cid d E pair }, [])
+  | .refuse cid d E pair code =>
+    ({ w with node := refuse r env w.node cid d E pair (code == .HISTORY_CAPACITY) }, [])
   | .firePass =>
     let (n, effs) := firePass r env w.node
     ({ node := n,
@@ -2756,7 +2769,7 @@ def CarrierAuthority (n : Node) : Prop :=
 theorem carrierAuthority_step (r : Rules) (hr : r.refusedOpening = .acceptedOnly)
     (env : Env) (w : World) (e : Event) (h : CarrierAuthority w.node) :
     CarrierAuthority (step r env w e).1.node := by
-  have refused (cid d E pair) : CarrierAuthority (refuse r env w.node cid d E pair) := by
+  have refused (cid d E pair capacity) : CarrierAuthority (refuse r env w.node cid d E pair capacity) := by
     intro k hk ha
     unfold refuse at hk
     split at hk
@@ -2768,11 +2781,11 @@ theorem carrierAuthority_step (r : Rules) (hr : r.refusedOpening = .acceptedOnly
         · exact h k hk ha
   intro k hk ha
   cases e with
-  | refuse cid d E pair code => exact refused cid d E pair k hk ha
+  | refuse cid d E pair code => exact refused cid d E pair (code == .HISTORY_CAPACITY) k hk ha
   | accept cid d E sp es =>
     simp only [step, accept] at hk
     split at hk
-    · exact refused cid d E _ k hk ha
+    · exact refused cid d E _ false k hk ha
     · split at hk
       · exact h k hk ha
       · rcases List.mem_cons.1 hk with rfl | hk
@@ -3382,17 +3395,17 @@ theorem relaySenders_nodup_step (r : Rules) (env : Env) (w : World) (e : Event)
     (h : ∀ k ∈ w.node.carriers, k.relaySenders.Nodup) :
     ∀ k ∈ (step r env w e).1.node.carriers, k.relaySenders.Nodup := by
   intro k' hk
-  have refused (cid d E pair) (hk : k' ∈ (refuse r env w.node cid d E pair).carriers) :
+  have refused (cid d E pair capacity) (hk : k' ∈ (refuse r env w.node cid d E pair capacity).carriers) :
       k'.relaySenders.Nodup := by
     rcases refuse_carrier_origin r env w.node cid d E pair k' hk with ho | ⟨_, hs⟩
     · exact h k' ho
     · simp [hs]
   cases e with
-  | refuse cid d E pair code => exact refused cid d E pair hk
+  | refuse cid d E pair code => exact refused cid d E pair (code == .HISTORY_CAPACITY) hk
   | accept cid d E sp es =>
     simp only [step, accept] at hk
     split at hk
-    · exact refused cid d E _ hk
+    · exact refused cid d E _ false hk
     · split at hk
       · exact h k' hk
       · simp only [List.mem_cons] at hk
@@ -3792,7 +3805,7 @@ theorem no_entry_released_before_arming (r : Rules) (n : Node) (c : Cand) (e : N
     (hs : n.sweepActive = false) :
     releaseAuthorized r n c = false := by simp [releaseAuthorized, he, hf, hs]
 
-/-- `DUR-10`: "nothing is ever displaced". An id in the set stays in it. -/
+/-- `DUR-10`: "Selection keeps every admitted id". An id in the set stays in it. -/
 @[req "DUR-10"]
 theorem mem_insertSelected_of_mem (sel : List (Nat × Bool)) (id : Nat) (duress : Bool) (i : Nat)
     (h : ∃ e ∈ sel, e.1 = i) : ∃ e ∈ insertSelected sel id duress, e.1 = i := by
@@ -3803,8 +3816,9 @@ theorem mem_insertSelected_of_mem (sel : List (Nat × Bool)) (id : Nat) (duress 
       List.mem_map_of_mem he, by split <;> rfl⟩
   · exact ⟨e, by simp [he], rfl⟩
 
-theorem mem_selectIntent_of_mem (sel : List (Nat × Bool)) (k : Carrier) (d : Bool) (i : Nat)
-    (h : ∃ x ∈ sel, x.1 = i) : ∃ x ∈ selectIntent sel k d, x.1 = i := by
+theorem mem_selectIntent_of_mem (sel : List (Nat × Bool)) (k : Carrier) (d : Bool)
+    (reserved : List Nat) (i : Nat)
+    (h : ∃ x ∈ sel, x.1 = i) : ∃ x ∈ selectIntent sel k d reserved, x.1 = i := by
   unfold selectIntent
   split
   · exact h
@@ -3823,7 +3837,7 @@ theorem selected_grows (r : Rules) (env : Env) (w : World) (e : Event) (i : Nat)
     split; · exact h
     split
     · simp only [holderDecision]
-      exact mem_selectIntent_of_mem _ _ _ _ h
+      exact mem_selectIntent_of_mem _ _ _ _ _ h
     · exact h
   | accept cid d E sp es =>
     simp only [step, accept]
@@ -3851,7 +3865,7 @@ carrying the entry's id keeps its own window. -/
 @[req "DUR-20"]
 theorem holderDecision_writes_every_window (r : Rules) (env : Env) (n : Node) (k : Carrier) (c : Cand)
     (hc : c ∈ (holderDecision r env n k).cands) (he : entryActs r c = true)
-    (hsel : (selectIntent n.selected k (pairDuress r n k)).any (·.1 == c.id) = true) :
+    (hsel : (selectIntent n.selected k (pairDuress r n k) env.reservedSelection).any (·.1 == c.id) = true) :
     c.fireAt = some (holderDecision r env n k).T ∧
       c.windowClose = some ((holderDecision r env n k).T.plus n.combineSlack) := by
   simp only [holderDecision, List.mem_map] at hc
@@ -3910,7 +3924,8 @@ theorem T_written_only_by_arm_or_accept (r : Rules) (env : Env) (w : World) (e :
 refusal. -/
 @[req "DUR-7"]
 theorem refuse_ratchet (r : Rules) (env : Env) (n : Node) (cid : Nat) (d : Bool) (E : Wall)
-    (pair : Option (Nat × Nat)) : (refuse r env n cid d E pair).ratchet = n.ratchet := by
+    (pair : Option (Nat × Nat)) {capacity : Bool} :
+    (refuse r env n cid d E pair capacity).ratchet = n.ratchet := by
   unfold refuse
   split
   · rfl
@@ -3923,7 +3938,7 @@ theorem ratchet_never_lowered (r : Rules) (env : Env) (w : World) (e : Event) :
     w.node.ratchet.notAfter (step r env w e).1.node.ratchet = true := by
   cases e with
   | refuse cid d E pair code =>
-    show w.node.ratchet.notAfter (refuse r env w.node cid d E pair).ratchet = true
+    show w.node.ratchet.notAfter (refuse r env w.node cid d E pair (code == .HISTORY_CAPACITY)).ratchet = true
     rw [refuse_ratchet]; exact Effective.notAfter_refl _
   | accept cid d E sp es =>
     show w.node.ratchet.notAfter (accept r env w.node cid d E sp es).ratchet = true
@@ -4285,7 +4300,7 @@ def NoHonestNormalDecision (r : Rules) (histories : Nat → History) (compromise
 normal decision for this message, and fewer than `t` DISTINCT compromised signers. The world
 contains one node; this is no unconditional federation theorem. It counts the same input-0
 message rows as `exposedQuorum`, with no commitment or hot-class filter, and deduplicates signers.
-`DUR-28` requires "`≥ t` distinct valid partials on every input"; preventing input 0 suffices
+The per-input quorum requires the threshold on each input. Preventing input 0 suffices
 here without establishing full per-input or per-rung finalizability. -/
 @[req "DUR-8"]
 theorem no_exposed_quorum_without_normal (r : Rules) (histories : Nat → History)

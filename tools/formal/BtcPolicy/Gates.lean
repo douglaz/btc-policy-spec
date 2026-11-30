@@ -2,10 +2,10 @@ import BtcPolicy.Req
 /-! `SPN-5`'s gate table as a closed function: "Three columns
 matter beyond the refusal: whether the gate consumed the nonce, whether a failure propagates
 the request to peers, and whether it stages — counts this node as a holder of the Carrier
-(`DUR-5`). Staging implies propagating." The thirty gates and the three marker rows are data
+(`DUR-5`). Staging implies propagating." The numbered gates and marker rows are data
 here, the three columns are small closed types, and "staging implies propagating" is decided
-over every row. The gate's own content (what it checks) stays prose in the document; the three
-columns are what `Render.spn5Gates` holds the document's table to (`F57`: gate 23's row). -/
+over every row. The gate's own content generally stays prose in the document. Gate 20a also
+emits its check and refusal cells. -/
 
 namespace BtcPolicy.Gates
 
@@ -31,12 +31,20 @@ structure Row where
   nonce : Nonce
   propagates : Propagates
   stages : Stages
+  check : String := ""
+  refusal : String := ""
   deriving DecidableEq, Repr
 
 def r (label : String) (n : Nonce) (p : Propagates) (s : Stages) : Row :=
   { label := label, nonce := n, propagates := p, stages := s }
 
-/-- `SPN-5`'s table, row for row: thirty gates and the three marker rows between them. -/
+@[req "SPN-5"]
+def historyCapacityRow : Row :=
+  { r "20a" .consumed .yes .yes with
+    check := "reserve the incoming Escape binding for a matched Spend refusal or complete history for fresh evaluation. On exhaustion, bind the canonical pair in the admitted nonce slot"
+    refusal := "`HISTORY_CAPACITY` / `retained_history_capacity`" }
+
+/-- `SPN-5`'s table, row for row, including the retained-history reservation. -/
 @[req "SPN-5"]
 def rows : List Row :=
   [ r "1" .no .no .no, r "2" .no .no .no, r "3" .no .no .no, r "4" .no .no .no,
@@ -49,6 +57,7 @@ def rows : List Row :=
     r "—" .blank .blank .blank,
     r "15" .consumed .no .no, r "16" .consumed .yes .yes, r "17" .consumed .no .no,
     r "18" .consumed .no .no, r "19" .blank .yes .yes, r "20" .blank .no .no,
+    historyCapacityRow,
     r "21" .consumed .yes .yes, r "22" .consumed .onlyHotBudget .same,
     r "23" .consumed .no .no, r "24" .consumed .yes .yes, r "25" .consumed .no .no,
     r "26" .dash .dash .dash, r "27" .consumed .yes .yes, r "28" .consumed .no .no,
@@ -72,10 +81,15 @@ def stagingImpliesPropagating (row : Row) : Bool :=
 @[req "SPN-5"]
 theorem staging_implies_propagating : rows.all stagingImpliesPropagating = true := by decide
 
-/-- Thirty gates, each with a row, and every number resolves. -/
+/-- Every numbered gate resolves. -/
 @[req "SPN-5"]
 theorem thirty_gates :
-    rows.length = 33 ∧ (List.range 30).all (fun i => (columns (i + 1)).isSome) = true := by decide
+    rows.length = 34 ∧ (List.range 30).all (fun i => (columns (i + 1)).isSome) = true := by decide
+
+@[req "SPN-5"]
+theorem history_capacity_stages :
+    (rows.find? (·.label == "20a")).map (fun row => (row.nonce, row.propagates, row.stages)) =
+      some (.consumed, .yes, .yes) := by decide
 
 /-- `F57`: gate 23 — "classify; hot-class only; not mixed" — refuses locally: the nonce is
 consumed, nothing propagates, nothing stages. -/

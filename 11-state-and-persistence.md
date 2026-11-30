@@ -60,7 +60,8 @@ lockdown flag on disk, no `/unseal`, and no reset.
 ## What each store holds
 
 **STO-6** Under the **sign lock** (`DOM-20`): the replay log with matching keys owned by `SPN-23`, pruned at
-commitment expiry; the coordinator nonce log with its high-water and Carrier deadlines
+commitment expiry; the coordinator nonce log with its high-water, Carrier deadlines and
+the fixed pair-id allowance
 (`SPN-11`); the pending log of hot-class Holds (`SPN-30`); the PIN attempt budget (`MAN-23`);
 the in-flight spend marker (`SPN-31`). There is no refresh log: a coin's refresh age is read from
 the chain (`SPN-46`, `ADR-0019`). The lock is a plain mutex with no fairness; `SPN-20` and
@@ -73,8 +74,49 @@ Hot-budget ledger of at most 4 096 reservations (`POL-16`); and the ingress guar
 freshness high-water, the seen envelope nonces keyed `(sender, nonce)` and retained by their own
 timestamps for 300 seconds, and the per-peer quota deques (`NCH-13`).
 
+Keep the retained Escape accounting records, selected ids, exact variants, lineage, local
+authority journal, retirement masks, pending certificate reservations and their generation
+state under the channel store lock. The independent per-node history ceilings are 4,096
+accounting records, 262,144 accounting input references, 65,536 actual transaction variant
+and lineage entries combined, 262,144 lineage edges, and 128 MiB combined for this history,
+including its bytes, indexes, selected ids, reserved exposure slots, permanent masks, pinned
+evidence and pending certificates. These are fixed ceilings separate from candidate registry
+capacity, Hot-budget reservations and `WTC-24`'s unconfirmed package bound.
+The live intent and tombstone pair ids use the nonce slot's fixed space under `SPN-11`.
+That space is outside these history ceilings. A gate 20a holder decision uses only an
+existing Escape entry or already reserved selection capacity under `DUR-10`.
+
+Reserve every future retained-history journal and tombstone slot, including maximum variant bytes, before making
+the corresponding authority possible. Reserve pending certificate bytes, durable anchor and proof
+slots, and the pinned evidence and scan buffers before starting the applicable proof or pinning any
+evidence. Charge the same sizes and visit the same slots on both PIN paths, including for a
+retirement or exposure mask that will remain clear. Exclusive use of a reusable buffer cannot be
+charged to another operation while it supplies pinned evidence. A slot cannot back two
+authorizations. `DUR-29` requires recording the "exact commitment, transaction bytes and
+non-witness txid, user-signature hash, input, sighash message, signer and signature".
+A complete exact replay reservation can be reused. No pruning, expiry, exposure or retirement may refund committed
+history capacity. Missing room refuses the applicable request or effect before unrecorded
+authority can leave. Cap each lineage proof attempt at 256 proper ancestor transactions and
+16,384 edges and each sweep attempt at 1,000,000 edge comparisons. An incomplete proof supplies
+no exclusion. A pinned proof may be stored as a self-contained immutable certificate. Losing
+optional lineage evidence only removes prospective exclusions.
+
+Reserve and visit the same addresses, with the same sizes, order, bounded backend schedule and
+allocation effects in paired runs with equal prior public and release histories and the coupled
+state and sticky horizon premises of `DUR-1`. Exposure and retirement writes under each PIN MUST
+use the same masked write and allocation schedule. `DUR-36` additionally requires equal history
+work for "equal public request and admission inputs, applicable role and registry results,
+backend inputs, external faults, and Lockdown gate results." It further specifies "The entering
+Lockdown latches MUST be equal at the compared gate, or the applicable gate verdicts along the
+compared path MUST be equal." Apply this scope to the added history work, including when the
+premises hold after the concealment horizon. The existing registry and after-window rules in
+`SPN-41` and `SPN-51` govern the whole result. These are production obligations. The
+existing abstract SILENCE and lock projections establish no timing or allocation equality for
+the new storage.
+
 **STO-8** Independently of both locks, and never taken by `/healthz`: the alert queue
-(`WTC-20`); the vault-authorized txid set (`SPN-33`); the vault-unspent cache and its anchor
+(`WTC-20`); the vault-authorized txid set (`SPN-33`), with its generation bound to the retained
+lineage at authorization and checked by `DUR-29`; the vault-unspent cache and its anchor
 (`WTC-5`); the watchtower cursor, owned by its driver task (`WTC-13`); the Lockdown latch, the
 deadline heartbeat, the generation flag and the wallet-serving flag as atomics (`API-19`).
 
@@ -138,6 +180,10 @@ can drive it deterministically and terminate it — an armed node and an idle no
 the same heartbeat bucket on the same tick (`API-20`). The fire pass stays on the runtime, its
 lock touches inside blocking sections. Each backend-reading pass runs on a blocking thread with
 a panic net that forces fail-closed Lockdown if a critical lock is poisoned.
+The fire pass also performs the bounded retained-history observations on the same schedule
+under each PIN. Run the reads before taking the release locks and compare generations at the
+existing nested release holdings (`STO-9`, `DUR-29`). Certificate and history faults do not
+gate the dedicated Lockdown tick.
 
 **STO-14** Before the drivers start the node MAY warm the vault-unspent cache synchronously with
 a cold scan, logging and continuing on failure. This is safe only because reboot-death
@@ -149,6 +195,7 @@ guarantees a fresh process holds no armed schedule that the warm could delay.
 process lifetime only; a restarted node forgets in-flight commitments, which is acceptable
 because the log provides idempotency and not signature security); partial signatures; the
 escape transaction bytes; the Armed overlay; the watchtower cursor; the attempt budget; the
-Hot-budget ledger; the channel nonce cache. A restart resets the Hold on any pending spend to
+Hot-budget ledger; the channel nonce cache; the retained accounting history, lineage, journal,
+certificate evidence, masks and faults. A restart resets the Hold on any pending spend to
 "never seen", which is the failing-safe direction; it also loses this node's holder receipts
 and its vote in any pending arm, which is why a rebooted node is counted dead and not degraded.

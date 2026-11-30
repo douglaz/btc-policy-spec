@@ -259,10 +259,13 @@ theorem ingress_accepts (g : Guard) (raw sender nonce ts : Nat)
 
 /-- `SPN-11`: "its signed wall expiry and — for a channel-mode spend only — its monotonic Carrier
 deadline `D`". -/
+@[req "SPN-11"]
 structure LogEntry where
   nonce : Nat
   expiry : Nat
   D : Option Nat := none
+  /-- The admitted nonce's pair slot. The option abstracts the presence tag and fixed payload. -/
+  pair : Option (Nat × Nat) := none
   deriving DecidableEq, Repr
 
 /-- `SPN-12`'s one log with "one shared non-decreasing high-water mark", and the sealed
@@ -732,17 +735,18 @@ ratchet (`Kernel.holderDecision_bounds_T`, `Wall.shrinkDeadline_le_max`). -/
 theorem step_keeps_read {r : Rules} (hc : r.clampOn = .priorArm) (env : Env) (w : World) (e : Event)
     (h : ReadPast w.node) : ReadPast (step r env w e).1.node := by
   obtain ⟨ha, ht⟩ := h
-  have keepRefuse : ∀ cid d E p, ReadPast (refuse r env w.node cid d E p) := fun cid d E p => by
-    refine ⟨by simpa using ha, ?_⟩
-    rw [refuse_ratchet, refuse_T]
-    exact ht
+  have keepRefuse : ∀ cid d E p capacity, ReadPast (refuse r env w.node cid d E p capacity) :=
+    fun cid d E p capacity => by
+      refine ⟨by simpa using ha, ?_⟩
+      rw [refuse_ratchet, refuse_T]
+      exact ht
   cases e with
-  | refuse cid d E p code => exact keepRefuse cid d E p
+  | refuse cid d E p code => exact keepRefuse cid d E p (code == .HISTORY_CAPACITY)
   | accept cid d E sp es =>
     show ReadPast (accept r env w.node cid d E sp es)
     unfold accept
     split
-    · exact keepRefuse _ _ _ _
+    · exact keepRefuse _ _ _ _ false
     · split
       · exact ⟨ha, ht⟩
       · refine ⟨ha, ?_⟩

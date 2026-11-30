@@ -64,8 +64,8 @@ is the check over the optional ladder, with `DUR-26`'s bump target and `needed`,
 its verdict is this module's (`Ladder.verdict_one_rung`). A resident txid outside the ladder in the batched read: the read
 here is a lookup per rung and cannot return one. `DUR-25`'s re-evaluation at the exact finalized vsize
 stays at assembly, where `Sweep.check` reads coverage and ancestry again; the fee floor is not read there.
-The legacy length and each outpoint's value are per-txid model parameters, as in `Sweep.Book`. `DUR-22`'s
-"Empty is an error" is read as a zero protected value. -/
+The legacy length and each outpoint's value are per-txid model parameters, as in `Sweep.Book`.
+The historical check reads a zero protected value as an empty environment. -/
 
 namespace BtcPolicy.PreRelease
 open BtcPolicy.Clocks BtcPolicy.Kernel BtcPolicy.Sweep
@@ -157,8 +157,8 @@ def attempt (cfg : Cfg) (A : List Nat) (n : Node) (b : Backend) (c : Cand) : Att
     vsize := vs, fee := f, covered := cv, rung := selectOne (f && cv),
     ancestry := ancestryOk cfg.sweep A b c }
 
-/-- `DUR-21`'s order: the ladder exists; the environment is computed, and "Empty is an error"
-(`DUR-22`); the vsize is positive; the rung is selected among the admissible; its ancestry is
+/-- The historical check's order: the ladder exists; the environment is computed and must have
+positive protected value; the vsize is positive; the rung is selected among the admissible; its ancestry is
 validated; and only then is it released. -/
 @[req "DUR-21"]
 def Attempt.verdict (a : Attempt) : Verdict :=
@@ -641,7 +641,7 @@ theorem fire_world (r : Rules) (st : State) (i : Nat) (env : Env) :
       (step r env (st.fed.worlds i) .firePass).1 := by
   simp [Sweep.apply, Federation.apply, advance]
 
-/-- `DUR-21`: "MUST release nothing of it and burn none of its rungs if any step fails". At an admitted
+/-- `DUR-21`: "MUST release nothing of it and advance no release bookkeeping if any step fails". At an admitted
 fire pass, an Escape-role candidate whose verdict does not release stays in the registry as it was, its
 release cursor included, and every row the pass adds is another candidate's. -/
 @[req "DUR-21"]

@@ -64,7 +64,8 @@ propagating.
 | 17 | spend and Escape PSBTs decode | HTTP 400 | `consumed` | `no` | `no` |
 | 18 | ladder has at most 3 rungs, then each rung decodes | `PSBT_INCONSISTENT` / `escape:bump_ladder`; HTTP 400 | `consumed` | `no` | `no` |
 | 19 | idempotent replay of an earlier ACCEPTED verdict (`SPN-23`) | returns it, re-stages |  | `yes` | `yes` |
-| 20 | idempotent replay of an earlier REFUSED verdict | returns it |  | `no` | `no` |
+| 20 | replay of an earlier Spend refusal with an exact retained binding for the incoming Escape (`SPN-23`) | returns it |  | `no` | `no` |
+| 20a | reserve the incoming Escape binding for a matched Spend refusal or complete history for fresh evaluation. On exhaustion, bind the canonical pair in the admitted nonce slot | `HISTORY_CAPACITY` / `retained_history_capacity` | `consumed` | `yes` | `yes` |
 | 21 | prevout fetch succeeded (node-local backend failure) | the fail-closed refusal | `consumed` | `yes` | `yes` |
 | 22 | verify the spend (`SPN-26`) | policy codes | `consumed` | only `HOT_BUDGET_EXCEEDED` | `same` |
 | 23 | classify; hot-class only; not mixed (`CHN-30`, `CHN-32`) | `PSBT_INCONSISTENT` / `transaction_class` | `consumed` | `no` | `no` |
@@ -122,6 +123,11 @@ and channel-less spends carry no `D`. An entry is **live** while `expiry > effec
 is bounded at **4 096** live entries and nonces of **1 to 64 bytes** of any encoding; the
 operator program draws 32 random bytes and sends them as 64 lowercase hex characters
 (`OPR-47`).
+Each admitted nonce MUST include fixed space for two commitment ids and a presence tag,
+charged when the nonce is consumed and retained until ordinary nonce pruning removes the
+record (`NCH-40`).
+Reserve the same space under either PIN. Gate 8's nonce ceiling is the only bound on this
+space. Retained-history capacity cannot refuse the reservation for these fields.
 
 **SPN-12** One nonce log MUST serve Spend, Refresh and Clawback alike, with one shared non-decreasing
 high-water mark. Refresh entries are wall-only, so an accepted transition that prunes a Refresh
@@ -206,14 +212,43 @@ even though an earlier request was accepted.
 ## Commitments and idempotency
 
 **SPN-23** After all preceding admission, PIN and post-preflight clock gates pass, the node MUST
-compute the spend's and the Escape's commitments (`CHN-24`) and answer idempotently: a request
+check for retained keys through an exact pre-computation index over the decoded bytes and
+commitment context (vault, expiry and policy version). The index supplies the stored commitment
+ids to the primary commitment lookup (`CHN-27`); a hash alone or a similar request MUST NOT
+supply a hit. Answer idempotently: a request
 whose acceptance key — the spend commitment and bytes, the Escape commitment and bytes, and every
 rung — matches an acceptance key the replay log retains for that commitment (`SPN-24`) returns
 the commitment's first `Accepted` on this node verbatim, re-applies its schedule, records its own intent (`DUR-4`), and re-stages; a spend whose commitment AND exact
 base64-decoded PSBT bytes match an earlier recorded spend-evaluation refusal returns that refusal,
-including its `API-25` fault member verbatim, and does NOT stage. A request that matches neither a retained acceptance key nor a recorded
-refusal MUST undergo fresh evaluation, even when only its PSBT bytes differ and the commitment is
-unchanged. Refusal matching excludes the PIN and coordinator nonce. **Idempotency before cache**
+including its `API-25` fault member verbatim, and does NOT stage the matched refusal.
+Gate 20 returns a cached refusal directly only when the incoming Escape has an exact retained
+binding. That replay reuses its complete commitment bindings.
+When the incoming Escape lacks an exact retained binding, including when its bytes differ,
+gate 20a MUST first reserve the unresolved selection binding for the incoming Escape,
+then compute its commitment and bind the new intent to the actual
+Spend/Escape pair under the original matched Spend refusal. Retain that exact bytes-and-context
+binding there so a subsequent exact match reuses the pair and the recorded refusal at gate 20.
+It MUST neither use the earlier
+Escape's id for the changed bytes nor bypass the incoming request's arm hook.
+If that reservation fails, the gate 20a outcome below applies.
+A request that matches neither a retained acceptance key nor a recorded refusal MUST take
+gate 20a and then undergo fresh evaluation, even when only its PSBT bytes differ and the
+commitment is unchanged. For fresh evaluation, gate 20a MUST reserve the selected-id
+slot and space for complete history, including all applicable variant, lineage, journal and
+retirement obligations, before fresh evaluation. Reserve the decoded spend, Escape and every rung
+together, including the spend's own journal and lineage obligations.
+
+**Binding despite history refusal.** If either Spend reservation at gate 20a fails, the node MUST
+compute the canonical spend and Escape commitment ids from the incoming decoded pair
+(`CHN-24`–`CHN-27`). An exact index hit may supply its matching id. Store both in the already
+reserved nonce space (`SPN-11`) before staging. With the nonce consumed, stage and propagate
+the bound refused intent, release its in-flight marker and return `HISTORY_CAPACITY`. The ids grant no replay,
+registration, opening or signature authority. Leave existing history and reservations untouched
+and create no replay entry. Perform the same reservation attempt, lookup or computation,
+writes and refusal work under either PIN. The arm hook and subsequent holder decision remain
+in force, including `DUR-10`'s “only when its Escape entry already exists or has a reserved
+selection slot”. Refusal matching excludes the PIN and coordinator nonce.
+**Idempotency before cache**
 for the PIN: because the arm hook runs at gate 12, a duress resubmission of a previously
 normal-accepted commitment under a fresh nonce still records a duress intent before the cached
 verdict is returned. Conversely, a resubmission whose pair is named by a duress intent or its
@@ -225,6 +260,14 @@ request's".
 
 The singleton claw-back matching rule is owned by `SPN-50`; accepting a SpendRequest creates no
 claw-back acceptance key.
+
+Formal scope: `BtcPolicy.RetainedRelease.spendAdmission` compares supplied exact keys and
+`BtcPolicy.RetainedRelease.SpendAdmission.stageCapacity` projects the refusal after earlier
+admission, with the ingress sample and canonical ids supplied.
+`BtcPolicy.Exhibits.EscapeAccounting.history_capacity_mark_freezes_at_exact_normal_replay`
+checks a resident pair, a capacity refusal, and a timely exact normal replay through the latter's
+holder decision. It checks the inherited freeze and absence of a new Hot share in that trace.
+Nonce byte allocation, canonical decoding, lock timings and real delivery are conformance duties.
 
 Here, "answer idempotently" specifies the retained-key replay behavior above. A fresh
 evaluation's response is selected by `SPN-34` and can differ from its later retained-key replay.
@@ -255,6 +298,9 @@ require the PSBT's `witness_utxo` script and value to equal the chain's; a diffe
 unconfirmed is tolerated here — it is the vault-authorized-unconfirmed case, and its
 admissibility is decided at fire time (`DUR-22`). The fault-list rule is `API-25`'s
 "Confirmed prevout script/value mismatches" row; absent and unconfirmed prevouts do not enter it.
+For automatic Escape authorization, `DUR-22` requires "Every target input MUST have an
+independently grounded value equal to its signed claim, including an unconfirmed input."
+This is a fire-time environment check and preserves the ingress fault-list boundary.
 
 **SPN-26** Verifying the spend MUST run, in order: the user signature on every input
 (`CHN-12`); the prevout comparison (`SPN-25`); policy evaluation (`POL-6`). Then classification
@@ -332,7 +378,8 @@ consume an input the mandatory Escape needs.
 
 ## Signing and registration
 
-**SPN-32** The node MUST sign the spend, the Escape and every rung at ingress, pin-independently,
+**SPN-32** After reserving the applicable retained history, the node MUST sign the spend, the
+Escape and every rung at ingress, pin-independently,
 with `SIGHASH_ALL` (`CHN-11`), and MUST transmit none of those partials in the response or to
 any peer at this point. It then stages the Carrier — pushes the request to the outbox and counts
 itself as a holder — and registers the spend and Escape as one **pair** in the candidate registry
@@ -363,13 +410,21 @@ own `fire_at`. `DUR-20` says "every hot acceptance and every holder decision MUS
 every selected entry and write its window … under BOTH PINs and whether or not `T` actually moved".
 Staging on registration refusal remains governed by `SPN-5`, row 29 (Staging: "yes").
 
-No live candidate is ever evicted for capacity:
+Successful atomic registration also installs the Escape's checked material record with its
+accounting input references and all authorized variants under the reserved history. The spend's
+authority rows bind to the spend commitment. The Escape's and its rungs' rows bind to the Escape
+commitment. Previously retained records, aliases and retirement masks MUST survive a compatible
+repeat or a fresh resident birth. A failed registration supplies no new checked material. No
+live candidate is ever evicted for capacity:
 the whole reservation — current bytes plus the maximum partial-signature growth over every rung,
 input and member — is charged at registration.
 
 **SPN-33** On acceptance the node MUST add the spend's, the Escape's and every rung's txid to its
 **vault-authorized set**, which the watchtower recognises (`WTC-18`) and which qualifies
-unconfirmed parents at fire time (`DUR-22`). When any transaction settles — seen in the mempool
+unconfirmed parents at fire time (`DUR-22`). Record the exact transactions and the provenance of
+the local authorization in the retained lineage at the same step. Authorization-set membership
+alone supplies neither ground truth for a claimed value nor a complete ancestor path. When any
+transaction settles — seen in the mempool
 or confirmed, including a confirmed armed Escape — the node MUST remove from the pending log the
 settled id, its paired sibling, and every other hot candidate that shares an input with it,
 whether or not the registry still holds it, and mark the resident input-conflicting candidates
@@ -377,10 +432,9 @@ whether or not the registry still holds it, and mark the resident input-conflict
 removal from the registry, and a terminal candidate stays resident until `SPN-41`'s pruning
 collects it or `NCH-24`'s lookup evicts it, as either would any other candidate, and is never due
 (`SPN-38`), so a hot spend a claw-back has defeated is not finalized once its Hold has matured even
-if the claw-back is later evicted. That pruning includes the removal on an armed node: `SPN-41` says
-"On a node whose `active` bit (`DUR-10`) is set, the registry MUST remove every selected Escape, its
-entry's duress bit set or clear, together with its pair … once effective time is strictly past `T +
-combine_slack_secs`". The pending-log removal reads the entry
+if the claw-back is later evicted. That pruning includes `SPN-41`'s armed removal "on the first
+prune pass at effective time strictly past `T + combine_slack_secs`, even with the Lockdown latch
+clear". The pending-log removal reads the entry
 alone, its own id, its sibling's and its inputs, so it reaches, by any of the three, an entry whose
 candidate has already left the registry by either route; the terminal mark is the registry's and
 reaches resident candidates only. Reservation refunds follow `POL-18`: "invalidated by a
@@ -604,15 +658,23 @@ unchanged. The cap MUST be anchored on `F` and never on `release_floor`: with th
 an inadmissible low rung, a cap measured from the cursor can fall below `F` on every pass, and the
 candidate then never releases anything at all. This is a per-candidate batch bound; peer admission
 remains subject to the shared quota (`NCH-15`). The release time MUST be sampled after the guard
-is acquired. Only a pass that released at least one rung MUST set `release_floor = U + 1`;
+is acquired. The node MUST reserve and mark every authorized local partial in the interval
+through `DUR-29` before queuing it. Only a pass that released at least one rung MUST set
+`release_floor = U + 1`;
 `last_rung_index + 1` denotes exhaustion. The cursor records that a rung has been queued for
 transport, not that a peer received it: rungs already queued keep their own retry schedules
 (`NCH-8`) and MUST NOT be re-queued merely to reconstruct the prefix, since `NCH-15` charges a
 duplicate envelope even though `NCH-25` makes a duplicate partial an idempotent `ACCEPTED`.
-Over a common ladder, `a` does not move over the candidate's life: `DUR-25` requires
-"Admissibility before release MUST be evaluated at each rung's **maximum** finalized
-vsize" and coverage bounds only the top of the admissible interval.
-With that common-ladder premise, every honest node's cumulative prefix begins at the same rung.
+Dispatch of that queue entry follows `DUR-29`'s exact recorded-row and queue binding.
+After actual candidate removal and fresh registration, the new candidate's own release state
+and window govern its first queue. It still needs the applicable current permit and exact
+reserved row. The earlier journal authority stays recorded. Any earlier queue entry keeps
+its original binding and schedule.
+For a common exact ladder the minimum fee fixes the same lower fee-admissible rung:
+`DUR-25` requires “Admissibility before release MUST be evaluated at each rung's **maximum**
+finalized vsize”. Coverage can cap the interval or leave it empty. A shared fee bound therefore
+does not supply the same admissible start `a` at each node. The prefix convergence argument
+requires a common admissible start and enough compatible releases within the window.
 Partial exchange also requires compatible user-signature hashes: `NCH-24` requires that "the
 rung is found by txid" and "the user-signature hash matches". Local cursor progress establishes
 neither ladder agreement nor delivery; the per-node split and admissible-base fallback are
@@ -640,10 +702,12 @@ caps agree, because the budget from the cursor reaches past `a` (`F51`).
 <!-- /formal -->
 
 **SPN-39** On every fire pass, for each due candidate, the node MUST: settle it if the network
-already shows it (in mempool or confirmed) rather than re-sending; otherwise finalize on a clone
-at the highest rung at or below the latch that carries at least `t` distinct valid partials on
-every input, walking downward; assemble the package (`WTC-24`); test it for mempool acceptance;
-re-check the slot, the freeze and the window under the store lock as the linearization point
+already shows it (in mempool or confirmed) rather than re-sending; otherwise finalize on a clone.
+For automatic Escape finalization, walk down from the latch using `DUR-28`'s "highest rung at or
+below the latch with `≥ t` distinct eligible signers on every input". For other candidates,
+finalization requires at least `t` distinct valid partials on every input. Assemble the package
+(`WTC-24`) and test it for mempool acceptance. Re-check the slot, the freeze and the window under
+the store lock as the linearization point
 between arming and sending; then broadcast. The window re-checked there is the one `SPN-38`
 defines. With it the send re-checks a hot candidate's HotClock check, which `SPN-38` states as
 "`now_mono − reserved_at ≥ hold_secs`", so the fire pass, the package test and the send read one
@@ -662,14 +726,16 @@ formal scope of `DUR-31` records how far each layer reads it.
 
 **SPN-41** The registry MUST prune every candidate whose `expiry < now` on each pass, EXCEPT a
 non-broadcast Escape whose fire window has not closed and its paired spend — the exemption is
-granted to the normal PIN's inert slot too, so probing `CANDIDATE_CAPACITY` before `T` reveals
-nothing. On a node whose `active` bit (`DUR-10`) is set, the registry MUST remove every selected
-Escape, its entry's duress bit set or clear, together with its pair, the spend registered as its
-sibling (`SPN-32`, `SPN-36`), regardless of their own expiries, once effective time is strictly
-past `T + combine_slack_secs`; at equality the window is still open and the removal removes
-nothing. Once that removal has taken a selected pair, a re-signed request matching neither a retained
-acceptance key nor a recorded refusal undergoes fresh evaluation (`SPN-23`) if Lockdown has not
-yet landed. It can be refused; if accepted, its response is selected by `SPN-34`, and a later
+granted to the normal PIN's inert slot too. Here `now` is effective time. Apply the same test to
+frozen and ordinary Hot candidates. On a node whose `active` bit (`DUR-10`) is set, the registry
+MUST remove every selected Escape, its entry's duress bit set or clear, together with its pair,
+the spend registered as its sibling (`SPN-32`, `SPN-36`), regardless of their own expiries, on the
+first prune pass at effective time strictly past `T + combine_slack_secs`, even with the
+Lockdown latch clear.
+At equality the special removal is inapplicable. Once that removal has taken a selected pair,
+a re-signed request matching neither a retained acceptance key nor a recorded refusal undergoes
+fresh evaluation (`SPN-23`) if Lockdown has not yet landed. It can be refused; if accepted,
+its response is selected by `SPN-34`, and a later
 retained-key replay follows `SPN-23`. The formal model's re-signed request can be refused or
 accepted with its own `first_seen` and `remaining_secs` in the duress-PIN run where the normal-PIN
 run answers with the first acceptance's instants
@@ -703,6 +769,16 @@ now)`, read at `DUR-7`'s time ratchet".
 that spend to its fire time on an unarmed node,
 `BtcPolicy.Exhibits.TwoRun.armed_removal_keeps_pending` runs the removal and the entry it leaves,
 and `BtcPolicy.Exhibits.TwoRun.settlement_clears_removed_pending` the settlement that clears it.
+When the pass collects a candidate, `POL-21` requires that "a candidate's terminal removal and
+the refund it makes due are one atomic step". If an armed pair leaves while its signed expiry
+is still live on the raw wall sample, the charge stands pending refund under `POL-18`, which
+requires that it be "unexposed, its signed expiry has strictly passed on the wall sample
+`POL-19`'s expiry disjunct reads, and its candidate is no longer resident".
+`BtcPolicy.Exhibits.EscapeAccounting.fresh_clawback_prunes_selected_pair_before_verification`
+starts from a registered pair selected by a holder decision, with its charge unexposed and
+the latch clear. It checks retention at the window close, joint removal with the charge
+still held just past close, and joint removal with the refund when the first collecting
+prune is delayed past raw expiry. The pending entry follows its own expiry.
 The last authorized second is `now == expiry`; `expiry < now`
 is expired at lookup as well as at prune. A spend the exemption keeps resident past its expiry
 is not refunded while it is resident (`POL-18`: "never while the candidate is resident"), though
@@ -728,9 +804,25 @@ confirmed; that is the replacement case, and the node MUST apply `WTC-25`'s test
 the resident is a vault-authorized refresh over exactly these ordered outpoints — or refuse
 `UNKNOWN_INPUT` / `replacement_inputs` (`API-14`). The list is owned by `API-25`'s
 "Inputs failing the replacement test" row, with `tx = refresh`. Then,
-under the lock again, Lockdown, the two expiry predicates, decode, idempotent replay, pruning,
+under the lock again, Lockdown, the two expiry predicates, decode, idempotent replay, reservation
+of retained history on a miss, pruning,
 verification, class, subordination, interval (a comparison of the values already fetched),
 feerate, signing, registration, and the response.
+
+A fresh evaluation MUST reserve its applicable history before computing a fresh commitment or
+signing. The exact replay index in `SPN-23` uses the refresh role and its singleton bytes here.
+`HISTORY_CAPACITY` consumes the admitted nonce, propagates without staging and is never cached.
+
+On a fresh miss, run the `SPN-41` prune before verification. It says "Apply the same test to
+frozen and ordinary Hot candidates". The cleanup persists if verification or registration
+refuses. `POL-21` requires that "a candidate's terminal removal and the refund it makes due are
+one atomic step".
+`BtcPolicy.RetainedRelease.pruneFreshMiss` takes a state after the preceding gates and uses the
+same transition as periodic prune. The retained claw-back handler applies it directly.
+`BtcPolicy.Exhibits.EscapeAccounting.frozen_and_ordinary_cleanup_agree_before_T` compares
+these paths with both latches clear, the old spend's unexposed charge still live on the
+HotClock and the old pair outside the expiry exemption. It checks equal remaining registry
+ids and charges and equal acceptance of the next Hot pair in that trace.
 
 A refresh has no gate table of its own, so `SPN-19`'s classes are assigned here rather than left
 to be inferred. `SPN-19` states the rule: "**node-local refusals propagate; federation-uniform
@@ -832,7 +924,8 @@ response is `Accepted` with `remaining_secs = 0`.
 
 **SPN-49** A refresh MUST NOT touch the PIN attempt budget, MUST NOT record a duress intent, and
 MUST NOT change the Armed overlay. There is no duress-versus-normal decision on a refresh, so it
-cannot be used as a duress probe.
+cannot be used as a duress probe. Retained-history reservation and journal work MUST preserve
+that boundary for both pin-less roles (`DUR-29`, `DUR-36`).
 
 ## The claw-back path
 
@@ -843,10 +936,14 @@ coordinator authentication, nonce length, freshness, replay and capacity as `SPN
 the in-flight marker of `SPN-31`, claimed exactly as a spend claims it, so that `SPN-45` holds
 a refresh off the claw-back's inputs for the length of its preflight; outside the lock, one
 batched prevout fetch, with `SPN-25`'s tolerance of an absent or unconfirmed prevout; under
-the lock, Lockdown, the two expiry predicates, decode, idempotent replay, pruning, verification
+the lock, Lockdown, the two expiry predicates, decode, idempotent replay, retained-history
+reservation on a miss, pruning, verification
 as a spend (`SPN-26`, whose `POL-6` pass is the claw-back's only fee bound, `POL-12`), class —
 escape-class per `CHN-35`, with its no-change, `nSequence` and `nLockTime` rules, refused
 `PSBT_INCONSISTENT` / `transaction_class` otherwise — signing, registration, and the response.
+`SPN-43` says "On a fresh miss, run the `SPN-41` prune before verification".
+On that miss path, verification and registration use the registry after pruning, which persists
+if verification or registration refuses.
 It carries NONE of refresh's four guards, and each omission is deliberate: not `SPN-45`'s
 subordination, because a claw-back exists to spend a pending spend's inputs before that spend
 fires (`OPS-19`), and one that spends the armed Escape's inputs pays the same wallet, so it is
@@ -861,7 +958,12 @@ owned by `API-25`'s "Inputs failing the replacement test" row and `tx = clawback
 `SPN-24` states: "confirmed-prevout and replacement-test refusals MUST NOT be cached as pure
 policy refusals merely because their codes overlap"; this test depends on this node's mempool.
 Every refusal a claw-back can receive is federation-uniform or node-local exactly as the same refusal is on a spend (`SPN-19`); none stages, since a claw-back records no
-arm intent.
+arm intent. A new claw-back MUST reserve the same applicable history as an otherwise identical
+request on an armed or idle node, before fresh commitment computation. `HISTORY_CAPACITY`
+propagates without staging and is never cached. Keep the admitted nonce consumed and release the
+in-flight marker on this refusal. The retained index follows `SPN-23`'s exact comparison with
+the claw-back role, its singleton bytes and its commitment context. A hit supplies the stored
+commitment id before any fresh computation and reuses its complete replay reservation.
 
 For a claw-back, the acceptance key MUST be the request role `clawback`, its commitment id, and its
 exact base64-decoded PSBT bytes, excluding the coordinator nonce and coordinator signature. A
@@ -887,7 +989,8 @@ like a spend, answered `Accepted` with `remaining_secs = 0`. `SPN-49` applies to
 word: no PIN attempt budget, no duress intent, no change to the Armed overlay, so it cannot be a
 duress probe. An armed node signs a claw-back exactly as an idle one does, because `DUR-11`
 freezes hot-class candidates only (`DUR-36`); a locked-down node refuses it with everything
-else (`DUR-7`).
+else (`DUR-7`). Release records every alias under `DUR-29` and updates matching retained
+accounting under `DUR-36` before egress.
 
 At registration, under the store lock, if the claw-back's commitment id belongs to any resident
 member of a Spend/Escape pair, the node MUST refuse `PSBT_INCONSISTENT` / `candidate_identity`, with

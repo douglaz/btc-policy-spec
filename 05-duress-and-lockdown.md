@@ -130,8 +130,10 @@ SpendRequest under either PIN, keyed by the Carrier identity, holding: the set o
 until staged), whether it is ready to propagate, whether its owner is still ruling, its duress bit
 (monotonic OR with the constant-time-selected verdict), `first_seen`, its signed expiry `E` and
 its monotonic deadline `D` (`NCH-33`), and whether it is committed and locally accepted. The intent
-also holds its two commitment ids once `SPN-23` has computed them; an intent refused before then
-names no pair. The intent write MUST run before the PIN attempt budget is charged, so a
+also holds its two commitment ids once `SPN-23` has computed or exactly matched them, using
+`SPN-11`'s “fixed space for two commitment ids and a presence tag”. Gate 20a uses
+`SPN-23`'s “stage and propagate the bound refused intent”. An intent refused before then names no
+pair. The intent write MUST run before the PIN attempt budget is charged, so a
 locked-out node records a valid duress intent; the duress bit MUST be set for a refused-but-staged
 duress request just as for an accepted one. **Ingress never arms.** The cover overlay of `DUR-10` is rewritten under both
 PINs with `arm = false`.
@@ -147,10 +149,12 @@ under both PINs. An unbound intent uses only its own duress bit; absent bindings
 unbound intents. Apply this same bit to `sweep_active`, the selected Escape insertion and the
 hot-candidate freeze. Only for a Carrier this node accepted, or replayed as accepted under
 `SPN-23`, set `holder_quorum_reached` on both members of its pair, which opens their release
-gate; if the intent names a pair, add that pair's Escape to `selected_escapes` with the pair's
-duress bit (`DUR-10`); then retire the Carrier (`NCH-40`). A refused Carrier MUST NOT open any
-candidate. Its holder decision MUST still perform the arm write, the scan over every hot
-candidate, and the applicable set and window work under both PINs. A normal holder decision
+gate. Apply `DUR-10`'s Escape selection with the pair duress bit, then retire the Carrier
+(`NCH-40`). A refused Carrier MUST NOT open any candidate. A gate 20a refusal binds under
+`SPN-23`'s “Binding despite history refusal” rule. Its bound spend id participates in the same
+pair duress bit even if its own holder decision has yet to run. Its decision MUST perform the
+arm write, scan every Hot candidate, and do the applicable set and window work under both PINs.
+A normal holder decision
 performs the identical scan, overlay write, applicable set insertion and window refresh as its
 duress twin with the same local acceptance and pair-binding outcome. The result separates
 `committed` (pin-uniform, the only thing production may consume) from `armed` (duress-only, never
@@ -207,7 +211,9 @@ release nothing" in force. It is not runtime conformance or a guarantee that a s
 confirms (`ADR-0023`).
 
 **DUR-8** **The release gate.** No partial signature MAY leave a node before its candidate's
-authorized fire event, and the gate is the sole egress. Every check that can block arming also
+authorized fire event. This gate is the sole authority to export a new partial. `DUR-29` binds
+each actual input, rung and alias to its reserved record before queueing or export, and governs
+transport of already-authorized rows. Every check that can block arming also
 blocks signing at ingress, and a hot partial is released only when the node is NOT armed, with
 the freeze bit set over every hot candidate under the same store lock that would release. So an
 armed honest node releases no new coerced hot partial. Whether the target transaction can still
@@ -294,12 +300,23 @@ observable as due-but-unfrozen.
 **DUR-10** The **Armed overlay** holds: `active`, the deadline `fire_at` (`T`), `sweep_active`,
 the set `selected_escapes` of Escape commitment ids, and `combine_slack_secs`. `active` has
 exactly one writer — the holder decision with `arm = true` — and once set it is never cleared.
-**Every** holder decision whose intent names a pair adds that pair's Escape id to
+Subject to the gate 20a exception below, every holder decision whose intent names a pair adds
+that pair's Escape id to
 `selected_escapes` together with the pair duress bit (`DUR-5`), under either PIN, in identical
-work; nothing is chosen over anything else and nothing is ever displaced (`ADR-0020`). An intent
+work. For a gate 20a refusal, set the selection only when its Escape entry already exists or
+has a reserved selection slot. Under both PINs perform the same slot check and the same update
+for the same slot state. This decision MUST NOT allocate new retained-history capacity. A
+refused request at exhaustion can therefore leave an Escape with no reserved slot unselected.
+The spend mark, freeze, deadline and existing window refresh still apply.
+Selection keeps every admitted id. The release enumeration uses resident Escape-role
+candidates, and accounting uses the separate retained records of `DUR-22`. At the first local
+authorization of an automatic Escape partial, the node MUST fix its accounting cohort to the
+selected Escapes with complete checked material records at that instant. Selection of an id from
+a refused intent, by itself, supplies no accounting record. A record materialized later MUST enter
+retained accounting under `DUR-22`, with first-cohort membership fixed. An intent
 refused before commitment computation has no Escape id to insert; that absence MUST NOT suppress its duress arm,
 hot-candidate freeze, deadline computation or the refresh of existing selected windows. A
-refused intent with computed ids MUST perform the same insertion without opening any candidate
+refused intent with computed ids MUST perform the applicable insertion without opening any candidate
 (`DUR-5`: "A refused Carrier MUST NOT open any candidate"). Entries are keyed by Escape commitment
 id alone; when two Carriers name the same Escape, the entry's duress bit becomes the OR of its
 old value and the newly inserted pair bit, so a normal-PIN replay can never clear a duress authorization,
@@ -309,7 +326,7 @@ the whole node by a holder decision with `arm = true`. It cannot by itself disti
 pair from an unrelated unmarked pair. An entry whose duress bit remains clear therefore sits in
 the set present and never released. A normal-PIN holder decision can insert a set bit through
 `DUR-5`'s "pair duress bit", inherited over the "same **spend commitment**", into the Escape id
-named by its own intent. This insertion also applies when that intent connects the spend of one
+named by its own intent. Subject to the gate 20a exception, this insertion also applies when that intent connects the spend of one
 registered pair to the already-open Escape of another and registration is refused; the stored
 pair identities do not isolate selection. `DUR-5`'s "A refused Carrier MUST NOT open any
 candidate" preserves the existing opening bits. Node-wide `sweep_active` alone grants no
@@ -331,13 +348,16 @@ re-authorized on its own (`DUR-20`–`DUR-31`): a node releases its partial on e
 fire-time checks pass. Nodes therefore need not agree on which Escape fires and
 are not asked to. Several distinct duress Carriers — a retry after a timeout, a re-composed
 spend — each carry their own Escape and reach nodes in different orders, and with a single
-selector honest nodes could split 2/2/1 on 3-of-5 so that nothing reached `t`. With every
-confirmed Escape selected, whichever one `t` nodes happened to see completes. This grants nothing
-new: `CHN-14` requires an Escape to "pay every destination output to the escape descriptor".
-The confirmation bound is `DUR-28`'s: "Of the Escapes one honest node had selected when it first
-released, at most one can confirm". This is not federation-wide uniqueness: `DUR-28` retains
-"across subsets of nodes that selected different Escapes, or for an Escape selected after that
-release, two can confirm". Choosing which one confirms is inside the powers `SEC-21` already
+selector honest nodes could split 2/2/1 on 3-of-5 so that nothing reached `t`. Selecting eligible
+holder-confirmed Escapes gives each one an opportunity to finalize if it reaches `DUR-28`'s
+"`≥ t` distinct eligible signers on every input" and passes its own gates. `DUR-29` says
+"The finalized rung MUST pass package assembly and the backend's mempool-acceptance test".
+`CHN-14` requires an Escape to "pay every destination output to the escape descriptor".
+`DUR-28` limits authority from this node in its first-authorization cohort: "One honest node MUST
+NOT give automatic Escape partial authority to two distinct co-confirmable transactions in its
+fixed first-authorization cohort". The same clause says "Two transactions can confirm through
+those routes" after naming late records, other nodes' signatures and ordinary claw-back
+authority. Choosing which one confirms is inside the powers `SEC-21` already
 grants a post-wrench coordinator, which can "censor, selectively deliver". Selecting among distinct
 Escapes through request delivery is separate from removing rungs of one Escape. `SEC-21` bounds stripping:
 "Stripping uniformly or differently per node only downgrades the `T`-time sweep, at worst to the
@@ -366,10 +386,11 @@ its `fire_at` under the normal PIN. This second exhibit uses `BtcPolicy.Kernel.c
 with Hold 300, and `BtcPolicy.Exhibits.TwoRun.tblN` on
 `BtcPolicy.Exhibits.TwoRun.crossedPaymentTrace`, in one run.
 
-**DUR-11** The freeze applies to every candidate with `hot = true`, existing and future, at once:
-a frozen candidate is never due, never released, never finalized, and is refused at the
-broadcast authorization even after mempool acceptance passed. Refreshes, claw-backs and Escape
-candidates are unaffected. The Hot-budget ledger is not touched by the freeze (`POL-21`).
+**DUR-11** The freeze applies to every candidate with `hot = true`, existing and future, at once.
+A frozen candidate is never due, cannot authorize a new partial or finalize, and is refused at
+the broadcast authorization even after mempool acceptance passed. `DUR-29` governs transport
+of previously authorized rows. Refreshes, claw-backs and Escape candidates are unaffected.
+The Hot-budget ledger is not touched by the freeze (`POL-21`).
 
 `BtcPolicy.Kernel.no_hot_broadcast_while_armed` proves that, for every reachable world whose
 entering node is armed, every environment and candidate id, every send effect broadcasts the
@@ -378,21 +399,62 @@ transaction of a resident non-hot candidate with that id. Its only rule-field hy
 `BtcPolicy.Exhibits.ReleaseKernel.armed_escape_can_broadcast` supplies a reachable armed
 Escape send with a broadcast effect.
 
-**DUR-36** An armed node MUST sign a claw-back exactly as an idle node does (`SPN-50`,
-`SPN-51`): the freeze of `DUR-11` reaches hot-class candidates only, a claw-back records no
-intent and reads no arm state, and the work is identical under both PINs and both states, so
-the claw-back is neither a duress probe nor an armed-state oracle. A claw-back that spends the
-armed Escape's inputs during `[arm, T]` pays the same escape descriptor (`CHN-14`, `CHN-35`), so
-it is the sweep firing early: if it is still mempool-resident or confirmed when the Escape is
-evaluated, the Escape releases nothing, failing no later than `DUR-21`'s ancestry step
-(`WTC-24`) and never at coverage, since `DUR-22` restores a selected Escape's inputs; accepting
-or signing the claw-back alone settles nothing, and one evicted before `T` leaves the Escape
-admissible. After Lockdown a claw-back is refused with every other request
-(`DUR-7`). "Sweep these coins now and lock down at `T`" is no longer one request: an Operator
+**DUR-36** An armed node MUST sign a claw-back under the same applicable role and registry
+rules as an idle node (`SPN-50`, `SPN-51`). The freeze of `DUR-11` reaches hot-class candidates
+only. A claw-back records no intent and reads no arm state. Compare runs with equal public request and admission inputs,
+applicable role and registry results, backend inputs, external faults, and Lockdown gate
+results. The entering Lockdown latches MUST be equal at the compared gate, or the applicable
+gate verdicts along the compared path MUST be equal. At the existing ingress Lockdown gate
+(`SPN-50`), a latched node refuses a new request before its new history work. Under these
+premises the added history path MUST take equal reservation and capacity
+work, alias lookups, ordered visits, write addresses and sizes, allocation and authority
+recording under both PINs and both arm states. Differences in arm, exposure or retirement
+bits MUST NOT change that path's capacity or authorization verdict or ordered work. Masked
+writes MUST take the same work irrespective of whether an envelope was retired or already exposed. A matching
+claw-back records its authority and restores the record to counting before egress, keeping the
+permanent mask on subsequent automatic Escape authorization (`DUR-22`). The ordinary claw-back
+uses its pin-less ingress rules and `CHN-35`'s fee "bounded by `POL-12` and by nothing tighter".
+A resident or confirmed claw-back spending the Escape's inputs conflicts with that Escape.
+An evicted claw-back no longer supplies that residency evidence, but recorded authority and
+the applicable retained floor persist. `DUR-7` says "Lockdown blocks NEW signing".
+A claw-back already signed before the latch can first queue in its original fire window
+under `SPN-38` and the ordinary release and authority checks below.
+"Sweep these coins now and lock down at `T`" is no longer one request: an Operator
 who wants both claws back everything, after which Lockdown guards nothing, or submits a hot
-spend under the duress PIN (`ADR-0022`).
+spend under the duress PIN (`ADR-0022`). A valid claw-back and an automatic Escape can supply
+authority for two co-confirmable transactions from the same node. `DUR-28` covers only two
+automatic authorizations. The existing registry and after-window paths remain under `SPN-41`
+and `SPN-51`. The history-work rule supplies no whole-result equality when those paths have
+different applicable results past the sticky concealment horizon.
 
-Formal scope: `BtcPolicy.Kernel.Event.clawback` is the claw-back's ingress, `BtcPolicy.Kernel.clawback`,
+For an ordinary claw-back, use the exact request, candidate, role, registry, applicable
+backend evidence and reserved authority row at the ordinary commit gate. A change that
+invalidates that evidence prevents authorization. An unusable automatic Sweep snapshot or a
+change confined to automatic exposure or generation MUST NOT withhold the ordinary row.
+The journal and critical-lock integrity checks still apply (`DUR-29`, `DUR-9`).
+
+The model checks symbolic responses and row authorization. Production correspondence remains
+unproved for encoded byte lengths, actual data and buffers, ordered visits and write addresses
+and sizes, allocations, execution timing and paired runs that differ only in PIN across the
+retained history path.
+
+`BtcPolicy.RetainedRelease.clawback_response_eq` takes the same decoded request, reservation cost,
+environment, commitment hash function and evaluator, with equal entering Lockdown latches, local
+signer ids, charged history footprints, journal fault bits and exact replay lookup results. On the
+miss path it takes equal evaluation results for the computed commitment and equal projected
+`Silence.respond` answers for every candidate, both on the pruned registries. It gives equal
+symbolic handler responses. `BtcPolicy.RetainedRelease.clawback_locked`
+gives the handler's early refusal from its entering locked latch.
+`BtcPolicy.EscapeAccounting.clawback_result` proves equality of `authorize(...).isSome` for
+two `.coverageExempt` attempts on the same row with `p.role = .clawback`, the same role eligibility,
+equal reserved rows, equal journal fault bits and equal permit rows. The attempts can differ in
+their arm-owned view, cohort, exposure and retirement state. `BtcPolicy.EscapeAccounting.clawback_restores`
+takes a successful ordinary claw-back authorization and a matching envelope. It proves that
+the record is countable and its mask has the same value. These conclusions concern the symbolic
+authorization result and history state. Observation traces and production work remain obligations
+of this requirement.
+
+Registry-based formal scope: `BtcPolicy.Kernel.Event.clawback` is the claw-back's ingress, `BtcPolicy.Kernel.clawback`,
 which registers `BtcPolicy.Kernel.clawbackBorn`'s one candidate, not hot, born open, with no pair. For
 every environment, node and candidate, `BtcPolicy.Kernel.clawback_reads_no_arm` proves that changing the arm
 bit, `sweep_active`, `T`, the selection, the Carriers, the tombstones or the time ratchet before the ingress
@@ -439,7 +501,8 @@ the remaining censorship residual is `DUR-34`.
 naming the same spend commitment whose own duress bit is set, among this intent, every resident
 intent and every retained nonce tombstone (`NCH-40`). The pass visits every such record under
 **both** PINs, and a record's own duress bit masks only its contribution, by constant-time
-selection; the pair duress bit (`DUR-5`) still ORs every record. A decision with no duress-bit
+selection; the pair duress bit (`DUR-5`) still ORs every record. The visit includes the bound
+spend id of a gate 20a refusal under `SPN-23`'s “Binding despite history refusal”. A decision with no duress-bit
 record starts at the seed. An unbound intent reads only its own record: the seed, lowered to its
 own `first_seen` if its own duress bit is set. Each `first_seen` is the INGRESS-hold effective time at
 which the nonce was consumed, never the commit-hold time, so that slow or selective delivery
@@ -665,15 +728,16 @@ completes under the normal PIN and is held under duress. The Escape is the impli
 (`SPN-33`).
 
 **DUR-18** A rebooted armed node is dead (`STO-1`): it holds no schedule, no partials and no
-key, and contributes nothing further. If at least `t` armed nodes survive, the surviving set
-attempts the sweep at `T`; below `t`, or on any fire-time failure, the outcome is Lockdown only
-and the coins exit through Recovery. Killing nodes is denial, never theft.
+key, and contributes nothing further. Armed survivors attempt the sweep from `T`.
+Survival alone supplies no quorum. Completion requires enough eligible exact shares and a
+successful finalizer. Prior shares can still contribute. Lockdown remains independent, and
+coins without a permitted Normal-path exit depend on Recovery. Killing nodes is denial, never theft.
 
 ## The sweep
 
-**DUR-19** The sweep is best-effort. Its fire-time checks decide only whether the Escape is
-broadcast; a failure leaves the node armed, frozen and — at `T` — locked down, with funds routed
-to Recovery.
+**DUR-19** The sweep is best-effort. Each node's fire-time checks govern its own authority and
+broadcast. A failed check cannot change arming, freeze or the Lockdown decision. If no permitted
+Normal-path spend completes for an output, its exit is Recovery.
 
 **DUR-20** Each selected Escape's fire window is `[T, T + combine_slack_secs]` for the overlay's
 CURRENT `T`, not capped by its commitment's expiry. It is installed at that Escape's holder
@@ -689,20 +753,31 @@ That `T` is the one the event writes: a holder decision's by
 one close; without it an Escape selected under an earlier, later `T` would keep a window `SPN-41`
 closes at the new `T + slack` before the Escape's own opened. Re-broadcast continues while the
 window is open and that Escape is not confirmed; the loop is finite, and widening
-`combine_slack_secs` widens the sweep horizon. `DUR-21` through `DUR-31` are stated for one Escape
-and apply to each selected Escape independently.
+`combine_slack_secs` widens the sweep horizon. Retained accounting shadow windows MUST be written
+on the same visit schedule. `DUR-21` through `DUR-31` apply per target using the shared view and
+retained history.
 
-**DUR-21** Before ANY partial of a selected Escape is released, the node MUST establish that
-Escape's admissibility in this order, and MUST release nothing of it and burn none of its rungs
-if any step fails — another selected Escape's outcome has no bearing beyond what its mempool
-residency does to this one's prevouts, which `WTC-24` reads as spent: the ladder's rung
+**DUR-21** Before ANY automatic partial of a selected Escape is released, the node MUST establish
+that Escape's admissibility in this order. It MUST release nothing of it and advance no release
+bookkeeping if any step fails. Evaluate each target's own gates on the shared history and view.
+The steps are as follows. The ladder's rung
 transactions exist; one batched mempool read over the whole ladder finds which rung, if any, is
 resident (a resident txid outside the ladder is an error); the sweep environment of `DUR-22` is
-computed; each rung's maximum finalized vsize (`CHN-16`) is computed; each rung's admissibility
+computed, refusing on conflicting claims, missing target grounding, a retirement mask, or an
+unusable view; each rung's maximum finalized vsize (`CHN-16`) is computed; each rung's admissibility
 (`DUR-23`, `DUR-24`) is decided; the rung is selected (`DUR-26`); the selected rung's ancestry is
-validated (`WTC-24`); and only then the latch is advanced.
+validated (`WTC-24`); and the authorization fence in `DUR-29` is passed before committing latch,
+release cursor and queued effects. A shared data failure can refuse several targets. Arm and
+Freeze do not read these verdicts.
 
-Formal scope: for the base rung, `BtcPolicy.PreRelease.Attempt.verdict` reads
+`BtcPolicy.RetainedRelease.checkLadder` establishes the authenticated ladder and retained floor
+before `BtcPolicy.RetainedRelease.choose` selects a rung. A missing denominator refuses that
+preparation. Membership, vsize, fee and ancestry observations are
+supplied by the respective checks.
+
+Registry-based formal scope: the following declarations check the selected-resident accounting
+model and its ladder refinements. They do not carry the retained history fence. For the base
+rung, `BtcPolicy.PreRelease.Attempt.verdict` reads
 `BtcPolicy.PreRelease.attempt`'s record in this order and reports the first step that fails, and
 `BtcPolicy.Kernel.firePass` releases nothing of a candidate `BtcPolicy.Kernel.Env.withholds` names. On the
 refined composed run, `BtcPolicy.PreRelease.release_origin` proves that every partial an honest node's fire
@@ -729,34 +804,98 @@ Escape-role candidate with rungs follows the ladder's verdict releasing a rung, 
 node's own read and latch; `BtcPolicy.LadderRelease.refused_base` that an Escape whose ladder refuses its base releases
 nothing at that pass.
 
-**DUR-22** The sweep's **protected value** — the coverage denominator — MUST be computed on
-every pass from this node's current reads and never stored: the vault's confirmed value plus the
-value of unconfirmed outputs whose parent transaction is in this node's vault-authorized set
-(`SPN-33`), less the outputs of every selected Escape and of every resident rung, and then every
-distinct input outpoint of EVERY selected Escape counted once at its `witness_utxo` value
-whatever the read says of it — unspent, resident, confirmed spent or unconfirmed; a counted
-input takes precedence over every exclusion, so a selected Escape spending another's change
-output is still counted. Empty is an error. Within one pass every selected Escape is measured
-against this one value, and on every pass the value is never smaller than the combined inputs of
-the Escapes selected on it. That floor, not a value frozen at the arm, is what makes `MAN-9`'s
-lower bound on coverage load-bearing — two input-disjoint selected Escapes, each delivering more
-than half of a value no smaller than their combined inputs on whichever passes this node
-measures them, cannot both cover — and what caps this node's aggregate sweep burn at
-`100 − escape_coverage_pct` percent of what it sweeps. The guarantee is per node, over the
-Escapes it had selected when it first released: an Escape selected after that release, or one
-another node selected and this node never saw, can confirm beside it (`F59`) — a second fee,
-never coins, since every Escape pays the escape descriptor (`CHN-14`). Restoring only the Escape
-under evaluation lets the denominator shrink each time another selected Escape becomes resident,
-so an Escape over the coins the first one left behind covers a smaller vault and passes
-(`F54`). Unconfirmed **external** deposits MUST be excluded — their parents are not
-vault-authorized and can be replaced out from under the sweep — unless a selected Escape spends
-them, in which case they are counted and that Escape waits on `WTC-24`; an absent or inflated
-prevout a selected Escape names is counted too, cannot confirm (`WTC-24`, `CHN-11`), and can only
-raise this denominator against real Escapes: denial inside `SEC-21`. A claw-back (`CHN-35`)
-changes this denominator only through the reads above: its inputs that are a selected Escape's
-stay counted, its other inputs leave at mempool residency — the vault-unspent read includes the
-mempool (`WTC-2`) — and its outputs, which all pay the escape descriptor, never enter. What the
-coordinator composes over (`OPR-33`) never changes this denominator.
+**DUR-22** At each pass compute the protected value separately for each target Escape from
+the coherent view of `WTC-10` and the retained accounting history. The node MUST NOT store
+the computed value for use in a later pass. The history is independent of registry residency.
+
+A checked material record MUST retain its ordered inputs with signed claims, the exact base
+transaction shape, known base and rung bytes and their actual non-witness txids. All inputs
+and variants MUST survive registry pruning, expiry, compatible replay and rebirth. A refused
+selection with no complete checked record contributes no restored inputs. A selected id can
+acquire its record through a later checked registration. Keep the exact bytes, ordered inputs,
+exact outputs and authorization provenance of every transaction in the local authorized
+history that the proofs use (`SPN-33`). Use commitment ids only to look up records. For each
+record `f`, its family envelope `F(f)` is every transaction with its ordered input
+outpoints, version, zero locktime, Escape sequences and ordered output scripts, irrespective
+of output values or fees. This includes every potentially finalizable rung, including an
+earlier, stripped or as-yet-unseen rung. `CHN-16` requires "the same ordered input set, the
+same ordered output script set" and "Every rung is separately user-signed over its own exact
+bytes."
+
+A spender edge is `(outpoint, actual non-witness txid)`. Build the edges of a variant from its
+exact inputs and the inputs of every proper ancestor proved through its input txids in the
+node's authorized history. A conflict requires different actual spender txids on one
+outpoint, one in each variant's proven closure. Shared ancestors with the same spender do
+not supply conflict. Exclude `f` for a target `e` only on evidence of a conflict for every
+pair of variants in `F(e) × F(f)`. Fixed ancestor edges can prove this, as can a fixed
+ancestor whose exact bytes place it outside the other envelope and whose input is spent by
+every variant in that envelope. Incomplete proofs supply no exclusion. A walk MUST NOT
+enumerate output-value variants or truncate the accounting floor. Use the work limits in
+`STO-7`; on exhaustion include uncertified pairs or refuse the pass.
+
+Commit retirement of `f` only if the node's journal contains no local partial authorized
+for egress for any variant in `F(f)`, across every input, role and commitment. The exact
+bytes of a node-authorized transaction `X` MUST prove it is outside `F(f)` and consumes
+at least one input of `f`. Require the linked `WTC-10` observation of `X` in block `(h,b)`
+of the named tip `(H₀,t)`, with `h ≤ H₀` and `H₀ − h + 1 ≥ 10`. The confirming block
+counts as one. Retirement relies on the premise that every later canonical chain retains
+that original tip's prefix through `H₀ − 9`. Neither `WTC-7`'s settled depth nor a bound
+on each individual rollback implies this premise. `BtcPolicy.Retirement.t10_preserves_transaction`
+takes the checked scan, authenticated block links, active named tip, block-local inclusion of
+the exact txid, the depth check and the permanent prefix premise. It concludes that the
+same txid remains included at the certified height. It takes no position on future Bitcoin
+chain selection.
+
+Retirement MUST atomically recheck the journal and the permit bindings in `DUR-29`. It
+stores the permanent envelope and input mask, the `(X,h,b,H₀,t)` certificate and its block
+anchor. It prohibits automatic Escape authorization for that envelope even after rebirth
+or an expiry or commitment change. A matching authorized claw-back MUST restore counting
+before its partial can leave while preserving the mask (`DUR-36`). A conclusive reorg
+removing a committed certificate's block MUST latch a process-lifetime retirement-evidence
+fault and suppress new automatic Escape authority. Missing or failed observations cannot
+establish removal. Never clear the journal or mask or recall an earlier partial. This
+fault does not supply a claw-back gate or alter the Lockdown decision.
+
+Apply the protected-value rule independently of which coins the coordinator includes (`OPR-33`).
+For a coherent view `V`, let `B` be the full `WTC-10` watched unspent map, including immature
+confirmed outputs and vault-authorized resident unconfirmed outputs. Independently ground
+input values in `A` from current `B` or confirmed-prevout evidence, retained checked
+confirmed-value evidence, or exact outputs of proven authorized ancestors in the checked
+view. Record and pin the evidence and its generation. Supplied parent bytes, script equality,
+a signed witness claim, and bare authorization membership alone supply no grounded value.
+
+```text
+Countable(f) = not Retired(f) or ExposedInEnvelope(f)
+K_e = {e} ∪ {f : complete retained selected record, Countable(f), no proved Exclude(e,f)}
+C_e = union of input outpoints of K_e, counted once per outpoint
+X_e = exact output outpoints of selected Escape variants verified in the Escape role,
+      whose every signed input value equals an independently grounded value in A
+H_e = input outpoints actually consumed by proven authorized proper ancestors of e
+      active or resident in V
+D_e = sum(value_C(o) for o in C_e)
+    + sum(B[o] for o in dom(B) outside C_e ∪ X_e ∪ H_e)
+```
+
+Before using `D_e`, compare every restored claim for each outpoint in `C_e` to all retained
+claims for that outpoint and all independently grounded values available in `V`, including
+`B`. Refuse the attempt on disagreement. Every target input MUST have an independently grounded
+value equal to its signed claim, including an unconfirmed input. Unknown, consistent claims
+of other counted records still restore value. Unknown evidence gives no output exclusion and
+does not remove an unrelated live output. The target and all counted inputs take precedence
+over both exclusions, even if a counted input spends another Escape's change. An empty
+denominator is an error. Coverage and every other fire-time gate remain independent of arm,
+Freeze and Lockdown.
+
+`BtcPolicy.EscapeAccounting.co_confirmable_not_excluded` takes both actual transactions in
+their envelopes, a parent-closed valid shared branch and txid identity for transaction shapes.
+It proves that the bounded lineage check cannot exclude the pair. `own_input_floor` takes an
+accepted denominator and duplicate-free target input outpoints. `compatible_input_floor` also
+takes the other material record, its passing compatibility check and duplicate-free combined
+outpoints. These prove the respective input floors. `retired_spender_survives` connects a successful
+inclusive-ten retirement to `BtcPolicy.Retirement.t10_preserves_transaction`, with the same
+authenticated links, active tip, block-local inclusion and retained prefix premises. Success
+supplies the checked range captured by the accepted look. The authenticated certificate blocks
+must match that range.
 
 **DUR-23** Per rung: `fee = total_in − Σ outputs`; `vsize` MUST be positive; and
 `fee ≥ escape_feerate_floor × vsize` compared in arithmetic that cannot overflow, never as a
@@ -764,11 +903,21 @@ truncated integer feerate.
 
 **DUR-24** Per rung, coverage MUST hold on **outputs**: `delivered × 100 ≥ protected_value ×
 escape_coverage_pct`, where `delivered` is the sum of output values whose script derives from
-the escape descriptor within `max_derivation_index`. Measuring on outputs is what caps the Escape's fee at
-`(100 − escape_coverage_pct)%` of protected value — of the denominator of the pass the rung is
-measured on, which `DUR-22`'s floor makes no smaller than the Escape's own inputs, so the cap
-bounds the fee against the coins that Escape moves; a rung that would overpay fails here and is
-never selected, so a fee spike above the cap is not overpaid — the sweep tops out.
+the escape descriptor within `max_derivation_index`. `DUR-22` counts the target's independently
+grounded inputs in `protected_value`. With correct input values and authorization, consensus
+validity and the actual rung passing this check at honest-node automatic authorization, the rung
+delivers at least that percentage of its actual inputs. Count one row per distinct actual
+finalized transaction with such authority on one canonical branch. The aggregate upper bound on
+fees is `(100 − escape_coverage_pct)%` of those transactions' summed input values. This includes
+recycled value and treats vault change as part of the difference between inputs and delivery.
+A rung unable to meet this inequality at the needed feerate cannot pass the coverage gate.
+`BtcPolicy.Coverage.burn_bound_aggregate` assumes for every row that delivery is at most inputs,
+inputs are at most its own denominator, and the row passes coverage. The accounting obligation
+is discharged per authorization by `BtcPolicy.EscapeAccounting.controlled_coverage` and
+`own_input_floor`, under a successful controlled authorization and distinct target outpoints.
+Equality of ground values to actual amounts remains a premise of the bound. The bound needs no
+depth premise.
+Ordinary claw-back authority follows `DUR-36`.
 
 **DUR-25** Admissibility before release MUST be evaluated at each rung's **maximum** finalized
 vsize, so it still holds once the missing signatures land; after finalization it MUST be
@@ -799,10 +948,15 @@ rung the node's own predicate refused MUST be released to nobody: a partial on a
 rung is finalizable authority in `t − 1` compromised hands. **Prefix** here is the CUMULATIVE
 release obligation across fire passes, not a retransmission of its beginning on every pass;
 `SPN-38` owns how the passes are batched and advances the cursor that makes them cumulative.
+Each authorized input of each rung MUST pass the identity and journal fence in `DUR-29` before
+the node queues it. The ancestry check at `DUR-21` applies to the selected rung. A resident base
+that passes fee and coverage remains in the unscheduled prefix even when the replacement's view
+reads its prevouts as spent by the base itself. Transport of queued rows follows `DUR-29`.
 
-**DUR-28** Finalization takes the highest rung at or below the latch with `≥ t` distinct valid
-partials on every input; quorum on an Escape's own commitment id IS cross-node agreement on that
-Escape, and it is reached per Escape — several selected Escapes may each gather `t` on different
+**DUR-28** Automatic Escape finalization takes the highest rung at or below the latch with
+`≥ t` distinct eligible signers on every input. `DUR-29` owns which held witnesses are eligible.
+Quorum on an Escape's own commitment id IS cross-node agreement on that Escape, and it is
+reached per Escape — several selected Escapes may each gather `t` on different
 subsets of nodes. That agreement covers the base transaction, not the ladder. `SPN-32` requires
 "the same **ordered rung txids**, including the empty list" on a compatible repeat; first accepted
 deliveries can nevertheless leave different nodes retaining different subsets of already signed
@@ -811,13 +965,24 @@ so a higher rung present at fewer than `t` nodes cannot gather a quorum from tha
 With a common base and matching user-signature material, stripping can therefore downgrade the
 sweep to the base at its own fee when that base is admissible. This fallback requires enough
 successful fire passes, quotas and partial delivery within the fire windows; it promises neither
-unconditional admissibility nor confirmation. The partials counted are the finalizing node's
-*Held partial* set, defined in
-`CONTEXT.md`: `SPN-36`'s "the partials received per `(input, signer)`", under `NCH-24` and
-`NCH-25`. Of the Escapes one honest node had selected when it first released, at most one can
-confirm, because they conflict on inputs or one fails coverage against `DUR-22`'s floor; across
-subsets of nodes that selected different Escapes, or for an Escape selected after that release,
-two can confirm (`F59`), each to the escape descriptor.
+unconditional admissibility nor confirmation. The *Held partial* set defined in `CONTEXT.md`
+describes possession. One honest node MUST NOT give automatic Escape partial authority to two distinct
+co-confirmable transactions in its fixed first-authorization cohort (`DUR-10`). The scope is
+this node's two automatic authorizations. The argument needs both complete retained cohort
+records in both passes, stable grounded values, distinct actual txids, valid transactions on
+one chain, sound universal conflict proofs, permanent masks checked before each authorization,
+and coverage of at least `BtcPolicy.Coverage.floorPct`. Each pass restores the inputs of both
+co-confirmable families, so `BtcPolicy.Coverage.floor_single_sweep` applies with their nonzero
+combined disjoint input value and combined deliveries at most that value. Inclusion of a late
+record, a signature from another node or ordinary claw-back authority supplies no such premise.
+Two transactions can confirm through those routes (`F59`, `DUR-36`). This claim needs no depth
+premise.
+`BtcPolicy.EscapeAccounting.one_node_controlled` proves the contradiction from two successful
+automatic authorizations and the premises above. It takes both records in the opposite passes,
+monotone retirement masks and a journal retaining the first authorization, parent closure in
+both views, txid identity, the given ordered duplicate-free inputs, coverage at the policy
+floor, positive combined inputs and conservation on the shared branch. The full runtime's
+cohort-to-pass and valid-chain correspondence remain external to this theorem.
 The finalized transaction MUST pass `DUR-23` and `DUR-24` again at its exact vsize.
 
 Formal scope: for `DUR-26` to `DUR-28`, over one selected Escape and reads supplied per pass,
@@ -826,12 +991,17 @@ Formal scope: for `DUR-26` to `DUR-28`, over one selected Escape and reads suppl
 ladder it retains and never decreases. `BtcPolicy.Ladder.inventory_provenance` proves that every partial in
 the inventory names an extracted key or was emitted by its honest signer for a rung admissible at that
 pass, inside `SPN-38`'s interval, and `BtcPolicy.Ladder.refused_not_released` that a refused rung is
-released to nobody. `BtcPolicy.Ladder.finalize` reads the finalizing node's *Held partial* set
+released to nobody. The historical `BtcPolicy.Ladder.finalize` reads the finalizing node's *Held partial* set
 (`BtcPolicy.Ladder.held`), and a rung's count reads only its own transaction's records
 (`BtcPolicy.Ladder.quorum_own_rung`). `BtcPolicy.Ladder.common_base_fallback` is the downgrade under its
 premises, the base's quorum in that node's possession among them, which the theorem takes and does not
-derive. On the composed run, `BtcPolicy.RungRelease.releaseOk` admits a ladder pass only with the release
-`BtcPolicy.Ladder.release` computes at the node's own read, the rungs the candidate retains and its own latch;
+derive. The journaled path supplies per-rung eligible possession to the same projected walk
+through `BtcPolicy.RetainedRelease.projectedRank`. Given a successful
+`BtcPolicy.RungAssembly.finalAtWith` at `m`, `BtcPolicy.RungAssembly.finalAtWith_sound` gives
+quorum in the supplied records at `m`, the latch bound and absence of quorum in the supplied
+records at every higher rung within that bound. On the composed run, `BtcPolicy.RungRelease.releaseOk` admits
+a ladder pass only with the release `BtcPolicy.Ladder.release` computes at the node's own read, the rungs
+the candidate retains and its own latch.
 `BtcPolicy.RungRelease.rung_origin` proves that every partial such a pass emits is a rung that release lists, the
 base only while the candidate's `released` bit is clear,
 `BtcPolicy.RungRelease.inventory_provenance` adds those rungs to the inventory's alternatives, and
@@ -858,7 +1028,89 @@ the linearization point between arming
 and sending. A resident lower rung is replaced by RBF; the replacement MUST spend exactly the
 same ordered outpoints.
 
-Formal scope: on the composed run with the check before release, `BtcPolicy.Assembly.Execution` admits an
+For an automatic Escape release, finalization and send, pin the relevant registry, selection,
+ledger, authorized-lineage and view generations and the exact transaction and sighash bindings.
+Take backend observations outside node locks. At the reservation or retirement commit and again
+at authorization under the existing release lock ownership, compare the pinned view (including
+tip and mempool sequence) and generations with the current checked observations and local state.
+A change invalidates the permit for a new authorization. Each new attempt to obtain such a
+permit is bounded by `WTC-10` and must read the complete applicable history again. This rule
+joins checked observations and local execution; the backend can move after the check.
+
+Before any local partial can leave, the node MUST atomically claim its reserved slot and record
+its exact commitment, transaction bytes and non-witness txid, user-signature hash, input,
+sighash message, signer and signature. Only the exact same row can reuse that slot (`STO-7`).
+Examine all matching authorized rows when testing exposure of an envelope (`DUR-22`).
+This fence
+applies to direct, queued, relay and cached effects of every role and rung. If new authorization
+fails its applicable eligibility or history checks it MUST queue nothing and keep its cursor.
+Use the automatic Escape's coverage, window, per-entry and retirement gates only for that role.
+Ordinary Hot, refresh and claw-back release uses its own applicable preflight, including current
+role and prevout evidence and the applicable registry generation under `SPN-38`.
+An automatic Sweep snapshot fault alone cannot withhold those rows. A claw-back also uses the
+applicable commit checks of `DUR-36`. Record authorized authority before queueing even if
+transport never succeeds.
+Retirement and this write serialize. Retained journal authority and existing world exposure survive candidate removal
+independently of possession, successful delivery and settlement. An unexpected history
+bookkeeping failure MUST set the irreversible process-lifetime journal fault, preserve previously
+recorded authority and suppress new partial egress in all roles. Ordinary reservation refusal
+for exhausted space leaves the fault latch alone. A poisoned critical lock takes `DUR-9`'s
+distinct path. An independently established certificate-removal fault
+with sound journal state takes `DUR-22`'s automatic-only path. Record failures through the
+existing driver or request outcome, with fixed details that reveal no selection, PIN or
+retirement bit.
+
+Transport uses the same authorized row and its existing queue entry on the first dispatch,
+each endpoint attempt and each retry. Bind the payload to the recorded commitment, exact
+transaction variant, user-signature hash, signed input and sighash, signer and signature. Bind
+the dispatch to the original recipient, order and deadline. No fresh release permit is required
+for this transport. Do not sign a rung, rebind a row, advance or reset the release cursor,
+extend the deadline or reset the queue to dispatch it. Follow the schedule under `SPN-38`
+and `NCH-7`–`NCH-9`, including `NCH-7`'s “fresh nonce, fresh timestamp, fresh signature” in
+the outer envelope for every endpoint. Apply `NCH-24`–`NCH-26` at the receiver and keep their
+expiry and retry semantics. Verify exact recorded authority before dispatch. `DUR-9`'s poison
+stop applies. Ordinary Lockdown still permits the in-flight Escape combine under `DUR-7`.
+
+Finalized transaction broadcast is a separate authorization. Assembly MUST use only eligible
+witnesses. An eligible witness is a valid partial held in this resident candidate's canonical PSBT,
+with its exact signature bytes bound to the commitment, exact rung and transaction variant,
+user-signature hash, signed input, sighash and signer. `NCH-25` says a duplicate "never displaces
+the first". Re-registration after removal
+starts a new candidate lifetime with its own retained rows, even under the same commitment.
+A local witness additionally requires the exact row in this node's authority journal. For automatic
+Escape finalization, use the same eligible witness set to count the quorum and to select the
+witnesses on every input of the finalized rung. A quorum of exact remote witnesses can satisfy
+assembly without a local signature.
+Every selected local witness MUST still be journaled at the send check. The prepared assembly
+must belong to the current pass. `SPN-39` requires assembly and mempool acceptance work "On
+every fire pass". An eligible top rung that
+fails a later assembly or send check ends that attempt without trying a lower rung on the same
+pass. The final send MUST pass its own current check above.
+First delivery of an already-authorized row can complete a peer's quorum after this sender
+would refuse to authorize the row again. An honest finalizer still applies its own assembly
+and current send checks. A recipient with enough authority can use the earlier signature.
+
+`BtcPolicy.RetainedRelease.publish_records_before_fanout` takes one successful locally checked
+publication. It preserves the earlier journal and gives a journal row for every expanded
+`BtcPolicy.Federation.fanout` row. `released_world_has_journal` takes a successful base or ladder
+`releaseWith` and journal witnesses for its prior exposures with this node's signer. It preserves
+that claim for the resulting local exposures. Peer receipts extend world authority separately.
+The kernel's projected message is symbolic. The exact row also carries the authenticated variant,
+user-signature binding, signed input values and symbolic signature identity. `BtcPolicy.RetainedRelease.transport`
+takes a dispatch furnished by the existing scheduler. `BtcPolicy.RetainedRelease.transport_exact`
+takes a successful dispatch and proves it matches the exact queue slot and journal row. Transport
+checks the deadline, journal integrity and poison gate without reading a current view or release
+permit. `BtcPolicy.RetainedRelease.send_refuses_changed_view` rejects a rung submission if a stamp
+member changed. `BtcPolicy.RetainedRelease.send_records_exact_witnesses` takes a successful send
+and proves that the broadcast records the prepared permit's witnesses and that each local witness
+is in the current journal. Production must supply the checked current generations,
+authenticated variants and the first-retained canonical rows for the registry's current birth,
+witness weights from the selected bytes, complete retained history, and the physical release
+lock. `BtcPolicy.RetainedRelease.send_refuses_later_pass` takes a permit for the entering pass
+and rejects it after the driver advances that node's pass identity. Network scheduling, endpoint envelopes, ingress/receipt
+correspondence and paired PIN work remain open.
+
+Historical formal scope: on the composed run with the check before release, `BtcPolicy.Assembly.Execution` admits an
 assembly only when every resident under its commitment passes its class's check at the node's latest
 observation and its own history (`BtcPolicy.Assembly.checkAt_iff`): `t` distinct signers on every input of the
 node's possession, `WTC-24`'s ancestry, the backend's package verdict, and for the Escape `DUR-24` at the
@@ -872,7 +1124,7 @@ counts (`BtcPolicy.Exhibits.Assembly.frozen_after_assembly`) and a backend that 
 (`BtcPolicy.Exhibits.Assembly.backend_moves_after_assembly`). Over a ladder's per-pass reads,
 `BtcPolicy.Assembly.rungCheck` is a rung's assembly as a replacement of the resident lower rung. On the composed run,
 as a layer over the run whose fire passes check the whole ladder, `BtcPolicy.RungAssembly.assemble_sound` proves that an
-admitted rung assembly is `DUR-28`'s finalization over the node's possession on the ladder, counted on that rung's own
+admitted rung assembly is the historical possession-only finalization on the ladder, counted on that rung's own
 transaction, and passes that check at the node's own read, and `BtcPolicy.RungAssembly.sent_in_order` that every rung a
 node sends was assembled by it earlier and is re-authorized at the send's own state. Over the store that compares the
 user-signature hash, `BtcPolicy.ClassAssembly.guard_sound` proves that an assembly on that run's base path passes
@@ -880,19 +1132,29 @@ each resident's class check and, for an Escape, is the finalization of rung 0, a
 `BtcPolicy.ClassAssembly.assemble_sound` that a rung's assembly is the finalization over that store. The backend's
 verdict, the witness weights and the per-pass ladder reads are inputs, and nothing here says anything confirms.
 
+The current decision is `BtcPolicy.RetainedRelease.assemble`. It uses the retained denominator,
+the projected eligible rank, the fee check at actual finalized vsize, replacement ancestry and
+the package verdict. On successful retained assembly,
+`BtcPolicy.RetainedRelease.assemble_uses_projected_rank` identifies the resident Escape, checked
+ladder, projected rank and selected witnesses from that rung's eligible possession.
+The transition records the exact checked rung and shared view stamp for
+`BtcPolicy.RetainedRelease.send`.
+The premises are the supplied coherent read, exact transaction and signature-message authentication
+and finalized witness weights. This transition concerns admission and send.
+
 **DUR-30** The **bump target** MUST be a pure function of the confirmed chain: with `tip` the
 node's tip height, `anchor = tip − (tip mod 6)`; `median` = the 50th-percentile feerate of the
 block at `anchor` in sat/vB, computed by the algorithm `WTC-2`'s backend contract fixes
 (`WTC-15`); `target = ⌊median / 5⌋ × 5`, quantised **down**. No mempool reading, no fee estimator
-and no wall clock may enter it: two honest nodes reading different medians select different rungs.
+and no wall clock may enter it. Different quantised medians can give different targets.
 The following convergence argument assumes `SPN-38`'s "common ladder with compatible
-user-signature hashes" and enough successful passes and partial delivery within the fire windows.
-That is not fatal — the cumulative prefix release of `SPN-38` and `DUR-27` makes their released
-sets overlap, and `DUR-28` finalizes "the highest rung at or below the latch with `≥ t` distinct
-valid partials on every input", so a rung that enough nodes reached still completes. The cost of a
-split is a sweep at a cheaper rung than the chain is asking for, which under fee pressure is the
-difference between a confirmed sweep and coins left for Recovery. The three reducers each narrow
-the split without closing it: quantising the anchor to six blocks means nodes whose tips differ by
+user-signature hashes", a common lowest admissible rung, affordable overlapping release intervals
+and enough successful passes and partial delivery within the fire windows.
+`DUR-28` finalizes "the highest rung at or below the latch with `≥ t` distinct eligible signers
+on every input". Completion also requires the later checks for the selected rung. A fee split can
+leave a cheaper rung under fee pressure. A local admissibility split can leave every rung short of
+quorum even at the same tip (`SEC-21`). Three choices reduce fee-signal differences: quantising the
+anchor to six blocks means nodes whose tips differ by
 a block usually read the same block, though tips straddling a multiple of six (5 and 6 anchor to 0
 and 6) do not; the five-unit step means nodes reading different blocks usually agree, though
 medians straddling a step boundary (4 and 5) do not; rounding down means the ladder never charges
@@ -901,30 +1163,35 @@ leaves `required` at the sealed floor — it does NOT mean the base rung is sele
 `DUR-26` still takes the cheapest ADMISSIBLE rung at or above `needed` and still applies
 `selected = max(choice, current latch)`.
 
+`BtcPolicy.Cursor.split_finalizes_lower_latch` concerns supplied release intervals. It takes a
+positive affordable-rung count, a common lowest admissible rung `a ≤ L`, space for rung `L + 1`,
+enough passes that `L < a + k × affordableRungs`, and a finalizer latch at least `L`. With
+fresh cursors at latches `L` and `L + 1` the interval walk selects `L`. Delivery, exact eligibility
+and later checks are separate premises for sending a transaction.
+
 **DUR-31** A selected Escape MUST NOT be marked broadcast. On every pass the node re-classifies
 each selected Escape's ladder: any rung confirmed ⇒ the paired spend's Hold and every conflicting
 hot candidate are cleared (`SPN-33`) and that Escape stays resident and unlatched so an in-window
-reorg re-sends the same rung; a rung resident at or above the latch ⇒ nothing; otherwise ⇒
-combine and send the latched rung. Re-sending the same rung means only that a reorg does not raise
-the latch: the rung sent is the one `DUR-28` finalizes, "the highest rung at or below the latch with
-`≥ t` distinct valid partials on every input". A confirmed rung of one selected Escape spends inputs every
-other Escape this node had selected before its release shares (`DUR-28`), so on every later pass each such Escape fails `DUR-21`'s
-predicate no later than `WTC-24` — coverage may fail first once the spent coins leave the
-denominator, and a resident txid outside its own ladder is an error earlier still — releases
-nothing, and is pruned with its pair at window close (`SPN-41`). The invariant is that no partial
-leaves and nothing is broadcast once a required input is confirmed spent; which step refuses is
-not part of it.
-`SPN-33`'s input-conflict invalidation names hot candidates only and is NOT what retires them; no
-cross-Escape rule is needed because `WTC-24` already refuses to assemble over a spent prevout.
+reorg permits a new attempt; a rung resident at or above the latch ⇒ nothing; otherwise ⇒
+combine and send subject to `DUR-28`'s rank, "the highest rung at or below the latch with
+`≥ t` distinct eligible signers on every input", and `DUR-29`'s later checks. A reorg does not
+itself raise the latch. A confirmation that spends another target's
+required input bars that target while the spend is in its checked view. A confirmation by
+itself does not bar a co-confirmable target. Apply `DUR-22`'s compatibility and retirement
+checks and `DUR-29`'s current permit and egress fence on each new authorization and finalized
+send. Already-authorized partial transport follows the exact recorded authority rule in
+`DUR-29`. Registry removal still
+follows `SPN-41`. The journal, retained input values and retirement masks survive that removal.
 
-Formal scope: on the classed run, `BtcPolicy.Lifecycle.Execution` refuses a kernel send under a commitment with an
+On the historical classed run, `BtcPolicy.Lifecycle.Execution` refuses a kernel send under a commitment with an
 Escape-role resident, so a selected Escape's sends, rung 0 included, take the rung path, and
 `BtcPolicy.Lifecycle.escape_never_broadcast` proves that no Escape of an honest node is marked broadcast. A rung send
 needs a live permit left by the same node's assembly of that rung's txid; the observation that assembly read must
 show no rung of the ladder confirmed and none at or above the latch, nor the rung itself, resident
-(`BtcPolicy.Lifecycle.quiet`). A rung's assembly is admitted only for the rung `Ladder.finalize` picks at the node's
-latch and possession (`DUR-28`, `BtcPolicy.ClassAssembly.assembleOk`), a re-send after a reorganization included. A
-permit ends at the node's next fire or ladder pass or pruning, at a step that
+(`BtcPolicy.Lifecycle.quiet`). A rung's assembly is admitted only for the rung the shared walk picks at the node's
+latch over variant-bound possession (`BtcPolicy.ClassAssembly.assembleOk`), a re-send after a reorganization included.
+The journaled path supplies eligible possession to that walk and checks `BtcPolicy.Lifecycle.quiet` at assembly and
+send. In the historical run, a permit ends at the node's next fire or ladder pass or pruning, at a step that
 births a record under its commitment at the node, a fresh registration or a rebirth, at the node's settlement of a
 transaction of that Escape's ladder, and at the send that uses it (`BtcPolicy.Lifecycle.permit_lifetime`,
 `BtcPolicy.Lifecycle.permit_birth`, `BtcPolicy.Lifecycle.permit_settle`, `BtcPolicy.Lifecycle.permit_consumed`),
@@ -982,8 +1249,11 @@ intent inherits no mark from it. If no holder decision sets its arm bit, it stay
 hot spend already pending can finalize once it is due (`SPN-38`). That spend is
 user-authored and user-destined, so the attacker reaches funds only if they also hold the hot
 wallet's keys. Admission remains metered, but `POL-20` states: "The Hot budget provides an
-**acceptance-time admission bound**, not a rolling completion-loss bound." A PIN-independent
-capacity refusal consumes, retains, signs and relays nothing; a delivery-horizon refusal keeps the
+**acceptance-time admission bound**, not a rolling completion-loss bound." Gate 8's early
+PIN-independent nonce-log capacity refusal consumes, retains, signs and relays nothing.
+Gate 20a's history capacity refusal uses `SPN-23`'s “stage and propagate the bound refused
+intent”, so a later holder decision naming the same spend can inherit its mark. A
+delivery-horizon refusal keeps the
 nonce tombstone and the relay record and follows the gate-specific staging rules `SPN-9` owns —
 signing no partial on either path, creating no intent only at gate 10; neither contributes a
 coerced partial. Only a true total drop, or sustained admission censorship, leaves the previously admitted

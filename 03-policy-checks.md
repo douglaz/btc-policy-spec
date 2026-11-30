@@ -196,7 +196,8 @@ confirmation while unexposed — and is no longer resident. The refund is a cond
 reservation is refundable exactly when it is unexposed, its signed expiry has strictly passed on the
 wall sample `POL-19`'s expiry disjunct reads, and its candidate is no longer resident, whether
 `SPN-41`'s prune pass collected it or `NCH-24`'s lookup evicted it; never while the candidate is
-resident. Both terminal states wait for it. A resident candidate a conflicting confirmation
+resident. This is the raw wall sample. The predicate applies equally to frozen and ordinary
+Hot candidates. Both terminal states wait for it. A resident candidate a conflicting confirmation
 invalidates stays resident until it is collected or evicted as any other candidate is, `SPN-41`'s removal
 included (`SPN-33`: "a terminal candidate stays resident until `SPN-41`'s pruning collects it or
 `NCH-24`'s lookup evicts it, as either would any other candidate"); its
@@ -331,13 +332,19 @@ The delayed-holder counterexample and the retained-accounting decision live in `
 
 **POL-21** The ledger lives under the channel store lock beside the candidate registry (`DOM-21`) so
 that a candidate's terminal removal and the refund it makes due are one atomic step. The duress
-freeze MUST NOT touch the ledger: a refund that happened only under duress would be the timing
-signal `DUR-1` forbids; the frozen candidate's reservation is refunded at `SPN-41`'s prune pass that
-collects it, strictly after Lockdown, or at the first later prune pass whose wall sample has passed
-its expiry if that one's has not (`POL-18`: "its signed expiry has strictly passed on the wall
-sample `POL-19`'s expiry disjunct reads").
-`BtcPolicy.Exhibits.HotLedger.frozen_charge_refunded_at_collecting_prune` runs the refund at the
-prune pass that collects a frozen candidate through the composed step.
+freeze MUST NOT touch the ledger because a refund that happened only under duress would be the
+timing signal `DUR-1` forbids. Refund a charged row when its candidate is collected or
+evicted if due under `POL-18`. Any charge left pending after removal MUST be refunded by the
+first later prune pass at which it meets `POL-18`. Apply this even before Lockdown. A later Hot
+check can use the resulting admission headroom. `DUR-11` says a frozen candidate "cannot
+authorize a new partial or finalize, and is refused at the broadcast authorization even after
+mempool acceptance passed".
+
+`BtcPolicy.Ledger.prune_refunds_only_collected` takes `g.release = .acceptedAdmission`,
+`g.refund = .onCollection`, a starting row and the absence of its charge after a prune. It
+proves the row was unexposed, its raw expiry strictly passed and no candidate with that
+commitment remains. `BtcPolicy.ReceiptExpiry.refund_only_permitted` takes the same guards, a
+starting row and the absence of its charge after a receipt. It also proves eviction.
 
 **POL-22** The monotonic clock of `POL-19` is the node's **HotClock**: elapsed seconds since the
 channel was constructed, never wall time, pinnable only in tests. It is the same clock that fixes
