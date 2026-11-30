@@ -19,8 +19,83 @@ env:
   SHELL_CMD: nix develop ${{ github.workspace }} --command
 
 jobs:
+  # Build the formal layer once and share tools/formal/.lake across all shards,
+  # instead of compiling all 93 Lean modules 20 times in parallel. Pull requests may
+  # restore a cached .lake keyed on the exact formal inputs (still verified by
+  # check_formal.sh --no-replay); push and workflow_dispatch always build fresh.
+  # The full kernel replay (`leanchecker --fresh`) still runs on shard 0 via check-all.sh.
+  build-formal:
+    name: build formal layer
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: cachix/install-nix-action@v31
+
+      - name: Compute formal build cache key
+        id: formal_inputs
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import os
+          import subprocess
+
+          members = ['tools/formal', 'flake.nix', 'flake.lock', 'tools/check_formal.sh']
+          tree = subprocess.check_output(['git', 'ls-tree', '-rz', 'HEAD', '--', *members])
+          entries = [entry for entry in tree.split(b'\0') if entry]
+          entries = [entry for entry in entries
+                     if b'.lake' not in entry.split(b'\t', 1)[1].split(b'/')]
+          paths = {entry.split(b'\t', 1)[1].decode() for entry in entries}
+          assert set(members[1:]) <= paths, 'missing named formal input'
+          assert any(path.startswith('tools/formal/') for path in paths), 'empty formal inputs'
+          digest = hashlib.sha256(b'\0'.join(entries) + b'\0').hexdigest()
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as output:
+              output.write(f'inputs={digest}\n')
+          print(f'Formal Inputs: {digest}')
+          PY
+
+      - name: Restore the formal build cache
+        id: build_cache
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        uses: actions/cache/restore@v4
+        with:
+          path: tools/formal/.lake
+          key: ${{ runner.os }}-lake-${{ steps.formal_inputs.outputs.inputs }}
+
+      - name: Discard an unusable formal build cache restore
+        if: >-
+          github.event_name == 'pull_request' &&
+          (steps.build_cache.outcome != 'success' || steps.build_cache.outputs.cache-matched-key == '')
+        run: rm -rf tools/formal/.lake
+
+      - name: Build the formal layer the controls copy
+        run: nix develop --command bash tools/check_formal.sh --no-replay
+
+      - name: Save the formal build cache
+        if: steps.build_cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: tools/formal/.lake
+          key: ${{ runner.os }}-lake-${{ steps.formal_inputs.outputs.inputs }}
+
+      - name: Pack the formal build artifact
+        run: |
+          set -euo pipefail
+          tar -C tools/formal -cf - .lake | gzip -1 > "${{ runner.temp }}/formal-lake.tar.gz"
+
+      - name: Upload the formal build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: formal-lake
+          path: ${{ runner.temp }}/formal-lake.tar.gz
+          retention-days: 7
+          compression-level: 0
+
   gates:
     name: specification gates (shard ${{ matrix.shard }})
+    needs: build-formal
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -31,23 +106,28 @@ jobs:
 
       - uses: cachix/install-nix-action@v31
 
+      - name: Prepare development shell
+        run: nix develop --command true
+
+      - name: Download the formal build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: formal-lake
+          path: ${{ runner.temp }}
+
+      - name: Restore the formal build artifact
+        run: tar -C tools/formal -xzf "${{ runner.temp }}/formal-lake.tar.gz" && rm -f "${{ runner.temp }}/formal-lake.tar.gz"
+
       - name: Run all gates
         if: matrix.shard == 0
         run: nix develop --command bash tools/check-all.sh
 
-      # The controls copy tools/formal/.lake, and the citation, copies and regions controls
-      # read the declaration list, index, regions and values in it; a shard that does not run every gate
-      # builds them here. The kernel replay is the full gate's, on shard 0.
-      - name: Build the formal layer the controls copy
-        if: matrix.shard != 0
-        run: nix develop --command bash tools/check_formal.sh --no-replay
-
       - name: Prove the identifier gate can fail
-        if: matrix.shard == 15
+        if: matrix.shard == 7
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n**OVR-9999** A citation to `DOM-9999`, which does not exist.\n' >> 00-overview.md
           if $SHELL_CMD python3 tools/check_ids.py; then
@@ -57,11 +137,11 @@ jobs:
           echo "identifier gate correctly rejected a dangling citation"
 
       - name: Prove the obligation gate can fail
-        if: matrix.shard == 18
+        if: matrix.shard == 8
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n**OVR-9998** The node `DOM-1` MUST record `a_column_dom1_never_mentions`.\n' \
             >> 00-overview.md
@@ -72,7 +152,7 @@ jobs:
           echo "obligation gate correctly rejected an orphaned obligation"
 
       - name: Prove the citation gate checks a single-id suffix quotation
-        if: matrix.shard == 18
+        if: matrix.shard == 1
         run: |
           set -euo pipefail
           $SHELL_CMD python3 - <<'PYCONTROL'
@@ -122,11 +202,11 @@ jobs:
           PYCONTROL
 
       - name: Prove the citation gate can fail
-        if: matrix.shard == 3
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n`OVR-1` says "a phrase OVR-1 has never contained anywhere".\n' \
             >> 00-overview.md
@@ -146,11 +226,11 @@ jobs:
       # The same rule over a Lean docstring, held to the same exit code and diagnostic: exit 2
       # is the missing-file crash, and a red for the wrong reason is not evidence.
       - name: Prove the citation gate can fail on a Lean docstring
-        if: matrix.shard == 18
+        if: matrix.shard == 13
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n/-- `OVR-1` says "a phrase OVR-1 has never contained anywhere". -/\n' \
             >> tools/formal/BtcPolicy/Delivery.lean
@@ -178,11 +258,11 @@ jobs:
       # or inside a quote: red proves these shapes are checked. Only the AGENTS.md example, in
       # AGENTS.md, stays exempt; its chunk copied into another source is checked.
       - name: Prove the citation gate checks direct possessive quotations and preserves their contracts
-        if: matrix.shard == 10
+        if: matrix.shard == 12
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           $SHELL_CMD python3 - <<'EOF'
           import pathlib
@@ -652,11 +732,11 @@ jobs:
       # A changed word beyond character 400 must be checked under both delimiter forms.
       # Guard the source quotation and its single replacement so drift cannot empty the plant.
       - name: Prove the citation gate checks the tail of a long quotation
-        if: matrix.shard == 8
+        if: matrix.shard == 4
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           $SHELL_CMD python3 - <<'PY'
           import pathlib
@@ -704,11 +784,11 @@ jobs:
       # Refuse an unclosed direct quotation before its unchecked tail can hide a changed word.
       # Rejoining the fragments must check that word; guard the anchor and restore the bytes.
       - name: Prove the citation gate refuses a quotation that runs past a sentence end
-        if: matrix.shard == 18
+        if: matrix.shard == 0
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           $SHELL_CMD python3 - <<'PY'
           import pathlib
@@ -757,11 +837,11 @@ jobs:
 
       # ADRs are checked sources, but never define numbered requirement owners.
       - name: Prove the citation gate checks ADR attributions and their exceptions
-        if: matrix.shard == 3
+        if: matrix.shard == 11
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           $SHELL_CMD python3 - <<'PY'
           import pathlib
@@ -835,11 +915,11 @@ jobs:
       # Text found only in another ADR must neither validate a quote nor make two
       # genuine owner quotations look like one quotation cut by nested straight quotes.
       - name: Prove the citation gate excludes unrelated ADR quotation evidence
-        if: matrix.shard == 8
+        if: matrix.shard == 16
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           $SHELL_CMD python3 - <<'PY'
           import pathlib
@@ -917,11 +997,11 @@ jobs:
       # reports each and main() refuses; the count is asserted, so dropping either arm is red. The
       # false quote after each nested comment is what the refusal keeps unread.
       - name: Prove the citation gate refuses a block comment nested in a Lean docstring
-        if: matrix.shard == 3
+        if: matrix.shard == 11
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n%s\n%s\n' \
             '/-! Intro /-/ remark -/ `OVR-1` says "a phrase OVR-1 has never contained anywhere". -/' \
@@ -949,11 +1029,11 @@ jobs:
       # proves the colon form is read; blaming DOM-1 and not OVR-1 proves the second quote is held
       # to the attribution it follows, not the sentence's first.
       - name: Prove the citation gate checks a colon-form attribution against its own owner
-        if: matrix.shard == 12
+        if: matrix.shard == 3
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n/-- `OVR-1`: "No signature path MAY bypass the policy checks"; `DOM-1`: "a phrase DOM-1 has never contained anywhere". -/\n' \
             >> tools/formal/BtcPolicy/Delivery.lean
@@ -980,11 +1060,11 @@ jobs:
       # "it reads" below): a word the quoted text carries once exempted the chunk, which is how a
       # correct `POL-18` quote went unchecked.
       - name: Prove the citation gate checks a quote whose historical marker is only inside it
-        if: matrix.shard == 0
+        if: matrix.shard == 18
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n/-- `OVR-1`: "the original phrase OVR-1 has never contained anywhere". -/\n' \
             >> tools/formal/BtcPolicy/Delivery.lean
@@ -1006,11 +1086,11 @@ jobs:
       # `SPN-30` quotation stayed green. Red, blaming SPN-30 alone, proves no history marker exempts
       # a quote. The sed is guarded: a re-worded sentence makes this step red, not vacuous.
       - name: Prove the citation gate checks a quote in a sentence whose prose says it reads
-        if: matrix.shard == 13
+        if: matrix.shard == 19
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           if [ "$(grep -cF 'Its fire window is `[fire_at, min(expiry' 06-node-channel.md)" -ne 1 ] \
               || ! grep -qF 'whose close it reads "at' 06-node-channel.md; then
@@ -1040,11 +1120,11 @@ jobs:
       # quotation is one span) is correct prose. Green, with no unquoted OPS-1 and nothing blamed,
       # proves an attribution-shaped phrase inside a quotation is quoted, not made.
       - name: Prove the citation gate reads an attribution inside a quotation as quoted text
-        if: matrix.shard == 15
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n/-- `MAN-2`: "Unsealed they were not adjustable either — `OPS-1` states “Once a vault is sealed, nothing an Operator can do reconfigures it”, and". -/\n' \
             >> tools/formal/BtcPolicy/Delivery.lean
@@ -1070,11 +1150,11 @@ jobs:
       # crossed it. The false quote is now read whole: red must name the attributed phrase,
       # and must not report OVR-1 as unquoted. The plant keeps its paired quotation.
       - name: Prove the citation gate checks a quotation after a stray straight quote
-        if: matrix.shard == 18
+        if: matrix.shard == 9
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n%s\n' '/-- Field is 6" wide and `OVR-1` says "this phrase OVR-1 does not contain at all". -/' \
             >> tools/formal/BtcPolicy/Delivery.lean
@@ -1101,11 +1181,11 @@ jobs:
       # Red proves the spans are read outer quote to outer quote and the match named as a cut.
       # The sed is guarded: a re-worded docstring makes this step red, not vacuous.
       - name: Prove the citation gate detects a quotation cut by nested straight quotes
-        if: matrix.shard == 8
+        if: matrix.shard == 18
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           sed -i 's/“definitely not sent”/"definitely not sent"/; s/“possibly delivered, exact bytes”/"possibly delivered, exact bytes"/' \
             tools/formal/BtcPolicy/Delivery.lean
@@ -1127,11 +1207,11 @@ jobs:
           echo "citation gate correctly detected a quotation cut by nested straight quotes"
 
       - name: Prove the vector gate can fail
-        if: matrix.shard == 12
+        if: matrix.shard == 10
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           # Flip the first hex digit of the first published digest.
           $SHELL_CMD python3 - <<'EOF'
@@ -1155,19 +1235,19 @@ jobs:
       # owning figure, a copy of one, or a rendered row, and names the refusal it expects.
       # tools/check_gate_controls.py holds the lists.
       - name: Prove the copies gate can fail
-        if: matrix.shard == 17
+        if: matrix.shard == 10
         run: $SHELL_CMD python3 tools/check_gate_controls.py copies
 
       - name: Prove the regions gate can fail
-        if: matrix.shard == 3
+        if: matrix.shard == 5
         run: $SHELL_CMD python3 tools/check_gate_controls.py regions
 
       - name: Prove the fixture gate can fail
-        if: matrix.shard == 0
+        if: matrix.shard == 19
         run: $SHELL_CMD python3 tools/check_gate_controls.py fixtures
 
       - name: Prove vector profiles and required fixtures can fail
-        if: matrix.shard == 13
+        if: matrix.shard == 12
         run: $SHELL_CMD python3 tools/check_gate_controls.py vectors
 
       # The formal layer's controls (ADR-0023). Each breaks the specific thing its
@@ -1176,15 +1256,15 @@ jobs:
       # not evidence the gate works. The first four flip a guard parameter's `current`
       # value (decision 6); the red must come from the exhibit modules and nowhere else.
       - name: Prove the Lean build rejects the SPN-38 cap anchored on the cursor (F51)
-        if: matrix.shard == 7
+        if: matrix.shard == 10
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : Anchor := .onF$/def current : Anchor := .onCursor/' BtcPolicy/Cursor.lean
           grep -q 'def current : Anchor := .onCursor' BtcPolicy/Cursor.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the cap anchored on the cursor"
             exit 1
           fi
@@ -1220,15 +1300,15 @@ jobs:
           echo "lake build correctly failed on rows_reproduce, rows_fit_and_progress, f51_current_admits, cap_formula_current, dur30_split_finalizes_lower_latch and f51_on_ladder"
 
       - name: Prove the Lean build rejects the SPN-46 refresh age read from a node's own log (F52)
-        if: matrix.shard == 13
+        if: matrix.shard == 7
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : Source := .chainMtp$/def current : Source := .perNodeLog/' BtcPolicy/RefreshAge.lean
           grep -q 'def current : Source := .perNodeLog' BtcPolicy/RefreshAge.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the refresh age read from the node's own log"
             exit 1
           fi
@@ -1243,15 +1323,15 @@ jobs:
           echo "lake build correctly failed on f52_refused_with_current and wtc25_replacement_admitted_with_current"
 
       - name: Prove the Lean build rejects the DUR-22 denominator that restores one Escape (F54)
-        if: matrix.shard == 10
+        if: matrix.shard == 6
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : Denominator := .restoreAll$/def current : Denominator := .restoreOne/' BtcPolicy/Coverage.lean
           grep -q 'def current : Denominator := .restoreOne' BtcPolicy/Coverage.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the shrinking denominator"
             exit 1
           fi
@@ -1261,7 +1341,7 @@ jobs:
           echo "lake build correctly failed on f54_refused_with_current and the ten feasibility theorems over its guard"
 
       - name: Prove retained Escape preparation and assembly reject historical accounting
-        if: matrix.shard == 10
+        if: matrix.shard == 4
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -1285,7 +1365,7 @@ jobs:
           $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" clawback
 
       - name: Prove retirement admits ten inclusive confirmations
-        if: matrix.shard == 13
+        if: matrix.shard == 12
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -1293,7 +1373,7 @@ jobs:
           $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" depth
 
       - name: Prove frozen Hot spends take ordinary expiry cleanup
-        if: matrix.shard == 10
+        if: matrix.shard == 16
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -1301,7 +1381,7 @@ jobs:
           $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" frozen-prune
 
       - name: Prove Escape finalization ranks journal-eligible witnesses
-        if: matrix.shard == 13
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -1309,7 +1389,7 @@ jobs:
           $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" finalization-rank
 
       - name: Prove history refusals preserve their pair binding
-        if: matrix.shard == 13
+        if: matrix.shard == 3
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -1317,15 +1397,15 @@ jobs:
           $SHELL_CMD python3 -I "$tmp/repo/tools/check_retained_controls.py" history-capacity
 
       - name: Prove the Lean build rejects a denominator that excludes a spent external deposit (F59)
-        if: matrix.shard == 6
+        if: matrix.shard == 17
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def currentExternal : External := .countedWhenSpent$/def currentExternal : External := .alwaysExcluded/' BtcPolicy/Coverage.lean
           grep -q 'def currentExternal : External := .alwaysExcluded' BtcPolicy/Coverage.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a selected Escape's unconfirmed external input excluded"
             exit 1
           fi
@@ -1335,15 +1415,15 @@ jobs:
           echo "lake build correctly failed on f59_external_refused_with_current and the ten feasibility theorems over its guard"
 
       - name: Prove the Lean build rejects the CHN-35 claw-back that permits vault change (F57)
-        if: matrix.shard == 9
+        if: matrix.shard == 2
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : NoChange := .required$/def current : NoChange := .permitted/' BtcPolicy/Classification.lean
           grep -q 'def current : NoChange := .permitted' BtcPolicy/Classification.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with vault change permitted on a claw-back"
             exit 1
           fi
@@ -1355,15 +1435,15 @@ jobs:
       # DEF-15: the mixed hot-plus-escape arm of CHN-30's classification faulted to escape-class.
       # Classification.lean must still build, or the exhibits that decide the arm are never read.
       - name: Prove the Lean build rejects the CHN-30 mixed arm faulted to escape-class (DEF-15)
-        if: matrix.shard == 1
+        if: matrix.shard == 4
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^\(  else if dest.contains (some .escape) && dest.contains (some .hot) then \)none -- mixed$/\1some .escape -- mixed/' BtcPolicy/Classification.lean
           grep -q 'dest.contains (some .hot) then some .escape -- mixed$' BtcPolicy/Classification.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with mixed outputs classified escape-class"
             exit 1
           fi
@@ -1396,11 +1476,11 @@ jobs:
 
       # Unknown destinations must not acquire escape classification and zero-budget treatment.
       - name: Prove the Lean build rejects unknown outputs classified as escape (CHN-30)
-        if: matrix.shard == 3
+        if: matrix.shard == 7
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -1416,7 +1496,7 @@ jobs:
           assert p.read_text() == source.replace(old, new)
           assert p.read_text().count(new) == 1 and old not in p.read_text()
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with unknown outputs classified escape-class"
             exit 1
           fi
@@ -1445,15 +1525,15 @@ jobs:
       # output scan's lemmas; Lean admits a failed lemma, so theorems proved from it such as
       # hints_never_admit report nothing. Attribute every failure to its declaration in Evaluate.lean.
       - name: Prove the Lean build rejects destination recognition by hint (POL-10)
-        if: matrix.shard == 0
+        if: matrix.shard == 12
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^      (if recognised cfg o then none else some (hs.headD false)) :: -- hint-trust$/      (if recognised cfg o || hs.headD false then none else some (hs.headD false)) :: -- hint-trust/' BtcPolicy/Evaluate.lean
           grep -qxF '      (if recognised cfg o || hs.headD false then none else some (hs.headD false)) :: -- hint-trust' BtcPolicy/Evaluate.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with hints trusted for destination recognition"
             exit 1
           fi
@@ -1484,15 +1564,15 @@ jobs:
 
       # Reversing the complete output list must break the general outer-code agreement.
       - name: Prove the Lean build rejects reversed output fault order (API-25)
-        if: matrix.shard == 8
+        if: matrix.shard == 10
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  else destinationFaults cfg p -- fault-output-order$/  else (destinationFaults cfg p).reverse -- fault-output-order/' BtcPolicy/Evaluate.lean
           grep -qxF '  else (destinationFaults cfg p).reverse -- fault-output-order' BtcPolicy/Evaluate.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the output fault scan reversed"
             exit 1
           fi
@@ -1524,15 +1604,15 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects partial storage without the input-0 guard (NCH-24)
-        if: matrix.shard == 15
+        if: matrix.shard == 11
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^      if c.id == cid && input == 0 && msg == sighash c.tx 0 then$/s/input == 0 && //' BtcPolicy/Kernel.lean
           grep -qxF '      if c.id == cid && msg == sighash c.tx 0 then' BtcPolicy/Kernel.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with partial storage ignoring the input index"
             exit 1
           fi
@@ -1559,15 +1639,15 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects Lockdown blocking the in-flight send (DUR-7)
-        if: matrix.shard == 3
+        if: matrix.shard == 16
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def send (r : Rules) (env : Env) (n : Node) (cid : Nat) : Node × List Effect :=$/,/^\/--/s/^    let go := c.packageOk && (r.reauth == .beforeAssembly || (due r env n c && releaseAuthorized r n c))$/    let go := c.packageOk \&\& !n.lockedDown \&\& (r.reauth == .beforeAssembly || (due r env n c \&\& releaseAuthorized r n c))/' BtcPolicy/Kernel.lean
           grep -qxF '    let go := c.packageOk && !n.lockedDown && (r.reauth == .beforeAssembly || (due r env n c && releaseAuthorized r n c))' BtcPolicy/Kernel.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with Lockdown blocking the in-flight send"
             exit 1
           fi
@@ -1596,15 +1676,15 @@ jobs:
       # The release and Carrier kernel (ADR-0023 decision 12): guard parameters in
       # one `current` record in Kernel.lean; each flip is red in the exhibit modules and nowhere else.
       - name: Prove the Lean build rejects Carrier retirement read from the wall clock (DEF-1)
-        if: matrix.shard == 11
+        if: matrix.shard == 13
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+1 s/  { retire := .byMono, /  { retire := .byWall, /' BtcPolicy/Kernel.lean
           grep -q '^  { retire := .byWall, reauth := .beforeSend, poison := .asserted, defeat := .terminalFlag,$' BtcPolicy/Kernel.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with Carrier retirement read from the wall clock"
             exit 1
           fi
@@ -1623,15 +1703,15 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects the re-authorization placed before assembly (DUR-29)
-        if: matrix.shard == 6
+        if: matrix.shard == 3
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+1 s/\(  { retire := .byMono, \)reauth := .beforeSend, /\1reauth := .beforeAssembly, /' BtcPolicy/Kernel.lean
           grep -q '^  { retire := .byMono, reauth := .beforeAssembly, poison := .asserted, defeat := .terminalFlag,$' BtcPolicy/Kernel.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the re-authorization before assembly"
             exit 1
           fi
@@ -1676,15 +1756,15 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a release gate that is fail-closed by lock order alone (DEF-4)
-        if: matrix.shard == 3
+        if: matrix.shard == 12
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+1 s/\(  { retire := .byMono, reauth := .beforeSend, \)poison := .asserted, /\1poison := .byLockOrder, /' BtcPolicy/Kernel.lean
           grep -q '^  { retire := .byMono, reauth := .beforeSend, poison := .byLockOrder, defeat := .terminalFlag,$' BtcPolicy/Kernel.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the poison gate resting on lock order"
             exit 1
           fi
@@ -1694,15 +1774,15 @@ jobs:
           echo "lake build correctly failed on def4_refused_with_current"
 
       - name: Prove the Lean build rejects defeat read off claw-back residency (F57 row 8)
-        if: matrix.shard == 4
+        if: matrix.shard == 14
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+1 s/\(  { retire := .byMono, reauth := .beforeSend, poison := .asserted, \)defeat := .terminalFlag,$/\1defeat := .mempoolResidency,/' BtcPolicy/Kernel.lean
           grep -q '^  { retire := .byMono, reauth := .beforeSend, poison := .asserted, defeat := .mempoolResidency,$' BtcPolicy/Kernel.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with defeat read off claw-back residency"
             exit 1
           fi
@@ -1720,15 +1800,15 @@ jobs:
           echo "lake build correctly failed on f57row8_refused_with_current, defeated_replay_releases_nothing, mempool_sighting_evicted and reorg_after_settlement"
 
       - name: Prove the Lean build rejects resident pair rebirth (SPN-32)
-        if: matrix.shard == 7
+        if: matrix.shard == 14
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+2 s/registration := .preserve/registration := .rebirth/' BtcPolicy/Kernel.lean
           grep -q '^    traversal := .always, dynamics := .dynamic, registration := .rebirth,$' BtcPolicy/Kernel.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with resident pair rebirth"
             exit 1
           fi
@@ -1797,15 +1877,15 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects refused Carrier opening (DUR-5)
-        if: matrix.shard == 14
+        if: matrix.shard == 7
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+3 s/refusedOpening := .acceptedOnly/refusedOpening := .allStaged/' BtcPolicy/Kernel.lean
           grep -q '^    refusedOpening := .allStaged, inheritance := .inherit,$' BtcPolicy/Kernel.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with refused Carrier opening authority"
             exit 1
           fi
@@ -1843,11 +1923,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects per-Carrier arming (DUR-5)
-        if: matrix.shard == 15
+        if: matrix.shard == 4
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -1861,7 +1941,7 @@ jobs:
           p.write_text(s[:start] + changed + s[end:])
           assert "inheritance := .perCarrier" in p.read_text()[start:start + len(changed)]
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with per-Carrier arming (DUR-5)"
             exit 1
           fi
@@ -1880,11 +1960,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects resident-only pair metadata (NCH-40)
-        if: matrix.shard == 2
+        if: matrix.shard == 6
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -1898,7 +1978,7 @@ jobs:
           p.write_text(s[:start] + changed + s[end:])
           assert "intentRetention := .residentOnly" in p.read_text()[start:start + len(changed)]
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with resident-only pair metadata (NCH-40)"
             exit 1
           fi
@@ -1917,11 +1997,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a start read from every record naming the pair whatever its duress bit (DUR-13)
-        if: matrix.shard == 15
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -1935,7 +2015,7 @@ jobs:
           p.write_text(s[:start] + changed + s[end:])
           assert "ingressTime := .earliestPair" in p.read_text()[start:start + len(changed)]
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a start read from every record naming the pair whatever its duress bit (DUR-13)"
             exit 1
           fi
@@ -1970,11 +2050,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects the deciding Carrier ingress time (DUR-13)
-        if: matrix.shard == 4
+        if: matrix.shard == 15
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -1988,7 +2068,7 @@ jobs:
           p.write_text(s[:start] + changed + s[end:])
           assert "ingressTime := .ownIngress" in p.read_text()[start:start + len(changed)]
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the deciding Carrier ingress time (DUR-13)"
             exit 1
           fi
@@ -2026,7 +2106,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -2040,7 +2120,7 @@ jobs:
           p.write_text(s[:start] + changed + s[end:])
           assert "startSeed := .effective" in p.read_text()[start:start + len(changed)]
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with DUR-13's seed read on the effective sample alone"
             exit 1
           fi
@@ -2066,11 +2146,11 @@ jobs:
       # unbroadcast candidate whose expiry has not passed, whatever its window.
       # Kernel.HotDomainCases.shut_window_under_each_domain holds a first arm under each value.
       - name: Prove the Lean build rejects the hot domain read off the expiry alone (DUR-13, DUR-14)
-        if: matrix.shard == 5
+        if: matrix.shard == 18
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -2084,7 +2164,7 @@ jobs:
           p.write_text(s[:start] + changed + s[end:])
           assert "hotDomain := .unexpired" in p.read_text()[start:start + len(changed)]
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the hot domain read off the expiry alone"
             exit 1
           fi
@@ -2130,11 +2210,11 @@ jobs:
       # fire_at with no domain test, not the candidate registration leaves, the resident on a
       # repeat. Kernel.HotDomainCases.replay_under_each_read holds a replay under each value.
       - name: Prove the Lean build rejects DUR-14's update reading the request's own fire_at (DUR-14)
-        if: matrix.shard == 16
+        if: matrix.shard == 11
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -2148,7 +2228,7 @@ jobs:
           p.write_text(s[:start] + changed + s[end:])
           assert "acceptRead := .request" in p.read_text()[start:start + len(changed)]
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with DUR-14's update reading the request's own fire_at"
             exit 1
           fi
@@ -2174,11 +2254,11 @@ jobs:
       # SPN-30: the withdrawn value reads the request's own fire_at whatever is resident.
       # Kernel.ExpiryReadCases.resigned_under_each_read runs one trace under each explicit value.
       - name: Prove the Lean build rejects gate 27 reading the request's own fire_at (SPN-30)
-        if: matrix.shard == 10
+        if: matrix.shard == 11
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -2192,7 +2272,7 @@ jobs:
           p.write_text(s[:start] + changed + s[end:])
           assert "expiryRead := .request" in p.read_text()[start:start + len(changed)]
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with gate 27 reading the request's own fire_at"
             exit 1
           fi
@@ -2223,11 +2303,11 @@ jobs:
       # that spend's window, reads it inside the hot domain and gates its release.
       # Kernel.EntryTargetCases holds the crossed refusal under each value.
       - name: Prove the Lean build rejects a selected entry acting on any candidate with its id (DUR-10, DUR-20, DUR-13)
-        if: matrix.shard == 14
+        if: matrix.shard == 0
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -2241,7 +2321,7 @@ jobs:
           p.write_text(s[:start] + changed + s[end:])
           assert "entryTarget := .idAlone" in p.read_text()[start:start + len(changed)]
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a selected entry acting on any candidate with its id"
             exit 1
           fi
@@ -2274,11 +2354,11 @@ jobs:
       # Exhibits.crossed_refusal_spend_releases_at_fire and
       # Exhibits.reused_id_spend_keeps_floor_and_releases are the exhibits over current.
       - name: Prove the Lean build rejects DUR-20's window write on any candidate with a selected id (DUR-20)
-        if: matrix.shard == 3
+        if: matrix.shard == 17
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def withWindow (r : Rules) (sel : List (Nat × Bool)) (T : Wall) (slack : Secs) (c : Cand) : Cand :=$/,/^$/s/^  if entryActs r c \&\& sel\.any (·\.1 == c\.id) then /  if sel.any (·.1 == c.id) then /' BtcPolicy/Kernel.lean
           grep -qxF '  if sel.any (·.1 == c.id) then { c with fireAt := some T, windowClose := some (T.plus slack) }' BtcPolicy/Kernel.lean
@@ -2300,7 +2380,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with DUR-20's window write on any candidate with a selected id"
             exit 1
           fi
@@ -2329,11 +2409,11 @@ jobs:
       # not establish whether either statement is false there. Exhibits.crossed_refusal_spend_releases_at_fire and
       # Exhibits.reused_id_spend_keeps_floor_and_releases are the exhibits over current.
       - name: Prove the Lean build rejects DUR-10's release gate on any candidate with a selected id (DUR-10)
-        if: matrix.shard == 19
+        if: matrix.shard == 9
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def releaseAuthorized (r : Rules) (n : Node) (c : Cand) : Bool :=$/,/^$/s/^  !entryActs r c || match n\.selected\.find? (·\.1 == c\.id) with$/  match n.selected.find? (·.1 == c.id) with/' BtcPolicy/Kernel.lean
           grep -qxF '  match n.selected.find? (·.1 == c.id) with' BtcPolicy/Kernel.lean
@@ -2356,7 +2436,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with DUR-10's release gate on any candidate with a selected id"
             exit 1
           fi
@@ -2387,11 +2467,11 @@ jobs:
       # Exhibits.floor_holds_on_crossed_refusal and Exhibits.request_pair_keeps_T_and_registry are
       # the exhibits over current.
       - name: Prove the Lean build rejects DUR-13's domain reading any candidate with a selected id as inside (DUR-13)
-        if: matrix.shard == 16
+        if: matrix.shard == 15
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def inHotDomain (r : Rules) (env : Env) (n : Node) (c : Cand) : Bool :=$/,/^$/s/^    (entryActs r c \&\& n\.selected\.any (·\.1 == c\.id)) ||$/    n.selected.any (·.1 == c.id) ||/' BtcPolicy/Kernel.lean
           grep -qxF '    n.selected.any (·.1 == c.id) ||' BtcPolicy/Kernel.lean
@@ -2413,7 +2493,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with DUR-13's domain reading any candidate with a selected id as inside"
             exit 1
           fi
@@ -2446,11 +2526,11 @@ jobs:
       # there.
       # Exhibits.request_pair_keeps_T_and_registry is the exhibit over current.
       - name: Prove the Lean build rejects DUR-14's update reading the request's own pair field (DUR-14)
-        if: matrix.shard == 4
+        if: matrix.shard == 6
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def shrinkTarget (r : Rules) (env : Env) (n : Node) (sp es : Cand) : Cand :=$/,/^$/s/^  | _, _ => born n\.id n\.armed env { sp with pair := some (sp\.id, es\.id) }$/  | _, _ => born n.id n.armed env sp/' BtcPolicy/Kernel.lean
           grep -qxF '  | _, _ => born n.id n.armed env sp' BtcPolicy/Kernel.lean
@@ -2472,7 +2552,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with DUR-14's update reading the request's own pair field"
             exit 1
           fi
@@ -2499,11 +2579,11 @@ jobs:
       # record: they no longer close under the plant.
       # Exhibits.request_escape_fireAt_keeps_effects_and_registry is the exhibit over current.
       - name: Prove the Lean build rejects registration retaining the incoming Escape fire time (SPN-37)
-        if: matrix.shard == 16
+        if: matrix.shard == 19
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def register (r : Rules) (n : Node) (now : Env) (sp es : Cand) : List Cand :=$/,/^$/s/^    born n\.id n\.armed now { es with pair := some (sp\.id, es\.id), fireAt := none } :: n\.cands$/    born n.id n.armed now { es with pair := some (sp.id, es.id) } :: n.cands/' BtcPolicy/Kernel.lean
           grep -qxF '    born n.id n.armed now { es with pair := some (sp.id, es.id) } :: n.cands' BtcPolicy/Kernel.lean
@@ -2525,7 +2605,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with registration retaining the incoming Escape fire time"
             exit 1
           fi
@@ -2551,11 +2631,11 @@ jobs:
       # its proof no longer closes under this plant; the statement stays unchanged.
       # Exhibits.accepted_repeat_keeps_instants is the accepted-repeat exhibit over current.
       - name: Prove the Lean build rejects the acceptance response reading the incoming spend fire time (SPN-34)
-        if: matrix.shard == 12
+        if: matrix.shard == 13
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def respond (r : Rules) (cfg : Config) (env : Env) (sys : Sys) : Event → Resp$/,/^$/s/^      \.accepted sp\.id times\.1 times\.2$/      .accepted sp.id times.1 sp.fireAt/' BtcPolicy/Silence.lean
           grep -qxF '      .accepted sp.id times.1 sp.fireAt' BtcPolicy/Silence.lean
@@ -2577,7 +2657,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the acceptance response reading the incoming spend fire time"
             exit 1
           fi
@@ -2606,11 +2686,11 @@ jobs:
       # its proof no longer closes under this plant; the statement stays unchanged.
       # Exhibits.accepted_repeat_keeps_instants is the accepted-repeat exhibit over current.
       - name: Prove the Lean build rejects the acceptance response reading this step's effective first-seen instant (SPN-34)
-        if: matrix.shard == 2
+        if: matrix.shard == 11
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def respond (r : Rules) (cfg : Config) (env : Env) (sys : Sys) : Event → Resp$/,/^$/s/^      \.accepted sp\.id times\.1 times\.2$/      .accepted sp.id env.eff times.2/' BtcPolicy/Silence.lean
           grep -qxF '      .accepted sp.id env.eff times.2' BtcPolicy/Silence.lean
@@ -2632,7 +2712,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the acceptance response reading this step's effective first-seen instant"
             exit 1
           fi
@@ -2662,11 +2742,11 @@ jobs:
       # Exhibits.accepted_repeat_keeps_instants is the accepted-repeat exhibit over current.
       # The measured failures also include the collection route and first-acceptance literals.
       - name: Prove the Lean build rejects the acceptance response reading the Carrier nonce instead of the spend commitment id (SPN-34)
-        if: matrix.shard == 10
+        if: matrix.shard == 17
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def respond (r : Rules) (cfg : Config) (env : Env) (sys : Sys) : Event → Resp$/,/^$/s/^      \.accepted sp\.id times\.1 times\.2$/      .accepted cid times.1 times.2/' BtcPolicy/Silence.lean
           grep -qxF '      .accepted cid times.1 times.2' BtcPolicy/Silence.lean
@@ -2688,7 +2768,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the acceptance response reading the Carrier nonce instead of the spend commitment id"
             exit 1
           else
@@ -2724,15 +2804,15 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a holder decision that writes the computed T on an armed node (DUR-13)
-        if: matrix.shard == 12
+        if: matrix.shard == 9
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+8 s/^    clampOn := .priorArm,$/    clampOn := .never,/' BtcPolicy/Kernel.lean
           grep -q '^    clampOn := .never,$' BtcPolicy/Kernel.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the computed T written on an armed node"
             exit 1
           fi
@@ -2773,15 +2853,15 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a hot spend due on its fire window alone, with no HotClock check (SPN-38)
-        if: matrix.shard == 2
+        if: matrix.shard == 10
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+9 s/^    holdCheck := .hotClock,$/    holdCheck := .windowOnly,/' BtcPolicy/Kernel.lean
           grep -q '^    holdCheck := .windowOnly,$' BtcPolicy/Kernel.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a hot spend due on its fire window alone"
             exit 1
           fi
@@ -2812,15 +2892,15 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects /pending read from the registry projection (SPN-42)
-        if: matrix.shard == 5
+        if: matrix.shard == 19
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+10 s/^    pendingSource := .record }$/    pendingSource := .projection }/' BtcPolicy/Kernel.lean
           grep -qxF '    pendingSource := .projection }' BtcPolicy/Kernel.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with /pending read from the registry projection"
             exit 1
           fi
@@ -2848,15 +2928,15 @@ jobs:
       # current value. AGENTS.md, Gates, holds the rule for where their errors are asserted; a step
       # that stubs a proof names it in its comment.
       - name: Prove the Lean build rejects every candidate's fire window closed at the time ratchet (SPN-38)
-        if: matrix.shard == 17
+        if: matrix.shard == 16
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  | \.ratchet, true => n\.ratchet\.latest env\.eff$/  | .ratchet, _ => n.ratchet.latest env.eff/' BtcPolicy/Kernel.lean
           grep -qxF '  | .ratchet, _ => n.ratchet.latest env.eff' BtcPolicy/Kernel.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with every candidate's fire window closed at the time ratchet"
             exit 1
           fi
@@ -2878,15 +2958,15 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a time ratchet advanced by an acceptance that is not hot (DUR-7)
-        if: matrix.shard == 4
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^               ratchet := if sp\.hot then advanceRatchet env n else n\.ratchet,$/               ratchet := advanceRatchet env n,/' BtcPolicy/Kernel.lean
           grep -qxF '               ratchet := advanceRatchet env n,' BtcPolicy/Kernel.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the time ratchet advanced by an acceptance that is not hot"
             exit 1
           fi
@@ -2916,11 +2996,11 @@ jobs:
       # then write `T` at a sample the ratchet it leaves has not read.
       # Exhibits.ratchet_moves_only_at_its_events is the exhibit over current.
       - name: Prove the Lean build rejects a refused Carrier's holder decision that leaves the time ratchet (DUR-7)
-        if: matrix.shard == 11
+        if: matrix.shard == 8
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^    ratchet := advanceRatchet env n,$/    ratchet := if k.mayOpen then advanceRatchet env n else n.ratchet,/' BtcPolicy/Kernel.lean
           grep -qxF '    ratchet := if k.mayOpen then advanceRatchet env n else n.ratchet,' BtcPolicy/Kernel.lean
@@ -2942,7 +3022,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a refused Carrier's holder decision leaving the time ratchet"
             exit 1
           fi
@@ -2970,11 +3050,11 @@ jobs:
       # Escape also opens at the ratchet and its fire pass at 95 queues a partial the exhibit does
       # not record.
       - name: Prove the Lean build rejects a hot window's opening read at the time ratchet (SPN-38)
-        if: matrix.shard == 0
+        if: matrix.shard == 18
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  (match c\.fireAt with | none => false | some f => env\.eff\.atOrAfter f) &&$/  (match c.fireAt with | none => false | some f => (n.ratchet.latest env.eff).atOrAfter f) \&\&/' BtcPolicy/Kernel.lean
           grep -qxF '  (match c.fireAt with | none => false | some f => (n.ratchet.latest env.eff).atOrAfter f) &&' BtcPolicy/Kernel.lean
@@ -2996,7 +3076,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a hot window's opening read at the time ratchet"
             exit 1
           fi
@@ -3034,11 +3114,11 @@ jobs:
       # its first duress arm to the decision sample, so its required full-walk conjunct fails
       # at the accepted repeat, outside the planted horizon.
       - name: Prove the Lean build rejects the T clamp selected on the bit the holder decision writes (DUR-13)
-        if: matrix.shard == 18
+        if: matrix.shard == 15
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  | \.priorArm => n\.armed$/  | .priorArm => n.armed || pairDuress r n k/' BtcPolicy/Kernel.lean
           grep -qxF '  | .priorArm => n.armed || pairDuress r n k' BtcPolicy/Kernel.lean
@@ -3069,7 +3149,7 @@ jobs:
           # Report every intended failure after the exhibit inventory grows past the default cap.
           sed -i '/^defaultTargets = /a weakLeanArgs = ["-DmaxErrors=1000"]' lakefile.toml
           grep -qxF 'weakLeanArgs = ["-DmaxErrors=1000"]' lakefile.toml
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the T clamp selected on the bit the holder decision writes"
             exit 1
           fi
@@ -3314,11 +3394,11 @@ jobs:
       # its first duress arm to the decision sample, so its required full-walk conjunct fails
       # at the accepted repeat, outside the planted horizon.
       - name: Prove the Lean build rejects the T clamp selected on the holder decision's pair duress bit (DUR-13)
-        if: matrix.shard == 7
+        if: matrix.shard == 15
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  | \.priorArm => n\.armed$/  | .priorArm => pairDuress r n k/' BtcPolicy/Kernel.lean
           grep -qxF '  | .priorArm => pairDuress r n k' BtcPolicy/Kernel.lean
@@ -3349,7 +3429,7 @@ jobs:
           # Report every intended failure after the exhibit inventory grows past the default cap.
           sed -i '/^defaultTargets = /a weakLeanArgs = ["-DmaxErrors=1000"]' lakefile.toml
           grep -qxF 'weakLeanArgs = ["-DmaxErrors=1000"]' lakefile.toml
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the T clamp selected on the holder decision's pair duress bit"
             exit 1
           fi
@@ -3590,7 +3670,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def prune (env : Env) (n : Node) : Node :=$/,/^$/s/^      !(n\.armed && !env\.eff\.atOrBefore (n\.T\.plus n\.combineSlack) && selectedPair n c),$/      !(!env.eff.atOrBefore (n.T.plus n.combineSlack) \&\& selectedPair n c),/' BtcPolicy/Kernel.lean
           grep -qxF '      !(!env.eff.atOrBefore (n.T.plus n.combineSlack) && selectedPair n c),' BtcPolicy/Kernel.lean
@@ -3612,7 +3692,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with SPN-41's removal run on a node that is not armed"
             exit 1
           fi
@@ -3640,11 +3720,11 @@ jobs:
       # effective), the reading of DUR-7's driver and SPN-38's hot close. Exhibits.removal_closes_on_effective_time
       # is the exhibit over current.
       - name: Prove the Lean build rejects SPN-41's removal closed at the time ratchet (SPN-41)
-        if: matrix.shard == 19
+        if: matrix.shard == 3
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def prune (env : Env) (n : Node) : Node :=$/,/^$/s/^      !(n\.armed && !env\.eff\.atOrBefore (n\.T\.plus n\.combineSlack) && selectedPair n c),$/      !(n.armed \&\& !(n.ratchet.latest env.eff).atOrBefore (n.T.plus n.combineSlack) \&\& selectedPair n c),/' BtcPolicy/Kernel.lean
           grep -qxF '      !(n.armed && !(n.ratchet.latest env.eff).atOrBefore (n.T.plus n.combineSlack) && selectedPair n c),' BtcPolicy/Kernel.lean
@@ -3666,7 +3746,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with SPN-41's removal closed at the time ratchet"
             exit 1
           fi
@@ -3691,15 +3771,15 @@ jobs:
       # DEF-5's settlement refund, distinct from the kernel's pending-log removal at a settlement, and
       # F62's release point and refund point. Each flip goes red in Exhibits/TwoRun.lean only.
       - name: Prove the Lean build rejects refresh subordination read from the pending log alone (DEF-7)
-        if: matrix.shard == 9
+        if: matrix.shard == 6
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : Subordination := \.pendingAndMarker$/def current : Subordination := .pendingOnly/' BtcPolicy/Lifetime.lean
           grep -qxF 'def current : Subordination := .pendingOnly' BtcPolicy/Lifetime.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with refresh subordination read from the pending log alone"
             exit 1
           fi
@@ -3723,15 +3803,15 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a settlement that refunds the reservation (DEF-5)
-        if: matrix.shard == 5
+        if: matrix.shard == 12
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Guards :=$/,+3 s/^  { settlement := .retainOnMempool,$/  { settlement := .refundOnAnySettlement,/' BtcPolicy/Ledger.lean
           grep -q '^  { settlement := .refundOnAnySettlement,$' BtcPolicy/Ledger.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a mempool settlement refunding the reservation"
             exit 1
           fi
@@ -3762,11 +3842,11 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Guards :=$/,+3 s/^    release := .acceptedAdmission,$/    release := .everyStep,/' BtcPolicy/Ledger.lean
           grep -q '^    release := .everyStep,$' BtcPolicy/Ledger.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the Hot ledger released at every step"
             exit 1
           fi
@@ -3805,7 +3885,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  | \.acceptedAdmission => if accepted then chk else l$/  | .acceptedAdmission => chk/' BtcPolicy/Ledger.lean
           grep -qxF '  | .acceptedAdmission => chk' BtcPolicy/Ledger.lean
@@ -3831,7 +3911,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the Hot ledger release kept at a refused admission"
             exit 1
           else
@@ -3857,11 +3937,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a Hot ledger row dropped at an accepted hot admission (POL-20)
-        if: matrix.shard == 18
+        if: matrix.shard == 17
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/reserve l sp env.mono/reserve (l.drop 1) sp env.mono/' BtcPolicy/Ledger.lean
           grep -qxF '  | e@(.accept _ _ _ sp _), l => if admitted before after e then reserve (l.drop 1) sp env.mono else l' BtcPolicy/Ledger.lean
@@ -3888,7 +3968,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a Hot ledger row dropped at an accepted hot admission"
             exit 1
           else
@@ -3929,11 +4009,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a Hot ledger row re-timed at exposure (SPN-33)
-        if: matrix.shard == 12
+        if: matrix.shard == 14
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^      { r with exposed := true }$/      { r with exposed := true, reservedAt := Mono.sample 0 }/' BtcPolicy/Ledger.lean
           grep -qxF '      { r with exposed := true, reservedAt := Mono.sample 0 }' BtcPolicy/Ledger.lean
@@ -3959,7 +4039,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a Hot ledger row re-timed at exposure"
             exit 1
           fi
@@ -3981,11 +4061,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a retry that re-times its Hot ledger row (POL-18)
-        if: matrix.shard == 8
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  if holds l c.id then l$/  if holds l c.id then l.map (fun r => if r.cid == c.id then { r with reservedAt := now } else r)/' BtcPolicy/Ledger.lean
           grep -qxF '  if holds l c.id then l.map (fun r => if r.cid == c.id then { r with reservedAt := now } else r)' BtcPolicy/Ledger.lean
@@ -4011,7 +4091,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a retry that re-times its Hot ledger row"
             exit 1
           fi
@@ -4035,11 +4115,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects the Hot ledger released one second early (POL-19)
-        if: matrix.shard == 3
+        if: matrix.shard == 18
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  l.filter fun r => reservationLive r.reservedAt env.mono window env.wall r.expiry$/  l.filter fun r => reservationLive r.reservedAt env.mono (window - 1) env.wall r.expiry/' BtcPolicy/Ledger.lean
           grep -qxF '  l.filter fun r => reservationLive r.reservedAt env.mono (window - 1) env.wall r.expiry' BtcPolicy/Ledger.lean
@@ -4063,7 +4143,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the Hot ledger released one second early"
             exit 1
           fi
@@ -4085,11 +4165,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a Hot ledger exposure bit cleared once its candidate is gone (SPN-33)
-        if: matrix.shard == 18
+        if: matrix.shard == 2
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^    else r$/    else { r with exposed := false }/' BtcPolicy/Ledger.lean
           grep -qxF '    else { r with exposed := false }' BtcPolicy/Ledger.lean
@@ -4111,7 +4191,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a Hot ledger exposure bit cleared once its candidate is gone"
             exit 1
           else
@@ -4141,15 +4221,15 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a refund while the candidate is resident (POL-18)
-        if: matrix.shard == 3
+        if: matrix.shard == 13
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Guards :=$/,+3 s/^    refund := .onCollection }$/    refund := .atExpiry }/' BtcPolicy/Ledger.lean
           grep -q '^    refund := .atExpiry }$' BtcPolicy/Ledger.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a reservation refunded while its candidate is resident"
             exit 1
           else
@@ -4188,15 +4268,15 @@ jobs:
       # BtcPolicy.Silence.silence, so the instantiation over `current` goes red beside the exhibit
       # for that twin.
       - name: Prove the Lean build rejects a confirmation marker keyed on the arm bit (DEF-12)
-        if: matrix.shard == 15
+        if: matrix.shard == 1
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : Marker := .committed$/def current : Marker := .armBit/' BtcPolicy/Silence.lean
           grep -q 'def current : Marker := .armBit' BtcPolicy/Silence.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the marker keyed on the arm bit"
             exit 1
           fi
@@ -4248,15 +4328,15 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects the DUR-20 traversal made conditional on the shrink (F54)
-        if: matrix.shard == 10
+        if: matrix.shard == 2
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+2 s/^    traversal := .always, dynamics := .dynamic, registration := .preserve,$/    traversal := .onlyWhenMoved, dynamics := .dynamic, registration := .preserve,/' BtcPolicy/Kernel.lean
           grep -q '^    traversal := .onlyWhenMoved, dynamics := .dynamic, registration := .preserve,$' BtcPolicy/Kernel.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the window traversal conditional on the shrink"
             exit 1
           fi
@@ -4295,15 +4375,15 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects the DUR-14 deadline made static
-        if: matrix.shard == 8
+        if: matrix.shard == 11
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+2 s/^    traversal := .always, dynamics := .dynamic, registration := .preserve,$/    traversal := .always, dynamics := .static, registration := .preserve,/' BtcPolicy/Kernel.lean
           grep -q '^    traversal := .always, dynamics := .static, registration := .preserve,$' BtcPolicy/Kernel.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a static duress deadline"
             exit 1
           fi
@@ -4346,15 +4426,15 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects the hot window's close read on the effective sample alone (SPN-38)
-        if: matrix.shard == 14
+        if: matrix.shard == 16
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+6 s/^    closeTime := .ratchet,$/    closeTime := .effective,/' BtcPolicy/Kernel.lean
           grep -q '^    closeTime := .effective,$' BtcPolicy/Kernel.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the hot window's close read on the effective sample alone"
             exit 1
           fi
@@ -4395,15 +4475,15 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects the deadline driver read on the effective sample alone (DUR-7)
-        if: matrix.shard == 12
+        if: matrix.shard == 7
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def current : Rules :=/,+7 s/^    driverTime := .ratchet,$/    driverTime := .effective,/' BtcPolicy/Kernel.lean
           grep -q '^    driverTime := .effective,$' BtcPolicy/Kernel.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the deadline driver read on the effective sample alone"
             exit 1
           fi
@@ -4445,15 +4525,15 @@ jobs:
       # guard parameters in one `current` record in Delivery.lean; each flip is red in
       # Exhibits/{Admission,EndToEnd,Ingress,Lifecycle,TwoRun}.lean and nowhere else.
       - name: Prove the Lean build rejects a failure after connect read as not sent (DEF-8)
-        if: matrix.shard == 5
+        if: matrix.shard == 3
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : Rules := { notSent := .preConnectOnly, /def current : Rules := { notSent := .failureReadAsNotSent, /' BtcPolicy/Delivery.lean
           grep -q '^def current : Rules := { notSent := .failureReadAsNotSent, watch := .byKind }$' BtcPolicy/Delivery.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a failure after connect read as not sent"
             exit 1
           fi
@@ -4470,15 +4550,15 @@ jobs:
           echo "lake build correctly failed on post_connect_advances_with_current, reissue_iff_every_notSent_with_current, one_attempt_sent_refuses_with_current and def8_refused_with_current"
 
       - name: Prove the Lean build rejects the watch fixed on output 1 (F56)
-        if: matrix.shard == 6
+        if: matrix.shard == 18
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^\(def current : Rules := { notSent := .preConnectOnly, \)watch := .byKind }$/\1watch := .outputOne }/' BtcPolicy/Delivery.lean
           grep -q '^def current : Rules := { notSent := .preConnectOnly, watch := .outputOne }$' BtcPolicy/Delivery.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the watch fixed on output 1"
             exit 1
           fi
@@ -4497,15 +4577,15 @@ jobs:
       # DEF-6's DUR-31 re-broadcast and SPN-25 prevout halves are not modelled and this control
       # must not be read as closing them.
       - name: Prove the Lean build rejects the watchtower cursor as a bare height (DEF-6)
-        if: matrix.shard == 11
+        if: matrix.shard == 14
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : CursorShape := .anchored$/def current : CursorShape := .bareHeight/' BtcPolicy/Watchtower.lean
           grep -q '^def current : CursorShape := .bareHeight$' BtcPolicy/Watchtower.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the watchtower cursor as a bare height"
             exit 1
           fi
@@ -4528,15 +4608,15 @@ jobs:
       # parameter (def14_discarded_with_chainTip) and stays green, as do the three WTC-12 checks and
       # DEF-6's trace, which neither value changes.
       - name: Prove the Lean build rejects the WTC-14 tip test read from the chain tip (ADR-0024)
-        if: matrix.shard == 19
+        if: matrix.shard == 10
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def currentTipTest : TipTest := .capturedHeight$/def currentTipTest : TipTest := .chainTip/' BtcPolicy/Watchtower.lean
           grep -q '^def currentTipTest : TipTest := .chainTip$' BtcPolicy/Watchtower.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the tip test read from the chain tip"
             exit 1
           fi
@@ -4559,15 +4639,15 @@ jobs:
       # refused and DEF-21's refused half only; the import and the repair that go through under
       # current stay green and are not counted.
       - name: Prove the Lean build rejects a wallet import that re-proves no anchor (DEF-21)
-        if: matrix.shard == 17
+        if: matrix.shard == 16
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : ImportBracket := .reProve$/def current : ImportBracket := .unbracketed/' BtcPolicy/VaultUnspent.lean
           grep -q '^def current : ImportBracket := .unbracketed$' BtcPolicy/VaultUnspent.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the wallet import re-proving no anchor"
             exit 1
           fi
@@ -4592,15 +4672,15 @@ jobs:
       # where that reorg unseats the marker and the repair runs, is written out in full beside the
       # parameter (markerAnchor_repairs_with_scanTip) and stays green.
       - name: Prove the Lean build rejects a completion marker anchored at the scan tip (ADR-0024)
-        if: matrix.shard == 6
+        if: matrix.shard == 17
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def currentMarkerAnchor : MarkerAnchor := .settled$/def currentMarkerAnchor : MarkerAnchor := .scanTip/' BtcPolicy/VaultUnspent.lean
           grep -q '^def currentMarkerAnchor : MarkerAnchor := .scanTip$' BtcPolicy/VaultUnspent.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the completion marker anchored at the scan tip"
             exit 1
           fi
@@ -4631,15 +4711,15 @@ jobs:
       # treat alike: the ones that reach the tip, which both commit, and the short and the empty
       # walk, which both discard for the cold scan.
       - name: Prove the Lean build rejects a delta walk committed only at the tip (ADR-0024)
-        if: matrix.shard == 18
+        if: matrix.shard == 0
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def currentDeltaCommit : DeltaCommit := .partialWalk$/def currentDeltaCommit : DeltaCommit := .tipOnly/' BtcPolicy/VaultUnspent.lean
           grep -q '^def currentDeltaCommit : DeltaCommit := .tipOnly$' BtcPolicy/VaultUnspent.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the delta walk committed only at the tip"
             exit 1
           fi
@@ -4666,15 +4746,15 @@ jobs:
       # parameter (short_and_empty_walk_committed_with_asRead) and stays green, as does every walk
       # that covers its range, which both values commit.
       - name: Prove the Lean build rejects a delta walk committed short of its range (WTC-6)
-        if: matrix.shard == 15
+        if: matrix.shard == 4
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def currentWalkRange : WalkRange := .whole$/def currentWalkRange : WalkRange := .asRead/' BtcPolicy/VaultUnspent.lean
           grep -q '^def currentWalkRange : WalkRange := .asRead$' BtcPolicy/VaultUnspent.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a delta walk committed short of its range"
             exit 1
           fi
@@ -4701,15 +4781,15 @@ jobs:
       # the first scan after the latch sets, which both values make: its universal's proof closes
       # under either, and this step requires its name absent from the unsolved-goal case lines.
       - name: Prove the Lean build rejects a failed repair retried by a cold scan on every refresh (WTC-9)
-        if: matrix.shard == 19
+        if: matrix.shard == 8
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def currentRetryTrigger : RetryTrigger := .neededScan$/def currentRetryTrigger : RetryTrigger := .everyRefresh/' BtcPolicy/VaultUnspent.lean
           grep -q '^def currentRetryTrigger : RetryTrigger := .everyRefresh$' BtcPolicy/VaultUnspent.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a failed repair retried by a cold scan on every refresh"
             exit 1
           fi
@@ -4742,15 +4822,15 @@ jobs:
       # universal's proof closes under either, and this step requires its name absent from the
       # unsolved-goal case lines.
       - name: Prove the Lean build rejects a latched refresh that walks on before any cold scan (WTC-9)
-        if: matrix.shard == 2
+        if: matrix.shard == 3
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def currentRetryTrigger : RetryTrigger := .neededScan$/def currentRetryTrigger : RetryTrigger := .noFirstScan/' BtcPolicy/VaultUnspent.lean
           grep -q '^def currentRetryTrigger : RetryTrigger := .noFirstScan$' BtcPolicy/VaultUnspent.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a latched refresh walking on before any cold scan"
             exit 1
           fi
@@ -4778,15 +4858,15 @@ jobs:
       # full beside the parameter (off_branch_walk_refused_with_tied) and stays green, as does
       # every walk read on the chain its range was measured against, which both values commit.
       - name: Prove the Lean build rejects a delta walk discarded for the branch it was read on (WTC-6, WTC-12)
-        if: matrix.shard == 10
+        if: matrix.shard == 1
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def currentChainTie : ChainTie := .untied$/def currentChainTie : ChainTie := .tied/' BtcPolicy/VaultUnspent.lean
           grep -q '^def currentChainTie : ChainTie := .tied$' BtcPolicy/VaultUnspent.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a delta walk discarded for the branch it was read on"
             exit 1
           fi
@@ -4811,15 +4891,15 @@ jobs:
       # marker, which both values treat alike. It also refutes joint attempt-invariant
       # preservation: observing a running first build latches it and clears its scan state.
       - name: Prove the Lean build rejects a repair latch on a wallet holding no marker (WTC-9)
-        if: matrix.shard == 5
+        if: matrix.shard == 12
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def currentLatchScope : LatchScope := .scoped$/def currentLatchScope : LatchScope := .vacuous/' BtcPolicy/VaultUnspent.lean
           grep -q '^def currentLatchScope : LatchScope := .vacuous$' BtcPolicy/VaultUnspent.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the repair latch set on a wallet holding no marker"
             exit 1
           fi
@@ -4846,15 +4926,15 @@ jobs:
       # step asserts by requiring their names absent from the log's unsolved-goal case lines,
       # where a red universal's name lands; a warning naming one is not a red (bps-8s0.11.9).
       - name: Prove the Lean build rejects recognition by co-signing (WTC-18, ADR-0001)
-        if: matrix.shard == 1
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : Recognition := .validated$/def current : Recognition := .coSigned/' BtcPolicy/Alerts.lean
           grep -q '^def current : Recognition := .coSigned$' BtcPolicy/Alerts.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with recognition by co-signing"
             exit 1
           fi
@@ -4875,15 +4955,15 @@ jobs:
           echo "lake build correctly failed on accepted_recognised_with_current, accepted_everywhere_silent_with_current, legit_silent_with_current and recovery_never_swallowed_with_current"
 
       - name: Prove the Lean build rejects recognition by evaluation (WTC-18, ADR-0012)
-        if: matrix.shard == 1
+        if: matrix.shard == 8
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : Recognition := .validated$/def current : Recognition := .evaluated/' BtcPolicy/Alerts.lean
           grep -q '^def current : Recognition := .evaluated$' BtcPolicy/Alerts.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with recognition by evaluation"
             exit 1
           fi
@@ -4917,11 +4997,11 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def current : ReplacementAncestry := .overResident$/def current : ReplacementAncestry := .plainRead/' BtcPolicy/Package.lean
           grep -q '^def current : ReplacementAncestry := .plainRead$' BtcPolicy/Package.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with the replacement's ancestry read plain"
             exit 1
           fi
@@ -4965,11 +5045,11 @@ jobs:
       # minted constructor are each refused for the stated reason; and the check is live — a
       # coercion added to Clocks.lean makes the first term compile.
       - name: Prove the clock types refuse the DEF-1 term, and that the check is live
-        if: matrix.shard == 15
+        if: matrix.shard == 12
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD lake build BtcPolicy.Kernel
           cat > "$tmp/Def1.lean" <<'EOF'
@@ -5017,7 +5097,7 @@ jobs:
       # in a scratch directory requires it at the checked-out commit and builds a theorem
       # over the kernel and the witness weight; the subdirectory packaging is tested here.
       - name: Prove tools/formal is consumable as a lake git dependency from the subdirectory
-        if: matrix.shard == 12
+        if: matrix.shard == 10
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
@@ -5052,15 +5132,15 @@ jobs:
           echo "a consumer project built against tools/formal at $sha from the subdirectory"
 
       - name: Prove the axiom gate rejects a sorry the build accepts
-        if: matrix.shard == 14
+        if: matrix.shard == 18
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^theorem width : past + future = 360 := by decide$/theorem width : past + future = 360 := by sorry/' BtcPolicy/Freshness.lean
           grep -q ':= by sorry' BtcPolicy/Freshness.lean
-          $SHELL_CMD lake build
+          $SHELL_CMD lake build BtcPolicy gate
           if $SHELL_CMD lake exe gate > index.jsonl 2> gate.err; then
             echo "::error::axiom gate passed a proof that uses sorry"
             exit 1
@@ -5069,11 +5149,11 @@ jobs:
           echo "axiom gate correctly rejected sorryAx while lake build stayed green"
 
       - name: Prove the axiom gate rejects native_decide everywhere, Explore included
-        if: matrix.shard == 14
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           cat >> BtcPolicy/Exhibits.lean <<'EOF'
 
@@ -5084,7 +5164,7 @@ jobs:
           theorem outside_explore : BtcPolicy.Deadline.shrink 10 100 1 11 = 11 := by native_decide
           end BtcPolicy.Exhibits
           EOF
-          $SHELL_CMD lake build
+          $SHELL_CMD lake build BtcPolicy gate
           if $SHELL_CMD lake exe gate > index.jsonl 2> gate.err; then
             echo "::error::axiom gate passed native_decide"
             exit 1
@@ -5095,14 +5175,14 @@ jobs:
           echo "axiom gate correctly refused native_decide inside and outside Explore, and its minted axioms"
 
       - name: Prove the axiom gate rejects a project axiom, even inside Explore
-        if: matrix.shard == 17
+        if: matrix.shard == 11
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           printf '\nnamespace BtcPolicy.Explore\naxiom leak : 1 = 1\nend BtcPolicy.Explore\n' >> BtcPolicy/Exhibits.lean
-          $SHELL_CMD lake build
+          $SHELL_CMD lake build BtcPolicy gate
           if $SHELL_CMD lake exe gate > index.jsonl 2> gate.err; then
             echo "::error::axiom gate passed a project axiom"
             exit 1
@@ -5113,14 +5193,14 @@ jobs:
       # Ownership is by module, not namespace: an axiom declared at the ROOT of a project
       # file, outside every BtcPolicy.* namespace, is still the project's.
       - name: Prove the axiom gate rejects a project axiom declared outside the namespace
-        if: matrix.shard == 19
+        if: matrix.shard == 9
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           printf '\naxiom rootLeak : 1 = 1\n' >> BtcPolicy/Exhibits.lean
-          $SHELL_CMD lake build
+          $SHELL_CMD lake build BtcPolicy gate
           if $SHELL_CMD lake exe gate > index.jsonl 2> gate.err; then
             echo "::error::axiom gate passed a root-level project axiom"
             exit 1
@@ -5130,14 +5210,14 @@ jobs:
 
       # There is no exemption for a name that looks minted: an axiom is an axiom.
       - name: Prove the axiom gate rejects a hand-written axiom imitating the minted name
-        if: matrix.shard == 18
+        if: matrix.shard == 19
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           printf '\nnamespace BtcPolicy.Explore\n/-- looks minted -/ @[simp] axiom foo._native.native_decide.ax_1_1 : False\nend BtcPolicy.Explore\n' >> BtcPolicy/Exhibits.lean
-          $SHELL_CMD lake build
+          $SHELL_CMD lake build BtcPolicy gate
           if $SHELL_CMD lake exe gate > index.jsonl 2> gate.err; then
             echo "::error::axiom gate passed a hand-written axiom named like the minted one"
             exit 1
@@ -5149,11 +5229,11 @@ jobs:
       # main; the emitters' code lives in BtcPolicy.Exe, which the walk covers whatever the source
       # line looks like (attribute, docstring, set_option).
       - name: Prove the formal gate rejects content in an executable root
-        if: matrix.shard == 18
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n/-- a leak -/ @[simp] axiom rootExeLeak : (1 : Nat) = 1\n' >> tools/formal/Values.lean
           if $SHELL_CMD bash tools/check_formal.sh > formal.log 2>&1; then
@@ -5164,14 +5244,14 @@ jobs:
           echo "formal gate correctly rejected content in an executable root"
 
       - name: Prove the axiom gate rejects an attributed axiom in the emitter module
-        if: matrix.shard == 7
+        if: matrix.shard == 13
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           printf '\n/-- a leak -/ @[simp] axiom BtcPolicy.Exe.leak : (1 : Nat) = 1\n' >> BtcPolicy/Exe.lean
-          $SHELL_CMD lake build
+          $SHELL_CMD lake build BtcPolicy gate
           if $SHELL_CMD lake exe gate > index.jsonl 2> gate.err; then
             echo "::error::axiom gate passed an attributed axiom in BtcPolicy.Exe"
             exit 1
@@ -5181,11 +5261,11 @@ jobs:
 
       # Gate.lean is a root too: content there would escape the walk, so it is held to one line.
       - name: Prove the formal gate rejects content in the gate's own root
-        if: matrix.shard == 3
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n@[req "CHN-4"] theorem leak : False := by sorry\n' >> tools/formal/Gate.lean
           if $SHELL_CMD bash tools/check_formal.sh > formal.log 2>&1; then
@@ -5197,11 +5277,11 @@ jobs:
 
       # The orphan walk reads imports through Lean: a commented-out `import` does not count.
       - name: Prove the formal gate rejects a module reachable only through a comment
-        if: matrix.shard == 8
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf 'import BtcPolicy.Req\nnamespace BtcPolicy.Orphan\ndef unread : Nat := 1\nend BtcPolicy.Orphan\n' > tools/formal/BtcPolicy/Orphan.lean
           printf '\n-- import BtcPolicy.Orphan\n' >> tools/formal/BtcPolicy.lean
@@ -5214,11 +5294,11 @@ jobs:
 
       # A tag names a formalization; a withdrawn id defines nothing to formalize.
       - name: Prove the identifier gate rejects a tag naming a withdrawn id
-        if: matrix.shard == 1
+        if: matrix.shard == 16
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\nnamespace BtcPolicy.Exhibits\n@[req "CHN-33"] def onWithdrawn : Nat := 1\nend BtcPolicy.Exhibits\n' >> tools/formal/BtcPolicy/Exhibits.lean
           $SHELL_CMD bash tools/check_formal.sh --no-replay > formal.log 2>&1
@@ -5231,11 +5311,11 @@ jobs:
 
       # The emitters print what the kernel proved about: no compiled-evaluation override.
       - name: Prove the formal gate rejects implemented_by in the formal tree, written over several lines
-        if: matrix.shard == 8
+        if: matrix.shard == 0
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\ndef fastCap := BtcPolicy.Cursor.quotaRungCap\nattribute [\n  implemented_by fastCap\n] BtcPolicy.Cursor.quotaRungCap\n' >> tools/formal/BtcPolicy/Exhibits.lean
           if $SHELL_CMD bash tools/check_formal.sh > formal.log 2>&1; then
@@ -5248,15 +5328,15 @@ jobs:
       # CHN-2's "up to 8-of-15; n ≤ 15" is one derived figure: moving the node limit without the
       # shapes is red at max_shape, as the deleted arithmetic gate's equality check was.
       - name: Prove the Lean build rejects a node limit the shapes no longer reach
-        if: matrix.shard == 12
+        if: matrix.shard == 13
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^@\[req "CHN-2"\] def nodeLimit : Nat := 15$/@[req "CHN-2"] def nodeLimit : Nat := 17/' BtcPolicy/Shapes.lean
           grep -q 'def nodeLimit : Nat := 17' BtcPolicy/Shapes.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a node limit the shapes do not reach"
             exit 1
           fi
@@ -5265,11 +5345,11 @@ jobs:
 
       # A source file anywhere else in the tree is never built, indexed or replayed.
       - name: Prove the formal gate rejects a Lean file outside BtcPolicy/ and the roots
-        if: matrix.shard == 18
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           mkdir -p tools/formal/Scratch && printf 'axiom stray : False\n' > tools/formal/Scratch/Proof.lean
           if $SHELL_CMD bash tools/check_formal.sh > formal.log 2>&1; then
@@ -5282,14 +5362,14 @@ jobs:
       # A CNF tag written with a string escape passes the text grep; the gate reads the tag as
       # Lean did and refuses it anyway.
       - name: Prove the axiom gate rejects a CNF tag whatever its source spelling
-        if: matrix.shard == 6
+        if: matrix.shard == 16
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           printf '\nnamespace BtcPolicy.Exhibits\n@[req "CNF-\\x337"] def escaped : Nat := 1\nend BtcPolicy.Exhibits\n' >> BtcPolicy/Exhibits.lean
-          $SHELL_CMD lake build
+          $SHELL_CMD lake build BtcPolicy gate
           if $SHELL_CMD lake exe gate > index.jsonl 2> gate.err; then
             echo "::error::axiom gate passed an escaped CNF tag"
             exit 1
@@ -5300,11 +5380,11 @@ jobs:
       # A macro that expands to implemented_by passes every source grep; the gate reads the
       # attribute as Lean recorded it.
       - name: Prove the axiom gate rejects a macro-expanded implemented_by
-        if: matrix.shard == 1
+        if: matrix.shard == 2
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'EOF'
           import pathlib
@@ -5314,7 +5394,7 @@ jobs:
           assert anchor in s
           p.write_text(s.replace(anchor, inject + anchor, 1))
           EOF
-          $SHELL_CMD lake build
+          $SHELL_CMD lake build BtcPolicy gate
           if $SHELL_CMD lake exe gate > index.jsonl 2> gate.err; then
             echo "::error::axiom gate passed a macro-expanded implemented_by"
             exit 1
@@ -5326,11 +5406,11 @@ jobs:
       # never saw it, while the emitters printed its replacement (bps-few). The gate's axiom
       # walk covers every constant; the source grep refuses the attribute before the build.
       - name: Prove the axiom gate rejects an untagged csimp lemma proved by sorry
-        if: matrix.shard == 6
+        if: matrix.shard == 1
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'EOF'
           import pathlib
@@ -5345,7 +5425,7 @@ jobs:
             exit 1
           fi
           grep -q 'implemented_by / extern / csimp in tools/formal/' formal.log
-          $SHELL_CMD lake build
+          $SHELL_CMD lake build BtcPolicy gate
           if $SHELL_CMD lake exe gate > index.jsonl 2> gate.err; then
             echo "::error::axiom gate passed an untagged csimp lemma proved by sorry"
             exit 1
@@ -5354,11 +5434,11 @@ jobs:
           echo "axiom gate correctly rejected the untagged sorry behind the csimp lemma"
 
       - name: Prove the formal gate rejects a declaration tagged twice
-        if: matrix.shard == 10
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\nnamespace BtcPolicy.Exhibits\n@[req "CHN-4", req "CHN-2"] def twice : Nat := 1\nend BtcPolicy.Exhibits\n' >> tools/formal/BtcPolicy/Exhibits.lean
           if $SHELL_CMD bash tools/check_formal.sh > formal.log 2>&1; then
@@ -5371,11 +5451,11 @@ jobs:
       # Lean accepts a tag bracket split across lines; a per-line or exact-spacing grep would not
       # see it. The next two steps hold both @[req] checks to the multiline form.
       - name: Prove the formal gate rejects a declaration tagged twice, written over several lines
-        if: matrix.shard == 12
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\nnamespace BtcPolicy.Exhibits\n@[req\n  "CHN-4", req\n  "CHN-2"] def twice : Nat := 1\nend BtcPolicy.Exhibits\n' >> tools/formal/BtcPolicy/Exhibits.lean
           if $SHELL_CMD bash tools/check_formal.sh > formal.log 2>&1; then
@@ -5386,11 +5466,11 @@ jobs:
           echo "formal gate correctly rejected the multiline double tag"
 
       - name: Prove the formal gate rejects an attribute [req] retag written over several lines
-        if: matrix.shard == 18
+        if: matrix.shard == 1
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\nattribute [\n  req "CHN-4"\n] BtcPolicy.Cursor.quotaRungCap\n' >> tools/formal/BtcPolicy/Exhibits.lean
           if $SHELL_CMD bash tools/check_formal.sh > formal.log 2>&1; then
@@ -5401,11 +5481,11 @@ jobs:
           echo "formal gate correctly rejected the multiline retag"
 
       - name: Prove the formal gate rejects a CNF identifier in the formal tree
-        if: matrix.shard == 0
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n-- exercised by CNF-47\n' >> tools/formal/BtcPolicy/Deadline.lean
           if $SHELL_CMD bash tools/check_formal.sh > formal.log 2>&1; then
@@ -5416,14 +5496,14 @@ jobs:
           echo "formal gate correctly rejected the CNF identifier"
 
       - name: Prove the axiom gate rejects a tagged declaration inside Explore
-        if: matrix.shard == 9
+        if: matrix.shard == 19
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           printf '\nnamespace BtcPolicy.Explore\n@[req "CHN-4"] def tagged_here : Nat := 1\nend BtcPolicy.Explore\n' >> BtcPolicy/Exhibits.lean
-          $SHELL_CMD lake build
+          $SHELL_CMD lake build BtcPolicy gate
           if $SHELL_CMD lake exe gate > index.jsonl 2> gate.err; then
             echo "::error::axiom gate passed a tagged declaration inside Explore"
             exit 1
@@ -5432,11 +5512,11 @@ jobs:
           echo "axiom gate correctly rejected the tagged declaration inside Explore"
 
       - name: Prove the formal gate rejects a module the build never reads
-        if: matrix.shard == 12
+        if: matrix.shard == 2
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf 'import BtcPolicy.Req\nnamespace BtcPolicy.Orphan\ndef unread : Nat := 1\nend BtcPolicy.Orphan\n' > tools/formal/BtcPolicy/Orphan.lean
           if $SHELL_CMD bash tools/check_formal.sh > formal.log 2>&1; then
@@ -5449,11 +5529,11 @@ jobs:
       # The name resolver: a declaration renamed under a document that cites it is a
       # dangling citation, and the citations gate is where it goes red.
       - name: Prove the citation gate rejects a declaration name the declaration list does not carry
-        if: matrix.shard == 13
+        if: matrix.shard == 2
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           sed -i '0,/`BtcPolicy.Render.spn38Table`/s//`BtcPolicy.Render.spn38Tabl`/' 04-spend-lifecycle.md
           grep -q 'spn38Tabl`' 04-spend-lifecycle.md
@@ -5467,11 +5547,11 @@ jobs:
       # A research record cites declarations and requirements as a document does, so it is held
       # to the same lists: a false quote, a made-up declaration name and a dangling identifier.
       - name: Prove the citation and identifier gates read a research record
-        if: matrix.shard == 0
+        if: matrix.shard == 17
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           record=docs/research/proof-boundaries.md
           cp "$record" record.orig
@@ -5497,11 +5577,11 @@ jobs:
       # The same refusal for a name a Lean docstring cites: the name check reads the docstrings
       # as it reads the documents. Exit 1, never 2, which is the missing declaration list.
       - name: Prove the citation gate rejects a made-up declaration name in a Lean docstring
-        if: matrix.shard == 13
+        if: matrix.shard == 15
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\n/-- See `BtcPolicy.Delivery.neverDeclared`. -/\n' >> tools/formal/BtcPolicy/Delivery.lean
           rc=0; $SHELL_CMD python3 tools/check_citations.py > citations.log 2>&1 || rc=$?
@@ -5520,11 +5600,11 @@ jobs:
       # A short form is a citation too: a backticked dotted name whose first component is a
       # module resolves as `BtcPolicy.` plus it. Planted in a Markdown document.
       - name: Prove the citation gate rejects a made-up short-form declaration name
-        if: matrix.shard == 15
+        if: matrix.shard == 17
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\nSee `Kernel.neverDeclared`.\n' >> 00-overview.md
           rc=0; $SHELL_CMD python3 tools/check_citations.py > citations.log 2>&1 || rc=$?
@@ -5545,11 +5625,11 @@ jobs:
       # Lean marks an internal detail is refused, and the probe proves it exists, or its refusal
       # would say nothing of the filter. A missing list is exit 2, never a skip.
       - name: Prove the citation gate resolves untagged declarations and refuses internal ones
-        if: matrix.shard == 13
+        if: matrix.shard == 12
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           resolved() { sed -n 's/^BtcPolicy names resolved: \([0-9]*\),.*/\1/p' citations.log; }
           $SHELL_CMD python3 tools/check_citations.py > citations.log 2>&1
@@ -5599,11 +5679,11 @@ jobs:
       # A tag is a citation: `@[req "CHN-9999"]` names an id nothing defines, and the
       # identifier gate reads the index the formal gate wrote.
       - name: Prove the identifier gate rejects a tag naming an undefined id
-        if: matrix.shard == 17
+        if: matrix.shard == 2
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           printf '\nnamespace BtcPolicy.Exhibits\n@[req "CHN-9999"] def bogus : Nat := 1\nend BtcPolicy.Exhibits\n' >> tools/formal/BtcPolicy/Exhibits.lean
           $SHELL_CMD bash tools/check_formal.sh --no-replay > formal.log 2>&1
@@ -5617,11 +5697,11 @@ jobs:
       # And the edit one line OUTSIDE a rendered region is not drift: the regions gate
       # must stay green on it, or every prose edit near a table would be red.
       - name: Prove the regions gate passes an edit outside every region
-        if: matrix.shard == 18
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           sed -i '0,/^<!-- \/formal -->$/s//<!-- \/formal -->\n**SPN-9999** is the line right after the closing marker, outside the region./' 04-spend-lifecycle.md
           $SHELL_CMD python3 tools/check_regions.py
@@ -5630,11 +5710,11 @@ jobs:
       # Stubs Federation.receipt_in_net: its proof reads the delivery guard, which the plant drops.
       # Exhibits.Composition.forged_relay_refused is the exhibit.
       - name: Prove the Lean build rejects a relay delivered from outside the inventory (DUR-5)
-        if: matrix.shard == 1
+        if: matrix.shard == 0
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  | .deliver i _ m => honest.contains i \&\& f.net.contains m$/  | .deliver i _ m => honest.contains i/' BtcPolicy/Federation.lean
           grep -qxF '  | .deliver i _ m => honest.contains i' BtcPolicy/Federation.lean
@@ -5655,7 +5735,7 @@ jobs:
           assert path.read_text().count(f"{statement}:= sorry\n") == 1
           print("stubbed Federation.lean: receipt_in_net")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a relay delivered from outside the inventory"
             exit 1
           fi
@@ -5676,11 +5756,11 @@ jobs:
       # Stubs Federation.relay_origin: its proof reads the emission guard, which the plant drops.
       # Exhibits.Composition.forged_relay_refused is the exhibit.
       - name: Prove the Lean build rejects an honest relay of a Carrier the node did not consume (NCH-28)
-        if: matrix.shard == 18
+        if: matrix.shard == 13
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  | .emit i cid => honest.contains i \&\& consumed (f.worlds i).node cid$/  | .emit i cid => honest.contains i/' BtcPolicy/Federation.lean
           grep -qxF '  | .emit i cid => honest.contains i' BtcPolicy/Federation.lean
@@ -5701,7 +5781,7 @@ jobs:
           assert path.read_text().count(f"{statement}:= sorry\n") == 1
           print("stubbed Federation.lean: relay_origin")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with an honest relay of a Carrier the node did not consume"
             exit 1
           fi
@@ -5722,11 +5802,11 @@ jobs:
       # Stubs Federation.relay_origin: its proof reads the authentication boundary, which the plant drops.
       # Exhibits.Composition.authenticated_is_not_honest is the exhibit.
       - name: Prove the Lean build rejects an injected relay naming an honest sender (NCH-5)
-        if: matrix.shard == 11
+        if: matrix.shard == 7
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  | .inject m => !honest.contains m.sender$/  | .inject m => true/' BtcPolicy/Federation.lean
           grep -qxF '  | .inject m => true' BtcPolicy/Federation.lean
@@ -5747,7 +5827,7 @@ jobs:
           assert path.read_text().count(f"{statement}:= sorry\n") == 1
           print("stubbed Federation.lean: relay_origin")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with an injected relay naming an honest sender"
             exit 1
           fi
@@ -5768,11 +5848,11 @@ jobs:
       # Stubs Federation.part_origin and PreRelease.inventory_provenance: their proofs read the signing boundary, which the plant drops.
       # Exhibits.Composition.fabricated_honest_row_refused, Exhibits.Composition.stolen_key_partial_is_held are the exhibits.
       - name: Prove the Lean build rejects a partial forged under an unextracted signer (NCH-24)
-        if: matrix.shard == 13
+        if: matrix.shard == 15
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  | .forge x => f.extracted.contains x.signer$/  | .forge x => true/' BtcPolicy/Federation.lean
           grep -qxF '  | .forge x => true' BtcPolicy/Federation.lean
@@ -5795,7 +5875,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a partial forged under an unextracted signer"
             exit 1
           fi
@@ -5817,11 +5897,11 @@ jobs:
       # delivery guard, which the plant drops.
       # Exhibits.Composition.fabricated_honest_row_refused is the exhibit.
       - name: Prove the Lean build rejects a partial delivered from outside the inventory (NCH-24)
-        if: matrix.shard == 17
+        if: matrix.shard == 10
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  | .deliverPartial i _ x => honest.contains i \&\& f.parts.contains x$/  | .deliverPartial i _ x => honest.contains i/' BtcPolicy/Federation.lean
           grep -qxF '  | .deliverPartial i _ x => honest.contains i' BtcPolicy/Federation.lean
@@ -5879,7 +5959,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1
               print(f"stubbed ReceiptPossession.lean: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a partial delivered from outside the inventory"
             exit 1
           fi
@@ -5902,11 +5982,11 @@ jobs:
       # Recovery authority (BtcPolicy.Recovery, OPS-26, SEC-54): the lock, the key threshold, the consensus guard and the
       # classes kept apart. Each plant takes one away, and the exhibit that needed it goes red.
       - name: Prove the Lean build rejects a Recovery maturity that does not read the coin's lock (CHN-4, OPS-26)
-        if: matrix.shard == 16
+        if: matrix.shard == 10
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^    | some a => decide (lockSecs cfg.sealedLock ≤ a)$/    | some _ => true/' BtcPolicy/Recovery.lean
           grep -qxF '    | some _ => true' BtcPolicy/Recovery.lean
@@ -5928,7 +6008,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a maturity that does not read the coin lock"
             exit 1
           fi
@@ -5960,15 +6040,15 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a Recovery spend on one recovery key (CHN-1, OPS-26)
-        if: matrix.shard == 16
+        if: matrix.shard == 14
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def threshold : Nat := 2$/def threshold : Nat := 1/' BtcPolicy/Recovery.lean
           grep -qxF 'def threshold : Nat := 1' BtcPolicy/Recovery.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a recovery threshold of one key"
             exit 1
           fi
@@ -5997,7 +6077,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^  published.all fun p => !Settlement.confirmedAt b p.2.tx || includedOk cfg b p.2$/  published.all fun _ => true/' BtcPolicy/Recovery.lean
           grep -qxF '  published.all fun _ => true' BtcPolicy/Recovery.lean
@@ -6019,7 +6099,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a chain that may include a Recovery spend before its lock"
             exit 1
           fi
@@ -6041,11 +6121,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a missing-custody class read off the coin's age (SEC-54)
-        if: matrix.shard == 8
+        if: matrix.shard == 4
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^    (if capable cfg st.op then \[\] else \[.missingCustody\]) ++$/    (if matured cfg st.sw.truth sc.coin then [] else [.missingCustody]) ++/' BtcPolicy/Recovery.lean
           grep -qxF '    (if matured cfg st.sw.truth sc.coin then [] else [.missingCustody]) ++' BtcPolicy/Recovery.lean
@@ -6067,7 +6147,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a missing-custody class read off the coin age"
             exit 1
           fi
@@ -6098,15 +6178,15 @@ jobs:
       # Fast-exit feasibility (BtcPolicy.Feasibility, F1, F2, F48): the bounds and the reads its refutations and its
       # composer stand on. Each plant takes one away, and the exhibit that needed it goes red.
       - name: Prove the Lean build rejects OPR-35's retention bound at twice its figure (F1)
-        if: matrix.shard == 7
+        if: matrix.shard == 9
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^@\[req "OPR-35"\] def retainedCap : Nat := 64 \* 1024 \* 1024$/@[req "OPR-35"] def retainedCap : Nat := 128 * 1024 * 1024/' BtcPolicy/Feasibility.lean
           grep -qxF '@[req "OPR-35"] def retainedCap : Nat := 128 * 1024 * 1024' BtcPolicy/Feasibility.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with OPR-35's retention bound at twice its figure"
             exit 1
           fi
@@ -6129,11 +6209,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a composer that composes over a mempool-spent coin (OPR-34, F2)
-        if: matrix.shard == 3
+        if: matrix.shard == 18
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^    | some o => .error (.mempoolSpent o)$/    | some _ => .ok (everyRequest lim txid s)/' BtcPolicy/Feasibility.lean
           grep -qxF '    | some _ => .ok (everyRequest lim txid s)' BtcPolicy/Feasibility.lean
@@ -6156,7 +6236,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a composer that composes over a mempool-spent coin"
             exit 1
           fi
@@ -6178,11 +6258,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a request measured against its own coins alone (DUR-22)
-        if: matrix.shard == 16
+        if: matrix.shard == 4
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i '/^def denominator (s : Vault) (q : Request) : Nat :=$/,+1 s/^  Coverage.denominator s.cfg.denominator s.cfg.external (s.pass q) (s.escape q)$/  sumValues (s.coins q.inputs)/' BtcPolicy/Feasibility.lean
           grep -qxF '  sumValues (s.coins q.inputs)' BtcPolicy/Feasibility.lean
@@ -6204,7 +6284,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a request measured against its own coins alone"
             exit 1
           fi
@@ -6230,15 +6310,15 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects WTC-24's ancestor limit one higher (F2)
-        if: matrix.shard == 15
+        if: matrix.shard == 12
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def ancestorLimit : Nat := 24$/def ancestorLimit : Nat := 25/' BtcPolicy/Package.lean
           grep -qxF 'def ancestorLimit : Nat := 25' BtcPolicy/Package.lean
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with WTC-24's ancestor limit one higher"
             exit 1
           fi
@@ -6268,11 +6348,11 @@ jobs:
         run: nix develop --command python3 tools/check_shards.py
 
       - name: Prove the shard guard can fail
-        if: matrix.shard == 15
+        if: matrix.shard == 3
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo"
           if ! $SHELL_CMD python3 tools/check_shards.py; then
             echo "::error::shard guard rejected the workflow as committed"
@@ -6293,11 +6373,11 @@ jobs:
           echo "shard guard correctly rejected a control step that would run on every shard"
 
       - name: Prove the Lean build rejects duplicate escape-key copies as distinct authority (SEC-54)
-        if: matrix.shard == 5
+        if: matrix.shard == 0
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -6309,7 +6389,7 @@ jobs:
           text = text.replace(old, new)
           p.write_text(text)
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with duplicate escape-key copies as distinct authority"
             exit 1
           fi
@@ -6329,11 +6409,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects an escape-key loss that changes nothing (SEC-54)
-        if: matrix.shard == 0
+        if: matrix.shard == 7
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -6352,7 +6432,7 @@ jobs:
             | lose p q => exact h""" + text[end:]
           p.write_text(text)
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with an escape-key loss that changes nothing"
             exit 1
           fi
@@ -6372,11 +6452,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects paired claw-back identity acceptance (SPN-51)
-        if: matrix.shard == 17
+        if: matrix.shard == 11
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           import re
@@ -6398,7 +6478,7 @@ jobs:
               text = text[:start] + statement + ":= sorry" + text[end:]
           p.write_text(text)
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with paired claw-back identity acceptance"
             exit 1
           fi
@@ -6423,11 +6503,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects commitment-only claw-back replay (SPN-51)
-        if: matrix.shard == 19
+        if: matrix.shard == 4
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           import re
@@ -6461,7 +6541,7 @@ jobs:
               text = text[:start] + statement + ":= sorry" + text[end:]
           p.write_text(text)
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with commitment-only claw-back replay"
             exit 1
           fi
@@ -6482,11 +6562,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a claw-back response that reads the arm bit (DUR-36)
-        if: matrix.shard == 11
+        if: matrix.shard == 6
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           import re
@@ -6508,7 +6588,7 @@ jobs:
               text = text[:start] + statement + ":= sorry" + text[end:]
           p.write_text(text)
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a claw-back response that reads the arm bit"
             exit 1
           fi
@@ -6538,11 +6618,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a claw-back replay response that reads the arm bit (DUR-36)
-        if: matrix.shard == 2
+        if: matrix.shard == 8
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           import re
@@ -6564,7 +6644,7 @@ jobs:
               text = text[:start] + statement + ":= sorry" + text[end:]
           p.write_text(text)
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a claw-back replay response that reads the arm bit"
             exit 1
           fi
@@ -6584,11 +6664,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a fire pass that releases past the pre-release verdict (DUR-21)
-        if: matrix.shard == 13
+        if: matrix.shard == 3
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           import re
@@ -6621,7 +6701,7 @@ jobs:
                   text = text[:start] + statement + ":= sorry" + text[end:]
               p.write_text(text)
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a fire pass that releases past the pre-release verdict"
             exit 1
           fi
@@ -6647,11 +6727,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a pre-release check made only after release (DUR-21)
-        if: matrix.shard == 13
+        if: matrix.shard == 4
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -6663,7 +6743,7 @@ jobs:
           text = text.replace(old, new)
           p.write_text(text)
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a pre-release check made only after release"
             exit 1
           fi
@@ -6689,7 +6769,7 @@ jobs:
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^        if extraCovers (sumValues acc.inventory - q.fee) (sumValues acc.inventory) acc.value s.cfg.pct then .ok q$/        if extraCovers (sumValues acc.inventory - q.fee) (sumValues acc.inventory) 0 s.cfg.pct then .ok q/' BtcPolicy/Coinbase.lean
           grep -qxF '        if extraCovers (sumValues acc.inventory - q.fee) (sumValues acc.inventory) 0 s.cfg.pct then .ok q' BtcPolicy/Coinbase.lean
@@ -6711,7 +6791,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with an additional coverage check that omits the immature value"
             exit 1
           fi
@@ -6739,11 +6819,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a coinbase maturity that 100 confirmations do not reach (OPR-33)
-        if: matrix.shard == 12
+        if: matrix.shard == 18
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^def mature (tip h : Nat) : Bool := maturity ≤ confirmations tip h$/def mature (tip h : Nat) : Bool := maturity < confirmations tip h/' BtcPolicy/Coinbase.lean
           grep -qxF 'def mature (tip h : Nat) : Bool := maturity < confirmations tip h' BtcPolicy/Coinbase.lean
@@ -6765,7 +6845,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a coinbase maturity that 100 confirmations do not reach"
             exit 1
           fi
@@ -6793,11 +6873,11 @@ jobs:
       # The fee ladder (BtcPolicy.Ladder, DUR-26, DUR-27): a rung the node's own predicate refused is released to
       # nobody, even inside the cursor's interval, and the latch keeps a lower rung from replacing a higher one.
       - name: Prove the Lean build rejects a ladder release that sends a refused rung inside the prefix (DUR-27)
-        if: matrix.shard == 4
+        if: matrix.shard == 19
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -6828,7 +6908,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a ladder release that sends a refused rung inside the prefix"
             exit 1
           fi
@@ -6848,11 +6928,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a ladder selection that ignores the current latch (DUR-26)
-        if: matrix.shard == 1
+        if: matrix.shard == 17
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           sed -i 's/^    | some ch => if max ch latch < len \&\& adm (max ch latch) then some (max ch latch) else none$/    | some ch => if ch < len \&\& adm ch then some ch else none/' BtcPolicy/Ladder.lean
           grep -qxF '    | some ch => if ch < len && adm ch then some ch else none' BtcPolicy/Ladder.lean
@@ -6874,7 +6954,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a ladder selection that ignores the current latch"
             exit 1
           fi
@@ -6901,11 +6981,11 @@ jobs:
       # Assembly for each class (BtcPolicy.Assembly, SPN-39, WTC-26): the assembly guard checks every candidate
       # under the accepted commitment, not only the Escape, and the node reads the backend's package verdict.
       - name: Prove the Lean build rejects an assembly guard that checks only the Escape (SPN-39)
-        if: matrix.shard == 15
+        if: matrix.shard == 14
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -6945,7 +7025,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with an assembly guard that checks only the Escape"
             exit 1
           fi
@@ -6968,11 +7048,11 @@ jobs:
       # The base path on the ladder-bearing run (BtcPolicy.ClassAssembly, DUR-28): an Escape's assembly there is the
       # ladder's finalization of rung 0, so a higher rung that is finalizable cannot be bypassed.
       - name: Prove the Lean build rejects a base-path Escape assembly that skips the finalization (DUR-28)
-        if: matrix.shard == 14
+        if: matrix.shard == 13
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7003,7 +7083,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a base-path Escape assembly that skips the finalization"
             exit 1
           fi
@@ -7023,11 +7103,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a ladder check without the minimum fee increment (CHN-16)
-        if: matrix.shard == 11
+        if: matrix.shard == 8
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7057,7 +7137,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a ladder check without the minimum fee increment"
             exit 1
           fi
@@ -7077,11 +7157,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a rung check that does not compare the Escape's prevout data (SPN-27)
-        if: matrix.shard == 9
+        if: matrix.shard == 1
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7111,7 +7191,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a rung check that does not compare the Escape's prevout data"
             exit 1
           fi
@@ -7131,11 +7211,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects an assembly that ignores the backend's package verdict (WTC-26)
-        if: matrix.shard == 13
+        if: matrix.shard == 3
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7165,7 +7245,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with an assembly that ignores the backend's package verdict"
             exit 1
           fi
@@ -7192,11 +7272,11 @@ jobs:
       # LadderRelease.releaseOk_iff_bare: their proofs read the ladder pass's check, which the plant drops, so they no longer close; this step does not establish whether
       # their statements are false there. Exhibits.RungRelease.refused_rung_on_run is the exhibit over the check.
       - name: Prove the Lean build rejects a ladder pass whose release is not the computed one (DUR-27)
-        if: matrix.shard == 7
+        if: matrix.shard == 16
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7228,7 +7308,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a ladder pass whose release is not the computed one"
             exit 1
           fi
@@ -7252,11 +7332,11 @@ jobs:
       # establish whether their statements are false there. Exhibits.LadderRelease.base_withheld_on_run is the exhibit
       # over the disjunct.
       - name: Prove the Lean build rejects a fire pass that judges an Escape with rungs by its base alone (DUR-21)
-        if: matrix.shard == 5
+        if: matrix.shard == 19
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7287,7 +7367,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a fire pass that judges an Escape with rungs by its base alone"
             exit 1
           fi
@@ -7309,11 +7389,11 @@ jobs:
       # Stubs VariantReceipt.storable_sub: its proof reads the store test's ladder. Exhibits.RungIngress.rung_held_on_run
       # is the exhibit over the store test's ladder.
       - name: Prove the Lean build rejects a store test that reads a candidate's base alone (NCH-24)
-        if: matrix.shard == 12
+        if: matrix.shard == 1
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7343,7 +7423,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a store test that reads a candidate's base alone"
             exit 1
           fi
@@ -7370,11 +7450,11 @@ jobs:
       # Stubs VariantReceipt.storable_iff: its proof reads the hash conjunct. Exhibits.VariantReceipt.mismatch_refused
       # is the exhibit over the refined store test.
       - name: Prove the Lean build rejects a variant-bound store test that drops the user-signature hash (NCH-24)
-        if: matrix.shard == 19
+        if: matrix.shard == 6
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7405,7 +7485,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a variant-bound store test that drops the user-signature hash"
             exit 1
           fi
@@ -7429,11 +7509,11 @@ jobs:
       # conjuncts. Exhibits.RungAssembly.rung_sent_on_run is the exhibit over them; Exhibits.Lifecycle.send_reauthorized,
       # settled_base_blocks_resend and settled_base_blocks_replacement fail under the plant too.
       - name: Prove the Lean build rejects a rung's send that is not re-authorized at its own state (DUR-29)
-        if: matrix.shard == 8
+        if: matrix.shard == 3
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7464,7 +7544,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a rung's send that is not re-authorized at its own state"
             exit 1
           fi
@@ -7487,11 +7567,11 @@ jobs:
       # Stubs Kernel.pairAdmits_bare: its proof reads the rung comparison. Exhibits.RungIngress.repeat_rungs_refused is
       # the exhibit over it; Exhibits.AcceptedSet.repeat_adds_nothing reads the same refusal.
       - name: Prove the Lean build rejects registration that does not compare the resident Escape's rung txids (SPN-32)
-        if: matrix.shard == 8
+        if: matrix.shard == 10
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7521,7 +7601,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with registration that does not compare the resident Escape's rung txids"
             exit 1
           fi
@@ -7544,11 +7624,11 @@ jobs:
       # Exhibits.AcceptedSet.lower_to_higher, replacement_refused, pruned_recognized and repeat_adds_nothing are the
       # exhibits over them, and Exhibits.Lifecycle.lifecycle_run fails under the plant too.
       - name: Prove the Lean build rejects a vault-authorized set that holds the base txids alone (SPN-33, WTC-25)
-        if: matrix.shard == 10
+        if: matrix.shard == 15
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7579,7 +7659,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a vault-authorized set that holds the base txids alone"
             exit 1
           fi
@@ -7608,11 +7688,11 @@ jobs:
       # reorg_resend, stale_tuple_refused, fresh_after_prune, settle_ends_permit and base_settle_ends_permit are the
       # exhibits where a send on an earlier assembly is refused here and admitted by the classed layer.
       - name: Prove the Lean build rejects a rung send that needs no live permit (DUR-29, DUR-31)
-        if: matrix.shard == 9
+        if: matrix.shard == 15
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7642,7 +7722,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a rung send that needs no live permit"
             exit 1
           fi
@@ -7669,11 +7749,11 @@ jobs:
       # settled_base_blocks_replacement, base_settle_ends_permit and settled_kernel_send_widened are the exhibits where
       # a send of a settled Escape is admitted.
       - name: Prove the Lean build rejects a settled mark that refuses an Escape (SPN-38, SPN-39, DUR-31)
-        if: matrix.shard == 9
+        if: matrix.shard == 8
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7704,7 +7784,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a settled mark that refuses an Escape"
             exit 1
           fi
@@ -7725,11 +7805,11 @@ jobs:
           print("a settled mark that refuses an Escape: exactly 5 errors, in the intended exhibits")
           PYTHON
       - name: Prove the Lean build rejects a window write that resets the rung latch and release floor (SPN-32, DUR-27)
-        if: matrix.shard == 11
+        if: matrix.shard == 12
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7761,7 +7841,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a window write that resets the rung latch and release floor"
             exit 1
           fi
@@ -7782,11 +7862,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a receipt lookup without the delayed-slot exemption (NCH-24, SPN-41)
-        if: matrix.shard == 16
+        if: matrix.shard == 9
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7817,7 +7897,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a receipt lookup that drops the delayed-slot exemption"
             exit 1
           fi
@@ -7838,11 +7918,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a receipt lookup that grants the delayed-slot exemption to an armed node only (DUR-1, SPN-41)
-        if: matrix.shard == 14
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7873,7 +7953,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a receipt lookup that grants the delayed-slot exemption to an armed node only"
             exit 1
           fi
@@ -7894,11 +7974,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a partial store that skips the Escape-role hash match at an armed node (DUR-1, NCH-24)
-        if: matrix.shard == 0
+        if: matrix.shard == 12
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7929,7 +8009,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a partial store that skips the Escape-role hash match at an armed node"
             exit 1
           fi
@@ -7951,11 +8031,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a delivery observation that shows the store's decisions on an expired lookup at a receiver without a duress Carrier (DUR-1, NCH-24)
-        if: matrix.shard == 0
+        if: matrix.shard == 11
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -7988,7 +8068,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a delivery observation that shows the store's decisions on an expired lookup at a receiver without a duress Carrier"
             exit 1
           fi
@@ -8008,11 +8088,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a ladder release that leaves the release floor where it was (SPN-38)
-        if: matrix.shard == 2
+        if: matrix.shard == 9
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -8043,7 +8123,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a ladder release that leaves the release floor where it was"
             exit 1
           fi
@@ -8089,11 +8169,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a fire pass whose account starves no base (SPN-38)
-        if: matrix.shard == 4
+        if: matrix.shard == 17
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -8124,7 +8204,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a fire pass whose account starves no base"
             exit 1
           fi
@@ -8144,11 +8224,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a ladder pass that sends the base without marking it released (SPN-38)
-        if: matrix.shard == 13
+        if: matrix.shard == 1
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -8179,7 +8259,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a ladder pass that sends the base without marking it released"
             exit 1
           fi
@@ -8199,11 +8279,11 @@ jobs:
           PYTHON
 
       - name: Prove the Lean build rejects a variant-bound store that keeps a record after its candidate leaves the node (NCH-24, DUR-28)
-        if: matrix.shard == 4
+        if: matrix.shard == 14
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -8245,7 +8325,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a variant-bound store that keeps a record after its candidate leaves the node"
             exit 1
           fi
@@ -8272,11 +8352,11 @@ jobs:
       # ReceiptLifecycle.keeps_unborn: their proofs read the birth conjunct. Exhibits.ReceiptLifecycle.reregistration_resets
       # makes the new Escape's rung due and release-authorized at the send, so only the ended permit refuses it.
       - name: Prove the Lean build rejects a permit that outlives a birth under its commitment (DUR-29, DUR-31)
-        if: matrix.shard == 13
+        if: matrix.shard == 4
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -8307,7 +8387,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a permit that outlives a birth under its commitment"
             exit 1
           fi
@@ -8331,11 +8411,11 @@ jobs:
       # ExpirySilence.sysRecv_coupled: their proofs read the refund. Exhibits.ReceiptExpiry.exposed_charge_stands and
       # Exhibits.ReceiptLifecycle.exposed_reservation_stands are the exhibits where an eviction keeps an exposed row.
       - name: Prove the Lean build rejects a receipt refund that drops an exposed reservation (POL-18, NCH-24)
-        if: matrix.shard == 12
+        if: matrix.shard == 5
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -8367,7 +8447,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a receipt refund that drops an exposed reservation"
             exit 1
           fi
@@ -8392,11 +8472,11 @@ jobs:
       # Escape marked released with latch 2 and floor 3; Exhibits.ReceiptQuota.quota_on_layer and
       # Exhibits.ReceiptQuota.no_shared_limit read the new lifetime's passes.
       - name: Prove the Lean build rejects a birth that keeps the incoming release state (SPN-38, DUR-27)
-        if: matrix.shard == 0
+        if: matrix.shard == 19
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -8426,7 +8506,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with a birth that keeps the incoming release state"
             exit 1
           fi
@@ -8453,11 +8533,11 @@ jobs:
       # Exhibits.ReceiptLifecycle.duplicate_across_lifetimes and Exhibits.LifecycleSilence.lifecycle_cases evict a
       # candidate whose partial node 1 kept, and decide that nothing is kept after.
       - name: Prove the Lean build rejects an evicting receipt that keeps the records it found (NCH-24, NCH-25)
-        if: matrix.shard == 8
+        if: matrix.shard == 16
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-          cp -r . "$tmp/repo"
+          bash tools/scratch_copy.sh "$tmp/repo"
           cd "$tmp/repo/tools/formal"
           $SHELL_CMD python3 - <<'PYTHON'
           from pathlib import Path
@@ -8489,7 +8569,7 @@ jobs:
               assert path.read_text().count(f"{statement}:= sorry\n") == 1, (file, name)
               print(f"stubbed {file}: {name}")
           PYTHON
-          if $SHELL_CMD lake build > build.log 2>&1; then
+          if $SHELL_CMD lake build BtcPolicy > build.log 2>&1; then
             echo "::error::lake build passed with an evicting receipt that keeps the records it found"
             exit 1
           fi
