@@ -3962,6 +3962,15 @@ arithmetic theorems retain their original statements and premises.
 | Current release, assembly and send | `RetainedRelease.releaseStep`, `publish_records_before_fanout`, `assemble_uses_projected_rank`, `send_records_exact_witnesses`, `send_refuses_changed_view`, `send_refuses_later_pass` | Automatic release uses the coherent shared backend snapshot. Ordinary release uses its own applicable role and prevout preflight and registry generation. Release reads an exact authenticated rung and the book of input amounts and outputs, computes cursor changes and records one commitment-bound local journal row per input. The rank and send premises are below. |
 | Claw-back result | `RetainedRelease.clawback_projects_when_reserved`, `EscapeAccounting.clawback_result`, `clawback_restores` | A reserved fresh miss prunes before the evaluator and the projected `Kernel.clawback` registration through `ClawbackIngress.register` and `Silence.respond`. The symbolic result relies on the original role eligibility, admitted exact slots, journal fault and permit inputs. |
 
+The retained results compare local inputs and authority. `OVR-9` says “A common tip alone does
+not promise agreement between nodes on admissibility, release or the actual rung.” The earlier
+`PreRelease.failingAt_pub` compares equal public node projections, observations and authorized
+sets in the registry model. The common-base fallback takes the finalizer's held base quorum.
+`Cursor.split_finalizes_lower_latch` takes a common lowest admissible rung, affordable intervals
+and enough passes. `Progress.submitted_within` takes sendability and service. None supplies
+equal local retirement or exposure histories or derives a releasable quorum from the tip.
+The `SEC-21` split is a source-derived history, not a new theorem over a federation run.
+
 `Exhibits.EscapeAccounting.fresh_clawback_prunes_selected_pair_before_verification` starts
 with both selected members resident and the armed node's Lockdown latch clear. The pair is
 kept at effective window close and collected together strictly after it. At raw expiry equality

@@ -300,9 +300,11 @@ theorem batch_fits (quota inputs : Nat) (c : Candidate) (F U : Nat)
 
 `DUR-27`: "**Prefix** here is the CUMULATIVE release obligation across fire passes, not a
 retransmission of its beginning on every pass; `SPN-38` owns how the passes are batched and
-advances the cursor that makes them cumulative." `DUR-30`: "The cumulative prefix release of
-`SPN-38` and `DUR-27` makes their released sets overlap." `F51` records the sentence this replaced: that a median split
-stops the sweep. -/
+advances the cursor that makes them cumulative."
+
+The `DUR-30` argument below takes a shared first admissible rung and enough affordable
+passes. Actual eligible delivery and the send checks remain separate premises.
+`F51` records the former claim that a median split stops the sweep. -/
 
 /-- Every interval `k` passes released, in order. -/
 @[req "SPN-38"]

@@ -1,4 +1,4 @@
-# Every confirmed duress Escape is selected; the sweep does not pick one
+# Select every eligible confirmed duress Escape
 
 Status: accepted 2026-09-12. Specification-repository decision; the reference implementation
 still carries the single-selector design this withdraws and has not been changed.
@@ -41,6 +41,9 @@ share the checked view and complete applicable retained history. `DUR-21` says "
 release nothing of it and advance no release bookkeeping if any step fails." Each eligible
 target proceeds through its own gates, including the permit and egress fence of `DUR-29`.
 A history or view problem can affect several targets in the same pass.
+Even with one common selected target, enough nodes must authorize the same exact rung and
+deliver the shares to a finalizer whose checks pass. `OVR-9` says “A common tip alone does not
+promise agreement between nodes on admissibility, release or the actual rung.”
 
 **3. Collection and retained-history work are PIN-uniform.** `DUR-10` inserts "the pair duress
 bit" and requires "BOTH `sweep_active` AND that entry's own duress bit". Reservation, selection

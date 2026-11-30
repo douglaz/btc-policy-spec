@@ -124,7 +124,12 @@ Historical transition table (V0-4's original contract; the escape-class SpendReq
 - **Idempotency ordering** — pin/safety processed before any cached verdict. *Test: normal-pending commitment resubmitted with the duress pin + fresh nonce → must arm.*
 - **Partial-release authorization** — no candidate partial leaves a node before its authorized fire. *Test: one compromised peer solicits partials at ingress → must get none before fire.*
 - **Response cover** — `pending`/`first_seen`/remaining-Hold reported identically under both pins; never expose Armed-vs-Scheduled or the real fire-time before T. *Test: coordinator polls `/events` under both pins → identical projections until T.*
-- **Reboot-death under duress** (reboot-death PICKED 2026-07-16) — a killed armed node stays dead: after restart it holds no schedule, no partials, and cannot be coaxed into signing; when ≥ t remain, the surviving armed set can still fire an admissible sweep at T. *Test: arm t+1 nodes with an admissible sweep, kill one before T, assert the sweep still fires; kill enough to drop below t, assert lockdown-only (no sweep, no theft) and the restarted node refuses to participate.*
+- **Reboot-death under duress** (reboot-death picked 2026-07-16). A killed armed node stays dead.
+  After restart it holds no schedule or partials and cannot sign again. In the positive test,
+  arm `t + 1` nodes and kill one before `T`. Supply a common admissible rung, delivery of the
+  survivors' exact shares within the window and a successful finalizer. The Escape can fire.
+  With fewer participating signers and no earlier usable shares, the Escape cannot fire.
+  Lockdown is independent, and the restarted node refuses to participate (`CNF-56`).
 
 ## Pin handling — Direction 3 (plaintext pin, accepted permanently)
 

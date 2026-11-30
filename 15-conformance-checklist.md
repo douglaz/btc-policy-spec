@@ -606,7 +606,8 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-50** The sweep selects the cheapest admissible rung at or above the bump target, falls
       back to the most expensive admissible rung, never selects below the latch, and the latch is
       monotone and bounded by three; with one rung it reads no fee signal. (`DUR-26`, `DUR-27`)
-- [ ] **CNF-140** Every confirmed duress Escape is selected, and none is chosen over another. On
+- [ ] **CNF-140** Select each eligible confirmed duress Escape under `DUR-10`, including its
+      reserved-slot rule for gate 20a refusals. On
       3-of-5 with three distinct duress Carriers delivered so that nodes confirm them 2/2/1,
       use Escape families over the same eligible inputs with sufficient coverage, quotas and
       delivery within their windows. The Escape two nodes confirmed plus a third that later
@@ -758,9 +759,13 @@ before. They are pointers, not the requirement.
       Eviction removes residency evidence but leaves the recorded authority and accounting. A
       locked-down node refuses it. (`DUR-36`, `SPN-51`)
       *(reference: `escape-class-sequences`)*
-- [ ] **CNF-56** A killed node cannot restart on the same generation and cannot rejoin; with
-      `t` or more armed survivors the sweep still fires; below `t` the outcome is Lockdown only.
-      (`DUR-18`, `STO-1`, `STO-4`) *(reference: `reboot-death`)*
+- [ ] **CNF-56** A killed node cannot restart on the same generation and cannot rejoin.
+      Supply an admissible common rung with exact eligible shares from at least `t` armed
+      survivors, timely delivery and successful final checks. The Escape can fire. In a fresh
+      case with no earlier usable shares and fewer than `t` participating signers it cannot fire.
+      Also exercise the `SEC-21` same-tip case with five armed survivors, two eligible signers
+      and three local coverage refusals. Assert two exact shares, no quorum and the independent
+      Lockdown outcome. (`DUR-18`, `DUR-28`, `STO-1`, `STO-4`) *(reference: `reboot-death`)*
 - [ ] **CNF-57** An armed Escape whose confirming block is re-orged out re-settles from the
       retained candidate at the rung `DUR-28` finalizes, the latch not raised by the reorg, and
       still beats the coerced spend whose input the reorg re-opened. (`DUR-31`) *(reference: `reorg-escape-resettles`)*

@@ -728,15 +728,16 @@ completes under the normal PIN and is held under duress. The Escape is the impli
 (`SPN-33`).
 
 **DUR-18** A rebooted armed node is dead (`STO-1`): it holds no schedule, no partials and no
-key, and contributes nothing further. If at least `t` armed nodes survive, the surviving set
-attempts the sweep at `T`; below `t`, or on any fire-time failure, the outcome is Lockdown only
-and the coins exit through Recovery. Killing nodes is denial, never theft.
+key, and contributes nothing further. Armed survivors attempt the sweep from `T`.
+Survival alone supplies no quorum. Completion requires enough eligible exact shares and a
+successful finalizer. Prior shares can still contribute. Lockdown remains independent, and
+coins without a permitted Normal-path exit depend on Recovery. Killing nodes is denial, never theft.
 
 ## The sweep
 
-**DUR-19** The sweep is best-effort. Its fire-time checks decide only whether the Escape is
-broadcast; a failure leaves the node armed, frozen and — at `T` — locked down, with funds routed
-to Recovery.
+**DUR-19** The sweep is best-effort. Each node's fire-time checks govern its own authority and
+broadcast. A failed check cannot change arming, freeze or the Lockdown decision. If no permitted
+Normal-path spend completes for an output, its exit is Recovery.
 
 **DUR-20** Each selected Escape's fire window is `[T, T + combine_slack_secs]` for the overlay's
 CURRENT `T`, not capped by its commitment's expiry. It is installed at that Escape's holder
@@ -1145,15 +1146,15 @@ and finalized witness weights. This transition concerns admission and send.
 node's tip height, `anchor = tip − (tip mod 6)`; `median` = the 50th-percentile feerate of the
 block at `anchor` in sat/vB, computed by the algorithm `WTC-2`'s backend contract fixes
 (`WTC-15`); `target = ⌊median / 5⌋ × 5`, quantised **down**. No mempool reading, no fee estimator
-and no wall clock may enter it: two honest nodes reading different medians select different rungs.
+and no wall clock may enter it. Different quantised medians can give different targets.
 The following convergence argument assumes `SPN-38`'s "common ladder with compatible
-user-signature hashes" and enough successful passes and partial delivery within the fire windows.
-The cumulative prefix release of `SPN-38` and `DUR-27` makes their released sets overlap.
+user-signature hashes", a common lowest admissible rung, affordable overlapping release intervals
+and enough successful passes and partial delivery within the fire windows.
 `DUR-28` finalizes "the highest rung at or below the latch with `≥ t` distinct eligible signers
-on every input". Completion also requires the later checks for the selected rung. The cost of a
-split is a sweep at a cheaper rung than the chain is asking for, which under fee pressure is the
-difference between a confirmed sweep and coins left for Recovery. The three reducers each narrow
-the split without closing it: quantising the anchor to six blocks means nodes whose tips differ by
+on every input". Completion also requires the later checks for the selected rung. A fee split can
+leave a cheaper rung under fee pressure. A local admissibility split can leave every rung short of
+quorum even at the same tip (`SEC-21`). Three choices reduce fee-signal differences: quantising the
+anchor to six blocks means nodes whose tips differ by
 a block usually read the same block, though tips straddling a multiple of six (5 and 6 anchor to 0
 and 6) do not; the five-unit step means nodes reading different blocks usually agree, though
 medians straddling a step boundary (4 and 5) do not; rounding down means the ladder never charges

@@ -64,14 +64,14 @@ The hot wallet is the declared risk budget, with sealed per-transaction and admi
 `POL-20` states: "The Hot budget provides an **acceptance-time admission bound**, not a rolling
 completion-loss bound." Every residual belongs in `12-security-requirements.md`.
 
-**OVR-9** Every honest node MUST reach the same verdict, and select the same fee-bump rung, from
-the same chain state. Policy evaluation is pure (`POL-1`); fee signals are consensus-observable
-and quantised (`DUR-30`); nothing a node decides may depend on its mempool, its wall clock's
-opinion of another node, or a peer's assertion. The scope is "from the same chain state": which
-duress Escapes a node has confirmed is a fact of delivery order, not of the chain, so `DUR-10`
-does not ask nodes to agree on it — every confirmed Escape is selected and gated on its own
-(`ADR-0020`), and the verdict this requirement binds is each Escape's admissibility, which every
-honest node does compute identically from the same tip.
+**OVR-9** A node MUST decide each Escape's admissibility from the checked tip, its own checked
+observations, applicable release state and retained history, and the exact request and policy.
+This includes the node's current mempool and prevout observations, selected records, authority,
+retirement, faults, capacity and window. At a given stage, the same applicable inputs MUST give
+the same decision. A common tip alone does not promise agreement between nodes on admissibility,
+release or the actual rung. Policy evaluation remains pure (`POL-1`). The fee-bump target remains
+consensus-derived (`DUR-30`), distinct from a rung chosen using local latch and witness state.
+Peer assertions cannot authorize signing (`NCH-3`).
 
 **OVR-10** The system MUST fail closed. An unreadable chain, a poisoned lock, a panic, a
 malformed input, an unknown state: each refuses or locks down, and funds route to the Recovery

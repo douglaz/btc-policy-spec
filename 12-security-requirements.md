@@ -247,16 +247,16 @@ specify (`F40` covers only the image). No theorem carries "Destruction cannot re
 the lock with the comparison true; nothing carries a latency. Break it and duress becomes survivable
 for the attacker.
 
-**SEC-12** **Determinism across the honest set** (`OVR-9`, `POL-1`, `DUR-30`).
+**SEC-12** **Determinism on equal applicable inputs** (`OVR-9`, `POL-1`, `DUR-30`).
 The definitions `BtcPolicy.Evaluate.evaluate` and `BtcPolicy.Policy.evaluateSpend` give the
 same model verdict for the same decoded `Psbt` and `Cfg`, including the supplied `derive`
 function. `BtcPolicy.BumpTarget.anchor` and `BtcPolicy.BumpTarget.target` give the same anchor
 and target for the same supplied tip and median. These are pure model functions, not a proof
 that honest nodes supply equal derivations, medians, admissibility results or rung latches.
-No theorem carries the rest of "Determinism across the honest set". Break it and
-partials cover different transactions, no rung reaches `t`, and the Escape fails when needed.
-No theorem carries "partials cover different transactions", "no rung reaches `t`", or
-"the Escape fails when needed".
+No theorem proves an end-to-end retained-history implementation makes the same decision for
+equal inputs. `OVR-9` says “A common tip alone does not promise agreement between nodes on
+admissibility, release or the actual rung.” Sweep progress takes a quorum of eligible exact
+shares on one rung and the later checks of `SPN-39`. `SEC-21` records the short-quorum residual.
 
 **SEC-13** **Escape-key independence**: `DOM-11` requires "Each escape key MUST be generated
 independently on a device that holds no other vault role"; the check is `MAN-28`. A breach
@@ -366,6 +366,26 @@ floor (`DUR-22`: "Unknown, consistent claims of other counted records still rest
 A retained claim that disagrees with a grounded value refuses the applicable attempt. Lifetime
 exhaustion and a permanently counted matching claw-back are additional availability costs
 described by the retained accounting finding in `16-open-findings.md`.
+
+Even at the same tip with the same selected records, an earlier local claw-back authorization
+can keep an old family counted at one node while another retires it. A difference in when
+retirement succeeds can have the same effect without earlier exposure. In a three-of-five
+wallet, take a 1,000,000-sat old input and a later unrelated 500,000-sat deposit. At 95 percent,
+two nodes that retire the old family can authorize the later 499,000-sat Escape against a
+475,000-sat floor. Three nodes that still count the old input refuse against a 1,425,000-sat
+floor. The old spender must be authorized, outside the old envelope and ten confirmations deep
+in the checked view. The new target has no ancestor conflict excluding the old family, and
+no earlier share supplies the missing third signer. Two eligible shares on its input cannot
+satisfy `DUR-28`'s “`≥ t` distinct eligible signers on every input.” See `F70` for the accounting
+scope. Lockdown is independent of this failure. Unspent vault coins remain subject to the
+existing Recovery conditions and any authority already issued.
+
+Two Escapes can confirm outside `DUR-28`'s “fixed first-authorization cohort”, including
+with late checked material or signing sets without a common honest signer. A claw-back and an
+automatic Escape can also both confirm. The fixed-cohort guarantee covers one honest node's
+automatic authorizations under its stated premises. Each transaction still needs its own
+valid signatures and must pay the escape descriptor. `DUR-24` bounds the fees of the automatic
+transactions in its scope. Ordinary claw-backs use `POL-12`'s own cap.
 `BtcPolicy.Exhibits.phantom_denies_a_real_escape`, with no hypotheses, proves that
 `e1` fails 51-percent coverage in `passPhantom`: `e1` spends value 60 and the selected phantom
 names value 1000 in a read totaling 100. This uses the earlier selected-set model. It is one fixed denial, not a delivery strategy
@@ -798,9 +818,9 @@ this set claims none of it.
 
 **SEC-53** In order of damage if wrong: SILENCE — diff every observable between the two PIN
 classes, hunting a length-preserving difference; the release gate — any path where a partial
-leaves before every fire-time check, or any second egress; determinism — two honest nodes that
-could disagree on a verdict or a rung from the same chain state, especially across
-manifest-pinned fields; Lockdown unconditionality — a failure that skips it, since delay is
+leaves before every fire-time check, or any second egress; determinism — different decisions
+from the same applicable inputs, especially across manifest-pinned fields, or a progress claim
+that ignores the local inputs of `OVR-9`; Lockdown unconditionality — a failure that skips it, since delay is
 already known and unbounded; the ceremony — a way to seal a vault whose manifest, descriptor,
 keys or coordinator secret disagree, or an independence violation past `MAN-28`; fail-closed-ness
 — an error path that moves coins or admits a spend.

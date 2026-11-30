@@ -246,6 +246,11 @@ bounds the proof work. Accepted or refused activity can exhaust them quickly; th
 minimum available lifetime. Rotation and Recovery remain the exits when available under
 their existing policy rules.
 
+`SEC-21` gives the corresponding three-of-five example with two eligible shares. With the
+same tip and selected records, local exposure or different retirement timing can prevent a
+common Escape from reaching quorum. The older denominator already varied with local selection
+and mempool observations.
+
 The same-node claim in `DUR-28` is limited to automatic authorization of members of the
 first complete checked cohort. Late material, authority from different nodes, and mixed
 ordinary claw-back and automatic authority can yield two transactions on one branch. The

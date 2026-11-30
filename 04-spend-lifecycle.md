@@ -670,10 +670,11 @@ After actual candidate removal and fresh registration, the new candidate's own r
 and window govern its first queue. It still needs the applicable current permit and exact
 reserved row. The earlier journal authority stays recorded. Any earlier queue entry keeps
 its original binding and schedule.
-Over a common ladder, `a` does not move over the candidate's life: `DUR-25` requires
-"Admissibility before release MUST be evaluated at each rung's **maximum** finalized
-vsize" and coverage bounds only the top of the admissible interval.
-With that common-ladder premise, every honest node's cumulative prefix begins at the same rung.
+For a common exact ladder the minimum fee fixes the same lower fee-admissible rung:
+`DUR-25` requires “Admissibility before release MUST be evaluated at each rung's **maximum**
+finalized vsize”. Coverage can cap the interval or leave it empty. A shared fee bound therefore
+does not supply the same admissible start `a` at each node. The prefix convergence argument
+requires a common admissible start and enough compatible releases within the window.
 Partial exchange also requires compatible user-signature hashes: `NCH-24` requires that "the
 rung is found by txid" and "the user-signature hash matches". Local cursor progress establishes
 neither ladder agreement nor delivery; the per-node split and admissible-base fallback are

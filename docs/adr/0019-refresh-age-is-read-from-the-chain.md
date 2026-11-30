@@ -9,12 +9,10 @@ Hold, so `ADR-0006` gave it two guards of its own: a minimum interval between re
 and a fee cap. `SPN-46` enforced the interval from a **refresh log** — each node's private record
 of the outpoints consumed and produced by the refreshes *that node* accepted, with the time.
 
-That log was the only policy check in the set that read a node's own notebook instead of the
-chain. `WTC-1` states the rule the rest of the set follows: "every fact a node acts on comes from
-consensus, never from its mempool's opinion or a peer's." `DUR-30` goes to unusual lengths — a
-six-block anchor, a five-unit quantisation, a ban on mempool readings — precisely so that every
-node derives the fee signal from the same chain state. The refresh log was the outlier, and it
-failed in exactly the way an outlier from that rule would be expected to.
+That log made refresh age depend on which requests this node accepted. The age rule instead
+needs verifiable chain evidence of when the coin was created. The fee target in `DUR-30` is
+another confirmed-chain quantity. Those inputs are distinct from the checked local observations
+and history used to decide an actual Escape (`OVR-9`).
 
 ## What the log got wrong
 

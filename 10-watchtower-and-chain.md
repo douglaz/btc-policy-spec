@@ -8,9 +8,10 @@ that independence is part of the security claim.
 ## The backend contract
 
 **WTC-1** Each node MUST run against its OWN chain backend and MUST fail closed when it cannot
-read the chain. Every honest node reaches the same verdict from the same chain state (`OVR-9`),
-which is only possible because every fact a node acts on comes from consensus, never from its
-mempool's opinion or a peer's.
+read the chain. Use confirmed-chain data for consensus quantities such as the fee target.
+For an Escape use the node's checked view and applicable local facts. `OVR-9` says “A common tip
+alone does not promise agreement between nodes on admissibility, release or the actual rung.”
+The coherent view of `WTC-10` belongs to one backend.
 
 **WTC-2** The backend MUST provide these operations, each with the stated contract. The
 reference backend is Bitcoin Core over JSON-RPC and the table names the calls it uses; another

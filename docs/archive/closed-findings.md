@@ -120,10 +120,11 @@ red — `a > 0` is necessary for the anchors to differ and not sufficient.
 | The witness gate hardcoded `CHN-34`'s outer framing term and measured only 2-of-3 | `tools/vector_profiles.py`; two controls |
 | The descriptor gate never Base58Check'd an extended key | `tools/check_fixtures.py`; one control |
 
-Two reviewer claims were themselves rejected. `OVR-9` was said to overclaim by contradicting
-`DUR-10`; it does not — `OVR-9` is scoped "from the same chain state" and `DUR-10`'s
-non-convergence is arrival-ordered, which is not chain state. The two are cross-referenced rather
-than amended. And `OVR-9` was offered as the reason to seal `refresh_max_feerate`; it proves too
+At that review, an objection that the former `OVR-9` overclaimed was rejected because selection
+order was excluded from the comparison. The later decision recorded in `bps-2egj` comment 371
+recognizes that selection order already affected the admissibility of a common target and
+narrows the wording. The former `OVR-9` was also offered as a reason to seal `refresh_max_feerate`.
+That argument was rejected because it claimed too
 much, because `SPN-9` states "The horizon is per-node, not sealed (`MAN-7`)" and `hold_secs`,
 `max_commitment_age_secs` and `delivery_horizon_secs` all yield divergent verdicts by design, with
 `SPN-19` existing to handle exactly that. The live argument for sealing the refresh bounds is
