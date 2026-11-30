@@ -128,6 +128,13 @@ The full answers are recorded on `bps-xmq1.9`, comment 365, and `bps-2egj`, comm
   finalizer's own checks still apply. These answers are on `bps-2egj`, comment 367.
   The owner will read the final amendments before landing.
 
+- On 2026-11-30, asked “Do you agree to B?”, the owner answered “No, A: release it too”
+  (`bps-7sru`, comment 372). A keeps nothing from a refusal before valid user signatures and retains
+  the existing check order. B would also keep the selection slot for a refusal staged
+  at the backend check. The owner chose A knowing that releasing the slot amends
+  ADR-0028 decision 5. A later holder decision can use an existing Escape entry or an
+  independently reserved slot, and cannot use the released slot to add an entry.
+
 At recording, [DUR-10](../../05-duress-and-lockdown.md) inserted “under either
 PIN” and said “An entry whose duress bit remains clear therefore sits in the set present
 and never released.” The then-operative DUR-22 counted “every distinct input outpoint
