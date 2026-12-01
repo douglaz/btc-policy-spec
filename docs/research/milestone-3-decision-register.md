@@ -63,7 +63,7 @@ adoption or implementation is chosen. Completion requires a stated domain,
 construction-versus-existence distinction and boundary refusals, without a universal exit
 promise, plus a bounded-selection proposal for owner approval before any amendment.
 
-**F2 — direction, strict backend view and tenth call recorded.**
+**F2 — direction, strict backend view, tenth call and ordinary release recorded.**
 [Conditional feasibility, F2](conditional-spend-feasibility.md#f2-authorization-and-a-bounded-view-are-separate-obligations)
 pins `Exhibits.Feasibility.prior_spend_composer_refuses` and `deep_chain_infeasible` to
 their confirmed-inventory refusal and over-depth fixtures. OPR-39 says
@@ -93,9 +93,21 @@ This authorizes widening `OPR-32` to the targeted read-only mempool spender look
 spending transaction within the existing reply bound. “No generic method string, no batch”
 continues to apply. The owner also answered “Yes, clean the old bps-xmq1.9 comments (wording only).”
 
+Keep ordinary Hot release as it stands. Add no pre-release ancestry check to the node
+or the composer. `WTC-24` says “Before assembling, a node MUST validate the candidate's
+ancestry”. A node can release an ordinary share for live change whose parent it never accepted
+locally, then refuse assembly. A holder of a full quorum can still complete the exact
+user-signed transaction. An exposed Hot booking is not refunded at collection, and the
+wallet's 24-ancestor cap is not enforced by the backend on the wallet's behalf. This gap
+alone does not pay a destination the user did not sign for, authorize an under-floor automatic
+Escape on an honest node, or expose the PIN class before `T`. Accepted under the owner's
+2026-11-05 panel rule, 2 of 3 (`bps-xmq1.9`, comment 375, 2026-12-01).
+The owner also approved removing the internal label from the bead description, wording only,
+on 2026-12-01 (comment 375).
+
 Discovery and selection budgets, the use and contents of composer records, claw-back
-inventory, parent recovery, the watch rule, the explicit ordinary pre-release ancestry
-check, and retry after a refused shape remain open. The amendment takes only one verified
+inventory, parent recovery, the watch rule, and retry after a refused shape remain open.
+The strict composer takes only one verified
 parent and refuses additional spendable coins or ancestry. It requires neither a composer record nor a
 replacement or new observation rule. F2 remains open for the wider supported states.
 
