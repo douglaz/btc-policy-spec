@@ -1,6 +1,7 @@
 import BtcPolicy.Coverage
 
-/-! The bounded observation used by `OPR-39`. The backend's completeness and atomic positive
+/-! The bounded observation used by `OPR-39` and the named-leaf path of `OPR-68`.
+The backend's completeness and atomic positive
 coin read, derivation of outpoints from full transaction bytes and cryptographic verification
 are inputs to this model. The retry projection takes earlier chain-read verdicts and complete
 confirmed inventory checks as inputs. It checks composition, not later node release. -/
@@ -22,6 +23,14 @@ def methods (inventory : MethodInventory) : List Method :=
   [.chainInfo, .tip, .scan, .coin, .blockHash, .blockTransaction, .blockHeader,
    .feeEstimate, .mempoolInfo] ++
     (match inventory with | .targeted => [.mempoolSpender] | .confirmedOnly => [])
+
+inductive SpenderCaller where
+  | spendChange | namedClawChange | other
+  deriving DecidableEq
+
+@[req "OPR-32"]
+def mayReadSpender (caller : SpenderCaller) : Bool :=
+  caller == .spendChange || caller == .namedClawChange
 
 abbrev Outpoint := Coverage.Outpoint
 
@@ -130,15 +139,38 @@ inductive BracketVerdict where
   | accept (inventory : Inventory) | tipMoved | refuse
   deriving DecidableEq
 
+inductive ClawLeafProof where
+  | namedLeaf | anyLeaf
+
+def currentClawLeaf : ClawLeafProof := .namedLeaf
+
+inductive Scope where
+  | spend | namedClawback (outpoint : Outpoint)
+
+private def Scope.permitsLeaf (scope : Scope) (output : Coin) : Bool :=
+  match scope with
+  | .spend => true
+  | .namedClawback outpoint =>
+    match currentClawLeaf with
+    | .namedLeaf => output.outpoint == outpoint
+    | .anyLeaf => true
+
+private def Scope.permitsConfirmed (scope : Scope) (coins : List Coin) : Bool :=
+  match scope with
+  | .spend => true
+  | .namedClawback outpoint => coins.map Coin.outpoint == [outpoint]
+
 @[req "OPR-39"]
-def evaluateBracket (rule : RetryRule) : Bracket → BracketVerdict
+def evaluateBracket (rule : RetryRule) (scope : Scope := .spend) : Bracket → BracketVerdict
   | .chainMoved => .tipMoved
   | .refused => .refuse
-  | .confirmed coins => .accept (.confirmed coins)
+  | .confirmed coins =>
+    if scope.permitsConfirmed coins then .accept (.confirmed coins) else .refuse
   | .unconfirmed read =>
     match parentOutput read with
     | none => .refuse
     | some output =>
+      if !scope.permitsLeaf output then .refuse else
       match read.leaf with
       | none => if rule = .changedLeafOrNull then .tipMoved else .refuse
       | some leaf =>
@@ -152,18 +184,28 @@ inductive CompositionResult where
   | accept (inventory : Inventory) | refuse | exhausted | awaitingBracket
   deriving DecidableEq
 
-private def tryBrackets (rule : RetryRule) : Nat → List Bracket → CompositionResult
+private def tryBrackets (rule : RetryRule) (scope : Scope) : Nat → List Bracket → CompositionResult
   | 0, _ => .exhausted
   | _ + 1, [] => .awaitingBracket
   | remaining + 1, bracket :: rest =>
-    match evaluateBracket rule bracket with
+    match evaluateBracket rule scope bracket with
     | .accept inventory => .accept inventory
     | .refuse => .refuse
-    | .tipMoved => tryBrackets rule remaining rest
+    | .tipMoved => tryBrackets rule scope remaining rest
 
 /-- The retry budget is shared. No inventory from an invalidated bracket crosses this boundary. -/
 @[req "OPR-82"]
 def compose (rule : RetryRule) (reads : List Bracket) : CompositionResult :=
-  tryBrackets rule 3 reads
+  tryBrackets rule .spend 3 reads
+
+/-- The unconfirmed claw-back path is for one named input. A confirmed fallback supplies the
+result for that same named coin from a fresh checked pass, including independent evidence
+for the complete scan. Neither path supplies a replacement record. -/
+@[req "OPR-68"]
+def composeClawLeaf (rule : RetryRule) (targets : List Outpoint) (reads : List Bracket) :
+    CompositionResult :=
+  match targets with
+  | [outpoint] => tryBrackets rule (.namedClawback outpoint) 3 reads
+  | _ => .refuse
 
 end BtcPolicy.ComposerView

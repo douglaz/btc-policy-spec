@@ -131,9 +131,24 @@ The operator program gains no channel for broadcasting the parent. Accepted unde
 owner's 2026-11-05 panel rule, 3 of 3 (`bps-xmq1.9`, comment 377).
 
 On 2026-12-01 the owner agreed to finish the five smaller unconfirmed-change decisions
-before starting the joint design. The watch rule, claw-back inventory and composer records
-remain open, followed by wider discovery and bounded selection together. The owner has
+before starting the joint design. The owner has
 been told of the retry and parent-loss picks and can overrule them.
+
+On 2026-12-01 the owner kept the one-output watch. A null can mean the parent vanished,
+the child never appeared or the change was already spent. The operator reconciles
+independently before reissue. There is no second read of the parent output
+(`bps-xmq1.9`, comment 378).
+
+On 2026-12-01 the owner approved both named claw-back paths directly because they amend
+ADR-0022 decision 3. The strict named unconfirmed path together with the named confirmed
+fix had support from 2 of 3; the named confirmed fix had support from all 3. Retain the full
+scan and chain evidence and check mempool liveness only for the named confirmed inputs.
+Alternatively sweep exactly one named unconfirmed leaf under the one-root proof, pricing
+the sweep alone. The ten methods, node rules, Spend rules and all-coins mode continue to
+govern. Composer records and whether to support `--replace` for a claw-back composed over
+an unconfirmed leaf remain open. Wider discovery and bounded selection follow jointly;
+mixed inputs, more roots and a parent-inclusive fee target belong there
+(`bps-xmq1.9`, comment 378).
 
 **Retained-Escape floor — owner chose the direction and authorized drafting.**
 The preexisting availability defect is recorded on `bps-2egj`. The owner answered

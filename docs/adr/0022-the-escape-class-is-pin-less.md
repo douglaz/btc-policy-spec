@@ -62,6 +62,14 @@ the same coins as a replacement, exactly as `ADR-0019` gave refresh; the operato
 bump path is `clawback --replace` over its own recorded outpoints (`OPR-69`), since its
 inventory rule (`OPR-34`) would otherwise refuse the mempool-spent coins.
 
+**Amended 2026-12-01 by the owner.** The composer checks mempool liveness only for named
+confirmed inputs, with the complete scan and chain evidence retained. It may also sweep
+one explicitly named unconfirmed leaf proved under `OPR-68` from one mature confirmed
+root and its resident Normal-authorized parent. The fee prices only the sweep.
+`--all` keeps the stable confirmed inventory and `--replace` is not extended to a claw-back
+composed from an unconfirmed leaf. Node ingress, release and replacement checks continue
+to apply.
+
 **4. It crosses the user-signer seam as a third arm, and the seam's freeze becomes three
 arms.** (Decided 2026-09-14.) `OPR-20` froze the seam at Spend and Refresh so a hardware signer
 never needs a retrofit. A claw-back is one PSBT like a refresh, but a signer must display "this

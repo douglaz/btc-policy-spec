@@ -254,6 +254,17 @@ theorem clawback_outside_target :
       (composeClaw clawVault clawPass (.replace [3])).toOption = some { inputs := [3], leftOutCount := none } := by
   decide +kernel
 
+/-- A different confirmed coin can be swept while a resident transaction spends the root.
+The named root and the all-coins request still refuse. -/
+@[req "OPR-68"]
+theorem named_clawback_ignores_unnamed_spend :
+    let wallet := { clawVault with b := { clawVault.b with mempool := [(9, [1])] } }
+    (composeClaw wallet clawPass (.outpoints [2])).toOption =
+        some { inputs := [2], leftOutCount := none } ∧
+      err (composeClaw wallet clawPass (.outpoints [1, 2])) = some (.inventory .mempoolSpent) ∧
+      err (composeClaw wallet clawPass .all) = some (.inventory .mempoolSpent) := by
+  decide +kernel
+
 /-! #### Refresh -/
 
 /-- **Refresh over eligible ordinary coins does not select the immature output.** With every coin old

@@ -23,6 +23,11 @@ theorem tenth_read_is_targeted :
 theorem old_inventory_has_nine_reads :
     (methods .confirmedOnly).length = 9 ∧ .mempoolSpender ∉ methods .confirmedOnly := by decide
 
+@[req "OPR-32"]
+theorem targeted_read_callers :
+    mayReadSpender .spendChange = true ∧ mayReadSpender .namedClawChange = true ∧
+    mayReadSpender .other = false := by decide
+
 @[req "OPR-39"]
 theorem one_root_one_change : change currentView view = some ⟨leaf, 0⟩ := by decide
 
@@ -103,5 +108,26 @@ theorem terminal_leaf_does_not_try_another_bracket :
 theorem passing_leaf_still_checks_closing_tip :
     compose currentRetry [.unconfirmed { view with closingTip := 8 }, .confirmed [leaf]] =
       .accept (.confirmed [leaf]) := by decide
+
+@[req "OPR-68"]
+theorem clawback_requires_the_exact_named_leaf :
+    composeClawLeaf currentRetry [leaf.outpoint] [.unconfirmed view] =
+      .accept (.unconfirmed ⟨leaf, 0⟩) ∧
+    composeClawLeaf currentRetry [smallDeposit.outpoint] [.unconfirmed view] = .refuse ∧
+    composeClawLeaf currentRetry [leaf.outpoint, smallDeposit.outpoint] [.unconfirmed view] =
+      .refuse ∧
+    composeClawLeaf currentRetry [leaf.outpoint]
+      [.unconfirmed { view with scan := view.scan ++ [⟨smallDeposit, true⟩] }] = .refuse := by decide
+
+@[req "OPR-68"]
+theorem clawback_retry_keeps_the_exact_target :
+    composeClawLeaf currentRetry [leaf.outpoint] [.chainMoved, parentConfirmed, .confirmed [leaf]] =
+      .accept (.confirmed [leaf]) ∧
+    composeClawLeaf currentRetry [leaf.outpoint] [parentConfirmed, .confirmed [smallDeposit]] =
+      .refuse ∧
+    composeClawLeaf currentRetry [leaf.outpoint]
+      [.chainMoved, parentConfirmed, parentConfirmed, .confirmed [leaf]] = .exhausted ∧
+    composeClawLeaf currentRetry [leaf.outpoint]
+      [.unconfirmed {view with leaf := none}, .confirmed [leaf]] = .refuse := by decide
 
 end BtcPolicy.Exhibits.ComposerView

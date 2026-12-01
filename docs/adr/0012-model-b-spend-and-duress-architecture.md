@@ -49,6 +49,12 @@ What this buys and its limit: a hostile (post-wrench) coordinator can **censor**
   reconciliation under `OPR-34`. Ingress, the node's independent floor, the claw-back
   inventory in ADR-0022 decision 3 and the release freeze while `F2` stays open are preserved.
 
+  **Claw-back inventory amendment, 2026-12-01 (owner).** The preservation above is narrowed
+  by ADR-0022 decision 3 and `OPR-68`. Named confirmed inputs need their own positive
+  opening and closing observations, and a single named unconfirmed change output can
+  use the strict one-root proof. The Spend view, release freeze and node policy continue
+  to apply.
+
   M3's one-change consolidation also leaves a one-UTXO vault after a normal Spend, while the former incident escape-class pair required two nonempty disjoint sets. That pair limitation is withdrawn history under ADR-0022; the reserve/output-topology discussion remains historical here.
 - **Refreshes carry no pin — so they are not a duress surface** (this closes re-review #2 at its root, correcting an earlier over-fix). A refresh is a pin-less self-spend (vault → vault; nodes validate every output pays the vault descriptor, so it can move nothing to anyone and needs no pin). Because there is no duress-vs-normal decision on a refresh, it **cannot be coerced as a duress probe** — there is no signal to read. The `{pin, spend, escape}` request and the whole duress state machine apply only to **spends** (a refresh is a distinct request type — see [ADR-0013](0013-concrete-protocol-schemas.md)).
 

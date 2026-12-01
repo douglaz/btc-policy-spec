@@ -794,6 +794,13 @@ read: `DUR-22`, `DUR-23`, `DUR-24`, `WTC-24`, `API-4`, `API-6`, `NCH-10`, `OPR-3
 | `Feasibility.composeEvery` | The confirmed path as specified builds it | `OPR-33`, `OPR-34`, `CHN-21` |
 | `ComposerView.change` | The Spend composer has the accepted evidence for one resident-parent leaf | `OPR-32`, `OPR-39` |
 | `ComposerView.evaluateBracket`, `ComposerView.compose` | A positive change leaf at a different tip triggers a fresh bracket within the shared limit. Only the newly accepted bracket supplies inventory. | `OPR-39`, `OPR-82` |
+| `ComposerView.mayReadSpender`, `ComposerView.composeClawLeaf` | The targeted read belongs to the Spend and named unconfirmed paths. The latter accepts only its exact named leaf, or that same named coin from a fresh valid confirmed bracket. | `OPR-32`, `OPR-68`, `OPR-82` |
+
+`Exhibits.ComposerView.clawback_requires_the_exact_named_leaf` and
+`clawback_retry_keeps_the_exact_target` exercise the singleton and same-target rules, a
+second mature coin, terminal null and shared bracket exhaustion. The projection treats the
+checked confirmed selection, full parent validation and atomic leaf read as supplied
+evidence. It does not model fees, authorization records or node assembly.
 
 `Exhibits.ComposerView.tenth_read_is_targeted` checks the closed method inventory and
 `old_inventory_has_nine_reads` records the historical shape.
@@ -1282,7 +1289,7 @@ and hash checks: `Coinbase.Creating.active` stands for them and is not derived.
 | Spend | `Coinbase.spend_inputs`, `Coinbase.spend_passed_extra`, `Coinbase.spend_refuses_extra`, `Coinbase.spend_empty_inventory` | The request's inputs, which the primary and its Escape both spend, are `U`'s outpoints, with no immature coin among them. A composed spend passed the check. Where the check fails, or `U` is empty, the command refuses with `I` and the height, both numbers and no outpoint, and no request exists to sign |
 | Relation to the old abstraction | `Coinbase.spend_reduces`, `Coinbase.ordinary_only` | On a pass that leaves nothing out, the spend is `Feasibility.composeEvery` over the same instant, with the same request and the same refusals. A history of ordinary outputs only leaves nothing out |
 | Node denominator | `Coinbase.node_denominator`, `Coinbase.node_covers_iff_extra`, `Coinbase.composed_covers_at_node` | At the instant the composer read, with values agreeing with the book, no authorized unconfirmed value, `DUR-22`'s current guards and the request measured alone: the node's denominator is `total_in + I`, and its `DUR-24` on the request is the additional check |
-| Claw-back | `Coinbase.claw_names_immature`, `Coinbase.claw_ok_iff`, `Coinbase.claw_all`, `Coinbase.claw_replace_reads_no_scan` | A known-outpoint set naming an immature coinbase refuses. Otherwise it composes exactly when `T` is non-empty, unique and in `U`, and its inputs are `T`. `--all` names `U`, reports the count left out, and with `U` empty refuses for want of a target. `--replace` reads neither the instant nor the scan |
+| Claw-back | `Coinbase.acceptNamed`, `Coinbase.claw_names_immature`, `Coinbase.claw_ok_iff`, `Coinbase.claw_all`, `Coinbase.claw_replace_reads_no_scan` | A named pass validates every scanned coin's chain evidence and checks mempool liveness only for the targets. Given that pass, the named request composes exactly over a nonempty, unique set of mature scanned coins. `Exhibits.Coinbase.named_clawback_ignores_unnamed_spend` exercises a spent unnamed input and verifies that naming it or using `--all` still fails. `--all` names `U`, reports the count left out, and with `U` empty refuses. The existing `--replace` abstraction is given its recorded outpoints and reads neither the instant nor the scan |
 | Refresh | `Coinbase.refresh_never_selects`, `Coinbase.refresh_held_back` | For every age rule, taken as a parameter: no immature coinbase is eligible, each is counted as held back, and a valid scan whose `U` is empty is the no-op, exit `0`, with no authorization. Whether eligible coins lead to an authorization is left to each batch's composition and signing, none of them modelled; a later batch is sent only after the earlier batch's watch observed it (`OPR-65`), also not modelled |
 | Reorganization | `Coinbase.accept_reads_instant` | A pass reads only the instant's confirmed list, tip height and mempool, and its own records. Nothing carries over from an earlier pass, so a new observation recomputes maturity, `U`, `I` and the height |
 

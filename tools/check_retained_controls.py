@@ -93,11 +93,19 @@ CONTROLS = {
     ),
     "composer-retry-leaf": (
         "ComposerView", "currentRetry", "RetryRule", "changedLeaf", "chainOnly",
-        ("moved_leaf_retries_only_within_shared_bracket_limit",),
+        ("moved_leaf_retries_only_within_shared_bracket_limit", "clawback_retry_keeps_the_exact_target"),
     ),
     "composer-retry-null": (
         "ComposerView", "currentRetry", "RetryRule", "changedLeaf", "changedLeafOrNull",
-        ("terminal_leaf_does_not_try_another_bracket",),
+        ("terminal_leaf_does_not_try_another_bracket", "clawback_retry_keeps_the_exact_target"),
+    ),
+    "composer-claw-liveness": (
+        "Coinbase", "currentClawLiveness", "ClawLiveness", "named", "whole",
+        ("named_clawback_ignores_unnamed_spend",),
+    ),
+    "composer-claw-leaf": (
+        "ComposerView", "currentClawLeaf", "ClawLeafProof", "namedLeaf", "anyLeaf",
+        ("clawback_requires_the_exact_named_leaf",),
     ),
 }
 EXHIBIT = "BtcPolicy/Exhibits/EscapeAccounting.lean"
@@ -134,7 +142,10 @@ def require_exhibit_failures(root, output, expected, exhibit=EXHIBIT):
 
 def run_control(root, control):
     module, guard, typ, current, alternate, expected = CONTROLS[control]
-    exhibit = "BtcPolicy/Exhibits/ComposerView.lean" if module == "ComposerView" else EXHIBIT
+    exhibit = {
+        "ComposerView": "BtcPolicy/Exhibits/ComposerView.lean",
+        "Coinbase": "BtcPolicy/Exhibits/Ladder.lean",
+    }.get(module, EXHIBIT)
     source = root / "BtcPolicy" / f"{module}.lean"
     original = source.read_bytes()
     old = f"def {guard} : {typ} := .{current}\n".encode()
@@ -176,6 +187,8 @@ def main():
     if control == "composer-view":
         run_control(root, "composer-retry-leaf")
         run_control(root, "composer-retry-null")
+        run_control(root, "composer-claw-liveness")
+        run_control(root, "composer-claw-leaf")
 
 
 if __name__ == "__main__":

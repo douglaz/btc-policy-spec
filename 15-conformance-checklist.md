@@ -924,7 +924,11 @@ before. They are pointers, not the requirement.
       over the cap `HOT_BUDGET_EXCEEDED`, both before classification; one over a resident
       vault-authorized refresh's output is `Accepted` at ingress and assembled once `WTC-24`
       admits the parent, while one over an unconfirmed external deposit is refused at fire
-      time; a refresh arriving during a claw-back's preflight is `REFRESH_SUBORDINATED`; a
+      time; submit a claw-back composed over the named change in `CNF-122` to nodes
+      that have or lack the local acceptance of the parent. With the leaf live, apply the
+      same ingress checks, and permit assembly only where `WTC-24` admits that parent.
+      Exercise parent eviction and refusal to replace a resident Hot spend under `WTC-25`;
+      a refresh arriving during a claw-back's preflight is `REFRESH_SUBORDINATED`; a
       claw-back whose sibling hot spend it defeated is never finalized at that spend's fire time, including
       after the claw-back is evicted; a higher-fee claw-back over the same
       ordered outpoints as a resident one is accepted, assembled as a replacement (`WTC-25`) and
@@ -1110,7 +1114,8 @@ before. They are pointers, not the requirement.
       capped enumeration and shared call allowance, counting failed confirmation and scan calls.
       (`WTC-10`)
 - [ ] **CNF-93** Against a live backend: exercise the whole-inventory refusal for a scanned
-      mempool-spent coin outside `OPR-39`'s Spend case, and leave an immature coinbase out
+      mempool-spent coin outside the Spend and named claw-back cases of `OPR-39` and
+      `OPR-68`, and leave an immature coinbase out
       of confirmed composition instead of refusing (`OPR-33`):
       with one coinbase paying the vault script at 1, 99, 100 and 101 confirmations, and across a
       reorg that takes it from 100 back below 100, the coinbase is validated, then left out of a
@@ -1128,7 +1133,9 @@ before. They are pointers, not the requirement.
       MUST be validated before any refresh filtering"; eligibility scenarios live in `CNF-151`.
       Exercise `OPR-33`'s "rejects duplicates, off-script records and an empty set", "runs the
       zero-amount two-shape preflight", and "every closing value and script equals its opening
-      read". Shared evidence, retry and initial-block-download cases live in `CNF-151`.
+      read". Named claw-back preflights its single sweep shape. Named confirmed claw-back
+      matches only its named set at opening and closing.
+      Shared evidence, retry and initial-block-download cases live in `CNF-151`.
       On the confirmed path a correct header must not bypass a missing mempool-inclusive candidate, an opening-value
       mismatch or a closing-value change; `OPR-34` requires "refuse the WHOLE inventory".
       For `OPR-39`, spend a 1,000,000-sat root whose resident authorized Hot parent pays an
@@ -1147,7 +1154,8 @@ before. They are pointers, not the requirement.
       null, verify the diagnostic claims no observed pending spend. A same-tip confirmed or
       mismatched leaf is inconsistent backend evidence and must refuse as such. Check the distinct operator
       reasons and absence of a retry or diagnostic tip read on a refused shape. Verify the
-      confirmed, claw-back and Refresh paths do not call the lookup.
+      confirmed, all-coins claw-back, named confirmed claw-back, replacement and Refresh paths
+      do not call the lookup. Exercise the only other permitted caller in `CNF-122`.
 
       Mine the verified parent between the spender lookup and leaf read. The positive leaf
       now has one confirmation and a different tip. Assert that the composer discards the
@@ -1340,6 +1348,36 @@ before. They are pointers, not the requirement.
       and the coercion ordering; `rotate` orders its steps by trigger.
       (`OPR-66`, `OPR-67`, `OPR-68`, `OPR-69`, `OPR-76`)
 
+      With a resident authorized parent spending a 1,000,000-sat root to a 900,000-sat
+      change leaf, `--all` and a request naming the root refuse. Add a distinct confirmed
+      500,000-sat coin. Naming only that coin passes with a named-only notice alongside
+      the preview before approval, and no mempool-inclusive read for the root or spender
+      lookup. Compare the canonical preview with the bound signer display under `OPR-45`.
+      A notice sink failure opens no signing key. Naming both confirmed coins
+      refuses. Require independent chain evidence for both coins even in the passing case.
+      Separately, add enough unnamed coins that a sweep over the whole scan would exceed
+      the vsize cap, with all other evidence and bounds passing. Preflight only the named
+      sweep and assert the independent chain evidence is still checked for all scanned coins.
+      Test a named null at opening and at closing, and named reads with wrong amount,
+      script, maturity or shape. Refuse the whole request before signing and dispatch,
+      with reconciliation guidance and without retrying a terminal failure.
+
+      With only the root mature, name the 900,000-sat leaf. Read the spent root once
+      at opening, the targeted spender once and the exact unspent leaf positively at the
+      same tip, then read the closing tip. Verify full parent evidence reaches the signer
+      and the sweep prices its own maximum finalized vsize only, at an explicit rate
+      and separately at the fee snapshot. Assert the separate named-only notice in this
+      mode as well. Add a verified 200,000-sat immature coinbase and verify its required
+      opening and closing reads, while the same named sweep still passes with the leaf
+      as its only input. Check dust, size and fee-cap refusal. Test a
+      second mature coin of 546 sat, a mixed request, a wrong named outpoint, no spender,
+      invalid parent proof, null leaf, same-tip wrong value or script, and positive leaf
+      evidence at a different tip. Assert terminal refusal where specified and a wholly
+      fresh bracket for tip movement, including acceptance when it proves the exact named
+      coin has since confirmed. A named-leaf claw-back gains no fee-bump path from this
+      rule. Exercise the existing bump over confirmed-at-composition inputs separately.
+      (`CHN-22`, `OPR-32`, `OPR-35`, `OPR-39`, `OPR-68`, `OPR-69`, `OPR-82`, `POL-12`)
+
       Exercise refresh batch outcomes under `OPR-65`: "Batch k+1 MUST be sent only after batch
       k's watch observed it" and "The first unobserved batch MUST stop the run and leave all
       later batches unsent". Use a valid inventory composing three batches. Observe all batches
@@ -1500,6 +1538,11 @@ before. They are pointers, not the requirement.
       invalidate the evidence. Include a bad header for a coin that would otherwise be too
       young: `OPR-33` requires "The entire stable confirmed inventory MUST be validated before
       any refresh filtering". Composer-specific candidate checks are exercised in `CNF-93`.
+      For named confirmed claw-back inject bad chain evidence for an unnamed coin while
+      every named read passes. Refuse before signing. For a named leaf, interleave chain
+      tip changes with positive moved-tip leaf reads and exhaust the shared third bracket.
+      A null at the named leaf never triggers a fourth scan or a diagnostic tip read.
+      (`OPR-68`)
 
       Check `OPR-82`'s "At `h = 0`, use the confirming genesis block itself" without a negative
       predecessor-height lookup. Reorg between the scan, parent/header reads and closing tip

@@ -81,6 +81,12 @@ Released shares remain usable on the exact signed transaction if the input retur
 The operator program has no parent broadcast channel, and an inconclusive watch does
 not authorize reissue (`OPR-51`).
 
+`OPR-68` permits a claw-back to use one named unconfirmed change output under the same
+strict proof. A second mature confirmed coin blocks that path. Losing the parent can
+make the leaf unavailable, and assembly needs a node that accepted the parent. A
+claw-back cannot replace a resident Hot spend. The existing fee bump is not extended to
+a claw-back composed from an unconfirmed leaf; the composer records decision is open.
+
 Wider discovery and bounded selection remain open for joint design with `F1`. An unbounded
 mempool download and a generic wallet endpoint are excluded. Even a wider composer cannot
 promise the same protected value each signing node counts under `DUR-22`, or promise a fast

@@ -391,8 +391,9 @@ counted floor through the journal and leaves the mask set (`DUR-36`).
 
 **Claw-back**:
 A pin-less request that pays the escape wallet — instant, born open, and able to defeat a
-pending spend by spending its inputs (`CHN-35`, `SPN-50`, `OPS-15`). Refresh's sibling, not a
-spend; on the wire, `clawback`.
+pending spend by spending its inputs (`CHN-35`, `SPN-50`, `OPS-15`). The operator can name
+confirmed coins or one proved unconfirmed change output (`OPR-68`). Refresh's sibling, not
+a spend; on the wire, `clawback`.
 _Avoid_: cancel, veto, sweep (that is the Escape firing at `T`), escape (that is the transaction), escape-class spend
 
 **SILENCE**:

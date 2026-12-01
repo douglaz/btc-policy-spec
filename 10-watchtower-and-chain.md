@@ -350,8 +350,10 @@ before it sends (`SPN-39`).
 consistent tip, in canonical outpoint order. An immature coinbase is left out of it, not
 refused, and is counted by `OPR-38`'s second coverage check (`OPR-33`). A scanned coin absent
 from the UTXO set at the same tip follows `OPR-34`'s "MUST refuse the WHOLE inventory" outside
-the `OPR-39` Spend case. That case proves one unspent change output by a positive same-tip
-observation. `OPR-39` says a positive leaf tagged to a different tip “MUST invalidate
+the Spend and named claw-back cases in `OPR-39` and `OPR-68`. The named confirmed
+claw-back checks liveness only for its named inputs. Both unconfirmed paths prove one
+unspent change output by a positive same-tip observation.
+`OPR-39` says a positive leaf tagged to a different tip “MUST invalidate
 the entire bracket and trigger the shared fresh-bracket rule of `OPR-82`”.
 The node's own view and floor remain under `WTC-10` and `DUR-22`.
 

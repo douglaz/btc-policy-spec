@@ -316,8 +316,8 @@ is refused `PSBT_INCONSISTENT` / `transaction_class`. Every input's `nSequence` 
 coins can replace it in the mempool (`WTC-25`). `nLockTime` MUST be `0`. Its fee is
 bounded by `POL-12` and by nothing tighter: an emergency sweep may need to outbid a thief
 (`ADR-0022`). An unconfirmed prevout is tolerated at ingress as on a spend (`SPN-25`) and
-admitted at fire time only as a vault-authorized resident parent (`WTC-24`); the composer's
-confirmed-only inventory is `OPR-68`'s rule, not the node's. A one-coin vault claws back its
+admitted at fire time only as a vault-authorized resident parent (`WTC-24`); `OPR-68` defines
+the composer's confirmed and single named unconfirmed input rules. A one-coin vault claws back its
 one coin.
 
 ## The maximum finalized vsize

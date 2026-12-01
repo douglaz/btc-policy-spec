@@ -150,15 +150,18 @@ structure Accepted where
   immature : List (Coin × Nat)
   deriving DecidableEq, Repr
 
-/-- `OPR-33`'s whole-inventory validation, then the partition. Every scanned coin is validated, the
-immature ones included: "a failure in its reads or evidence refuses the whole inventory as any coin's
-does; only a coin that passes is left out." -/
+/-- `OPR-33`'s full chain validation, then the partition. Every scanned coin is validated.
+The default reads every coin for mempool liveness; named confirmed claw-backs read only their
+targets for that check. With a restricted check, the inventory is the mature scan, not a claim
+that unnamed coins are live. -/
 @[req "OPR-33"]
-def accept (s : Vault) (p : Pass) : Except Refusal Accepted :=
+def accept (s : Vault) (p : Pass) (check : Outpoint → Bool := fun _ => true) :
+    Except Refusal Accepted :=
   if s.b.confirmed.isEmpty then .error .empty
   else if !Feasibility.ascending (s.b.confirmed.map (·.1)) then .error .duplicate
   else if !s.b.confirmed.all (valid s.b.tip.height p) then .error .evidence
-  else if s.b.confirmed.any (fun c => Sweep.spentInMempool s.b c.1) then .error .mempoolSpent
+  else if s.b.confirmed.any (fun c => check c.1 && Sweep.spentInMempool s.b c.1) then
+    .error .mempoolSpent
   else .ok { tip := s.b.tip.height,
              inventory := s.b.confirmed.filter (fun c => !leftOut s.b.tip.height p c),
              immature := (s.b.confirmed.filter (leftOut s.b.tip.height p)).map
@@ -245,7 +248,8 @@ def composeSpend (lim : Limits) (txid : Nat) (s : Vault) (p : Pass) :
 
 /-! ## Claw-back -/
 
-/-- `OPR-67`'s three selection modes. -/
+/-- `OPR-67`'s confirmed composition modes. The named unconfirmed proof is in `ComposerView`.
+The replacement input vector is supplied under `OPR-69`'s existing confirmed-at-composition scope. -/
 inductive Selection
   | outpoints (T : List Outpoint)
   | all
@@ -269,18 +273,29 @@ def nodup : List Nat → Bool
   | [] => true
   | o :: os => !os.contains o && nodup os
 
-/-- `OPR-68` against `U`: `T` non-empty, unique and in `U`, an immature coinbase in `T` refused by
-name, and `--replace` composed over its recorded outpoints without the scan (`OPR-69`). -/
+inductive ClawLiveness where
+  | whole | named
+
+def currentClawLiveness : ClawLiveness := .named
+
+@[req "OPR-68"]
+def acceptNamed (s : Vault) (p : Pass) (T : List Outpoint) : Except Refusal Accepted :=
+  accept s p (match currentClawLiveness with
+    | .whole => fun _ => true
+    | .named => T.contains)
+
+/-- `OPR-68` over the confirmed scan: the named set must be live, non-empty, unique and mature.
+`--all` checks every coin for liveness. `--replace` uses the supplied recorded outpoints (`OPR-69`). -/
 @[req "OPR-68"]
 def composeClaw (s : Vault) (p : Pass) : Selection → Except ClawRefusal Claw
   | .replace recorded => .ok { inputs := recorded, leftOutCount := none }
-  | .outpoints T => target s p T false
+  | .outpoints T => target (acceptNamed s p T) T false
   | .all => match accept s p with
     | .error e => .error (.inventory e)
-    | .ok acc => target s p (acc.inventory.map (·.1)) true
+    | .ok acc => target (.ok acc) (acc.inventory.map (·.1)) true
 where
-  target (s : Vault) (p : Pass) (T : List Outpoint) (all : Bool) : Except ClawRefusal Claw :=
-    match accept s p with
+  target (pass : Except Refusal Accepted) (T : List Outpoint) (all : Bool) : Except ClawRefusal Claw :=
+    match pass with
     | .error e => .error (.inventory e)
     | .ok acc =>
       if T.isEmpty then .error .emptyTarget
@@ -328,10 +343,11 @@ def refresh (s : Vault) (p : Pass) (old : Outpoint → Bool) : RefreshOutcome :=
 
 /-! ## The accepted pass, inverted -/
 
-theorem accept_ok {s : Vault} {p : Pass} {acc : Accepted} (h : accept s p = .ok acc) :
+theorem accept_ok {s : Vault} {p : Pass} {check : Outpoint → Bool} {acc : Accepted}
+    (h : accept s p check = .ok acc) :
     s.b.confirmed ≠ [] ∧ Feasibility.ascending (s.b.confirmed.map (·.1)) = true ∧
       (∀ c ∈ s.b.confirmed, valid s.b.tip.height p c = true) ∧
-      (∀ c ∈ s.b.confirmed, Sweep.spentInMempool s.b c.1 = false) ∧
+      (∀ c ∈ s.b.confirmed, (check c.1 && Sweep.spentInMempool s.b c.1) = false) ∧
       acc = { tip := s.b.tip.height,
               inventory := s.b.confirmed.filter (fun c => !leftOut s.b.tip.height p c),
               immature := (s.b.confirmed.filter (leftOut s.b.tip.height p)).map
@@ -371,12 +387,14 @@ theorem leftOut_iff (tip : Nat) (p : Pass) (c : Coin) :
   | none => simp
   | some r => simp
 
-theorem mem_inventory {s : Vault} {p : Pass} {acc : Accepted} (h : accept s p = .ok acc) (c : Coin) :
+theorem mem_inventory {s : Vault} {p : Pass} {check : Outpoint → Bool} {acc : Accepted}
+    (h : accept s p check = .ok acc) (c : Coin) :
     c ∈ acc.inventory ↔ c ∈ s.b.confirmed ∧ leftOut s.b.tip.height p c = false := by
   obtain ⟨-, -, -, -, rfl⟩ := accept_ok h
   simp
 
-theorem mem_immature {s : Vault} {p : Pass} {acc : Accepted} (h : accept s p = .ok acc)
+theorem mem_immature {s : Vault} {p : Pass} {check : Outpoint → Bool} {acc : Accepted}
+    (h : accept s p check = .ok acc)
     (x : Coin × Nat) :
     x ∈ acc.immature ↔
       x.1 ∈ s.b.confirmed ∧ leftOut s.b.tip.height p x.1 = true ∧ x.2 = heightOf p x.1.1 := by
@@ -422,7 +440,8 @@ theorem partition {s : Vault} {p : Pass} {acc : Accepted} (h : accept s p = .ok 
   · exact .inr ((mem_immature h _).2 ⟨hc, hl, rfl⟩)
 
 /-- No outpoint is both in `U` and left out. -/
-theorem disjoint {s : Vault} {p : Pass} {acc : Accepted} (h : accept s p = .ok acc)
+theorem disjoint {s : Vault} {p : Pass} {check : Outpoint → Bool} {acc : Accepted}
+    (h : accept s p check = .ok acc)
     {o : Outpoint} (hu : o ∈ acc.inventory.map (·.1)) : o ∉ acc.immature.map (·.1.1) := by
   intro hi
   obtain ⟨c, hc, rfl⟩ := List.mem_map.1 hu
@@ -676,7 +695,7 @@ theorem node_denominator {lim : Limits} {txid : Nat} {s : Vault} {p : Pass} {q :
   have hin := (spend_inputs hacc h).1
   have hread : s.read = s.b.confirmed := by
     simp only [Feasibility.Vault.read, Feasibility.Vault.snap, Sweep.snapshot, hadd, List.append_nil]
-    exact List.filter_eq_self.2 fun c hc => by simp [hsp c hc]
+    exact List.filter_eq_self.2 fun c hc => by simpa using hsp c hc
   have hsub : acc.inventory.Sublist s.b.confirmed := by
     obtain ⟨-, -, -, -, rfl⟩ := accept_ok hacc
     exact List.filter_sublist
@@ -730,8 +749,9 @@ theorem nodup_of_pairwise : ∀ {l : List Nat}, l.Pairwise (· < ·) → nodup l
 /-- Property 3: a known-outpoint claw-back whose set names an immature coinbase refuses, at
 whichever of `OPR-68`'s checks it first fails. -/
 @[req "OPR-68"]
-theorem claw_names_immature {s : Vault} {p : Pass} {acc : Accepted} (hacc : accept s p = .ok acc)
-    {T : List Outpoint} {x : Coin × Nat} (hx : x ∈ acc.immature) (hT : x.1.1 ∈ T) (c : Claw) :
+theorem claw_names_immature {s : Vault} {p : Pass} {acc : Accepted} {T : List Outpoint}
+    (hacc : acceptNamed s p T = .ok acc)
+    {x : Coin × Nat} (hx : x ∈ acc.immature) (hT : x.1.1 ∈ T) (c : Claw) :
     composeClaw s p (.outpoints T) ≠ .ok c := by
   have hany : T.any (fun o => (acc.immature.map (·.1.1)).contains o) = true :=
     List.any_eq_true.2 ⟨x.1.1, hT, by simpa using List.mem_map_of_mem (f := (·.1.1)) hx⟩
@@ -744,12 +764,12 @@ theorem claw_names_immature {s : Vault} {p : Pass} {acc : Accepted} (hacc : acce
   rw [if_neg h2, if_pos hany]
   simp
 
-/-- Property 3, the other sets: over an accepted pass a known-outpoint claw-back composes exactly when
-`OPR-68`'s contract over `U` holds — `T` non-empty, unique, and in `U` — and then its inputs are `T`. An
-immature coinbase outside `T` does not enter the condition. -/
+/-- Property 3: once the full chain evidence and named liveness pass, a known-outpoint
+claw-back composes exactly when `T` is nonempty, unique and in the mature scan. Its inputs
+are `T`. An immature coinbase outside `T` does not enter the condition. -/
 @[req "OPR-68"]
-theorem claw_ok_iff {s : Vault} {p : Pass} {acc : Accepted} (hacc : accept s p = .ok acc)
-    (T : List Outpoint) :
+theorem claw_ok_iff {s : Vault} {p : Pass} {acc : Accepted} (T : List Outpoint)
+    (hacc : acceptNamed s p T = .ok acc) :
     composeClaw s p (.outpoints T) = .ok { inputs := T, leftOutCount := none } ↔
       T ≠ [] ∧ nodup T = true ∧ ∀ o ∈ T, o ∈ acc.inventory.map (·.1) := by
   simp only [composeClaw, composeClaw.target, hacc]
@@ -775,7 +795,9 @@ theorem claw_ok_iff {s : Vault} {p : Pass} {acc : Accepted} (hacc : accept s p =
     have hnone : T.any (fun o => (acc.immature.map (·.1.1)).contains o) = false := by
       rw [List.any_eq_false]
       intro o ho hc
-      exact disjoint hacc (h3 o ho) (by simpa using hc)
+      have hread := hacc
+      unfold acceptNamed at hread
+      exact disjoint hread (h3 o ho) (by simpa using hc)
     have hall : T.all (fun o => (acc.inventory.map (·.1)).contains o) = true :=
       List.all_eq_true.2 fun o ho => by simpa using h3 o ho
     rw [if_neg (by rw [hT]; simp), if_neg (by rw [h2]; simp), if_neg (by rw [hnone]; simp),
@@ -811,8 +833,9 @@ theorem claw_all {s : Vault} {p : Pass} {acc : Accepted} (hacc : accept s p = .o
       if_neg (by rw [hall]; simp), if_neg he]
     simp
 
-/-- Property 12, the replacement contract: `--replace` composes over its recorded outpoints and reads
-neither the instant nor the scan (`OPR-69`). -/
+/-- Property 12, the existing replacement contract: with its recorded outpoints supplied,
+`--replace` reads neither the instant nor the scan (`OPR-69`). This does not construct a
+record or extend the contract to claw-backs composed over unconfirmed change. -/
 @[req "OPR-68"]
 theorem claw_replace_reads_no_scan (s s' : Vault) (p p' : Pass) (recorded : List Outpoint) :
     composeClaw s p (.replace recorded) = composeClaw s' p' (.replace recorded) := rfl
