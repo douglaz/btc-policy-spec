@@ -272,9 +272,15 @@ _Avoid_: confirmer, acker, voter
 The same-shaped per-Carrier record every SpendRequest writes at ingress under either PIN
 (`DUR-4`); separate Carriers over one pair retain separate intents. What a holder decision reads
 from it is `DUR-5`'s and `DUR-13`'s; what retirement keeps of it is `NCH-40`'s.
-Gate 20a uses `SPN-23`'s “stage and propagate the bound refused intent”. Its Escape selection
-uses the reserved-slot rule in `DUR-10`.
+Gate 20a uses `SPN-23`'s “stage and propagate the bound refused intent”. Gate 21 uses `SPN-21`'s
+“stage and relay the gate 21 fail-closed refusal with the canonical pair”. `DUR-10` allows
+selection “only when its Escape entry already exists or has a separately reserved selection slot”.
 _Avoid_: arm, schedule, duress flag
+
+**Provisional history reservation**:
+`STO-7`'s “exclusive provisional reservation until valid user signatures have been verified on
+every input of the principal transaction, which MUST have at least one input”. The principal is
+the spend in a SpendRequest and the sole transaction in a RefreshRequest or ClawbackRequest.
 
 **Pair duress bit**:
 The holder decision's bit (`DUR-5`): "the OR of this intent's duress bit and those of every

@@ -242,9 +242,20 @@ For an old 1,000,000-sat input and a later unrelated 500,000-sat deposit, the re
 can remain 1,500,000 sats, so delivery of 499,000 sats fails at 95 percent. This assumes both
 records are complete and compatible, the matching claw-back has authorized authority and
 the current view has only that new deposit. `STO-7` sets independent lifetime ceilings and
-bounds the proof work. Accepted or refused activity can exhaust them quickly; there is no
-minimum available lifetime. Rotation and Recovery remain the exits when available under
-their existing policy rules.
+bounds the proof work. `STO-7` says “A later refusal keeps the committed charge even when its
+originating check is ineligible for replay.” Under `SEC-21`'s “remaining lifetime history
+through fresh pin-less requests” conditions, an authenticated coordinator with previously
+user-signed Escape, ordinary Clawback or Refresh material can exhaust capacity with a
+still-valid changed expiry or admissible padding. Where admission and preflight allow it,
+earlier nonempty vault transactions, including a signed Hot Spend or an Escape with vault
+change, can commit history once every principal input's valid user signature is verified.
+Later role, class or other policy checks can still refuse signing. At capacity the fresh miss
+refuses at the applicable history reservation. Earlier exact replays and older authorized rows
+remain subject to their own gates, and Lockdown continues under its existing conditions. `STO-7`
+says “There is no same-wallet history reset.” Online nodes alone supply no emergency quorum
+if too few can admit new history. `OPS-30`'s sweep and actual funding, or `OPS-26`'s “2 of the 3
+recovery keys after each coin's relative timelock matures”, still govern those exits. No theorem
+gives a minimum operating life or proves this federation exhaustion and recovery scenario.
 
 `SEC-21` gives the corresponding three-of-five example with two eligible shares. With the
 same tip and selected records, local exposure or different retirement timing can prevent a

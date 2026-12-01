@@ -52,6 +52,29 @@ CONTROLS = {
             "history_capacity_tombstone_keeps_bound_ids",
         ),
     ),
+    "early-release": (
+        "RetainedRelease", "currentEarlyHistory", "EarlyHistory", "release", "retain",
+        (
+            "fresh_spend_early_refusal_releases_and_skips_cache",
+            "clawback_early_refusal_releases_and_skips_cache",
+            "refresh_commits_only_after_principal_verification",
+            "empty_principals_release_history_and_skip_replay",
+        ),
+    ),
+    "early-cache": (
+        "RetainedRelease", "currentRefusalCache", "RefusalCache", "verifiedOnly", "byOrigin",
+        ("fresh_spend_early_refusal_releases_and_skips_cache",
+         "clawback_early_refusal_releases_and_skips_cache",
+         "empty_principals_release_history_and_skip_replay"),
+    ),
+    "empty-principal": (
+        "RetainedRelease", "currentPrincipalInputs", "PrincipalInputs", "nonempty", "vacuous",
+        ("empty_principals_release_history_and_skip_replay",),
+    ),
+    "backend-selection": (
+        "RetainedRelease", "currentBackendSelection", "BackendSelection", "released", "reserved",
+        ("backend_refusal_releases_selection_slot",),
+    ),
 }
 EXHIBIT = "BtcPolicy/Exhibits/EscapeAccounting.lean"
 DECLARATION = re.compile(

@@ -86,7 +86,7 @@ def adr0014Timeline : Region :=
 /-! ## `SPN-5`'s gate table: the three decided columns -/
 
 /-- A `match` region: the `#` column is the key. `Gates.rows` supplies the three decided
-columns and the check and refusal text for gate 20a. Backticked values are compared cell by cell. -/
+columns and the text owned by the reservation and verification gates. -/
 @[req "SPN-5"]
 def spn5Gates : Region :=
   { decl := "BtcPolicy.Render.spn5Gates", kind := "match", home := "SPN-5",

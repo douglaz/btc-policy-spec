@@ -102,7 +102,7 @@ requirements. For wire-shape precedence, see the introduction to `08-wire-contra
 | `0016` | The escape fee ladder is sealed per vault and opt-in, default zero |
 | `0017` | One external human review, at rollout stage 9, gating the lift of the dust caps |
 | `0018` | The refresh bounds are sealed at schema revision 4; the PIN attempt budget is not |
-| `0019` | Refresh age is read from the chain by median-time-past; a node keeps no refresh log |
+| `0019` | Refresh age is read from the chain by median-time-past. A node keeps no refresh-age log. |
 | `0020` | Every confirmed duress Escape is selected and gated on its own; the sweep never picks one |
 | `0021` | The compromise-and-loss matrix (`SEC-54`): five outcome words, and the cases the set does not defend |
 | `0022` | The escape class is pin-less: the claw-back is one request, no vault change, and the two-leg shape goes |

@@ -151,8 +151,9 @@ hot-candidate freeze. Only for a Carrier this node accepted, or replayed as acce
 `SPN-23`, set `holder_quorum_reached` on both members of its pair, which opens their release
 gate. Apply `DUR-10`'s Escape selection with the pair duress bit, then retire the Carrier
 (`NCH-40`). A refused Carrier MUST NOT open any candidate. A gate 20a refusal binds under
-`SPN-23`'s “Binding despite history refusal” rule. Its bound spend id participates in the same
-pair duress bit even if its own holder decision has yet to run. Its decision MUST perform the
+`SPN-23`'s “Binding despite history refusal” rule. Gate 21 uses `SPN-21`'s “stage and relay
+the gate 21 fail-closed refusal with the canonical pair”. Both bound spend ids participate in
+the same pair duress bit even if their own holder decision has yet to run. Each decision MUST perform the
 arm write, scan every Hot candidate, and do the applicable set and window work under both PINs.
 A normal holder decision
 performs the identical scan, overlay write, applicable set insertion and window refresh as its
@@ -300,13 +301,14 @@ observable as due-but-unfrozen.
 **DUR-10** The **Armed overlay** holds: `active`, the deadline `fire_at` (`T`), `sweep_active`,
 the set `selected_escapes` of Escape commitment ids, and `combine_slack_secs`. `active` has
 exactly one writer — the holder decision with `arm = true` — and once set it is never cleared.
-Subject to the gate 20a exception below, every holder decision whose intent names a pair adds
+Subject to the gate 20a and gate 21 exception below, every holder decision whose intent names a pair adds
 that pair's Escape id to
 `selected_escapes` together with the pair duress bit (`DUR-5`), under either PIN, in identical
-work. For a gate 20a refusal, set the selection only when its Escape entry already exists or
-has a reserved selection slot. Under both PINs perform the same slot check and the same update
+work. For a gate 20a or gate 21 refusal, set the selection only when its Escape entry already exists or
+has a separately reserved selection slot. `SPN-21` requires “Release the request's in-flight
+marker and all its provisional history in that exit”. Under both PINs perform the same slot check and the same update
 for the same slot state. This decision MUST NOT allocate new retained-history capacity. A
-refused request at exhaustion can therefore leave an Escape with no reserved slot unselected.
+bound refusal at either gate can therefore leave an Escape with no reserved slot unselected.
 The spend mark, freeze, deadline and existing window refresh still apply.
 Selection keeps every admitted id. The release enumeration uses resident Escape-role
 candidates, and accounting uses the separate retained records of `DUR-22`. At the first local
@@ -326,7 +328,7 @@ the whole node by a holder decision with `arm = true`. It cannot by itself disti
 pair from an unrelated unmarked pair. An entry whose duress bit remains clear therefore sits in
 the set present and never released. A normal-PIN holder decision can insert a set bit through
 `DUR-5`'s "pair duress bit", inherited over the "same **spend commitment**", into the Escape id
-named by its own intent. Subject to the gate 20a exception, this insertion also applies when that intent connects the spend of one
+named by its own intent. Subject to the gate 20a and gate 21 exception, this insertion also applies when that intent connects the spend of one
 registered pair to the already-open Escape of another and registration is refused; the stored
 pair identities do not isolate selection. `DUR-5`'s "A refused Carrier MUST NOT open any
 candidate" preserves the existing opening bits. Node-wide `sweep_active` alone grants no
@@ -417,6 +419,10 @@ uses its pin-less ingress rules and `CHN-35`'s fee "bounded by `POL-12` and by n
 A resident or confirmed claw-back spending the Escape's inputs conflicts with that Escape.
 An evicted claw-back no longer supplies that residency evidence, but recorded authority and
 the applicable retained floor persist. `DUR-7` says "Lockdown blocks NEW signing".
+`STO-7` requires an “exclusive provisional reservation until valid user signatures have been
+verified on every input of the principal transaction, which MUST have at least one input”.
+The same gate facts require equal commit or release work, replies and stored state under the
+existing concealment relation before `T`.
 A claw-back already signed before the latch can first queue in its original fire window
 under `SPN-38` and the ordinary release and authority checks below.
 "Sweep these coins now and lock down at `T`" is no longer one request: an Operator

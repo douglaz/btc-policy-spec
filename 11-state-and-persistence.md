@@ -22,6 +22,7 @@ otherwise need to be durable, monotonic and rollback-resistant before a restart 
 supported: the Lockdown latch; the duress arm state and its `T`; the PIN attempt budget; the
 Hot-budget velocity window; and the process-generation and channel-replay state. A design that
 persists any one of them without the others reopens a theft or brute-force path (`F9`).
+The dead-node rule also enforces `STO-7`'s “There is no same-wallet history reset.”
 
 **STO-3** At startup a node MUST verify that the filesystem holding its configuration and key
 inode is tmpfs or ramfs, and MUST refuse to start otherwise unless an explicit
@@ -63,7 +64,7 @@ lockdown flag on disk, no `/unseal`, and no reset.
 commitment expiry; the coordinator nonce log with its high-water, Carrier deadlines and
 the fixed pair-id allowance
 (`SPN-11`); the pending log of hot-class Holds (`SPN-30`); the PIN attempt budget (`MAN-23`);
-the in-flight spend marker (`SPN-31`). There is no refresh log: a coin's refresh age is read from
+the in-flight spend marker (`SPN-31`). There is no refresh-age log: a coin's refresh age is read from
 the chain (`SPN-46`, `ADR-0019`). The lock is a plain mutex with no fairness; `SPN-20` and
 `DUR-15` state what that costs.
 
@@ -83,8 +84,25 @@ including its bytes, indexes, selected ids, reserved exposure slots, permanent m
 evidence and pending certificates. These are fixed ceilings separate from candidate registry
 capacity, Hot-budget reservations and `WTC-24`'s unconfirmed package bound.
 The live intent and tombstone pair ids use the nonce slot's fixed space under `SPN-11`.
-That space is outside these history ceilings. A gate 20a holder decision uses only an
-existing Escape entry or already reserved selection capacity under `DUR-10`.
+That space is outside these history ceilings. For gate 20a and gate 21 refusals, `DUR-10`
+allows selection “only when its Escape entry already exists or has a separately reserved
+selection slot”.
+
+A fresh Spend, Refresh or Clawback MUST hold its applicable history footprint under an
+exclusive provisional reservation until valid user signatures have been verified on every
+input of the principal transaction, which MUST have at least one input. This includes the
+Spend's selected-id slot. The reservation counts against the ceilings and cannot back another
+operation while held. Commit the charge as soon as that verification succeeds.
+An empty principal reaches the existing `POL-7` check for “a transaction with no inputs”
+with the reservation still provisional. A later refusal keeps the committed charge even when its
+originating check is ineligible for replay. Return all provisional capacity on every earlier
+refusal and discard its provisional history material. Preserve earlier reservations and authority,
+required pruning, the admitted nonce and tombstone space, and any intent staged by the applicable
+ingress gate. Apply `SPN-24`'s “In fresh evaluation, no earlier refusal MAY create a replay
+entry or retain a digest or decoded bytes in history.” Exact replay reuses its earlier charge.
+The matched Spend refusal with a missing incoming Escape binding uses `SPN-23`'s separate
+“reserve the unresolved selection
+binding for the incoming Escape” path.
 
 Reserve every future retained-history journal and tombstone slot, including maximum variant bytes, before making
 the corresponding authority possible. Reserve pending certificate bytes, durable anchor and proof
@@ -94,8 +112,8 @@ retirement or exposure mask that will remain clear. Exclusive use of a reusable 
 charged to another operation while it supplies pinned evidence. A slot cannot back two
 authorizations. `DUR-29` requires recording the "exact commitment, transaction bytes and
 non-witness txid, user-signature hash, input, sighash message, signer and signature".
-A complete exact replay reservation can be reused. No pruning, expiry, exposure or retirement may refund committed
-history capacity. Missing room refuses the applicable request or effect before unrecorded
+No pruning, expiry, exposure or retirement may refund committed history capacity. There is no
+same-wallet history reset. Missing room refuses the applicable request or effect before unrecorded
 authority can leave. Cap each lineage proof attempt at 256 proper ancestor transactions and
 16,384 edges and each sweep attempt at 1,000,000 edge comparisons. An incomplete proof supplies
 no exclusion. A pinned proof may be stored as a self-contained immutable certificate. Losing
@@ -103,7 +121,10 @@ optional lineage evidence only removes prospective exclusions.
 
 Reserve and visit the same addresses, with the same sizes, order, bounded backend schedule and
 allocation effects in paired runs with equal prior public and release histories and the coupled
-state and sticky horizon premises of `DUR-1`. Exposure and retirement writes under each PIN MUST
+state and sticky horizon premises of `DUR-1`. Under those premises and equal gate facts,
+use the same reservation, verification outcome, commit or release path, reply and storage writes
+under both PINs, with concealed fields related as in `DUR-1`'s “states related by
+`BtcPolicy.Silence.Coupled`”. Exposure and retirement writes under each PIN MUST
 use the same masked write and allocation schedule. `DUR-36` additionally requires equal history
 work for "equal public request and admission inputs, applicable role and registry results,
 backend inputs, external faults, and Lockdown gate results." It further specifies "The entering

@@ -39,7 +39,8 @@ no message; on a node where the claw-back is resident it differs from the observ
 would emit at most in the response's content (`ClawHandler.replay_indistinct`). No replay tag is
 observed.
 
-**What is outside.** The checks before the lookup (Lockdown at admission, authentication, nonce
+**What is outside.** Retained-history reservation and commitment are in `RetainedRelease`.
+The checks before the lookup (Lockdown at admission, authentication, nonce
 length, freshness and nonce admission, propagatability, prevout fetch, expiry predicates, decode),
 retention ending at commitment expiry, cacheable evaluation refusals, and the relay of the request on
 fresh evaluation and its re-relay on replay. No entry here expires: the log keeps every key it

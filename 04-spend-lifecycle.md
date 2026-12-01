@@ -65,9 +65,9 @@ propagating.
 | 18 | ladder has at most 3 rungs, then each rung decodes | `PSBT_INCONSISTENT` / `escape:bump_ladder`; HTTP 400 | `consumed` | `no` | `no` |
 | 19 | idempotent replay of an earlier ACCEPTED verdict (`SPN-23`) | returns it, re-stages |  | `yes` | `yes` |
 | 20 | replay of an earlier Spend refusal with an exact retained binding for the incoming Escape (`SPN-23`) | returns it |  | `no` | `no` |
-| 20a | reserve the incoming Escape binding for a matched Spend refusal or complete history for fresh evaluation. On exhaustion, bind the canonical pair in the admitted nonce slot | `HISTORY_CAPACITY` / `retained_history_capacity` | `consumed` | `yes` | `yes` |
-| 21 | prevout fetch succeeded (node-local backend failure) | the fail-closed refusal | `consumed` | `yes` | `yes` |
-| 22 | verify the spend (`SPN-26`) | policy codes | `consumed` | only `HOT_BUDGET_EXCEEDED` | `same` |
+| 20a | reserve the incoming Escape binding for a matched Spend refusal or provisionally reserve complete history for fresh evaluation. On exhaustion, bind the canonical pair in the admitted nonce slot | `HISTORY_CAPACITY` / `retained_history_capacity` | `consumed` | `yes` | `yes` |
+| 21 | prevout fetch succeeded. On failure, stage the bound refusal and release the provisional history, including the selection slot | the fail-closed refusal | `consumed` | `yes` | `yes` |
+| 22 | verify the spend (`SPN-26`), committing history when its user signatures pass on every input | policy codes | `consumed` | only `HOT_BUDGET_EXCEEDED` | `same` |
 | 23 | classify; hot-class only; not mixed (`CHN-30`, `CHN-32`) | `PSBT_INCONSISTENT` / `transaction_class` | `consumed` | `no` | `no` |
 | 24 | hot velocity reservation (hot only, `POL-16`) | `HOT_VELOCITY_EXCEEDED` | `consumed` | `yes` | `yes` |
 | 25 | verify the Escape and every rung (`SPN-27`) | policy codes with `escape:` | `consumed` | `no` | `no` |
@@ -206,6 +206,12 @@ result; a retry does not skip the I/O or the post-I/O freshness gates. If the pr
 its remaining lifetime or delivery margin, the retry is refused and staged at the clock gate
 even though an earlier request was accepted.
 
+For a fresh miss, stage and relay the gate 21 fail-closed refusal with the canonical pair in
+`SPN-11`'s “fixed space for two commitment ids and a presence tag”. Release the request's
+in-flight marker and all its provisional history in that exit, before any holder decision can
+use the released slot. `DUR-10` applies selection “only when its Escape entry already exists or
+has a separately reserved selection slot”.
+
 **SPN-22** The ladder MUST be bounded before its rungs are decoded: more than 3 rungs is
 `PSBT_INCONSISTENT` / `escape:bump_ladder`.
 
@@ -233,10 +239,13 @@ Escape's id for the changed bytes nor bypass the incoming request's arm hook.
 If that reservation fails, the gate 20a outcome below applies.
 A request that matches neither a retained acceptance key nor a recorded refusal MUST take
 gate 20a and then undergo fresh evaluation, even when only its PSBT bytes differ and the
-commitment is unchanged. For fresh evaluation, gate 20a MUST reserve the selected-id
-slot and space for complete history, including all applicable variant, lineage, journal and
+commitment is unchanged. For fresh evaluation, gate 20a MUST provisionally reserve the
+selected-id slot and space for complete history, including all applicable variant, lineage, journal and
 retirement obligations, before fresh evaluation. Reserve the decoded spend, Escape and every rung
-together, including the spend's own journal and lineage obligations.
+together, including the spend's own journal and lineage obligations. `STO-7` requires an
+“exclusive provisional reservation until valid user signatures have been verified on every
+input of the principal transaction, which MUST have at least one input”. The principal of a
+SpendRequest is its spend, as `SPN-26` specifies with “the user signature on every input”.
 
 **Binding despite history refusal.** If either Spend reservation at gate 20a fails, the node MUST
 compute the canonical spend and Escape commitment ids from the incoming decoded pair
@@ -246,8 +255,8 @@ the bound refused intent, release its in-flight marker and return `HISTORY_CAPAC
 registration, opening or signature authority. Leave existing history and reservations untouched
 and create no replay entry. Perform the same reservation attempt, lookup or computation,
 writes and refusal work under either PIN. The arm hook and subsequent holder decision remain
-in force, including `DUR-10`'s “only when its Escape entry already exists or has a reserved
-selection slot”. Refusal matching excludes the PIN and coordinator nonce.
+in force, including `DUR-10`'s “only when its Escape entry already exists or has a separately
+reserved selection slot”. Refusal matching excludes the PIN and coordinator nonce.
 **Idempotency before cache**
 for the PIN: because the arm hook runs at gate 12, a duress resubmission of a previously
 normal-accepted commitment under a fresh nonce still records a duress intent before the cached
@@ -267,14 +276,24 @@ admission, with the ingress sample and canonical ids supplied.
 `BtcPolicy.Exhibits.EscapeAccounting.history_capacity_mark_freezes_at_exact_normal_replay`
 checks a resident pair, a capacity refusal, and a timely exact normal replay through the latter's
 holder decision. It checks the inherited freeze and absence of a new Hot share in that trace.
+`BtcPolicy.RetainedRelease.SpendAdmission.finishRefusal` takes the fresh provisional footprint,
+the principal's inputs, signature verdict and the originating check's replay eligibility. The early
+and later Spend refusal exhibits compare history and replay entries at that boundary.
+`BtcPolicy.Exhibits.EscapeAccounting.backend_refusal_releases_selection_slot` supplies the
+gate 21 failure and a timely receipt under both PINs, with the same pair and each of the
+existing-entry, separately-reserved-slot and unreserved cases.
 Nonce byte allocation, canonical decoding, lock timings and real delivery are conformance duties.
 
 Here, "answer idempotently" specifies the retained-key replay behavior above. A fresh
 evaluation's response is selected by `SPN-34` and can differ from its later retained-key replay.
 
-**SPN-24** The replay log MUST record `Accepted` and the spend-evaluation policy refusals
-(`UNKNOWN_INPUT`, `DEST_NOT_ALLOWED`, `CHANGE_NOT_DERIVABLE`, `FEE_EXCEEDS_CAP`,
-`PSBT_INCONSISTENT` from evaluation, `USER_SIG_INVALID`, `BAD_SIGHASH`) and MUST NOT record
+**SPN-24** The replay log MUST record `Accepted` and the eligible spend-evaluation policy refusals
+after valid user signatures have been verified on every input of a nonempty principal.
+In fresh evaluation, no earlier refusal MAY create a replay entry or retain a digest or
+decoded bytes in history. This excludes a principal `USER_SIG_INVALID` or `BAD_SIGHASH`
+refusal, and the `POL-7` refusal of “a transaction with no inputs”. The eligible later origins
+are policy evaluation refusals with `UNKNOWN_INPUT`, `DEST_NOT_ALLOWED`, `CHANGE_NOT_DERIVABLE`,
+`FEE_EXCEEDS_CAP` or `PSBT_INCONSISTENT` from evaluation. The log MUST NOT record
 `HOT_BUDGET_EXCEEDED`, `HOT_VELOCITY_EXCEEDED`, `EXPIRY_TOO_SHORT`, `COMMITMENT_EXPIRED`, the
 refresh codes, `BAD_PIN`, `COORD_*`, `NONCE_REPLAYED`, capacity refusals or `FRAUD_SUSPECTED`:
 those depend on state or time and must be re-decided. Cached refusals MUST retain the exact
@@ -284,6 +303,9 @@ MUST NOT populate the spend-refusal entry. A cacheable refusal MUST be recorded 
 `API-25` fault member verbatim for replay. Cache eligibility is decided by the originating check,
 never just the code: confirmed-prevout and replacement-test refusals MUST NOT be cached as pure
 policy refusals merely because their codes overlap. Log entries expire with their commitment.
+The original evaluation supplies the principal-signature authority for a cached policy refusal.
+`SPN-23` governs its replay and the separate reservation to “reserve the unresolved selection
+binding for the incoming Escape”.
 
 For a commitment accepted on this node, the replay log MUST retain every acceptance key under
 which it was accepted until that commitment's expiry. A later acceptance MUST add its key without
@@ -305,7 +327,13 @@ This is a fire-time environment check and preserves the ingress fault-list bound
 **SPN-26** Verifying the spend MUST run, in order: the user signature on every input
 (`CHN-12`); the prevout comparison (`SPN-25`); policy evaluation (`POL-6`). Then classification
 (`CHN-30`), the refresh-shaped refusal (`CHN-32`), and for a hot spend the velocity reservation
-(`POL-16`).
+(`POL-16`). On a fresh evaluation, commit the provisional history when the last principal
+input's user signature passes, before the next check. An empty principal has no such check
+and reaches the existing `POL-7` consistency refusal for “a transaction with no inputs”
+in the same order. `STO-7` says “A later refusal keeps the committed charge even when its
+originating check is ineligible for replay.” The Escape
+and its rungs use `SPN-27`'s “the same three steps on the Escape with every refusal's check
+prefixed `escape:`” for validation, with the charge already committed at the principal check.
 
 **SPN-27** Verifying the Escape MUST run the same three steps on the Escape with every refusal's
 check prefixed `escape:`, then require escape-class. Gate 25 MUST check `CHN-15`'s
@@ -809,8 +837,12 @@ of retained history on a miss, pruning,
 verification, class, subordination, interval (a comparison of the values already fetched),
 feerate, signing, registration, and the response.
 
-A fresh evaluation MUST reserve its applicable history before computing a fresh commitment or
-signing. The exact replay index in `SPN-23` uses the refresh role and its singleton bytes here.
+A fresh evaluation MUST provisionally reserve its applicable history before computing a fresh
+commitment or signing. The refresh is the principal under `STO-7`'s “exclusive provisional
+reservation until valid user signatures have been verified on every input of the principal
+transaction, which MUST have at least one input”. Use the `SPN-26` order beginning with “the
+user signature on every input” and commit at that boundary. The exact replay index in `SPN-23` uses the refresh role and its
+singleton bytes here.
 `HISTORY_CAPACITY` consumes the admitted nonce, propagates without staging and is never cached.
 
 On a fresh miss, run the `SPN-41` prune before verification. It says "Apply the same test to
@@ -890,8 +922,9 @@ This is a fact of consensus, read identically by every honest node from the same
 and that is what makes the bound hold: a coin can be refreshed at most once per interval, at most
 `refresh_max_feerate × vsize` is burned each time (`SPN-47`), and no arrangement of which nodes
 co-sign can change either, because there is no per-node record to route around. **A node keeps
-no refresh log.** The earlier design's private log of accepted refreshes is withdrawn; `ADR-0019`
-records why, and `F52` the two defects it had. A refresh that is signed but never confirms leaves
+no refresh-age log.** `ADR-0019` withdrew the “private record of the outpoints consumed and
+produced by the refreshes *that node* accepted, with the time”. `F52` records its defects.
+A refresh that is signed but never confirms leaves
 no trace on the chain, so a replacement of it over the same inputs at a higher fee is admissible
 on every node for as long as the coins stay old enough, `WTC-25` walks its ancestry over the
 resident as a replacement, and `CHN-18`'s `0xfffffffd` lets the mempool accept it — that is the
@@ -958,8 +991,12 @@ owned by `API-25`'s "Inputs failing the replacement test" row and `tx = clawback
 `SPN-24` states: "confirmed-prevout and replacement-test refusals MUST NOT be cached as pure
 policy refusals merely because their codes overlap"; this test depends on this node's mempool.
 Every refusal a claw-back can receive is federation-uniform or node-local exactly as the same refusal is on a spend (`SPN-19`); none stages, since a claw-back records no
-arm intent. A new claw-back MUST reserve the same applicable history as an otherwise identical
-request on an armed or idle node, before fresh commitment computation. `HISTORY_CAPACITY`
+arm intent. A new claw-back MUST provisionally reserve the same applicable history as an otherwise
+identical request on an armed or idle node, before fresh commitment computation. The claw-back
+is the principal under `STO-7`'s “exclusive provisional reservation until valid user signatures
+have been verified on every input of the principal transaction, which MUST have at least one input”.
+Commit on success of that check.
+`HISTORY_CAPACITY`
 propagates without staging and is never cached. Keep the admitted nonce consumed and release the
 in-flight marker on this refusal. The retained index follows `SPN-23`'s exact comparison with
 the claw-back role, its singleton bytes and its commitment context. A hit supplies the stored

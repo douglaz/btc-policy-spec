@@ -809,7 +809,8 @@ depth or finality policy is imposed here. Routine rotations and live-vault monit
 their ordinary polling and retention duties.
 
 Sweep-first rotation MUST NOT itself impose Lockdown on the predecessor's nodes: the claw-back
-route needs `OPS-15`'s "`t` nodes that are not locked down". Retirement MUST preserve the locally
+route needs `OPS-15`'s “`t` nodes that are not locked down and that pass the applicable gates,
+including retained-history admission.” Retirement MUST preserve the locally
 held artifacts and signing access needed to discover and claw back later deposits and coins
 unconfirmed at the original sweep. Discovery MUST use the program's own chain view through
 `balance` (`OPR-58`: "lists the vault's unspent coins"), independently of predecessor-node

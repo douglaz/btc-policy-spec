@@ -67,6 +67,10 @@ transaction-class judgement of anything but the refresh itself.
 **4. A node keeps no refresh log.** The state is deleted from `DOM-20` and `STO-6`. There is
 nothing to route around and nothing to prune.
 
+The refresh log here means the timestamped outpoint record defined above. The retained request
+index serves `SPN-43`'s “idempotent replay” gate. `SPN-46` reads the age from “the input's creating
+transaction by txid”.
+
 ## Consequences
 
 **Both halves of `F52` close.** The alternation stops at its second link on every honest node,

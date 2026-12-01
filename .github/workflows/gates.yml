@@ -1388,13 +1388,15 @@ jobs:
           cp -r . "$tmp/repo"
           $SHELL_CMD python3 "$tmp/repo/tools/check_retained_controls.py" finalization-rank
 
-      - name: Prove history refusals preserve their pair binding
+      - name: Prove retained-history refusal boundaries
         if: matrix.shard == 3
         run: |
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
           cp -r . "$tmp/repo"
-          $SHELL_CMD python3 -I "$tmp/repo/tools/check_retained_controls.py" history-capacity
+          for control in history-capacity early-release early-cache empty-principal backend-selection; do
+            $SHELL_CMD python3 -I "$tmp/repo/tools/check_retained_controls.py" "$control"
+          done
 
       - name: Prove the Lean build rejects a denominator that excludes a spent external deposit (F59)
         if: matrix.shard == 17

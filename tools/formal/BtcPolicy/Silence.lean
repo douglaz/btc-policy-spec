@@ -1306,7 +1306,7 @@ theorem selectIntent_ids {a b : Node} (h : selIds a = selIds b) {ka kb : Carrier
     (selectIntent a.selected ka da reserved).map (·.1) =
       (selectIntent b.selected kb db reserved).map (·.1) := by
   have htarget : selectionTarget (selIds a) reserved ka = selectionTarget (selIds b) reserved kb := by
-    have hcapacity := congrArg Carrier.historyCapacity hk
+    have hcapacity := congrArg Carrier.needsSelectionSlot hk
     have hpair := congrArg Carrier.pair hk
     simp only [pubCarrier] at hcapacity hpair
     simp [selectionTarget, h, hcapacity, hpair]

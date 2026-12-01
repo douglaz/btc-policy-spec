@@ -47,6 +47,10 @@ The reason belongs there too: "a sweep into the escape wallet with no successor 
 incident, not a rotation". A compromise signal takes that requirement's other order, preserved
 in the later decision below.
 
+**Availability, 2026-11-30.** For a fresh claw-back, `OPS-15` requires “`t` nodes that are
+not locked down and that pass the applicable gates, including retained-history admission.”
+See `F70` for lifetime history exhaustion.
+
 **6 and 7. Destination-key loss is a custody-drill concern (rows L6, L7).** `SEC-54` row L6
 now names "lost `E`, nobody else retains `E`, and a sweep fires". Loss of a
 single key was the original single-sig case, not a rule that every multisig key loss destroys

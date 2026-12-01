@@ -101,8 +101,9 @@ commitment is "the exact-transaction binding a node evaluates, signs, records an
 log by", and no role is among the fields it binds, so a transaction has one id whether it is
 presented as a spend or as an Escape. A request refused after `SPN-23` computes its commitments
 and before gate 25 verifies its Escape can name a resident hot spend's exact transaction as its
-Escape. In `SPN-5`'s table three refusals do so and stage: gate 21's failed prevout fetch, gate
-22's `HOT_BUDGET_EXCEEDED` and gate 24's `HOT_VELOCITY_EXCEEDED`. `DUR-10` says "A refused intent
+Escape. In the original treatment, `SPN-5`'s staged paths at gate 21's failed prevout fetch, gate
+22's `HOT_BUDGET_EXCEEDED` and gate 24's `HOT_VELOCITY_EXCEEDED` all admitted the insertion.
+`DUR-10` says "A refused intent
 with computed ids MUST perform the applicable insertion", so the hot spend's id entered
 `selected_escapes`, and the window write and the release gate applied to any candidate carrying its
 id. Gate 29 is
@@ -122,7 +123,7 @@ pair requested at 500 with `fire_at` 800. Its holder decision at 525 moved `fD`'
 765]` and gated `fD`'s release on the entry's clear bit, so `fD` was not released at 800. That is
 against `DUR-16`'s "there MUST be no cancel operation for a pending spend".
 
-The decision: insertion is unchanged, and `DUR-10` says the release gate and the window write "act
+The original decision left insertion unchanged. `DUR-10` says the release gate and the window write "act
 only on the candidate registered in the Escape role with that entry's id". With the write off every
 spend, a spend is in the hot domain of `DUR-13` and `DUR-14` by its own window and no entry puts it
 there. The removal is untouched: `SPN-41` says it removes every selected Escape "together with its
@@ -148,6 +149,18 @@ coupling and the invariant, and neither statement has a hypothesis on the field.
 `BtcPolicy.Exhibits.TwoRun.request_pair_keeps_T_and_registry`. The last two's route, a
 pruned selected Escape's id registered again as a hot spend, is the kernel's alone, whose ids are
 abstract: `CHN-24` says "Two distinct transactions MUST never share a commitment".
+
+**Decision 5 amendment, 2026-11-30.** The owner recorded “No, A: release it too” in
+`bps-7sru` comment 372, approving release of the selection slot with the other provisional
+history at Spend gate 21. `SPN-21` says “stage and relay the gate 21 fail-closed refusal with the
+canonical pair” and “Release the request's in-flight marker and all its provisional history in
+that exit”. The holder decision still inherits the spend mark and applies the arm, freeze,
+deadline and existing-window work under `DUR-5`'s “same pair duress bit”. `DUR-10` now applies
+selection “only when its Escape entry already exists or has a separately reserved selection
+slot”. The role restriction on release and window writes still governs each selected entry.
+`BtcPolicy.Exhibits.EscapeAccounting.backend_refusal_releases_selection_slot` checks the bound
+refusal and holder decision under both PINs with no prior slot, with a prior slot and with an
+existing selected entry.
 
 ## Considered options
 
@@ -238,5 +251,6 @@ the ratchet". The never-fires spend of `SPN-30` caps no `T` either.
 A refused request whose computed Escape id is a resident hot spend's moves neither that spend's
 window nor its release (decision 5). Under the normal PIN the spend fires at its `SPN-30`
 `fire_at`, and a hot spend whose window shut unfired stays outside the hot domain through such a
-refusal, so `SEC-37`'s floor holds on that route too. The inserted id stays in `selected_escapes`.
+refusal, so `SEC-37`'s floor holds on that route too. Where selection is eligible under decision 5
+as amended, the inserted id stays in `selected_escapes`.
 It acts only on a candidate later registered in the Escape role under that id.

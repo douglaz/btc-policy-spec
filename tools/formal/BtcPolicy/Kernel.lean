@@ -255,8 +255,8 @@ structure Carrier where
   /-- Local opening authority. Accepted registration grants it; refused staging does not,
   except under the withdrawn `RefusedOpening` rule. -/
   mayOpen : Bool := true
-  /-- Gate 20a carries the pair for inheritance and uses the capacity selection rule. -/
-  historyCapacity : Bool := false
+  /-- Gate 20a and gate 21 carry the pair for inheritance without a fresh selection slot. -/
+  needsSelectionSlot : Bool := false
   deriving DecidableEq, Repr
 
 /-- The nonce tombstone's retained intent metadata (`NCH-40`). No holder set, acceptance
@@ -1139,11 +1139,11 @@ below the ratchet that acceptance leaves (`Ledger.released_below_ratchet`). -/
 @[req "DUR-7"]
 def advanceRatchet (env : Env) (n : Node) : Effective := n.ratchet.latest env.eff
 
-/-- A gate 20a refusal may select an existing Escape entry or use a reserved selection slot.
+/-- A gate 20a or 21 refusal may select an existing Escape entry or use a reserved selection slot.
 The test reads the public ids at the holder decision. -/
 def selectionTarget (ids reserved : List Nat) (k : Carrier) : Option Nat := do
   let (_, es) ← k.pair
-  if !k.historyCapacity || ids.contains es || reserved.contains es then some es else none
+  if !k.needsSelectionSlot || ids.contains es || reserved.contains es then some es else none
 
 /-- Insert the eligible Escape with `DUR-5`'s "pair duress bit". -/
 @[req "DUR-10"]
@@ -1419,7 +1419,7 @@ def refuse (r : Rules) (env : Env) (n : Node) (cid : Nat) (d : Bool) (E : Wall)
         { cid := cid, duress := d, relaySenders := [], E := E, D := D,
           firstSeen := env.eff, pair := pair, accepted := false,
           mayOpen := !capacity && r.refusedOpening == .allStaged,
-          historyCapacity := capacity } :: n.carriers }
+          needsSelectionSlot := capacity } :: n.carriers }
 
 theorem refuse_carrier_origin (r : Rules) (env : Env) (n : Node) (cid : Nat) (d : Bool)
     (E : Wall) (pair : Option (Nat × Nat)) (k : Carrier) {capacity : Bool}

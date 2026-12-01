@@ -27,9 +27,9 @@ its `home`: the requirement whose body must hold the region, or an ADR
           document's cell, in order, and a key cell with no tokens must equal
           the document's cell. Every other column is compared on the
           backticked and bold tokens drawn from the vocabulary the emitted table
-          uses, which must match exactly. What this does NOT catch: the header
-          row, a bare number, and prose in an outcome cell that contradicts the
-          tokens beside it.
+          uses, which must match exactly. Cells for which the declaration emits
+          prose must match the emitted cell in full. Unemitted prose and the
+          header row are outside the comparison.
 
 Refusals, each `DEF-16`'s green check in another form: a region naming a
 declaration the index does not carry; a region whose declaration is tagged with
@@ -162,6 +162,9 @@ def match_table(doc_lines, emitted_lines):
         if not all(any(t == k for t in it) for k in key):
             out.append(f"row {n}, key column: expected {key} in order, document has {dkey}")
         for col in range(1, len(wc)):
+            if TOKEN.sub("", wc[col]).strip() and dc[col] != wc[col]:
+                out.append(f"row {n}, column {col + 1}: declaration says {wc[col]!r}, document says {dc[col]!r}")
+                continue
             got = [t for t in TOKEN.findall(dc[col]) if t in vocab]
             exp = TOKEN.findall(wc[col])
             if got != exp:

@@ -1440,6 +1440,55 @@ private def firstAccepted : AcceptedSpend :=
 private def capacityExit (a : RetainedRelease.SpendAdmission) (d : Bool) :=
   a.stageCapacity capacityCfg (envAt 60 15) capacityStart 11 11 d e1.expiry
 
+@[req "SPN-24"]
+theorem fresh_spend_early_refusal_releases_and_skips_cache :
+    let h := { fullSpendHistory with usage := {} }
+    let (before, a) := capacityAttempt h capacityKey []
+    before = h ∧ a.finishRefusal before capacityKey false true 42 = some (h, none) := by decide
+
+@[req "SPN-24"]
+theorem fresh_spend_later_refusal_commits_independently_of_replay :
+    let h := { fullSpendHistory with usage := {} }
+    let (before, a) := capacityAttempt h capacityKey []
+    (match a with
+    | .fresh (sp, es) paid _ =>
+      paid.usage.bytes > h.usage.bytes && paid.reservedSelection == [es] &&
+      (a.finishRefusal before capacityKey true false 42).any (fun (after, cached) =>
+        after == paid && cached.isNone) &&
+      (a.finishRefusal before capacityKey true true 42).any (fun (after, cached) =>
+        after == paid && cached.any (fun hit => hit.spend == sp && hit.key == capacityKey.spend &&
+          hit.escapeBinding == some (capacityKey.escape, es) && hit.response == 42))
+    | _ => false) = true := by decide
+
+/-- At a timely holder decision under either PIN, release the provisional slot while
+preserving earlier slots, pair binding, arm/freeze and any existing selection. -/
+@[req "DUR-10"]
+theorem backend_refusal_releases_selection_slot :
+    let h := { fullSpendHistory with usage := {} }
+    let backend : Silence.Resp := .refused .UNKNOWN_INPUT
+    let run := fun (prior : History) (entry : Bool) (d : Bool) =>
+      let (before, a) := capacityAttempt prior capacityKey []
+      (a.stageBackend before capacityCfg (envAt 60 15) capacityStart 11 11 d e1.expiry backend).any
+        fun (after, st, answer) =>
+          let n := st.sys.world.node
+          let live := { st.sys with world := { st.sys.world with node := { n with
+            selected := if entry then [(e1.id, false)] else [] } } }
+          let decided := receipt guards ledgerCfg capacityRules (envAt 61 16) { live, history := after } 11 1
+          let final := decided.live.world.node
+          let selects := entry || prior.reservedSelection.contains e1.id
+          answer == backend && after == prior && st.inFlight.isEmpty &&
+          n.cands == capacityStart.sys.world.node.cands &&
+          n.carriers.any (fun k => k.cid == 11 && k.duress == d && !k.accepted && !k.mayOpen &&
+            k.pair == some (capacitySpend.id, e1.id)) &&
+          final.tombstones.any (fun k => k.cid == 11 && k.pair == some (capacitySpend.id, e1.id)) &&
+          final.armed == d && final.sweepActive == d &&
+          final.cands.all (fun c => !c.quorum && c.frozen == (d && c.hot)) &&
+          final.selected == (if selects then [(e1.id, d)] else []) &&
+          (!selects || final.cands.any (fun c => c.id == e1.id && c.windowClose.isSome)) &&
+          decided.history.usage == prior.usage && decided.live.world.exposure == st.sys.world.exposure
+    [false, true].all (fun d => run h false d && run h true d &&
+      (prepareBinding h 1 (fun _ => e1.id)).any fun (paid, _) => run paid false d) = true := by decide
+
 /-- A fresh bytes miss with the same canonical ids consumes its own nonce in the kernel
 projection, ends the marker and leaves previous retained and live authority in place. -/
 @[req "SPN-23"]
@@ -1456,7 +1505,7 @@ theorem history_capacity_stages_bound_refusal :
       st.sys.led == capacityStart.sys.led &&
       st.sys.world.exposure == capacityStart.sys.world.exposure &&
       n.carriers.any (fun k => k.cid == 11 && k.duress == d && !k.accepted && !k.mayOpen &&
-        k.historyCapacity && k.firstSeen == (envAt 60 15).eff &&
+        k.needsSelectionSlot && k.firstSeen == (envAt 60 15).eff &&
         k.pair == some (capacitySpend.id, e1.id))) = true := by decide
 
 /-- Gates 19 and 20 reuse their own earlier answers at capacity. A changed Escape, ordered
@@ -1478,7 +1527,7 @@ theorem history_capacity_preserves_exact_spend_replay :
     [false, true].all (fun d => (capacityExit failed.2 d).any fun (st, reply) =>
       reply == .refusal .HISTORY_CAPACITY "retained_history_capacity" &&
       st.sys.world.node.carriers.any (fun k =>
-        k.cid == 11 && k.duress == d && k.pair == some (7, 13) && k.historyCapacity)) = true ∧
+        k.cid == 11 && k.duress == d && k.pair == some (7, 13) && k.needsSelectionSlot)) = true ∧
     run { capacityKey with rungs := [[5]] } [firstAccepted] [] = (h, .capacity (some (99, 13))) ∧
     run changedContext [firstAccepted] [old] = (h, .capacity (some (99, 13))) := by decide
 
@@ -1576,7 +1625,7 @@ theorem full_history_keeps_earlier_refusal_and_exact_clawback_replay :
     let full := first.1
     let early : Silence.Resp := .refused .PSBT_INCONSISTENT
     let retry := fun decoded => RetainedRelease.clawback rules ledgerCfg latchAt full (fun _ => decoded) {} clawId
-      (fun _ _ => .refused early)
+      (fun _ _ => .refused false false early)
     let exact := retry (.ok { q with nonce := 18 })
     let miss : Silence.Resp := .refusal .HISTORY_CAPACITY "retained_history_capacity"
     (match first.2 with | .accepted id _ _ => id == clawCand.id | _ => false) = true ∧
@@ -1641,13 +1690,13 @@ theorem fresh_clawback_prunes_selected_pair_before_verification :
       let start := { born with live := opened, history := RetainedRelease.observeSelection born.history before }
       let policy : Silence.Resp := .refused .UNKNOWN_INPUT
       let check := fun (registry : List Kernel.Cand) cid =>
-        if registry.any (fun c => c.id == cid && c.pair.isSome) then .refused policy else signedClaw q registry cid
+        if registry.any (fun c => c.id == cid && c.pair.isSome) then .refused true false policy else signedClaw q registry cid
       let identity := handle start arrival (.ok { q with nonce := 18 }) (signedClaw q)
       let fresh := handle identity.1 jump (.ok q) check
       let matched := handle prior jump (.ok q) check
-      let refused := handle start jump (.ok q) (fun _ _ => .refused policy)
-      let cached := handle start jump (.ok q) (fun _ _ => .cacheableRefusal policy)
-      let replay := handle start jump (.ok { other with nonce := 19 }) (fun _ _ => .refused policy)
+      let refused := handle start jump (.ok q) (fun _ _ => .refused true false policy)
+      let cached := handle start jump (.ok q) (fun _ _ => .refused true true policy)
+      let replay := handle start jump (.ok { other with nonce := 19 }) (fun _ _ => .refused true false policy)
       let early := handle start jump (.error .retry) check
       let lockedNode := Progress.driverStep rules jump before
       let locked := handle { start with live := { opened with world := { opened.world with node := lockedNode } } }
@@ -1709,17 +1758,17 @@ theorem fresh_clawback_prunes_selected_pair_before_verification :
       signedExpiry.live.led == [charge] &&
       (Kernel.pending rules afterExpiry expiredClose.live.world.node).isEmpty &&
       identity.2 == .refusal .PSBT_INCONSISTENT "candidate_identity" &&
-      resident identity.1 == before.cands && identity.1.history == start.history &&
+      resident identity.1 == before.cands && identity.1.history == historyAfter start.history [] &&
       (identity.1.clawReplay.lookup q.key).isNone &&
       fresh.2 == .accepted esId jump.eff (some jump.wall) && fresh.2 == matched.2 &&
-      fresh.1.history == historyAfter start.history [freshRow] &&
+      fresh.1.history == historyAfter identity.1.history [freshRow] &&
       matched.1.history == historyAfter prior.history [freshRow] &&
       fresh.1.history.journal == [saved] && fresh.1.queued == prior.queued &&
       fresh.1.clawReplay.lookup q.key == some (esId, fresh.2) &&
       (resident fresh.1).head?.any (fun c => c.id == esId && c.pair.isNone) &&
       (resident fresh.1).drop 1 == withoutPair &&
       fresh.1.live.led == [charge] && !fresh.1.live.world.node.lockedDown &&
-      resident refused.1 == withoutPair && refused.2 == policy && refused.1.history == start.history &&
+      resident refused.1 == withoutPair && refused.2 == policy && refused.1.history == historyAfter start.history [] &&
       (refused.1.clawReplay.lookup q.key).isNone &&
       refused.1.live.led == [charge] && cached.1.live.led == [charge] &&
       resident cached.1 == withoutPair && cached.2 == policy && cached.1.history == historyAfter start.history [] &&
@@ -1764,7 +1813,7 @@ private def cleanupStartingState (duress : Bool) : RetainedRelease.State :=
 private def cleanupRequest (s : RetainedRelease.State) :=
   RetainedRelease.clawback Kernel.current cleanupCfg.cfg (cleanupAt 353) s
     (fun _ => .ok (clawRequest 700)) {} clawId (fun _ _ =>
-      .cacheableRefusal (.refusal .USER_SIG_INVALID "user_signature"))
+      .refused false true (.refusal .USER_SIG_INVALID "user_signature"))
 
 set_option maxRecDepth 4096 in
 /-- With the old unexposed pair outside the delayed-window exemption and both latches clear,
@@ -1862,16 +1911,60 @@ theorem frozen_and_ordinary_receipts_agree_before_T :
 theorem clawback_refusal_origin_controls_replay :
     let q := clawRequest 1059
     let room := clawStart { usage := { bytes := historyByteCap - (q.charge {}).bytes } }
-    let policy : Silence.Resp := .refused .UNKNOWN_INPUT
-    let replacement : Silence.Resp := .refusal .UNKNOWN_INPUT "replacement_inputs"
+    let policy : Silence.Resp := .refusal .PSBT_INCONSISTENT "psbt_consistency"
+    let prevout : Silence.Resp := .refusal .PSBT_INCONSISTENT "prevout_ground_truth"
     let fresh := fun s eval => RetainedRelease.clawback rules ledgerCfg ingressAt s
       (fun _ => .ok q) {} clawId (fun _ _ => eval)
-    let cached := fresh room (.cacheableRefusal policy)
-    let refused := fresh room (.refused replacement)
-    let retry := fresh cached.1 (.refused replacement)
+    let cached := fresh room (.refused true true policy)
+    let refused := fresh room (.refused true false prevout)
+    let retry := fresh cached.1 (.refused true false prevout)
     cached.1.clawReplay.lookup q.key = some (clawCand.id, policy) ∧
     cached.1.history.usage.bytes = historyByteCap ∧ retry.2 = policy ∧ retry.1.history = cached.1.history ∧
-    refused.2 = replacement ∧ refused.1.clawReplay.lookup q.key = none ∧ refused.1.history = room.history := by decide
+    refused.2 = prevout ∧ refused.1.clawReplay.lookup q.key = none ∧
+    refused.1.history = cached.1.history := by decide
+
+@[req "SPN-50"]
+theorem clawback_early_refusal_releases_and_skips_cache :
+    let q := clawRequest 1059
+    let start := clawStart { usage := { bytes := historyByteCap - (q.charge {}).bytes } }
+    let response : Silence.Resp := .refusal .USER_SIG_INVALID "user_signature"
+    let attempt := RetainedRelease.clawback rules ledgerCfg ingressAt start
+      (fun _ => .ok q) {} clawId (fun _ _ => .refused false true response)
+    attempt.2 = response ∧ attempt.1.history = start.history ∧
+    attempt.1.clawReplay.lookup q.key = none := by decide
+
+@[req "SPN-43"]
+theorem refresh_commits_only_after_principal_verification :
+    let start := clawStart { usage := { bytes := historyByteCap - 2 } }
+    let cost : Footprint := { entries := 1, bytes := 2 }
+    let attempt := RetainedRelease.refreshFreshHistory ledgerCfg rules ingressAt start cost secondEscape.shape.inputs
+    (attempt (fun _ => false)).any (fun (st, verified) => st.history == start.history && !verified) = true ∧
+    (attempt (fun _ => true)).any (fun (st, verified) =>
+      st.history.usage == start.history.usage.add cost && verified) = true := by decide
+
+/-- The existing policy refusal applies even when checking every input of an empty list
+returns true. The fresh reservations have room and the refusal origin would otherwise
+qualify for replay. -/
+@[req "SPN-24"]
+theorem empty_principals_release_history_and_skip_replay :
+    let start := clawStart
+    let empty : Tx := { secondEscape with
+      shape := { secondEscape.shape with inputs := [], sequences := [] }, signedInputs := [] }
+    let spend : FreshMember := ⟨⟨[], [empty]⟩, [], {}, fun _ => 17⟩
+    let escape : FreshMember := ⟨newFamily.freshMaterial, [], {}, fun _ => 18⟩
+    let key : RetainedRelease.SpendKey := ⟨(clawRequest 1059).key, (clawRequest 1060).key, []⟩
+    let (h, a) := RetainedRelease.spendAdmission start.history key [] [] spend escape [] 0
+    let refresh := RetainedRelease.refreshFreshHistory ledgerCfg rules ingressAt start
+      { entries := 1, bytes := 2 } empty.shape.inputs (fun _ => true)
+    let original := clawRequest 1059
+    let q := { original with tx := empty, preimage := { original.preimage with inputs := [] } }
+    let refusal : Silence.Resp := .refusal .PSBT_INCONSISTENT "psbt_consistency"
+    let claw := RetainedRelease.clawback rules ledgerCfg ingressAt start
+      (fun _ => .ok q) {} clawId (fun _ _ => .refused true true refusal)
+    a.finishRefusal h key true true 42 = some (start.history, none) ∧
+    refresh.any (fun (st, verified) =>
+      st.history == start.history && !verified && !RetainedRelease.cacheRefusal verified true) = true ∧
+    claw.2 = refusal ∧ claw.1.history = start.history ∧ claw.1.clawReplay.lookup q.key = none := by decide
 
 @[req "DUR-29"]
 theorem unexpected_bookkeeping_failure_is_sticky :

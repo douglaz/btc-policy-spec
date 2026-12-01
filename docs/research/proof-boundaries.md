@@ -3957,7 +3957,7 @@ arithmetic theorems retain their original statements and premises.
 | --- | --- | --- |
 | Named tip and retirement | `Retirement.drive_enumeration_budget`, `range_reservation_bound`, `confirming_hash_at_tip`, `transaction_on_named_chain`, `ten_deep_iff`, `t10_preserves_transaction`, `EscapeAccounting.retired_spender_survives` | The pass driver fixes the ordered authorization list and shares the independently reserved byte and call bounds across looks. Commit matches the named observation and exact returned confirmation and range. It checks that captured range's named-tip links and final active observation. The ancestry theorem takes a checked contiguous scan ending at the active named tip, authenticated parent links and block-local inclusion of the exact txid. Preservation takes the original prefix through `H₀ − 9` on every future chain being considered. Production snapshot acquisition, byte measurement of scan data, locking and future chain selection are external. |
 | Transaction families and live value | `RetainedRelease.accepted_rung_shape`, `EscapeAccounting.co_confirmable_not_excluded`, `counted_precedes_exclusions`, `live_value_preserved`, `own_input_floor`, `compatible_input_floor` | Decoded accepted Escape rungs with the same symbolic outpoint and script encoders, exact transaction identity, a parent-closed branch spending each outpoint once, an accepted checked denominator, and duplicate-free inputs where a summed floor is claimed. The live view, independently grounded values and authorization provenance are supplied by the read and ingress owners. |
-| Reservation, selection and journal | `EscapeAccounting.fresh_capacity_refuses`, `prepareFreshPair`, `rebirth_keeps_history`, `reserve_before_egress`, `retire_refuses_exposed`, `retire_keeps_authority`, `observed_removal_latches`, `RetainedRelease.selection_does_not_materialize`, `prune_retains_history` | A fresh Spend pair charges both decoded members and their applicable footprints before computing either commitment. Rows bind to their own ids. The Escape owns the accounting record and its accounting input references. Materialization consumes a reservation for its computed id only when that reservation covers the record and actual input-reference and variant counts. Exact repeats retain their earlier reservation. Pruning preserves the separate history. Exact serialized byte costs, lineage and other index reservations, allocation and audit of every production route remain external. |
+| Reservation, selection and journal | `EscapeAccounting.fresh_capacity_refuses`, `prepareFreshPair`, `rebirth_keeps_history`, `reserve_before_egress`, `retire_refuses_exposed`, `retire_keeps_authority`, `observed_removal_latches`, `RetainedRelease.selection_does_not_materialize`, `prune_retains_history` | A fresh Spend pair provisionally reserves both decoded members' applicable footprints before computing either commitment. Rows bind to their own ids. The Escape owns the accounting record and its accounting input references. Materialization consumes a reservation for its computed id only when that reservation covers the record and actual input-reference and variant counts. Exact repeats retain their earlier reservation. Pruning preserves the separate history. Exact serialized byte costs, lineage and other index reservations, allocation and audit of every production route remain external. |
 | Percentage and same-node bound | `EscapeAccounting.controlled_coverage`, `own_input_floor`, `one_node_controlled` with the existing `Coverage.floor_single_sweep` and `Coverage.burn_bound_aggregate` | Per successful automatic authorization with exact ordered inputs and correct amounts. The two-pass theorem takes both fixed-cohort records present at the opposite attempts, growth of retired masks and the earlier journal, parent closure and txid identity on a shared valid branch, coverage at the policy floor, nonzero combined input sum and conservation. It derives each pass's input floor. The full scheduler's preservation of these premises is outside this theorem. |
 | Current release, assembly and send | `RetainedRelease.releaseStep`, `publish_records_before_fanout`, `assemble_uses_projected_rank`, `send_records_exact_witnesses`, `send_refuses_changed_view`, `send_refuses_later_pass` | Automatic release uses the coherent shared backend snapshot. Ordinary release uses its own applicable role and prevout preflight and registry generation. Release reads an exact authenticated rung and the book of input amounts and outputs, computes cursor changes and records one commitment-bound local journal row per input. The rank and send premises are below. |
 | Claw-back result | `RetainedRelease.clawback_projects_when_reserved`, `EscapeAccounting.clawback_result`, `clawback_restores` | A reserved fresh miss prunes before the evaluator and the projected `Kernel.clawback` registration through `ClawbackIngress.register` and `Silence.respond`. The symbolic result relies on the original role eligibility, admitted exact slots, journal fault and permit inputs. |
@@ -3977,9 +3977,41 @@ with both selected members resident and the armed node's Lockdown latch clear. T
 kept at effective window close and collected together strictly after it. At raw expiry equality
 the unexposed charge remains. When the first collecting prune runs strictly after raw expiry,
 it removes both members and refunds the unexposed charge in that transition. An exposed charge
-stays. The pending log expires independently. `SPN-43` lists "reservation of retained history on
-a miss, pruning, verification" for refresh. The refresh ingress model supplies its other gates
-as a verdict and has no full fresh-miss transition.
+stays. The pending log expires independently. The trace also checks retained charges for
+an uncached evaluation after verification and for identity refusal after signing. Both
+refusals leave the replay index without a new key. `SPN-43` lists “reservation of retained
+history on a miss, pruning, verification” for Refresh. `RetainedRelease.refreshFreshHistory`
+starts at a supplied fresh miss with an applicable footprint, decoded principal inputs and a
+verification function on the pruned registry. The full Refresh handler and its earlier gates,
+replay and registration are outside this projection.
+
+`RetainedRelease.principalVerified` combines the decoded principal's input count and the
+supplied all-input signature verdict. `RetainedRelease.settle` and `cacheRefusal` use that
+result, with replay also requiring an eligible originating check. Closed exhibits for Spend,
+Refresh and Clawback check release on failure, commit on verification, and the applicable
+replay result. `Exhibits.EscapeAccounting.empty_principals_release_history_and_skip_replay`
+supplies a fresh reservation with room in each role, an empty principal and a true all-input
+verdict. It checks release in each role, absence of a replay entry for Spend and Clawback,
+and replay ineligibility in the Refresh projection.
+`Exhibits.EscapeAccounting.clawback_refusal_origin_controls_replay` supplies successful
+principal verification and a footprint that fills the remaining history. Both supplied
+`PSBT_INCONSISTENT` outcomes commit that footprint. The `psbt_consistency` policy refusal
+creates the exact replay entry, and the `prevout_ground_truth` refusal leaves the replay key absent.
+The gate 21 exhibit starts after fresh reservation and supplies the backend refusal and a timely
+holder receipt. The staged pair survives in the nonce intent. The holder can update an existing
+entry or use another reservation, and still performs the arm, freeze and deadline work with no
+selection slot. The exhibits use symbolic response fields and supplied verdicts, not actual
+signatures, byte retention or exclusive allocation across concurrent handlers. Those and
+equal ordered work and stored state under `DUR-1`'s “states related by
+`BtcPolicy.Silence.Coupled`” remain conformance duties.
+
+`Exhibits.EscapeAccounting.full_history_keeps_earlier_refusal_and_exact_clawback_replay`
+uses one valid signed singleton, its retained exact key and fresh keys with a changed expiry
+or changed PSBT bytes. With its supplied byte cost exhausting the ceiling, the exact retry
+replays and the new keys refuse at reservation. This checks the single-node reservation
+gate observed in `SEC-21`. It does not prove that a coordinator can exhaust a federation within
+any time bound, that arbitrary padding preserves actual signature validity, that an emergency
+quorum will be available, or that a recovery transaction will mature, broadcast or confirm.
 
 `Exhibits.EscapeAccounting.base_pass_keeps_admitted_prefix_under_higher_pressure` starts with a
 fresh, due and release-authorized Escape, an admissible base and a one-rung quota. Pressure

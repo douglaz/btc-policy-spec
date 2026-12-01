@@ -133,6 +133,7 @@ structure CachedSpendRefusal where
   key : ReplayKey
   escapeBinding : Option (ReplayKey × Nat)
   response : Nat
+  deriving DecidableEq
 
 inductive CapacityBinding | unbound | paired
   deriving DecidableEq
@@ -187,12 +188,13 @@ structure AcceptedSpend where
 inductive SpendAdmission
   | acceptedReplay (pair : Nat × Nat) (response : Silence.Resp)
   | refusedReplay (pair : Nat × Nat) (response : Nat)
-  | fresh (pair : Nat × Nat)
+  | fresh (pair : Nat × Nat) (provisional : History) (principalInputCount : Nat)
   | capacity (pair : Option (Nat × Nat))
   deriving DecidableEq
 
 /-- Gates 19 through 20a, after the earlier gates have passed. Only a successful fresh
-reservation passes history and ids to evaluation. The exact-acceptance continuation
+reservation passes history, ids and the principal variant's input count to evaluation.
+The first Spend variant is its principal. The exact-acceptance continuation
 reapplies its schedule with the stored ids, and a matched refusal retains its own verdict. -/
 @[req "SPN-23"]
 def spendAdmissionWith (rule : CapacityBinding) (h : History) (key : SpendKey)
@@ -207,11 +209,93 @@ def spendAdmissionWith (rule : CapacityBinding) (h : History) (key : SpendKey)
       | .refused pair response => (next, .refusedReplay pair response)
       | .capacity pair => (h, .capacity pair)
     | none => match prepareFreshPair h spend escape masks with
-      | some (next, pair) => (next, .fresh pair)
+      | some (next, pair) =>
+        let inputCount := (spend.material.variants.head?.map (·.shape.inputs.length)).getD 0
+        (h, .fresh pair next inputCount)
       | none => (h, .capacity (rule.pair fun _ => (spend.commitment (), escape.commitment ())))
 
 @[req "SPN-23"]
 def spendAdmission := spendAdmissionWith currentCapacityBinding
+
+inductive PrincipalInputs | nonempty | vacuous
+  deriving DecidableEq
+
+@[req "STO-7"]
+def currentPrincipalInputs : PrincipalInputs := .nonempty
+
+/-- A supplied signature verdict certifies every input checked against the decoded principal.
+An empty list supplies no user authority even if the verifier's loop reports success. -/
+@[req "STO-7"]
+def principalVerified (inputCount : Nat) (allValid : Bool) : Bool :=
+  allValid && (inputCount != 0 || currentPrincipalInputs == .vacuous)
+
+inductive EarlyHistory | release | retain
+  deriving DecidableEq
+
+@[req "STO-7"]
+def currentEarlyHistory : EarlyHistory := .release
+
+/-- The gate facts distinguish verification on every principal input from subsequent
+evaluation. The history snapshots represent one exclusive reservation under the store lock. -/
+@[req "STO-7"]
+def settleWith (rule : EarlyHistory) (before provisional : History) (verified : Bool) : History :=
+  if verified || rule == .retain then provisional else before
+
+@[req "STO-7"]
+def settle := settleWith currentEarlyHistory
+
+/-- An originating check can qualify for replay only on the committed side of the boundary. -/
+inductive RefusalCache | verifiedOnly | byOrigin
+  deriving DecidableEq
+
+@[req "SPN-24"]
+def currentRefusalCache : RefusalCache := .verifiedOnly
+
+@[req "SPN-24"]
+def cacheRefusalWith (rule : RefusalCache) (verified eligibleOrigin : Bool) : Bool :=
+  (verified || rule == .byOrigin) && eligibleOrigin
+
+@[req "SPN-24"]
+def cacheRefusal := cacheRefusalWith currentRefusalCache
+
+/-- Project a fresh Spend's evaluation refusal. The special matched Spend refusal path
+continues to use `bindCachedRefusalWith`. -/
+@[req "SPN-24"]
+def SpendAdmission.finishRefusal (a : SpendAdmission) (h : History) (key : SpendKey)
+    (allValid eligibleOrigin : Bool) (response : Nat) : Option (History × Option CachedSpendRefusal) :=
+  match a with
+  | .fresh (sp, es) provisional inputCount =>
+    let verified := principalVerified inputCount allValid
+    let cached := if cacheRefusal verified eligibleOrigin then some ⟨sp, key.spend, some (key.escape, es), response⟩
+      else none
+    some (settle h provisional verified, cached)
+  | _ => none
+
+inductive BackendSelection | released | reserved
+  deriving DecidableEq
+
+@[req "DUR-10"]
+def currentBackendSelection : BackendSelection := .released
+
+/-- Gate 21 keeps the canonical pair in the admitted nonce intent. Release the fresh
+reservation before a receipt can use the holder decision's selection capacity. The reply is
+the supplied backend refusal, and the projection starts after the preceding gates passed. -/
+@[req "SPN-21"]
+def SpendAdmission.stageBackendWith (rule : BackendSelection) (a : SpendAdmission) (h : History)
+    (cfg : Lifetime.Cfg) (ingress : Kernel.Env) (st : Lifetime.St) (marker cid : Nat)
+    (duress : Bool) (expiry : Wall) (response : Silence.Resp) : Option (History × Lifetime.St × Silence.Resp) := do
+  let .fresh (sp, es) _ _ := a | none
+  let history := match rule with
+    | .released => h
+    | .reserved => ((reserve h [] [] { bytes := 1 }).map fun next =>
+        { next with reservedSelection := (next.reservedSelection ++ [es]).eraseDups }).getD h
+  let w := st.sys.world
+  let node := Kernel.refuse cfg.r ingress w.node cid duress expiry (some (sp, es)) true
+  let staged := { st with sys := { st.sys with world := { w with node } } }
+  some (history, Lifetime.step cfg staged (.exit marker .refused), response)
+
+@[req "SPN-21"]
+def SpendAdmission.stageBackend := SpendAdmission.stageBackendWith currentBackendSelection
 
 @[req "STO-7"]
 theorem spend_capacity_keeps_history {rule : CapacityBinding} {h : History} {key : SpendKey}
@@ -281,9 +365,9 @@ def ClawRequest.key (q : ClawRequest) : ReplayKey :=
 
 inductive ClawEvaluation
   | signed (cand : Kernel.Cand) (rows : List Partial)
-  | refused (response : Silence.Resp)
-  /-- Only evaluation refusals eligible by their originating check under SPN-24. -/
-  | cacheableRefusal (response : Silence.Resp)
+  /-- Record whether the principal signature check passed and whether the originating
+  check would otherwise qualify for replay under SPN-24. -/
+  | refused (verified eligibleOrigin : Bool) (response : Silence.Resp)
 
 def ClawReplay.lookup (log : ClawReplay) (key : ReplayKey) : Option (Nat × Silence.Resp) :=
   ((log.index.find? (fun entry => entry.1 == key)).bind fun (_, cid) =>
@@ -305,11 +389,12 @@ def ClawRequest.exactRows (q : ClawRequest) (self : Nat) (c : Kernel.Cand) (rows
     rows.all (fun p => p.commitment == c.id && p.tx == q.tx && p.role == .clawback &&
       p.message.userSig == c.baseSig && p.signer == self && p.bound)
 
-/-- This transition consumes the reservation already charged from the decoded record.
+/-- This transition takes a history whose charge has already committed.
 The original registration owns the verdict and preserves the life of a resident singleton. -/
 @[req "SPN-51"]
 private def registerClawback (r : Kernel.Rules) (cfg : Ledger.Config) (env : Kernel.Env) (s : State)
-    (reserved : History) (q : ClawRequest) (c : Kernel.Cand) (rows : List Partial) : State × Silence.Resp :=
+    (committed : History) (q : ClawRequest) (c : Kernel.Cand) (rows : List Partial) : State × Silence.Resp :=
+  let s := { s with history := committed }
   let n := s.live.world.node
   if !q.exactRows n.id c rows then (s, .refused .PSBT_INCONSISTENT) else
     let response := Silence.respond r cfg env s.live (.clawback c)
@@ -319,14 +404,14 @@ private def registerClawback (r : Kernel.Rules) (cfg : Ledger.Config) (env : Ker
       let log := s.clawReplay
       let accepted := ClawHandler.retain log.accepted ⟨.clawback, c.id, q.psbt⟩ response
       ({ s with live := { s.live with world := { s.live.world with node := registration.1 } },
-                history := { reserved with reserved := (reserved.reserved ++ rows).eraseDups },
+                history := { s.history with reserved := (s.history.reserved ++ rows).eraseDups },
                 clawReplay := { log with index := (q.key, c.id) :: log.index, accepted } }, response)
 
 @[req "SPN-51"]
 theorem clawback_projects_when_reserved {r : Kernel.Rules} {cfg : Ledger.Config} {env : Kernel.Env}
-    {s : State} {q : ClawRequest} {c : Kernel.Cand} {rows : List Partial} {reserved : History}
+    {s : State} {q : ClawRequest} {c : Kernel.Cand} {rows : List Partial} {committed : History}
     (exact : q.exactRows s.live.world.node.id c rows = true) :
-    (registerClawback r cfg env s reserved q c rows).2 = Silence.respond r cfg env s.live (.clawback c) := by
+    (registerClawback r cfg env s committed q c rows).2 = Silence.respond r cfg env s.live (.clawback c) := by
   simp only [registerClawback, exact, Bool.not_true, Bool.false_eq_true, if_false]
   split <;> rfl
 
@@ -334,6 +419,17 @@ theorem clawback_projects_when_reserved {r : Kernel.Rules} {cfg : Ledger.Config}
 @[req "SPN-43"]
 def pruneFreshMiss (cfg : Ledger.Config) (r : Kernel.Rules) (env : Kernel.Env) (s : State) : State :=
   prune Ledger.current cfg r env s
+
+/-- The retained Refresh projection starts on a fresh miss after the preceding gates.
+The history owner supplies the complete singleton footprint. The verifier reads the
+pruned registry and supplies the principal signature verdict; later gates own registration. -/
+@[req "SPN-43"]
+def refreshFreshHistory (cfg : Ledger.Config) (r : Kernel.Rules) (env : Kernel.Env) (s : State)
+    (cost : Footprint) (inputs : List Outpoint) (verify : List Kernel.Cand → Bool) : Option (State × Bool) := do
+  let provisional ← reserve s.history [] [] cost
+  let pruned := pruneFreshMiss cfg r env s
+  let verified := principalVerified inputs.length (verify pruned.live.world.node.cands)
+  some ({ pruned with history := settle s.history provisional verified }, verified)
 
 /-- Lockdown precedes the callback for the ordered expiry and decode checks. A replay hit supplies
 the stored commitment to the primary lookup. A miss reserves the complete applicable footprint,
@@ -355,13 +451,18 @@ def clawback (r : Kernel.Rules) (cfg : Ledger.Config) (env : Kernel.Env) (s : St
           let pruned := pruneFreshMiss cfg r env s
           let cid := commitId (Encode.encode q.preimage)
           match evaluate pruned.live.world.node.cands cid with
-          | .signed c rows => registerClawback r cfg env pruned reserved q { c with id := cid } rows
-          | .refused response => (pruned, response)
-          | .cacheableRefusal response =>
-            let log := pruned.clawReplay
-            ({ pruned with
-                history := reserved
-                clawReplay := { log with refusals := (q.key, cid, response) :: log.refusals } }, response)
+          | .signed c rows =>
+            if principalVerified q.tx.shape.inputs.length true then
+              registerClawback r cfg env pruned reserved q { c with id := cid } rows
+            else
+              (pruned, .refusal .PSBT_INCONSISTENT "psbt_consistency")
+          | .refused allValid eligibleOrigin response =>
+            let verified := principalVerified q.tx.shape.inputs.length allValid
+            let state := { pruned with history := settle s.history reserved verified }
+            let log := state.clawReplay
+            if cacheRefusal verified eligibleOrigin then
+              ({ state with clawReplay := { log with refusals := (q.key, cid, response) :: log.refusals } }, response)
+            else (state, response)
 
 @[req "DUR-36"]
 theorem clawback_locked (r : Kernel.Rules) (cfg : Ledger.Config) (env : Kernel.Env) (s : State)
@@ -400,18 +501,20 @@ theorem clawback_response_eq {r : Kernel.Rules} {cfg : Ledger.Config} {env : Ker
             (commitId (Encode.encode q.preimage)) with
         | signed c rows =>
           simp [clawback, locked, latched, replay, hit, reserve, used, fault, room, evaluated, evaluation]
-          have prunedSigner : (pruneFreshMiss cfg r env left).live.world.node.id =
-              (pruneFreshMiss cfg r env right).live.world.node.id := by
-            simpa only [pruneFreshMiss, prune, pruneAt_id] using signer
-          by_cases exact : q.exactRows (pruneFreshMiss cfg r env right).live.world.node.id
-              { c with id := commitId (Encode.encode q.preimage) } rows = true
-          · rw [clawback_projects_when_reserved (by simpa only [prunedSigner] using exact),
-                clawback_projects_when_reserved exact, prior]
-          · simp [registerClawback, prunedSigner, exact]
-        | refused response =>
-          simp [clawback, locked, latched, replay, hit, reserve, used, fault, room, evaluated, evaluation]
-        | cacheableRefusal response =>
-          simp [clawback, locked, latched, replay, hit, reserve, used, fault, room, evaluated, evaluation]
+          by_cases verified : principalVerified q.tx.shape.inputs.length true = true
+          · simp only [verified, if_true]
+            have prunedSigner : (pruneFreshMiss cfg r env left).live.world.node.id =
+                (pruneFreshMiss cfg r env right).live.world.node.id := by
+              simpa only [pruneFreshMiss, prune, pruneAt_id] using signer
+            by_cases exact : q.exactRows (pruneFreshMiss cfg r env right).live.world.node.id
+                { c with id := commitId (Encode.encode q.preimage) } rows = true
+            · rw [clawback_projects_when_reserved (by simpa only [prunedSigner] using exact),
+                  clawback_projects_when_reserved exact, prior]
+            · simp [registerClawback, prunedSigner, exact]
+          · simp [verified]
+        | refused allValid eligibleOrigin response =>
+          cases cached : cacheRefusal (principalVerified q.tx.shape.inputs.length allValid) eligibleOrigin <;>
+            simp [clawback, locked, latched, replay, hit, reserve, used, fault, room, evaluated, evaluation, cached]
       · simp [clawback, locked, latched, replay, hit, reserve, used, fault, room]
   · simp [clawback, locked, latched]
 

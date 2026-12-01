@@ -112,6 +112,10 @@ never existed below the current revision.
 same-day remedy: a forgotten PIN is cured by a claw-back and a new ceremony, with neither PIN
 and without the recovery holders.
 
+**Availability, 2026-11-30.** For a fresh claw-back, `OPS-15` requires “`t` nodes that are
+not locked down and that pass the applicable gates, including retained-history admission.”
+See `F70` for lifetime history exhaustion.
+
 ## Alternatives rejected
 
 **Keep the two-leg shape and fix the residual's window** (`F55`'s second and third candidates).

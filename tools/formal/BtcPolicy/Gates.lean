@@ -4,8 +4,7 @@ matter beyond the refusal: whether the gate consumed the nonce, whether a failur
 the request to peers, and whether it stages — counts this node as a holder of the Carrier
 (`DUR-5`). Staging implies propagating." The numbered gates and marker rows are data
 here, the three columns are small closed types, and "staging implies propagating" is decided
-over every row. The gate's own content generally stays prose in the document. Gate 20a also
-emits its check and refusal cells. -/
+over every row. The reservation and verification boundary is emitted in the applicable cells. -/
 
 namespace BtcPolicy.Gates
 
@@ -41,7 +40,7 @@ def r (label : String) (n : Nonce) (p : Propagates) (s : Stages) : Row :=
 @[req "SPN-5"]
 def historyCapacityRow : Row :=
   { r "20a" .consumed .yes .yes with
-    check := "reserve the incoming Escape binding for a matched Spend refusal or complete history for fresh evaluation. On exhaustion, bind the canonical pair in the admitted nonce slot"
+    check := "reserve the incoming Escape binding for a matched Spend refusal or provisionally reserve complete history for fresh evaluation. On exhaustion, bind the canonical pair in the admitted nonce slot"
     refusal := "`HISTORY_CAPACITY` / `retained_history_capacity`" }
 
 /-- `SPN-5`'s table, row for row, including the retained-history reservation. -/
@@ -58,7 +57,11 @@ def rows : List Row :=
     r "15" .consumed .no .no, r "16" .consumed .yes .yes, r "17" .consumed .no .no,
     r "18" .consumed .no .no, r "19" .blank .yes .yes, r "20" .blank .no .no,
     historyCapacityRow,
-    r "21" .consumed .yes .yes, r "22" .consumed .onlyHotBudget .same,
+    { r "21" .consumed .yes .yes with
+      check := "prevout fetch succeeded. On failure, stage the bound refusal and release the provisional history, including the selection slot",
+      refusal := "the fail-closed refusal" },
+    { r "22" .consumed .onlyHotBudget .same with
+      check := "verify the spend (`SPN-26`), committing history when its user signatures pass on every input" },
     r "23" .consumed .no .no, r "24" .consumed .yes .yes, r "25" .consumed .no .no,
     r "26" .dash .dash .dash, r "27" .consumed .yes .yes, r "28" .consumed .no .no,
     r "29" .consumed .yes .yes, r "30" .blank .blank .blank ]

@@ -36,6 +36,10 @@ registry. `DUR-22` owns the per-target compatibility filter, the never-exposed r
 mask and the counting restoration for a matching claw-back. Neither accounting exclusion nor
 retirement deletes a selected id or gives another Escape priority.
 
+**Gate 21, 2026-11-30.** The later amendment to `ADR-0028` decision 5 releases the gate 21
+reservation. `DUR-10` now applies selection “only when its Escape entry already exists or has a
+separately reserved selection slot”.
+
 **2. Each target has its own release gates, ladder, latch and finalization.** The targets
 share the checked view and complete applicable retained history. `DUR-21` says "It MUST
 release nothing of it and advance no release bookkeeping if any step fails." Each eligible

@@ -110,12 +110,15 @@ A request the attacker's coordinator relays is one it can censor, delay or downg
 (`SEC-21`). Stand up a fresh coordinator from the descriptor backup and the auth secret on a
 clean host first.
 
-**OPS-15** The claw-back is a pin-less ClawbackRequest (`SPN-50`, `CHN-35`): it fires at
-ingress on armed and idle nodes alike (`DUR-36`), sweeps the named coins to the escape wallet,
-and defeats any pending hot spend by spending its inputs (`SPN-33`). Beyond the user key and
-the credential every request needs, it needs `t` nodes that are not locked down and nothing
-else — no PIN, no second transaction, no minimum coin count; a vault consolidated to one coin
-claws back that coin. The operator program's command is
+**OPS-15** `SPN-50` says a claw-back arrives “only as a ClawbackRequest, pin-less, and fires
+at ingress”. It sweeps the named coins to the escape wallet and defeats a pending Hot spend
+if it spends those inputs first. Fresh signing needs valid user signatures, coordinator
+authentication and `t` nodes that are not locked down and that pass the applicable gates,
+including retained-history admission. `SPN-50` says “`HISTORY_CAPACITY` propagates without
+staging and is never cached.” An online node at this ceiling can still serve a retained exact
+key where the replay gates pass, and an older authorized row still follows its release gates.
+If no qualifying quorum remains, follow `OPS-22`. `CHN-35` requires “one escape-class
+transaction” over “any non-empty set of vault coins”. The operator program's command is
 `clawback` (`OPR-67`).
 
 **OPS-16** After a successful sweep the coins sit in the escape wallet. That is an
@@ -136,7 +139,12 @@ it is relied on (`F21`, `SEC-40`).*
 **OPS-19** A commitment id on `/pending` that the Operator did not authorize means the user key
 and the normal PIN are in someone else's hands (A3), or the coordinator auth key too (A7). Before
 it is due (`SPN-38`), claw it back (`OPS-15`); the Hold exists to give
-this window. Then rotate: the user key is compromised and the allowlist cannot be changed.
+this window. `OPS-15` requires “`t` nodes that are not locked down and that pass the applicable
+gates”. If history exhaustion prevents that emergency quorum, the pending spend can still
+complete under its own gates. Track earlier spends and defenses under their applicable release
+and confirmation conditions. Rotate after a successful sweep. For funds that cannot be swept,
+`OPS-26` requires maturity coin by coin, and a successor needs funds actually recovered or
+swept under `OPS-30`.
 
 ### The coordinator auth key is lost
 
@@ -155,11 +163,19 @@ backend is on the wrong chain or a custom signet (`WTC-3`); the filesystem is no
 repaired on a sealed host; a node that will not boot before sealing is reprovisioned, and one
 that dies after sealing is dead (`OPS-5`).
 
-### Fewer than `t` nodes are serving
+### Fewer than `t` nodes can sign
 
-**OPS-22** Fresh quorum signing is unavailable. If the loss is temporary, wait. If it is permanent,
-coins no other permitted Normal-path spend can still move exit through Recovery after the
-timelock (`SEC-54`); stop refreshing.
+**OPS-22** Fresh quorum signing is unavailable when fewer than `t` nodes can pass the applicable
+fresh signing gates. A node can remain online while refusing `HISTORY_CAPACITY` at `SEC-21`'s
+“reservation after the exact replay lookup”. A refusal means the request's footprint did not
+fit at that gate. Another request can hold space under `STO-7`'s “exclusive provisional
+reservation”. That space can become available, since `STO-7` says “Return all provisional capacity
+on every earlier refusal”. If committed history alone leaves too little room for the request,
+waiting cannot recover that space. `STO-7` says “There is no same-wallet history reset.”
+If the loss is temporary, wait. If it is permanent, stop refreshing and plan for Recovery under
+`OPS-26` for coins no permitted Normal-path spend can still move.
+An earlier authorized row can still run under its own release gates, and an armed node still
+drives Lockdown under its existing conditions.
 
 ## Backups
 
@@ -191,6 +207,10 @@ payment, in-flight Escape or claw-back, user-signed refresh, or other permitted 
 can still move (`SEC-54`). User-key loss blocks fresh user signatures, not earlier user-signed
 refreshes that an unlocked quorum can still complete (`CHN-12`, `API-11`). A Recovery spend is
 visible on-chain as such (`SEC-41`) and every surviving node alerts on it.
+If exhaustion under `SEC-21` leaves too few eligible nodes for a fresh sweep, the same per-coin
+Recovery conditions apply. Measure maturity from each coin's confirmation history, including
+any refresh that completes. Earlier authorized Normal-path spends can still affect which coins
+remain available to recover.
 
 **OPS-27** A Recovery rehearsal MUST be driven from cold artifacts alone — descriptor,
 manifest, recovery keys, no live federation — and MUST demonstrate that a spend before maturity
@@ -238,6 +258,12 @@ with no successor to fund is an incident, not a rotation; a lost key accompanied
 compromise signal sweeps first. Disclosure of a compromised node release is a **compromise
 signal**, so it takes the sweep-first order. An ordinary patch without a compromise signal
 keeps the successor-first order.
+
+`STO-7` says “There is no same-wallet history reset.” If history exhaustion prevents the fresh
+sweep required by this rotation, move predecessor funds to a fresh successor once an existing
+permitted sweep or a mature Recovery spend makes them spendable. `OPS-26` requires “2 of the 3 recovery keys
+after each coin's relative timelock matures”. The Normal-path rotation still needs its sweep
+and funding steps in the trigger's order.
 
 For every rotation, the Operator MUST enroll successor PINs such that neither new PIN verifies
 against either predecessor digest, including when the PIN roles are swapped, and neither is enrolled

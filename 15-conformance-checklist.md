@@ -257,7 +257,24 @@ before. They are pointers, not the requirement.
       nonce slot. Use changed Escape bytes with a different commitment to catch reuse of the old
       refusal's Escape id. Check identical allocation and work under both PINs, no new retained
       history or replay entry, and release of the in-flight marker.
-      (`SPN-5`, `SPN-9`, `SPN-17`, `SPN-19`, `SPN-23`)
+      At gate 21, check that the bound backend refusal stages and relays after the replay
+      checks and leaves the admitted nonce and its fixed pair space charged. Inspect the
+      complete history footprint before and after the exit, including the provisional slot.
+      Both PINs must release that footprint, return equal responses and perform equal work
+      with the same gate facts and `DUR-1`'s “states related by `BtcPolicy.Silence.Coupled`”.
+      For fresh Spend, Refresh and Clawback, hold the reservation exclusively and make the
+      last principal input fail `USER_SIG_INVALID` or `BAD_SIGHASH`. Read the history and
+      replay indexes after refusal. Assert full release, no retained digest or decoded bytes,
+      an admitted nonce still consumed, and preservation of earlier history, authority and
+      required cleanup. Retry the identical refusal with a fresh nonce and verify re-evaluation.
+      With the preceding gates passing, also submit an empty principal in each role.
+      Assert the `POL-7` “a transaction with no inputs” refusal at policy evaluation,
+      with the same reservation release and absence of a replay entry. Then correct the
+      failed signature and retry the nonempty principal. With all signatures
+      valid, force a later uncached refusal and confirm that the charge stays without a replay
+      key. Exercise a cache-eligible policy origin separately and compare the exact recorded
+      fault on replay. (`POL-7`, `SPN-5`, `SPN-9`, `SPN-17`, `SPN-19`, `SPN-21`, `SPN-23`, `SPN-24`,
+      `SPN-43`, `SPN-50`, `STO-7`)
 - [ ] **CNF-27** The nonce log prunes an expired entry before judging its nonce replayed, judges
       a live entry replayed before consulting capacity, refuses at 4 096 without evicting, and
       mutates neither entries nor the high-water on any refusal at admission. Even with every slot
@@ -463,8 +480,9 @@ before. They are pointers, not the requirement.
       Changed PSBT metadata under the same commitment misses until freshly validated; a successful
       new key preserves both earlier keys and the first response. Changed commitment, spend-role
       refusal, live reused nonce, stale expiry and Lockdown exercise their respective paths.
-      Cacheable claw-back evaluation refusals match role/id/exact bytes and preserve fault bytes;
-      registration identity refusals are re-decided. With a clear latch, repeat the matching
+      Cacheable claw-back evaluation refusals after user verification match role/id/exact bytes
+      and preserve fault bytes. Registration identity refusals commit the charge and are
+      re-decided. With a clear latch, repeat the matching
       claw-back after the selected pair's effective close and before its signed expiry. On a
       fresh miss the cleanup takes both pair members before verification, and the singleton
       acceptance records its own first-seen time. Compare the retained records and prior journal
@@ -501,10 +519,11 @@ before. They are pointers, not the requirement.
       Check `DUR-5`'s "A refused Carrier MUST NOT open any candidate" against a resident closed
       pair and unrelated residents, preserving already-open authority. Unbound refusals insert
       no selected id. Bound refusals do the applicable set work. Both still perform duress arm,
-      Hot freeze, deadline and window work. For gate 20a, compare an existing selected entry,
+      Hot freeze, deadline and window work. For gates 20a and 21, compare an existing selected entry,
       an absent entry with a reserved slot, and an absent unreserved entry. Check the first two
       set their selection and the third stays absent, all without new retained capacity or
-      opening. At each of gate 21, gate 22's `HOT_BUDGET_EXCEEDED` and gate 24, drive a bound
+      opening. At gate 21 supply an earlier entry or independently reserved slot for the
+      following role case. At gates 21, 22's `HOT_BUDGET_EXCEEDED` and 24, drive a bound
       refusal whose Escape is a resident hot spend's exact transaction, the same commitment and so
       the same expiry. Its decision inserts that id and moves neither that spend's fire window nor
       its release: under the normal PIN the spend releases at its `SPN-30` `fire_at`; on an armed
@@ -607,7 +626,7 @@ before. They are pointers, not the requirement.
       back to the most expensive admissible rung, never selects below the latch, and the latch is
       monotone and bounded by three; with one rung it reads no fee signal. (`DUR-26`, `DUR-27`)
 - [ ] **CNF-140** Select each eligible confirmed duress Escape under `DUR-10`, including its
-      reserved-slot rule for gate 20a refusals. On
+      reserved-slot rule for gate 20a and gate 21 refusals. On
       3-of-5 with three distinct duress Carriers delivered so that nodes confirm them 2/2/1,
       use Escape families over the same eligible inputs with sufficient coverage, quotas and
       delivery within their windows. The Escape two nodes confirmed plus a third that later
@@ -905,6 +924,18 @@ before. They are pointers, not the requirement.
       SILENCE horizon when those premises hold. Exercise the registry and after-window
       outcomes under `SPN-41` and `SPN-51` on their own applicable inputs. (`CHN-35`, `SPN-50`, `SPN-51`,
       `API-24`)
+
+      With earlier user-signed Escape, Clawback and Refresh material, exercise an exact retry
+      under a fresh nonce where the eligible key is still retained. Then use a fresh nonce
+      with a still-valid changed expiry or admissible padding. Verify the exact retry reuses
+      its charge and the miss commits its charge at principal signature verification without
+      a PIN, including a case that fails a later class check. A same-bytes fresh-nonce retry
+      of an uncached later refusal undergoes fresh evaluation if the earlier gates still pass.
+      At capacity,
+      observe each role's `HISTORY_CAPACITY` gate and verify earlier exact replay and authorized
+      rows remain subject to their own gates. Force fresh quorum shortage with nodes still online
+      and verify the operator procedure follows `OPS-22`'s “plan for Recovery under `OPS-26` for
+      coins no permitted Normal-path spend can still move”. (`SEC-21`, `STO-7`, `OPS-15`, `OPS-30`)
 
 ## Manifest, configuration, ceremony
 
