@@ -1380,7 +1380,8 @@ before. They are pointers, not the requirement.
 
       Make the first claw-back over the unconfirmed 900,000-sat leaf resident at a
       2,150-sat fee. Reopen the program and attempt `--replace` from its authorization record.
-      The scan before parent confirmation must refuse the bump before signing. Confirm the
+      The scan before parent confirmation must refuse the bump before any target read or signing,
+      even if a scripted target read would report a positive reply at a later tip. Confirm the
       parent while the sweep stays resident and add an unrelated mature 546-sat deposit.
       Require a fresh scan and independently ground both coins. Read mempool liveness only
       for the recorded leaf and observe null twice. Send a 10,750-sat bump with the full
@@ -1564,7 +1565,8 @@ before. They are pointers, not the requirement.
       A null at the named leaf never triggers a fourth scan or a diagnostic tip read.
       For `--replace`, inject bad block-qualified evidence for an unrecorded scanned coin
       after an opening null. Script a moved-tip positive reply if the program tries to close
-      the target. Refuse after the bad evidence without making the closing read. At opening and closing,
+      the target. Refuse after the bad evidence without making the closing read. Assert the
+      same order when the independent evidence makes a recorded coin immature. At opening and closing,
       a well-formed positive target read at a different tip discards the bracket. Interleave
       that trigger with chain-read movement and exhaust the same three-bracket allowance.
       Assert no diagnostic or closing read after the refusal or invalidation and no reuse

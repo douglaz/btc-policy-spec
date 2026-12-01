@@ -149,13 +149,14 @@ private def afterReplacementReads (rule : ReplacementRetry) (scanTip : Nat) (nex
     | .terminalPositive => .refused
     | .changedTip | .earlyClosing => if tip = scanTip then .refused else .chainMoved
 
-/-- The caller supplies normalized observations. The opening reads precede the independent
-chain evidence result, which must pass before consulting any closing target read. A final
-tip observation is used only after all applicable reads are null. -/
+/-- The caller supplies normalized observations. Scan membership is checked before any
+target reads. The independent chain and maturity checks must pass after the opening reads
+and before the closing reads. The final tip is used only after all applicable reads are null. -/
 @[req "OPR-69"]
-def replacementBracket (rule : ReplacementRetry) (scanTip : Nat)
+def replacementBracket (rule : ReplacementRetry) (scanTip : Nat) (allRecordedScanned : Bool)
     (opening : List ReplacementRead) (evidence : Bracket)
     (closing : List ReplacementRead) (closingTip : Option Nat) : Bracket :=
+  if !allRecordedScanned then .refused else
   let finish : Unit → Bracket := fun _ =>
     match evidence with
     | .confirmed coins =>

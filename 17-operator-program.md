@@ -739,7 +739,9 @@ whole-inventory validation, refresh MUST send nothing and write no authorization
 
 Spend and claw-back MUST also write one versioned ordered input outpoint field in that
 same record before the first request byte. Use transaction input order and 36 raw bytes
-per input (32-byte txid and 4-byte output index) plus field framing. The field is private
+per input (32-byte txid and 4-byte output index) plus field framing. Write the field only
+for Spend and claw-back, and include only their ordered outpoints in it. The other
+recorded fields are exactly those specified above. The field is private
 and MUST NOT appear in diagnostics (`OPR-8`). It gives the Operator a lead for independent
 reconciliation and supplies the input identities for the fresh checks in `OPR-69`.
 It supplies no signing authority. A null watch gives no permission to reissue (`OPR-51`).
@@ -1051,16 +1053,20 @@ If the entry is missing, ambiguous or malformed, or an older entry has no valid 
 list, refuse before signing or dispatch. Use the recorded canonical claw-back display
 (`OPR-29`) for the original fee. A positive explicit `--fee-rate-sat-vb` is required.
 
-Use `OPR-33`'s chain identity and complete scan. Preflight the single sweep over exactly
-those recorded inputs under `OPR-35`. In the `OPR-82` bracket, open only the recorded
-inputs for mempool liveness, validate independent block-qualified evidence for every
-scanned coin, and close the recorded inputs' mempool-inclusive reads before the closing
-tip read. An input absent from the scan or immature at its tip refuses.
-A well-formed positive read tagged
-to another tip invalidates the bracket and starts fresh subject to the shared three-bracket
-limit. A same-tip positive read or malformed reply refuses before signing, with no
-diagnostic read or retry. Close the bracket under `OPR-82`. A null supplies no spender
-identity or reason to reissue. Do not call the targeted spender lookup.
+In each `OPR-82` bracket, use `OPR-33`'s chain identity, opening tip and complete scan.
+Refuse if any recorded input is absent from the scan, before making any opening target
+read. Preflight the single sweep over exactly those recorded inputs under `OPR-35`.
+Open only the recorded inputs for mempool liveness. Then validate independent
+block-qualified evidence for every scanned coin and require each recorded input to be
+mature at the bracket's tip. Failed evidence or an immature recorded input refuses
+before any closing target read. After those checks, close only the recorded inputs'
+mempool-inclusive reads and take the closing tip read under `OPR-82`.
+
+At either target read, a well-formed positive reply tagged to another tip invalidates
+the bracket and starts fresh subject to the shared three-bracket limit. A same-tip
+positive read or malformed reply refuses before signing, with no diagnostic read or retry.
+A null supplies no spender identity or reason to reissue. Do not call the targeted spender
+lookup.
 
 Supply the full verified previous transactions of the recorded inputs to the signer
 under `CHN-22`. Compose over exactly those recorded inputs and price the one escape

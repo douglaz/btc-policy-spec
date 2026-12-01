@@ -133,12 +133,12 @@ theorem clawback_retry_keeps_the_exact_target :
 @[req "OPR-69"]
 theorem replacement_positive_reads_obey_shared_retry :
     let evidence := Bracket.confirmed [leaf]
-    let moved := replacementBracket currentReplacementRetry 7 [.null] evidence [.positive 8] none
-    let terminal := replacementBracket currentReplacementRetry 7 [.positive 7] evidence
+    let moved := replacementBracket currentReplacementRetry 7 true [.null] evidence [.positive 8] none
+    let terminal := replacementBracket currentReplacementRetry 7 true [.positive 7] evidence
       [.positive 8] none
-    let malformed := replacementBracket currentReplacementRetry 7 [.malformed] evidence
+    let malformed := replacementBracket currentReplacementRetry 7 true [.malformed] evidence
       [.positive 8] none
-    let clear := replacementBracket currentReplacementRetry 8 [.null] evidence [.null] (some 8)
+    let clear := replacementBracket currentReplacementRetry 8 true [.null] evidence [.null] (some 8)
     compose currentRetry [.chainMoved, moved, clear] = .accept (.confirmed [leaf]) ∧
     compose currentRetry [.chainMoved, moved, moved, clear] = .exhausted ∧
     compose currentRetry [terminal, clear] = .refuse ∧
@@ -146,11 +146,15 @@ theorem replacement_positive_reads_obey_shared_retry :
 
 @[req "OPR-69"]
 theorem replacement_chain_evidence_precedes_closing_reads :
-    let failed := replacementBracket currentReplacementRetry 7 [.null] .refused [.positive 8] none
-    let moved := replacementBracket currentReplacementRetry 7 [.null] .chainMoved [.positive 7] none
-    let clear := replacementBracket currentReplacementRetry 8 [.null] (.confirmed [leaf])
+    let failed := replacementBracket currentReplacementRetry 7 true [.null] .refused
+      [.positive 8] none
+    let moved := replacementBracket currentReplacementRetry 7 true [.null] .chainMoved
+      [.positive 7] none
+    let absent := replacementBracket currentReplacementRetry 7 false [.positive 8] .refused [] none
+    let clear := replacementBracket currentReplacementRetry 8 true [.null] (.confirmed [leaf])
       [.null] (some 8)
     compose currentRetry [failed, clear] = .refuse ∧
+    compose currentRetry [absent, clear] = .refuse ∧
     compose currentRetry [moved, clear] = .accept (.confirmed [leaf]) := by decide
 
 end BtcPolicy.Exhibits.ComposerView
