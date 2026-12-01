@@ -726,7 +726,8 @@ theorem hot_row_checks (rule : AccountingRule) (o : Observation) (h : History) (
     rowAllowed rule o h permit pct p =
       (p.bound && h.reserved.contains p && permit.ordinary.any (fun ordinary =>
         o.ordinaryView p.commitment == some ordinary.view && ordinary.rows.contains p)) := by
-  simp [rowAllowed, hot]
+  have notClawback : (Role.hot != Role.clawback) = true := rfl
+  simp [rowAllowed, hot, notClawback]
 
 def queueDeadline (n : Kernel.Node) (c : Kernel.Cand) : Wall :=
   c.windowClose.getD (match c.hot, c.fireAt with
