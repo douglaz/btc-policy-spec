@@ -5,6 +5,7 @@ import BtcPolicy.Exhibits.Registration
 import BtcPolicy.Exhibits.Ingress
 import BtcPolicy.Exhibits.Admission
 import BtcPolicy.Exhibits.Feasibility
+import BtcPolicy.Exhibits.ComposerView
 import BtcPolicy.Exhibits.EndToEnd
 import BtcPolicy.Exhibits.Ladder
 import BtcPolicy.Exhibits.RungIngress

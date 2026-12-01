@@ -345,16 +345,14 @@ before it sends (`SPN-39`).
 
 ## The composer's view of the chain
 
-**WTC-28** The coordinator's inventory of spendable coins is every confirmed, mature (at least
+**WTC-28** The coordinator's confirmed inventory of spendable coins is every confirmed, mature (at least
 100 confirmations for a coinbase), mempool-unspent output paying the vault script at one
 consistent tip, in canonical outpoint order. An immature coinbase is left out of it, not
 refused, and is counted by `OPR-38`'s second coverage check (`OPR-33`). A scanned coin absent
-from the UTXO set at the same tip MUST refuse the WHOLE inventory as unavailable — never silently omit it, never diagnose it as
-"wait for confirmation" — because composing over the remainder produces an under-covered Escape
-and a coin mempool-spent by a prior vault spend is the common case. `OPR-39` keeps composition
-confirmed-only in this revision; composing over vault-authorized unconfirmed value is `F2`. Up
-to three attempts are made; only observed
-tip movement makes an attempt retryable.
+from the UTXO set at the same tip follows `OPR-34`'s "MUST refuse the WHOLE inventory" outside
+the `OPR-39` Spend case. That case proves one unspent change output by a positive same-tip
+observation. The node's own view and floor remain under `WTC-10` and `DUR-22`. The existing
+tip-movement retry remains in `OPR-82`.
 
 **WTC-29** The composer MUST bound what it retains: the projected size of retained full parent
 transactions at most 64 MiB, refused before allocation; each composed shape's maximum finalized

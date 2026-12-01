@@ -45,6 +45,7 @@ import BtcPolicy.Package
 import BtcPolicy.Trace
 import BtcPolicy.Progress
 import BtcPolicy.Feasibility
+import BtcPolicy.ComposerView
 import BtcPolicy.Recovery
 import BtcPolicy.EscapeCustody
 import BtcPolicy.ClawbackIngress

@@ -54,16 +54,17 @@ bounded request at all, and `BtcPolicy.Feasibility.feasible_iff_best` characteri
 candidate is chosen (`docs/research/proof-boundaries.md`). An immature coinbase paying the vault
 script is a separate case with its own rule, `F69`.
 
-**F2. OPEN — composition over vault-authorized unconfirmed value has no chosen mechanism.**
-(`btc-policy-w2b`.) `DUR-22` requires the Escape to cover confirmed plus vault-authorized
-unconfirmed value, and `OPR-39` composes over confirmed coins only, refusing loudly when a coin
-is mempool-spent. A second Spend therefore cannot be composed for as long as a prior vault
-spend is mempool resident, which has no protocol time bound and is not cured by eviction. The
-candidate primitive set — Bitcoin Core's `gettxspendingprevout` plus qualified raw-transaction
-reads plus a bounded ancestry walk — is not frozen; downloading an unbounded mempool and a
-generic wallet escape hatch are ruled out; the node's coverage denominator MUST NOT be weakened
-to close this. `BtcPolicy.Exhibits.Feasibility.prior_spend_composer_refuses` holds a request the composer cannot
-build, and `BtcPolicy.Exhibits.Feasibility.deep_chain_infeasible` a state `WTC-24` itself leaves without one.
+**F2. OPEN — the strict composer view supports one resident parent and one unspent change output.**
+(`btc-policy-w2b`.) `OPR-39` permits a Spend over one exact, vault-authorized unconfirmed leaf
+when a positive read binds it to the complete confirmed scan's tip. An additional confirmed
+coin, even a small one, or more than one unconfirmed parent can still prevent a second Spend
+and its fast exit. Confirmation has no protocol time bound, and eviction does not prove an
+earlier transaction cannot return. `OPR-34` requires independent reconciliation before reissue.
+Wider discovery and selection remain open in the decision register. An unbounded mempool
+download and a generic wallet endpoint are excluded. `DUR-22` still owns the full node floor.
+`BtcPolicy.Exhibits.Feasibility.prior_spend_composer_refuses` describes the confirmed path;
+`BtcPolicy.Exhibits.Feasibility.deep_chain_infeasible` describes a state `WTC-24` itself leaves
+without a bounded request.
 
 **F3. OPEN — a forward freshness high-water can blackhole a peer for unbounded real time.**
 (`btc-policy-r1g`.) The channel ingress guard advances its high-water to `max(high_water,

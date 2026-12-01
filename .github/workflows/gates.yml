@@ -1394,7 +1394,7 @@ jobs:
           set -euo pipefail
           tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
           cp -r . "$tmp/repo"
-          for control in history-capacity refusal-binding-release early-release early-cache empty-principal backend-selection; do
+          for control in history-capacity refusal-binding-release early-release early-cache empty-principal backend-selection composer-methods composer-view; do
             $SHELL_CMD python3 -I "$tmp/repo/tools/check_retained_controls.py" "$control"
           done
 

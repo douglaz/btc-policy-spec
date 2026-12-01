@@ -53,6 +53,10 @@ One wallet with two spend paths defined by one descriptor (`CHN-1`); identified 
 `wallet_id` (`CHN-6`).
 _Avoid_: wallet (alone), safe, cold storage
 
+**Confirmed root and change leaf**:
+In `OPR-39`, the root is the mature confirmed vault outpoint spent by the resident parent.
+The leaf is the parent's sole vault output, witnessed unspent at the scan's tip.
+
 **Normal path**:
 The branch needing the user key plus a quorum of node signatures; every spend through it is
 policy-checked.

@@ -79,32 +79,42 @@ CONTROLS = {
         "RetainedRelease", "currentBackendSelection", "BackendSelection", "released", "reserved",
         ("backend_refusal_releases_selection_slot",),
     ),
+    "composer-methods": (
+        "ComposerView", "currentMethods", "MethodInventory", "targeted", "confirmedOnly",
+        ("tenth_read_is_targeted",),
+    ),
+    "composer-view": (
+        "ComposerView", "currentView", "ChangeView", "sameTip", "unanchored",
+        ("wrong_tip_cannot_witness_change",),
+    ),
 }
 EXHIBIT = "BtcPolicy/Exhibits/EscapeAccounting.lean"
 DECLARATION = re.compile(
     r"^(?:(?:private|protected|noncomputable|unsafe|partial) )*"
     r"(theorem|def|abbrev|opaque|lemma|structure|inductive|class|instance|example)\b(?:\s+(\w+))?"
 )
-FALSE_PROPOSITION = re.compile(
-    rf"error: {re.escape(EXHIBIT)}:(\d+):\d+: Tactic `decide` proved that the proposition"
-)
+def false_proposition(exhibit):
+    return re.compile(
+        rf"error: {re.escape(exhibit)}:(\d+):\d+: Tactic `decide` proved that the proposition"
+    )
 
 
-def require_exhibit_failures(root, output, expected):
-    lines = (root / EXHIBIT).read_text().splitlines()
+def require_exhibit_failures(root, output, expected, exhibit=EXHIBIT):
+    lines = (root / exhibit).read_text().splitlines()
+    pattern = false_proposition(exhibit)
     failures = Counter()
     for diagnostic in re.split(r"(?m)(?=^(?:error|warning|info|trace): )", output):
-        if not diagnostic.startswith(f"error: {EXHIBIT}:"):
+        if not diagnostic.startswith(f"error: {exhibit}:"):
             continue
         header, _, body = diagnostic.partition("\n")
-        match = FALSE_PROPOSITION.fullmatch(header)
+        match = pattern.fullmatch(header)
         if not match or body.splitlines().count("is false") != 1:
             raise SystemExit(f"Expected a false proposition, found {header}")
         source_line = int(match[1])
         declarations = filter(None, map(DECLARATION.match, reversed(lines[:source_line])))
         enclosing = next(declarations, None)
         if source_line > len(lines) or not enclosing or enclosing[1] != "theorem":
-            raise SystemExit(f"Expected a theorem failure at {EXHIBIT}:{source_line}")
+            raise SystemExit(f"Expected a theorem failure at {exhibit}:{source_line}")
         failures[enclosing[2]] += 1
     if failures != Counter(expected):
         raise SystemExit(f"Expected {Counter(expected)}, found {failures}")
@@ -118,6 +128,7 @@ def main():
     if len(sys.argv) != 2 or sys.argv[1] not in CONTROLS:
         raise SystemExit(f"Usage: {sys.argv[0]} {'|'.join(CONTROLS)} or --check-log LOG THEOREM...")
     module, guard, typ, current, alternate, expected = CONTROLS[sys.argv[1]]
+    exhibit = "BtcPolicy/Exhibits/ComposerView.lean" if module == "ComposerView" else EXHIBIT
     source = root / "BtcPolicy" / f"{module}.lean"
     original = source.read_bytes()
     old = f"def {guard} : {typ} := .{current}\n".encode()
@@ -139,11 +150,11 @@ def main():
         and line not in ("error: Lean exited with code 1", "error: build failed")
     ]
     if (built.returncode != 1 or len(errors) != len(expected)
-            or not all(FALSE_PROPOSITION.fullmatch(error) for error in errors)):
+            or not all(false_proposition(exhibit).fullmatch(error) for error in errors)):
         print(built.stdout, end="")
-        raise SystemExit(f"Expected exactly {len(expected)} false proposition(s) in {EXHIBIT}")
-    require_exhibit_failures(root, built.stdout, expected)
-    print(f"{guard}: exactly {len(expected)} error(s) in {EXHIBIT}: {', '.join(expected)}")
+        raise SystemExit(f"Expected exactly {len(expected)} false proposition(s) in {exhibit}")
+    require_exhibit_failures(root, built.stdout, expected, exhibit)
+    print(f"{guard}: exactly {len(expected)} error(s) in {exhibit}: {', '.join(expected)}")
 
 
 if __name__ == "__main__":

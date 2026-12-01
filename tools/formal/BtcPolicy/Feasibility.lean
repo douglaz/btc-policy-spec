@@ -2,8 +2,8 @@ import BtcPolicy.Sweep
 import BtcPolicy.Witness
 /-! Fast-exit feasibility: whether a request exists that meets the size and ancestry bounds and
 `DUR-24`'s coverage at once (`F1`, `F2`, `F48`). Research and counterexamples using the
-historical restore-all signer denominator. The composer discovery choice remains open and this
-model supplies no claim about sequential release under retained accounting.
+historical restore-all signer denominator. `ComposerView` owns the separate unconfirmed-change
+observation and this model supplies no claim about sequential release under retained accounting.
 
 **Three questions, kept apart.** They are nested and neither inclusion reverses.
 
@@ -12,9 +12,9 @@ model supplies no claim about sequential release under retained accounting.
 * `bounded`: also inside the bounds every composer and signer are held to whatever coins they pick:
   `F1` says whatever is chosen MUST "stay inside the size bounds of `OPR-35`", and `CHN-22` requires
   each input's "full previous transaction".
-* `composeEvery`: does the composer as specified build it? `OPR-33` says it spends "**every** coin
-  of the stable confirmed inventory", `OPR-34` says a coin absent from the UTXO set "MUST refuse the
-  WHOLE inventory", and `OPR-39` keeps it "**confirmed-only**".
+* `composeEvery`: does the confirmed path build it? `OPR-33` says it spends "**every** coin
+  of the stable confirmed inventory" and `OPR-34` says a coin absent from the UTXO set "MUST refuse the
+  WHOLE inventory" outside `OPR-39`'s unconfirmed-change case.
 
 `compose_bounded` is the inclusion: a composed request is bounded, given no unconfirmed
 vault-authorized value at the read. Over one read, `feasible_iff_best` answers the second question

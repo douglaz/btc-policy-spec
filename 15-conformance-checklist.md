@@ -1096,8 +1096,9 @@ before. They are pointers, not the requirement.
       the retry, including a new txid first, and assert that both looks stay within the original
       capped enumeration and shared call allowance, counting failed confirmation and scan calls.
       (`WTC-10`)
-- [ ] **CNF-93** Against a live backend: the composer refuses the whole inventory when a scanned
-      coin is mempool-spent, and leaves an immature coinbase out instead of refusing (`OPR-33`):
+- [ ] **CNF-93** Against a live backend: exercise the whole-inventory refusal for a scanned
+      mempool-spent coin outside `OPR-39`'s Spend case, and leave an immature coinbase out
+      of confirmed composition instead of refusing (`OPR-33`):
       with one coinbase paying the vault script at 1, 99, 100 and 101 confirmations, and across a
       reorg that takes it from 100 back below 100, the coinbase is validated, then left out of a
       spend, its Escape and `clawback --all` below 100 and spent like any coin from 100; below
@@ -1107,7 +1108,7 @@ before. They are pointers, not the requirement.
       only that coinbase, below 100 a spend and `clawback --all` refuse and refresh is the no-op,
       exit `0` with no authorization and the coin counted as held back; it
       prices both shapes at their preflighted vsizes, and leaves the backend's UTXO set and
-      mempool unchanged. Exercise `OPR-32`'s "closed, read-only set of exactly nine calls"
+      mempool unchanged. Exercise `OPR-32`'s "closed, read-only set of exactly ten calls"
       using its method inventory. For spend and claw-back, exercise `OPR-33`'s "there is no
       coin selection and no omission, subject to the claw-back contracts"; preserve the named-set
       and replacement cases. For refresh, exercise its "The entire stable confirmed inventory
@@ -1117,6 +1118,16 @@ before. They are pointers, not the requirement.
       read". Shared evidence, retry and initial-block-download cases live in `CNF-151`.
       A correct header must not bypass a missing mempool-inclusive candidate, an opening-value
       mismatch or a closing-value change; `OPR-34` requires "refuse the WHOLE inventory".
+      For `OPR-39`, spend a 1,000,000-sat root whose resident authorized parent leaves a
+      900,000-sat leaf. Assert that one targeted mempool-only lookup returns the complete
+      parent and only a positive same-tip `gettxout` yields the leaf, with full parent at the
+      signer and the parent field stripped on the wire. Refuse before signature and PIN for an
+      extra confirmed coin of 546 sat, a second parent input or vault output, missing or invalid
+      Normal witnesses, a changed txid or value, a confirmed or missing leaf, and a leaf tagged
+      to a different tip even when opening and closing tips agree. Refuse a missing method or
+      options, a malformed or over-cap reply, a different outpoint echo, and a reply carrying
+      only one spending field. Check the distinct operator reasons and absence of a retry on
+      a refused shape. Verify the confirmed, claw-back and Refresh paths do not call the lookup.
       Both size bounds refuse before allocation,
       an absent fee estimate yields a zero rate rather than an invented floor, and a destination for another
       network is refused before any chain read. (`WTC-28`, `CHN-18`, `CHN-19`, `CHN-20`,

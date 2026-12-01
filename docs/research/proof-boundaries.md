@@ -791,7 +791,19 @@ read: `DUR-22`, `DUR-23`, `DUR-24`, `WTC-24`, `API-4`, `API-6`, `NCH-10`, `OPR-3
 | --- | --- | --- |
 | `Feasibility.Vault.nodeOk` | A node takes the request and passes it at the read | `API-4`, `API-6`, `WTC-24`, `DUR-23`, `DUR-24` |
 | `Feasibility.Vault.bounded` | Also inside what any composer and signer are held to | `OPR-35`, `CHN-22` |
-| `Feasibility.composeEvery` | The composer as specified builds it | `OPR-33`, `OPR-34`, `OPR-39`, `CHN-21` |
+| `Feasibility.composeEvery` | The confirmed path as specified builds it | `OPR-33`, `OPR-34`, `CHN-21` |
+| `ComposerView.change` | The Spend composer has the accepted evidence for one resident-parent leaf | `OPR-32`, `OPR-39` |
+
+`Exhibits.ComposerView.tenth_read_is_targeted` checks the closed method inventory.
+`one_root_one_change` takes the complete scan, grounded mature root, matched exact parent
+and Normal-path proof, and accepts the positive zero-confirmation leaf at that scan's tip.
+`wrong_tip_cannot_witness_change` refuses a different leaf tip even when the two endpoint
+tips match. `an_extra_coin_refuses_the_whole_shape` adds a 546-sat coin to the scan, and
+`unsupported_change_evidence_refuses` covers missing or invalid evidence, additional
+inputs or outputs, and a reply over the cap. The model takes the scanner's completeness,
+the actual transaction decoding and witness verification, and the positive coin read's
+chain and mempool atomicity as premises. It gives no production parser, signature,
+timing, node admission or confirmation guarantee.
 
 `Feasibility.compose_bounded` is the inclusion from the third to the second, with no unconfirmed
 vault-authorized value at the read and each coin's creator outside the mempool.

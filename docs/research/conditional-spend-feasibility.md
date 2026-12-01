@@ -105,16 +105,14 @@ optimizer. All alternatives remain proposals.
 ## F2: authorization and a bounded view are separate obligations
 
 [OPR-34](../../17-operator-program.md) requires refusal of the “WHOLE inventory”
-for a scanned confirmed coin absent at the same tip. OPR-39 says composition is
-“confirmed-only” and future unconfirmed composition must “prove authorization
-from the vault-spend ancestry — never merely from a script paying the vault”.
-These construction rules differ from DUR-22's coverage of “unconfirmed outputs
-whose parent transaction is in this node's vault-authorized set”.
+outside the `OPR-39` Spend case. That case must “prove authorization from the vault-spend
+ancestry — never merely from a script paying the vault”. Its one-parent bound governs
+composer construction. `DUR-22` still owns the independent node floor.
 
 | State | Discovery and current construction | Conditional existence |
 | --- | --- | --- |
-| A prior Spend remains resident. | Whole-inventory refusal applies; silently spending the remainder is not authorized construction. | `prior_spend_composer_refuses` admits confirmed value plus authorized change; `confirmed_only_undercovers` rejects the remainder. |
-| Authorized ancestry is shallow. | Authorization evidence still needs a chosen discovery mechanism. | `shallow_chain_feasible` fits 24 candidate ancestors in the abstraction. |
+| A prior Spend remains resident. | Only a sole confirmed root with a verified parent and a positive same-tip unspent leaf qualifies. An additional coin still refuses the whole shape. | `prior_spend_composer_refuses` and `confirmed_only_undercovers` cover the separate confirmed path. |
+| Authorized ancestry is shallow. | The strict case admits one resident parent; wider discovery remains open. | `shallow_chain_feasible` fits 24 candidate ancestors in the abstraction. |
 | Ancestry is deep or unavailable. | Missing evidence refuses; depth cannot be solved by inventing authorization. | `deep_chain_infeasible` rejects every request at its state; unavailable signer parents independently obstruct bounded requests. |
 | The view changes, evicts or later reappears. | A new coherent view and bounded retries are needed. | An old verdict proves no later existence or construction guarantee. |
 
@@ -126,26 +124,12 @@ tail from selection therefore cannot help. Changed membership does not revoke
 already authorized bytes: OPR-34 warns that “eviction does not prove the
 already-authorized bytes cannot return”.
 
-The missing bounded discovery contract must specify authorization evidence,
-a coherent tip/mempool view, conflict and replacement handling, and explicit
-count, depth, byte, call and retry limits. Their values are not selected here.
-`gettxspendingprevout` plus qualified raw reads and bounded ancestry is only a
-candidate. It is neither a hidden backend extension nor permission for a generic
-wallet or mempool download.
-
-OPR-32's closed set is “exactly nine calls”: `getblockchaininfo`,
-`getbestblockhash`, `scantxoutset` over the definite vault script,
-`gettxout(txid, vout, true)`, `getblockhash(height)`, block-qualified
-`getrawtransaction(txid, false, blockhash)`, `getblockheader(blockhash, true)`,
-`estimatesmartfee(6, "CONSERVATIVE")` and `getmempoolinfo`. It also says
-“No generic method string, no batch, no wallet endpoint, no mutating or
-broadcasting method, no cache, no background work.” Adding the candidate method
-or widening raw-read qualification conflicts with that contract and needs an
-owner decision. The amendment stops here.
-
-F2's conclusion is conditional existence for some authorized shallow states,
-current construction refusal, and genuine node-level infeasibility for the deep
-fixture. A discovery mechanism cannot make an over-depth package admissible.
+The strict view uses `OPR-32`'s targeted `gettxspendingprevout` as its tenth method and
+`OPR-39`'s positive leaf read to tie the verified parent to the complete scan. Wider
+discovery, selection, replacement handling and retries after a refused shape remain open.
+The closed method list still excludes a generic wallet or full mempool download. The view
+exhibit in `BtcPolicy.Exhibits.ComposerView` checks the accepted observation and refused
+shapes. It does not prove backend atomicity or a later node verdict.
 
 ## Bounds and preserved authority
 
@@ -170,7 +154,7 @@ The feasibility exhibits below use the historical restore-all signer denominator
 The retained-accounting amendment proposes signer-side compatibility, retirement and
 grounding under DUR-22. It preserves counted-input precedence and the independent live-vault
 read. A smaller composer selection alone supplies no evidence for excluding a skipped coin
-from that read. The composer discovery and admission choice remains open. See the
+from that read. The wider composer discovery scope remains open. See the
 [retained-floor design scope](milestone-3-decision-register.md#findings-evidence-and-completion).
 [SPN-25](../../04-spend-lifecycle.md) requires confirmed prevout script and value
 “to equal the chain's”; no proposal substitutes script equality for backend truth.
