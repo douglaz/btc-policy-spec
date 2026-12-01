@@ -65,7 +65,7 @@ propagating.
 | 18 | ladder has at most 3 rungs, then each rung decodes | `PSBT_INCONSISTENT` / `escape:bump_ladder`; HTTP 400 | `consumed` | `no` | `no` |
 | 19 | idempotent replay of an earlier ACCEPTED verdict (`SPN-23`) | returns it, re-stages |  | `yes` | `yes` |
 | 20 | replay of an earlier Spend refusal with an exact retained binding for the incoming Escape (`SPN-23`) | returns it |  | `no` | `no` |
-| 20a | reserve the incoming Escape binding for a matched Spend refusal or provisionally reserve complete history for fresh evaluation. On exhaustion, bind the canonical pair in the admitted nonce slot | `HISTORY_CAPACITY` / `retained_history_capacity` | `consumed` | `yes` | `yes` |
+| 20a | provisionally reserve the incoming Escape binding for a matched Spend refusal or complete history for fresh evaluation. On exhaustion, bind the canonical pair in the admitted nonce slot | `HISTORY_CAPACITY` / `retained_history_capacity` | `consumed` | `yes` | `yes` |
 | 21 | prevout fetch succeeded. On failure, stage the bound refusal and release the provisional history, including the selection slot | the fail-closed refusal | `consumed` | `yes` | `yes` |
 | 22 | verify the spend (`SPN-26`), committing history when its user signatures pass on every input | policy codes | `consumed` | only `HOT_BUDGET_EXCEEDED` | `same` |
 | 23 | classify; hot-class only; not mixed (`CHN-30`, `CHN-32`) | `PSBT_INCONSISTENT` / `transaction_class` | `consumed` | `no` | `no` |
@@ -230,13 +230,20 @@ including its `API-25` fault member verbatim, and does NOT stage the matched ref
 Gate 20 returns a cached refusal directly only when the incoming Escape has an exact retained
 binding. That replay reuses its complete commitment bindings.
 When the incoming Escape lacks an exact retained binding, including when its bytes differ,
-gate 20a MUST first reserve the unresolved selection binding for the incoming Escape,
-then compute its commitment and bind the new intent to the actual
-Spend/Escape pair under the original matched Spend refusal. Retain that exact bytes-and-context
-binding there so a subsequent exact match reuses the pair and the recorded refusal at gate 20.
-It MUST neither use the earlier
-Escape's id for the changed bytes nor bypass the incoming request's arm hook.
-If that reservation fails, the gate 20a outcome below applies.
+gate 20a MUST first provisionally reserve the unresolved selection binding for the incoming
+Escape. If it fits, compute the incoming Escape's commitment and store the actual Spend/Escape
+pair in the new intent's admitted nonce space (`SPN-11`). Release the whole provisional
+reservation, including its selection slot, and return the recorded Spend refusal without staging.
+This path keeps no new replay entry, selection slot, digest or decoded Escape bytes in retained
+history. It adds no signature or policy check on the incoming Escape. The gate 12 arm hook
+precedes the replay lookup on this path. The nonce remains consumed and the nonstaged exit retires
+under `NCH-40`'s “a non-staged terminal owner exit”, preserving the actual pair in the tombstone
+without holder authority. Perform the same reserve, computation, nonce write, release and reply
+work under both PINs under the existing `DUR-1` concealment premises.
+An identical retry with a fresh nonce goes through gate 20a again unless it matches an
+independently retained exact binding. If the reservation cannot fit on that retry, return the
+bound staged capacity refusal below even if the earlier request returned the recorded Spend
+refusal. Existing exact hits still use gate 20, including when history is full.
 A request that matches neither a retained acceptance key nor a recorded refusal MUST take
 gate 20a and then undergo fresh evaluation, even when only its PSBT bytes differ and the
 commitment is unchanged. For fresh evaluation, gate 20a MUST provisionally reserve the
@@ -273,6 +280,10 @@ claw-back acceptance key.
 Formal scope: `BtcPolicy.RetainedRelease.spendAdmission` compares supplied exact keys and
 `BtcPolicy.RetainedRelease.SpendAdmission.stageCapacity` projects the refusal after earlier
 admission, with the ingress sample and canonical ids supplied.
+`BtcPolicy.Exhibits.EscapeAccounting.cached_spend_refusal_binds_incoming_escape`
+checks the actual pair in the with-room result, unchanged history, a fresh retry at
+capacity, and an independently retained exact hit even at capacity. The result carries a
+supplied commitment and refusal.
 `BtcPolicy.Exhibits.EscapeAccounting.history_capacity_mark_freezes_at_exact_normal_replay`
 checks a resident pair, a capacity refusal, and a timely exact normal replay through the latter's
 holder decision. It checks the inherited freeze and absence of a new Hot share in that trace.
@@ -304,8 +315,8 @@ MUST NOT populate the spend-refusal entry. A cacheable refusal MUST be recorded 
 never just the code: confirmed-prevout and replacement-test refusals MUST NOT be cached as pure
 policy refusals merely because their codes overlap. Log entries expire with their commitment.
 The original evaluation supplies the principal-signature authority for a cached policy refusal.
-`SPN-23` governs its replay and the separate reservation to “reserve the unresolved selection
-binding for the incoming Escape”.
+`SPN-23` governs its replay and the separate binding miss that must “Release the whole
+provisional reservation, including its selection slot”.
 
 For a commitment accepted on this node, the replay log MUST retain every acceptance key under
 which it was accepted until that commitment's expiry. A later acceptance MUST add its key without

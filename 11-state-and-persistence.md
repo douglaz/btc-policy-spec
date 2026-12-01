@@ -101,8 +101,9 @@ required pruning, the admitted nonce and tombstone space, and any intent staged 
 ingress gate. Apply `SPN-24`'s “In fresh evaluation, no earlier refusal MAY create a replay
 entry or retain a digest or decoded bytes in history.” Exact replay reuses its earlier charge.
 The matched Spend refusal with a missing incoming Escape binding uses `SPN-23`'s separate
-“reserve the unresolved selection
-binding for the incoming Escape” path.
+provisional reservation. It must “Release the whole provisional reservation, including its
+selection slot” on returning the recorded refusal. Only the admitted nonce space keeps the
+new pair. If the reservation fails, the bound staged capacity refusal in `SPN-23` applies.
 
 Reserve every future retained-history journal and tombstone slot, including maximum variant bytes, before making
 the corresponding authority possible. Reserve pending certificate bytes, durable anchor and proof

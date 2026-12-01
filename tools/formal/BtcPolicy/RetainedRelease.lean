@@ -152,9 +152,16 @@ inductive CachedBinding
   | capacity (pair : Option (Nat × Nat))
   deriving DecidableEq
 
+inductive RefusalBindingRetention | release | retain
+  deriving DecidableEq
+
+@[req "SPN-23"]
+def currentRefusalBindingRetention : RefusalBindingRetention := .release
+
 /-- The caller has already written the incoming arm intent and matched the exact Spend.
 The refusal response stands for its entire retained value. The binding is for the new
-intent; binding alone adds no selected member or locally accepted Carrier. -/
+nonce intent. A successful provisional reservation is released before returning the
+recorded refusal. This continuation does not verify the Escape or stage the new Carrier. -/
 @[req "SPN-23"]
 def bindCachedRefusalWith (rule : CapacityBinding) (h : History) (old : CachedSpendRefusal) (incoming : ReplayKey)
     (bindingBytes : Nat) (freshEscape : Unit → Nat) : History × CachedBinding :=
@@ -165,9 +172,13 @@ def bindCachedRefusalWith (rule : CapacityBinding) (h : History) (old : CachedSp
   | some es => (h, .refused (old.spend, es) old.response)
   | none => match prepareBinding h (max bindingBytes incoming.psbt.length) freshEscape with
     | none => (h, .capacity (rule.pair fun _ => (old.spend, freshEscape ())))
-    | some (next, es) =>
-      ({ next with refusalBindings := ⟨old.spend, old.key, incoming, es⟩ :: next.refusalBindings },
-        .refused (old.spend, es) old.response)
+    | some (reserved, es) =>
+      let after := match currentRefusalBindingRetention with
+        | .release => h
+        | .retain =>
+          { reserved with refusalBindings :=
+              ⟨old.spend, old.key, incoming, es⟩ :: reserved.refusalBindings }
+      (after, .refused (old.spend, es) old.response)
 
 @[req "SPN-23"]
 def bindCachedRefusal := bindCachedRefusalWith currentCapacityBinding

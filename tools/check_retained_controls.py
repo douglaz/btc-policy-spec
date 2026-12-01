@@ -52,6 +52,10 @@ CONTROLS = {
             "history_capacity_tombstone_keeps_bound_ids",
         ),
     ),
+    "refusal-binding-release": (
+        "RetainedRelease", "currentRefusalBindingRetention", "RefusalBindingRetention",
+        "release", "retain", ("cached_spend_refusal_binds_incoming_escape",),
+    ),
     "early-release": (
         "RetainedRelease", "currentEarlyHistory", "EarlyHistory", "release", "retain",
         (

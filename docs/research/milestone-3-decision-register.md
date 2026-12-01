@@ -134,6 +134,13 @@ The full answers are recorded on `bps-xmq1.9`, comment 365, and `bps-2egj`, comm
   at the backend check. The owner chose A knowing that releasing the slot amends
   ADR-0028 decision 5. A later holder decision can use an existing Escape entry or an
   independently reserved slot, and cannot use the released slot to add an entry.
+- On 2026-12-01, release on a missing Escape binding under a recorded Spend refusal was
+  accepted under the owner's 2026-11-05 panel rule, 3 of 3. If the provisional binding fits,
+  store the actual pair in the admitted nonce, release the entire reservation and return the
+  recorded refusal without staging. A retry with a fresh nonce needs its own reservation unless
+  an exact binding exists independently. If the reservation fails, the bound staged refusal
+  in comment 370 applies. The change withdraws the earlier promise to keep a new exact binding
+  and selection slot on this path (`bps-7sru`).
 
 At recording, [DUR-10](../../05-duress-and-lockdown.md) inserted “under either
 PIN” and said “An entry whose duress bit remains clear therefore sits in the set present

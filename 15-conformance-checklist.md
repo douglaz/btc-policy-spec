@@ -251,7 +251,14 @@ before. They are pointers, not the requirement.
       stages the intent the arm hook already wrote. Neither signs a partial. Exercise gate 20
       with an exact retained Escape binding and gate 20a with changed and missing bindings on a
       matched Spend refusal. With room, return the recorded refusal with the incoming pair bound
-      and no staging. On exhaustion, exercise a fresh miss and a matched Spend refusal with
+      and no staging. For both a signed and an unsigned changed Escape, check that the nonce
+      stays consumed and the whole provisional reservation ends at exit. Check the nonce
+      tombstone's pair, absence of holder authority, and no new replay entry, digest, bytes or
+      selection slot. Under both PINs repeat the same request with a fresh nonce while room
+      remains, checking that it reserves again and returns the recorded refusal. Then let
+      another admission use the remaining space. The identical retry now stages the bound
+      capacity refusal. Check that an earlier exact binding still replays at gate 20 when full.
+      On exhaustion, exercise a fresh miss and a matched Spend refusal with
       a missing Escape binding. Assert the same `HISTORY_CAPACITY` / `retained_history_capacity`,
       consumed nonce, propagation and a refused intent bound to the actual incoming pair in the
       nonce slot. Use changed Escape bytes with a different commitment to catch reuse of the old

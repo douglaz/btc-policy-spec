@@ -152,7 +152,7 @@ There is no variant carrying a signature or a PSBT, and a body of the retired `{
 | `REFRESH_SUBORDINATED` | `SPN-45` |
 | `HOT_BUDGET_EXCEEDED` | per-transaction cap (`POL-11`) |
 | `HOT_VELOCITY_EXCEEDED` | rolling window or ledger capacity (`POL-16`) |
-| `HISTORY_CAPACITY` | the node cannot reserve the required retained history before fresh evaluation (`SPN-23`, `SPN-43`, `SPN-50`) |
+| `HISTORY_CAPACITY` | the node cannot reserve the required retained history before fresh evaluation, or cannot provisionally reserve a missing Escape binding for a recorded Spend refusal (`SPN-23`, `SPN-43`, `SPN-50`) |
 
 **API-14** The `check` member names the gate: `psbt_consistency`, `input_ownership`,
 `destination_allowlist`, `verified_change`, `hot_budget`, `fee_cap`, `transaction_class`,

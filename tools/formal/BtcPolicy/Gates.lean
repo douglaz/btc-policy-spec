@@ -40,7 +40,7 @@ def r (label : String) (n : Nonce) (p : Propagates) (s : Stages) : Row :=
 @[req "SPN-5"]
 def historyCapacityRow : Row :=
   { r "20a" .consumed .yes .yes with
-    check := "reserve the incoming Escape binding for a matched Spend refusal or provisionally reserve complete history for fresh evaluation. On exhaustion, bind the canonical pair in the admitted nonce slot"
+    check := "provisionally reserve the incoming Escape binding for a matched Spend refusal or complete history for fresh evaluation. On exhaustion, bind the canonical pair in the admitted nonce slot"
     refusal := "`HISTORY_CAPACITY` / `retained_history_capacity`" }
 
 /-- `SPN-5`'s table, row for row, including the retained-history reservation. -/

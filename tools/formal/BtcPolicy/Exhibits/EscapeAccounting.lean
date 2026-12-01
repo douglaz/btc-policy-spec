@@ -1372,16 +1372,17 @@ theorem cached_spend_refusal_binds_incoming_escape :
       pendingRecords := [(newFamily.id, newFamily.recordCharge)]
       usage := { records := 4096, bytes := historyByteCap - 1 } }
     let bound := RetainedRelease.bindCachedRefusal room old second 0 (fun _ => 13)
-    let h : History := { room with usage := { room.usage with bytes := historyByteCap } }
-    bound.2 = .refused (8, 13) 42 ∧ bound.1.selected = [] ∧ bound.1.reservedSelection = [13] ∧
-    bound.1.usage.records = room.usage.records ∧ bound.1.records = room.records ∧
-    bound.1.pendingRecords = room.pendingRecords ∧ bound.1.usage.bytes = historyByteCap ∧
-    RetainedRelease.bindCachedRefusal bound.1 old second 0 (fun _ => 99) = bound ∧
-    (RetainedRelease.bindCachedRefusal bound.1 old { second with context := { context with expiry := 201 } }
+    let h : History := { bound.1 with usage := { bound.1.usage with bytes := historyByteCap } }
+    let prior := { h with refusalBindings := [⟨8, spend, second, 13⟩] }
+    bound = (room, .refused (8, 13) 42) ∧
+    RetainedRelease.bindCachedRefusal bound.1 old second 0 (fun _ => 13) = bound ∧
+    RetainedRelease.bindCachedRefusal prior old second 0 (fun _ => 99) =
+      (prior, .refused (8, 13) 42) ∧
+    (RetainedRelease.bindCachedRefusal prior old { second with context := { context with expiry := 201 } }
       0 (fun _ => 99)).2 = .capacity (some (8, 99)) ∧
-    (RetainedRelease.bindCachedRefusal bound.1 { old with key := { spend with psbt := [9] } }
+    (RetainedRelease.bindCachedRefusal prior { old with key := { spend with psbt := [9] } }
       second 0 (fun _ => 99)).2 = .capacity (some (8, 99)) ∧
-    (RetainedRelease.bindCachedRefusal bound.1 old { second with psbt := [3] } 0 (fun _ => 99)).2 =
+    (RetainedRelease.bindCachedRefusal prior old { second with psbt := [3] } 0 (fun _ => 99)).2 =
       .capacity (some (8, 99)) ∧
     (RetainedRelease.bindCachedRefusal h old first 0 (fun _ => 13)).2 = .refused (8, 9) 42 ∧
     (RetainedRelease.bindCachedRefusal room { old with escapeBinding := none } first 0 (fun _ => 13)).2 =
