@@ -56,7 +56,7 @@ script is a separate case with its own rule, `F69`.
 
 **F2. OPEN — the strict composer view supports one resident parent and one unspent change output.**
 (`btc-policy-w2b`.) `OPR-39` permits a Spend over one exact, vault-authorized unconfirmed leaf
-when a positive read binds it to the complete confirmed scan's tip. An additional confirmed
+when a positive read binds it to the complete confirmed scan's tip. An additional mature confirmed
 coin, even a small one, or more than one unconfirmed parent can still prevent a second Spend
 and its fast exit. Confirmation has no protocol time bound, and eviction does not prove an
 earlier transaction cannot return. `OPR-34` requires independent reconciliation before reissue.

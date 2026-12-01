@@ -87,6 +87,10 @@ CONTROLS = {
         "ComposerView", "currentView", "ChangeView", "sameTip", "unanchored",
         ("wrong_tip_cannot_witness_change",),
     ),
+    "composer-confirmed-only": (
+        "ComposerView", "currentView", "ChangeView", "sameTip", "confirmedOnly",
+        ("one_root_one_change", "immature_value_is_kept_for_coverage"),
+    ),
 }
 EXHIBIT = "BtcPolicy/Exhibits/EscapeAccounting.lean"
 DECLARATION = re.compile(

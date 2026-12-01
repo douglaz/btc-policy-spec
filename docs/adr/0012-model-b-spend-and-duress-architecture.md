@@ -43,8 +43,8 @@ What this buys and its limit: a hostile (post-wrench) coordinator can **censor**
   **Strict view for one unconfirmed change output (2026-12-01, `bps-xmq1.9` comment 374).**
   This amends the stage-1 confirmed-only composer decision for Spend. `OPR-39` requires one
   mature confirmed root, its authorized resident parent, and one unspent vault change output
-  positively observed at the scan's tip. The owner also approved the tenth method in `OPR-32`:
-  “Yes, add gettxspendingprevout as the tenth call.” A second confirmed coin can still block
+  positively observed at the scan's tip. The owner's `bps-xmq1.9` comment 374 records: “Yes,
+  add gettxspendingprevout as the tenth call.” `OPR-32` owns the method inventory. A second mature confirmed coin can still block
   the next Spend until confirmation, even if the coin is small. Absence alone still requires
   reconciliation under `OPR-34`. Ingress, the node's independent floor, the claw-back
   inventory in ADR-0022 decision 3 and the release freeze while `F2` stays open are preserved.

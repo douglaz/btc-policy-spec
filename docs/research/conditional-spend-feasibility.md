@@ -111,7 +111,7 @@ composer construction. `DUR-22` still owns the independent node floor.
 
 | State | Discovery and current construction | Conditional existence |
 | --- | --- | --- |
-| A prior Spend remains resident. | Only a sole confirmed root with a verified parent and a positive same-tip unspent leaf qualifies. An additional coin still refuses the whole shape. | `prior_spend_composer_refuses` and `confirmed_only_undercovers` cover the separate confirmed path. |
+| A prior Spend remains resident. | Only a sole mature confirmed root with a verified parent and a positive same-tip unspent leaf qualifies. An additional mature coin still refuses the whole shape. | `prior_spend_composer_refuses` and `confirmed_only_undercovers` cover the separate confirmed path. |
 | Authorized ancestry is shallow. | The strict case admits one resident parent; wider discovery remains open. | `shallow_chain_feasible` fits 24 candidate ancestors in the abstraction. |
 | Ancestry is deep or unavailable. | Missing evidence refuses; depth cannot be solved by inventing authorization. | `deep_chain_infeasible` rejects every request at its state; unavailable signer parents independently obstruct bounded requests. |
 | The view changes, evicts or later reappears. | A new coherent view and bounded retries are needed. | An old verdict proves no later existence or construction guarantee. |

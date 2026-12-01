@@ -794,11 +794,14 @@ read: `DUR-22`, `DUR-23`, `DUR-24`, `WTC-24`, `API-4`, `API-6`, `NCH-10`, `OPR-3
 | `Feasibility.composeEvery` | The confirmed path as specified builds it | `OPR-33`, `OPR-34`, `CHN-21` |
 | `ComposerView.change` | The Spend composer has the accepted evidence for one resident-parent leaf | `OPR-32`, `OPR-39` |
 
-`Exhibits.ComposerView.tenth_read_is_targeted` checks the closed method inventory.
+`Exhibits.ComposerView.tenth_read_is_targeted` checks the closed method inventory and
+`old_inventory_has_nine_reads` records the historical shape.
 `one_root_one_change` takes the complete scan, grounded mature root, matched exact parent
 and Normal-path proof, and accepts the positive zero-confirmation leaf at that scan's tip.
+`old_view_refuses_this_change` verifies the historical refusal on that same observation.
 `wrong_tip_cannot_witness_change` refuses a different leaf tip even when the two endpoint
-tips match. `an_extra_coin_refuses_the_whole_shape` adds a 546-sat coin to the scan, and
+tips match. `an_extra_coin_refuses_the_whole_shape` adds a mature 546-sat coin to the scan,
+`immature_value_is_kept_for_coverage` carries a verified immature coinbase's amount, and
 `unsupported_change_evidence_refuses` covers missing or invalid evidence, additional
 inputs or outputs, and a reply over the cap. The model takes the scanner's completeness,
 the actual transaction decoding and witness verification, and the positive coin read's

@@ -7,9 +7,11 @@ open BtcPolicy.ComposerView
 private def root : Coin := ⟨1, 1000000, 8⟩
 private def leaf : Coin := ⟨2, 900000, 8⟩
 private def smallDeposit : Coin := ⟨3, 546, 8⟩
-private def parent : Spender := ⟨root.outpoint, 4, 4, [root.outpoint], [leaf], 500, true, true, true⟩
+private def coinbase : Coin := ⟨6, 1000, 8⟩
+private def payment : Coin := ⟨9, 98000, 10⟩
+private def parent : Spender := ⟨root.outpoint, 4, 4, [root.outpoint], [payment, leaf], 500, true, true⟩
 private def anchor : LeafRead := ⟨leaf, 7, 0⟩
-private def view : Observations := ⟨[root], true, 7, 7, 7, true, true, some parent, some anchor⟩
+private def view : Observations := ⟨[⟨root, true⟩], true, 7, 7, 7, true, true, some parent, some anchor⟩
 
 @[req "OPR-32"]
 theorem tenth_read_is_targeted :
@@ -17,8 +19,20 @@ theorem tenth_read_is_targeted :
       (methods currentMethods).getLast? = some .mempoolSpender ∧
       (methods currentMethods).Nodup := by decide
 
+@[req "OPR-32"]
+theorem old_inventory_has_nine_reads :
+    (methods .confirmedOnly).length = 9 ∧ .mempoolSpender ∉ methods .confirmedOnly := by decide
+
 @[req "OPR-39"]
-theorem one_root_one_change : change currentView view = some leaf := by decide
+theorem one_root_one_change : change currentView view = some ⟨leaf, 0⟩ := by decide
+
+@[req "OPR-39"]
+theorem old_view_refuses_this_change : change .confirmedOnly view = none := by decide
+
+@[req "OPR-39"]
+theorem immature_value_is_kept_for_coverage :
+    change currentView { view with scan := view.scan ++ [⟨coinbase, false⟩] } =
+      some ⟨leaf, coinbase.value⟩ := by decide
 
 @[req "OPR-39"]
 theorem wrong_tip_cannot_witness_change :
@@ -26,7 +40,7 @@ theorem wrong_tip_cannot_witness_change :
 
 @[req "OPR-39"]
 theorem an_extra_coin_refuses_the_whole_shape :
-    change currentView { view with scan := [root, smallDeposit] } = none := by decide
+    change currentView { view with scan := view.scan ++ [⟨smallDeposit, true⟩] } = none := by decide
 
 @[req "OPR-39"]
 theorem unsupported_change_evidence_refuses :
@@ -36,9 +50,8 @@ theorem unsupported_change_evidence_refuses :
     change currentView { view with spender := some { parent with announcedTxid := 5 } } = none ∧
     change currentView { view with spender := some { parent with emptyScriptSig := false } } = none ∧
     change currentView { view with spender := some { parent with normalWitness := false } } = none ∧
-    change currentView { view with spender := some { parent with disablesRelativeLock := false } } = none ∧
     change currentView { view with spender := some { parent with inputs := [root.outpoint, 5] } } = none ∧
-    change currentView { view with spender := some { parent with outputs := [leaf, smallDeposit] } } = none ∧
+    change currentView { view with spender := some { parent with outputs := [payment, leaf, smallDeposit] } } = none ∧
     change currentView { view with spender := some { parent with replyBytes := 16777217 } } = none ∧
     change currentView { view with leaf := none } = none ∧
     change currentView { view with leaf := some { anchor with coin := smallDeposit } } = none ∧

@@ -449,25 +449,29 @@ denominator unchanged. `OPR-33` remains the confirmed inventory path. Claw-back 
 not use this exception.
 
 1. Use `OPR-33`'s chain identity, opening tip and complete successful confirmed scan, with its
-   scan tag equal to the opening tip. Follow the existing shape preflight. Consider the exception
-   only when an opening mempool-inclusive root read returns null and the complete scan contains
-   exactly one vault output, which is mature. A second spendable confirmed coin of any amount,
-   any additional scanned output, or an empty scan cannot enter the exception. Validate the
-   root's exact outpoint, value, script and maturity with `OPR-82`'s independent block-qualified
-   evidence at that tip. A null is a reason to investigate this root, never evidence of the cause.
-2. Call `OPR-32`'s targeted spender lookup once for the root. Independently compute the returned
+   scan tag equal to the opening tip. Follow the existing shape preflight and opening
+   mempool-inclusive reads. Use `OPR-82`'s independent block-qualified evidence at that tip to
+   validate exact outpoints, values, scripts and maturity. Consider the exception only when the
+   scan contains exactly one mature vault coin and its opening read returns null. An empty scan
+   or a second mature confirmed coin of any amount cannot enter the exception. Any other scanned
+   coin must be a verified immature coinbase. Validate and close those reads as in `OPR-33` and
+   count their values under `OPR-38`. A null is a reason to investigate the root, never evidence
+   of the cause.
+2. Call `OPR-32`'s targeted spender lookup once for the root in this bracket. Independently compute the returned
    parent's non-witness txid and match the reply. Require exactly one input naming that root,
    an empty `scriptSig`, exactly one output paying the vault script and that output positive, and the
    complete valid Normal-path user and quorum witnesses of `CHN-9`, `CHN-11` and `CHN-13`, checked over the
-   root's independently proved script and value. Use a parent whose input disables relative
-   locks (`CHN-10`), so a Recovery witness for the same non-witness transaction cannot pass.
+   root's independently proved script and value. The witnesses establish Normal-path authority
+   for the exact non-witness transaction. A Recovery witness supplies no such proof. The final
+   outpoint observation binds that transaction's inputs and outputs, not its witness bytes.
    Do not follow another spender, take an external unconfirmed coin, or infer authority from an
    address, a local record or an indexed transaction.
 3. Read `gettxout` with mempool included for the parent's exact vault output. Require a positive
    result with zero confirmations, the scan's exact `bestblock`, and the exact output value and
    script of the verified bytes. This final output read witnesses one joint view. At that instant
-   the parent consumes the only scanned root and its only vault output is still live. Then read
-   the closing tip as in `OPR-82`. The confirmed path still re-reads its own candidates. This
+   the parent consumes the only mature root and its only vault output is still live. A failed
+   leaf check refuses this invocation. After a passing leaf check read the closing tip as in
+   `OPR-82`. The confirmed path still re-reads its own candidates. This
    path needs no before-and-after parent or null-root equality. Neither a null nor agreement
    between separate leaf reads can witness this view.
 4. Use that one leaf in both members and any rung, giving its full verified parent to the
@@ -476,14 +480,18 @@ not use this exception.
    admission, release, assembly or confirmation. A different later view or retained floor can
    leave the Escape inadmissible. In that case `DUR-7` still governs Lockdown and Recovery.
 
-Before signature, PIN or ingress, refuse unsupported unconfirmed shapes with exit `1` and
-the reason `unsupported unconfirmed vault shape; wait for confirmation and reconcile before
-making a new request`. Use it for an extra confirmed coin, a parent with other inputs or vault
-outputs, or an identified parent whose change no longer has the required positive observation.
-Missing or invalid authority evidence, an absent spender and unusable backend replies are
-evidence or backend refusals, not a diagnosis that confirmation will resolve them. Apply
-`OPR-8`'s redaction. A refusal does not omit a coin, fall back to a partial inventory or schedule
-a retry. `OPR-82` still owns the existing rules for observed tip movement and complete retries.
+Before signature, PIN or ingress, refuse unsupported unconfirmed shapes with exit `1`. For an
+additional mature confirmed coin and a null root read, report `inventory unavailable for
+unconfirmed composition with additional mature coins`. For an observed spender without exactly
+one root input and one positive vault output, or an identified parent whose leaf check fails,
+report `unsupported unconfirmed vault shape`. Tell the Operator to wait for
+confirmation if a prior spend is pending, and to reconcile independently before making a new
+request. Do not infer a pending spend from a null. Missing or invalid authority evidence,
+an absent spender and unusable backend replies are evidence or backend refusals. Apply
+`OPR-8`'s redaction. A refused shape, including a failed leaf check, does not omit a coin, fall
+back to a partial inventory or schedule a retry. Observed tip movement in `OPR-82`'s own chain
+reads takes its existing whole-bracket rule, including the closing tip read after a passing leaf
+check.
 
 **OPR-40** When the sealed ceiling admits rungs, the **ladder composer** derives them from the
 base Escape's own fee at 4×, 16× and 64× (`CHN-17`), never from a second fee source, dropping

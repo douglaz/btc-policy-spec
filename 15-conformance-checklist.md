@@ -1110,7 +1110,7 @@ before. They are pointers, not the requirement.
       prices both shapes at their preflighted vsizes, and leaves the backend's UTXO set and
       mempool unchanged. Exercise `OPR-32`'s "closed, read-only set of exactly ten calls"
       using its method inventory. For spend and claw-back, exercise `OPR-33`'s "there is no
-      coin selection and no omission, subject to the claw-back contracts"; preserve the named-set
+      coin selection and no omission"; preserve the named-set
       and replacement cases. For refresh, exercise its "The entire stable confirmed inventory
       MUST be validated before any refresh filtering"; eligibility scenarios live in `CNF-151`.
       Exercise `OPR-33`'s "rejects duplicates, off-script records and an empty set", "runs the
@@ -1118,16 +1118,21 @@ before. They are pointers, not the requirement.
       read". Shared evidence, retry and initial-block-download cases live in `CNF-151`.
       A correct header must not bypass a missing mempool-inclusive candidate, an opening-value
       mismatch or a closing-value change; `OPR-34` requires "refuse the WHOLE inventory".
-      For `OPR-39`, spend a 1,000,000-sat root whose resident authorized parent leaves a
-      900,000-sat leaf. Assert that one targeted mempool-only lookup returns the complete
+      For `OPR-39`, spend a 1,000,000-sat root whose resident authorized Hot parent pays an
+      external destination and leaves a 900,000-sat vault leaf. Exercise the same shape with
+      a Normal witness and a zero-block relative sequence. Include a verified 1,000-sat
+      immature coinbase and count it under `OPR-38` without spending it. Assert that one
+      targeted mempool-only lookup returns the complete
       parent and only a positive same-tip `gettxout` yields the leaf, with full parent at the
       signer and the parent field stripped on the wire. Refuse before signature and PIN for an
       extra confirmed coin of 546 sat, a second parent input or vault output, missing or invalid
       Normal witnesses, a changed txid or value, a confirmed or missing leaf, and a leaf tagged
       to a different tip even when opening and closing tips agree. Refuse a missing method or
       options, a malformed or over-cap reply, a different outpoint echo, and a reply carrying
-      only one spending field. Check the distinct operator reasons and absence of a retry on
-      a refused shape. Verify the confirmed, claw-back and Refresh paths do not call the lookup.
+      only one spending field. With an extra mature coin and a root read that returns a tipless
+      null, verify the diagnostic claims no observed pending spend. Check the distinct operator
+      reasons and absence of a retry on a refused shape. Verify the confirmed, claw-back and
+      Refresh paths do not call the lookup.
       Both size bounds refuse before allocation,
       an absent fee estimate yields a zero rate rather than an invented floor, and a destination for another
       network is refused before any chain read. (`WTC-28`, `CHN-18`, `CHN-19`, `CHN-20`,

@@ -39,7 +39,6 @@ structure Spender where
   replyBytes : Nat
   emptyScriptSig : Bool
   normalWitness : Bool
-  disablesRelativeLock : Bool
   deriving DecidableEq, Repr
 
 structure LeafRead where
@@ -48,36 +47,52 @@ structure LeafRead where
   confirmations : Nat
   deriving DecidableEq, Repr
 
+structure ScannedCoin where
+  coin : Coin
+  mature : Bool
+  deriving DecidableEq, Repr
+
 structure Observations where
-  scan : List Coin
+  scan : List ScannedCoin
   completeScan : Bool
   openingTip : Nat
   scanTip : Nat
   closingTip : Nat
-  matureAndGrounded : Bool
+  groundedScan : Bool
   rootReadNull : Bool
   spender : Option Spender
   leaf : Option LeafRead
   deriving DecidableEq, Repr
 
 inductive ChangeView where
-  | sameTip | unanchored
+  | confirmedOnly | sameTip | unanchored
 
 def currentView : ChangeView := .sameTip
 
+structure Change where
+  leaf : Coin
+  immatureValue : Nat
+  deriving DecidableEq, Repr
+
 @[req "OPR-39"]
-def change (rule : ChangeView) (read : Observations) : Option Coin := do
-  guard (read.completeScan && read.matureAndGrounded && read.rootReadNull &&
+def change (rule : ChangeView) (read : Observations) : Option Change := do
+  guard (read.completeScan && read.groundedScan && read.rootReadNull &&
     read.openingTip == read.scanTip && read.closingTip == read.scanTip)
-  let [root] ← some read.scan | none
+  let [entry] ← some (read.scan.filter ScannedCoin.mature) | none
+  let root := entry.coin
   let parent ← read.spender
   guard (parent.echoedRoot == root.outpoint && parent.announcedTxid == parent.computedTxid &&
     parent.inputs == [root.outpoint] && decide (parent.replyBytes ≤ 16 * 1024 * 1024) &&
-    parent.emptyScriptSig && parent.normalWitness && parent.disablesRelativeLock)
+    parent.emptyScriptSig && parent.normalWitness)
   let [output] ← some (parent.outputs.filter fun coin => coin.script == root.script) | none
   let leaf ← read.leaf
   guard (decide (0 < output.value) && leaf.coin == output && leaf.confirmations == 0 &&
-    (match rule with | .sameTip => leaf.tip == read.scanTip | .unanchored => true))
-  pure output
+    (match rule with
+     | .confirmedOnly => false
+     | .sameTip => leaf.tip == read.scanTip
+     | .unanchored => true))
+  let immatureValue := read.scan.foldl (fun total entry =>
+    if entry.mature then total else total + entry.coin.value) 0
+  pure ⟨output, immatureValue⟩
 
 end BtcPolicy.ComposerView
