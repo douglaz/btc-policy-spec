@@ -793,6 +793,7 @@ read: `DUR-22`, `DUR-23`, `DUR-24`, `WTC-24`, `API-4`, `API-6`, `NCH-10`, `OPR-3
 | `Feasibility.Vault.bounded` | Also inside what any composer and signer are held to | `OPR-35`, `CHN-22` |
 | `Feasibility.composeEvery` | The confirmed path as specified builds it | `OPR-33`, `OPR-34`, `CHN-21` |
 | `ComposerView.change` | The Spend composer has the accepted evidence for one resident-parent leaf | `OPR-32`, `OPR-39` |
+| `ComposerView.evaluateBracket`, `ComposerView.compose` | A positive change leaf at a different tip triggers a fresh bracket within the shared limit. Only the newly accepted bracket supplies inventory. | `OPR-39`, `OPR-82` |
 
 `Exhibits.ComposerView.tenth_read_is_targeted` checks the closed method inventory and
 `old_inventory_has_nine_reads` records the historical shape.
@@ -803,7 +804,15 @@ and Normal-path proof, and accepts the positive zero-confirmation leaf at that s
 tips match. `an_extra_coin_refuses_the_whole_shape` adds a mature 546-sat coin to the scan,
 `immature_value_is_kept_for_coverage` carries a verified immature coinbase's amount, and
 `unsupported_change_evidence_refuses` covers missing or invalid evidence, additional
-inputs or outputs, and a reply over the cap. The model takes the scanner's completeness,
+inputs or outputs, and a reply over the cap. `moved_leaf_retries_only_within_shared_bracket_limit`
+shows a parent becoming confirmed and exhaustion after three mixed triggers.
+`terminal_leaf_does_not_try_another_bracket` checks nulls and terminal evidence, and
+`passing_leaf_still_checks_closing_tip` preserves the existing closing-tip trigger.
+`old_retry_treats_moved_leaf_as_terminal` and `retrying_null_can_reach_another_bracket`
+give the same traces under the historical and over-permissive retry rules. The retry
+projection takes a complete checked confirmed inventory, earlier chain-read verdicts and
+reply decoding as premises. It models no extra calls, deadlines or later parent recovery.
+The single-bracket evidence model takes the scanner's completeness,
 the actual transaction decoding and witness verification, and the positive coin read's
 chain and mempool atomicity as premises. It gives no production parser, signature,
 timing, node admission or confirmation guarantee.

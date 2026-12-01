@@ -91,6 +91,14 @@ CONTROLS = {
         "ComposerView", "currentView", "ChangeView", "sameTip", "confirmedOnly",
         ("one_root_one_change", "immature_value_is_kept_for_coverage"),
     ),
+    "composer-retry-leaf": (
+        "ComposerView", "currentRetry", "RetryRule", "changedLeaf", "chainOnly",
+        ("moved_leaf_retries_only_within_shared_bracket_limit",),
+    ),
+    "composer-retry-null": (
+        "ComposerView", "currentRetry", "RetryRule", "changedLeaf", "changedLeafOrNull",
+        ("terminal_leaf_does_not_try_another_bracket",),
+    ),
 }
 EXHIBIT = "BtcPolicy/Exhibits/EscapeAccounting.lean"
 DECLARATION = re.compile(
@@ -124,14 +132,8 @@ def require_exhibit_failures(root, output, expected, exhibit=EXHIBIT):
         raise SystemExit(f"Expected {Counter(expected)}, found {failures}")
 
 
-def main():
-    root = Path(__file__).resolve().parent / "formal"
-    if len(sys.argv) >= 4 and sys.argv[1] == "--check-log":
-        require_exhibit_failures(root, Path(sys.argv[2]).read_text(), sys.argv[3:])
-        return
-    if len(sys.argv) != 2 or sys.argv[1] not in CONTROLS:
-        raise SystemExit(f"Usage: {sys.argv[0]} {'|'.join(CONTROLS)} or --check-log LOG THEOREM...")
-    module, guard, typ, current, alternate, expected = CONTROLS[sys.argv[1]]
+def run_control(root, control):
+    module, guard, typ, current, alternate, expected = CONTROLS[control]
     exhibit = "BtcPolicy/Exhibits/ComposerView.lean" if module == "ComposerView" else EXHIBIT
     source = root / "BtcPolicy" / f"{module}.lean"
     original = source.read_bytes()
@@ -159,6 +161,21 @@ def main():
         raise SystemExit(f"Expected exactly {len(expected)} false proposition(s) in {exhibit}")
     require_exhibit_failures(root, built.stdout, expected, exhibit)
     print(f"{guard}: exactly {len(expected)} error(s) in {exhibit}: {', '.join(expected)}")
+
+
+def main():
+    root = Path(__file__).resolve().parent / "formal"
+    if len(sys.argv) >= 4 and sys.argv[1] == "--check-log":
+        require_exhibit_failures(root, Path(sys.argv[2]).read_text(), sys.argv[3:])
+        return
+    if len(sys.argv) != 2 or sys.argv[1] not in CONTROLS:
+        raise SystemExit(f"Usage: {sys.argv[0]} {'|'.join(CONTROLS)} or --check-log LOG THEOREM...")
+
+    control = sys.argv[1]
+    run_control(root, control)
+    if control == "composer-view":
+        run_control(root, "composer-retry-leaf")
+        run_control(root, "composer-retry-null")
 
 
 if __name__ == "__main__":

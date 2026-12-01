@@ -351,8 +351,9 @@ consistent tip, in canonical outpoint order. An immature coinbase is left out of
 refused, and is counted by `OPR-38`'s second coverage check (`OPR-33`). A scanned coin absent
 from the UTXO set at the same tip follows `OPR-34`'s "MUST refuse the WHOLE inventory" outside
 the `OPR-39` Spend case. That case proves one unspent change output by a positive same-tip
-observation. The node's own view and floor remain under `WTC-10` and `DUR-22`. The existing
-tip-movement retry remains in `OPR-82`.
+observation. `OPR-39` says a positive leaf tagged to a different tip “MUST invalidate
+the entire bracket and trigger the shared fresh-bracket rule of `OPR-82`”.
+The node's own view and floor remain under `WTC-10` and `DUR-22`.
 
 **WTC-29** The composer MUST bound what it retains: the projected size of retained full parent
 transactions at most 64 MiB, refused before allocation; each composed shape's maximum finalized

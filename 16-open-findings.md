@@ -68,6 +68,19 @@ prove an earlier transaction cannot return.
 `OPR-34` requires independent reconciliation before reissue. More than one unconfirmed parent
 remains outside the supported shape.
 
+The bracket retry in `OPR-39` can recover when a positive leaf tags a different tip, including
+when the parent confirms after the spender lookup. Confirmation before that tipless lookup
+can instead return no spender and supplies no retry evidence. Absence stays terminal in that
+invocation. A fresh confirmed path still needs a complete accepted bracket under `OPR-82`.
+
+After delivery, if the parent's change stays unavailable through the sweep window, the
+dependent Escape misses it and an armed node still enters Lockdown (`DUR-7`). The child
+can keep its registry slot, pending entry and Hot booking under `SPN-41`, `SPN-42`, `POL-18`
+and `POL-19`.
+Released shares remain usable on the exact signed transaction if the input returns.
+The operator program has no parent broadcast channel, and an inconclusive watch does
+not authorize reissue (`OPR-51`).
+
 Wider discovery and bounded selection remain open for joint design with `F1`. An unbounded
 mempool download and a generic wallet endpoint are excluded. Even a wider composer cannot
 promise the same protected value each signing node counts under `DUR-22`, or promise a fast

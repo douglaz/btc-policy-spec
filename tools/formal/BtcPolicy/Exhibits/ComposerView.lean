@@ -57,4 +57,51 @@ theorem unsupported_change_evidence_refuses :
     change currentView { view with leaf := some { anchor with coin := smallDeposit } } = none ∧
     change currentView { view with leaf := some { anchor with confirmations := 1 } } = none := by decide
 
+private def parentConfirmed : Bracket :=
+  .unconfirmed { view with leaf := some { anchor with tip := 8, confirmations := 1 } }
+
+private def mismatchedValue : LeafRead :=
+  { anchor with coin := { leaf with value := 900001 } }
+
+private def mismatchedScript : LeafRead :=
+  { anchor with coin := { leaf with script := payment.script } }
+
+@[req "OPR-39"]
+theorem old_retry_treats_moved_leaf_as_terminal :
+    compose .chainOnly [parentConfirmed, .confirmed [leaf, smallDeposit]] =
+      .refuse := by decide
+
+@[req "OPR-39"]
+theorem retrying_null_can_reach_another_bracket :
+    compose .changedLeafOrNull [.unconfirmed { view with leaf := none, closingTip := 8 },
+      .confirmed [leaf]] = .accept (.confirmed [leaf]) := by decide
+
+@[req "OPR-39"]
+theorem moved_leaf_retries_only_within_shared_bracket_limit :
+    compose currentRetry [.unconfirmed { view with leaf := some { anchor with tip := 8 } },
+      .unconfirmed view] = .accept (.unconfirmed ⟨leaf, 0⟩) ∧
+    compose currentRetry [.chainMoved, parentConfirmed, .confirmed [leaf, smallDeposit]] =
+      .accept (.confirmed [leaf, smallDeposit]) ∧
+    compose currentRetry [.chainMoved, parentConfirmed, parentConfirmed, .confirmed [leaf]] =
+      .exhausted := by decide
+
+@[req "OPR-39"]
+theorem terminal_leaf_does_not_try_another_bracket :
+    compose currentRetry [.unconfirmed { view with leaf := none, closingTip := 8 },
+      .confirmed [leaf]] = .refuse ∧
+    compose currentRetry [.unconfirmed { view with closingTip := 8, leaf := some { anchor with confirmations := 1 } },
+      .confirmed [leaf]] = .refuse ∧
+    compose currentRetry [.unconfirmed { view with spender := none, closingTip := 8 },
+      .confirmed [leaf]] = .refuse ∧
+    compose currentRetry [.chainMoved, .unconfirmed { view with leaf := some mismatchedValue },
+      .confirmed [leaf]] = .refuse ∧
+    compose currentRetry [.chainMoved, .unconfirmed { view with leaf := some mismatchedScript },
+      .confirmed [leaf]] = .refuse ∧
+    compose currentRetry [.refused, .confirmed [leaf]] = .refuse := by decide
+
+@[req "OPR-82"]
+theorem passing_leaf_still_checks_closing_tip :
+    compose currentRetry [.unconfirmed { view with closingTip := 8 }, .confirmed [leaf]] =
+      .accept (.confirmed [leaf]) := by decide
+
 end BtcPolicy.Exhibits.ComposerView

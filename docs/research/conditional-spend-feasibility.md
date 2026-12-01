@@ -120,7 +120,7 @@ can still finalize the exact authorized transaction independently of that node.
 | A prior Spend remains resident. | Only a sole mature confirmed root with a verified parent and a positive same-tip unspent leaf qualifies. An additional mature coin still refuses the whole shape. | `prior_spend_composer_refuses` and `confirmed_only_undercovers` cover the separate confirmed path. |
 | Authorized ancestry is shallow. | The strict case admits one resident parent; wider discovery remains open. | `shallow_chain_feasible` fits 24 candidate ancestors in the abstraction. |
 | Ancestry is deep or unavailable. | Missing evidence refuses; depth cannot be solved by inventing authorization. | `deep_chain_infeasible` rejects every request at its state; unavailable signer parents independently obstruct bounded requests. |
-| The view changes, evicts or later reappears. | A new coherent view and bounded retries are needed. | An old verdict proves no later existence or construction guarantee. |
+| The view moves or the parent later disappears. | `OPR-39` admits a fresh bracket for a positive leaf tip mismatch under the shared `OPR-82` limit. A null leaf or absent spender stays terminal. | An old verdict proves no later existence or construction guarantee. |
 
 [WTC-24](../../10-watchtower-and-chain.md) says “more than 24 distinct ancestors
 is an error” and “Every parent MUST be resolved against ONE mempool snapshot”.
@@ -131,11 +131,12 @@ already authorized bytes: OPR-34 warns that “eviction does not prove the
 already-authorized bytes cannot return”.
 
 The strict view uses `OPR-32`'s targeted `gettxspendingprevout` as its tenth method and
-`OPR-39`'s positive leaf read to tie the verified parent to the complete scan. Wider
-discovery, selection, replacement handling and retries after a refused shape remain open.
-The closed method list still excludes a generic wallet or full mempool download. The view
-exhibit in `BtcPolicy.Exhibits.ComposerView` checks the accepted observation and refused
-shapes. It does not prove backend atomicity or a later node verdict.
+`OPR-39`'s positive leaf read to tie the verified parent to the complete scan. A failed
+bracket gives no inventory to a retry. The closed method list still excludes a generic
+wallet or full mempool download. The watch rule, claw-back inventory and composer records
+remain open before joint work on wider discovery and selection. The exhibits in
+`BtcPolicy.Exhibits.ComposerView` check the accepted observation, refusal boundaries and
+shared retry limit. They do not prove backend atomicity or a later node verdict.
 
 ## Bounds and preserved authority
 

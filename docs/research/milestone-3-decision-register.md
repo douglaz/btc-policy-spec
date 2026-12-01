@@ -63,7 +63,7 @@ adoption or implementation is chosen. Completion requires a stated domain,
 construction-versus-existence distinction and boundary refusals, without a universal exit
 promise, plus a bounded-selection proposal for owner approval before any amendment.
 
-**F2 — direction, strict view, tenth call, ordinary release and joint design scope recorded.**
+**F2 — strict view, ordinary release, retry, parent loss and joint design scope recorded.**
 [Conditional feasibility, F2](conditional-spend-feasibility.md#f2-authorization-and-a-bounded-view-are-separate-obligations)
 pins `Exhibits.Feasibility.prior_spend_composer_refuses` and `deep_chain_infeasible` to
 their confirmed-inventory refusal and over-depth fixtures. OPR-39 says
@@ -105,18 +105,35 @@ Escape on an honest node, or expose the PIN class before `T`. Accepted under the
 The owner also approved removing the internal label from the bead description, wording only,
 on 2026-12-01 (comment 375).
 
-Discovery and selection budgets, the use and contents of composer records, claw-back
-inventory, parent recovery, the watch rule, and retry after a refused shape remain open.
 The strict composer takes only one verified parent and refuses additional spendable coins
-or ancestry. It requires neither a composer record nor a replacement or new observation rule.
+or ancestry. It requires neither a composer record nor a replacement rule.
 
 Keep the landed single-root behavior and disclose the extra-deposit block. Design wider F2
 discovery and F1 bounded selection together. Accepted under the owner's 2026-11-05 panel
 rule, 3 of 3 (`bps-xmq1.9`, comment 376). First decide the supported states and what the wider
-view must prove. Then decide topology, exact work and storage budgets, omission policy,
-refusal reasons, the watch rule and parent handling. F1 stays approved for design only.
+view must prove. Then decide topology, exact work and storage budgets, omission policy
+and refusal reasons for the wider shape. F1 stays approved for design only.
 No selection or omission rule is adopted. The landed decisions and the release freeze
 remain in force, and F2 stays open for the wider supported states.
+
+Treat a well-formed positive leaf at a different tip as observed tip movement. Discard the
+entire bracket. Use fresh reads, at most three brackets total across both triggers, the
+existing per-call limits, and no new invocation deadline or diagnostic read. A fresh complete
+confirmed bracket can take the confirmed path. A null, malformed reply or unsupported
+shape still terminates the attempt. Confirmation before the tipless spender lookup can
+leave no retry evidence. Accepted under the owner's 2026-11-05 panel rule, 2 of 3
+(`bps-xmq1.9`, comment 377).
+
+Keep the parent-loss behavior and disclose its limit. An Escape misses its sweep window if
+the parent change stays unavailable. Lockdown still applies on armed nodes. The child can
+keep its slot and booking, and released shares can still be used if the exact input returns.
+The operator program gains no channel for broadcasting the parent. Accepted under the
+owner's 2026-11-05 panel rule, 3 of 3 (`bps-xmq1.9`, comment 377).
+
+On 2026-12-01 the owner agreed to finish the five smaller unconfirmed-change decisions
+before starting the joint design. The watch rule, claw-back inventory and composer records
+remain open, followed by wider discovery and bounded selection together. The owner has
+been told of the retry and parent-loss picks and can overrule them.
 
 **Retained-Escape floor — owner chose the direction and authorized drafting.**
 The preexisting availability defect is recorded on `bps-2egj`. The owner answered
@@ -262,9 +279,10 @@ it cannot close end-to-end timing. No deployed timing theorem is claimed.
 
 1. Scope F48's decided decode-format/API amendment and formal correspondence, leaving unchosen
    diagnostics and parser mechanics open. Draft the chosen retained-floor amendments subject
-   to the certificate proof, then return the final text to the owner. Design F1 bounded
-   selection and wider F2 discovery together. First settle the supported states and what the
-   wider view must prove, then take up the remaining decisions in the order recorded under F2.
+   to the certificate proof, then return the final text to the owner. Finish the three
+   remaining smaller decisions under F2 before designing F1 bounded selection and wider
+   F2 discovery together. Start that joint design with the supported states and what the
+   wider view must prove.
 2. Independently scope F3 admission, F4 expiry authority and F13 service/enabling evidence.
    Each mechanism follows its own decision; none waits for the other findings. Evidence
    preparation for F18/F21/F22 can proceed without selecting those mechanisms.

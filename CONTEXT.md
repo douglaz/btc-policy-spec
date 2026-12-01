@@ -57,6 +57,11 @@ _Avoid_: wallet (alone), safe, cold storage
 In `OPR-39`, the root is the mature confirmed vault outpoint spent by the resident parent.
 The leaf is the parent's sole vault output, witnessed unspent at the scan's tip.
 
+**Inventory bracket**:
+One attempt to validate an inventory from an opening tip through its closing checks
+(`OPR-82`). A well-formed positive change leaf tagged to a different tip invalidates that
+attempt (`OPR-39`). A retry takes fresh observations and counts toward the same limit.
+
 **Normal path**:
 The branch needing the user key plus a quorum of node signatures; every spend through it is
 policy-checked.

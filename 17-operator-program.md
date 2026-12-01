@@ -384,11 +384,15 @@ Chain-info time, wall time and height estimates MUST NOT substitute for header M
 Missing, stale, inactive, malformed, mismatched or failed evidence invalidates the whole
 evidence set, never a reason to skip a coin or call it too young. Observed tip movement
 invalidates the bracket; only observed tip movement permits a fresh bracket and new evidence.
-Every other error is terminal. An erroneous header alone is not observed tip movement and
-does not authorize a retry. For every caller, the limit is at most three brackets per invocation,
-with no sleep, backoff or scheduler. Exhaustion is a local refusal with exit `1`, not an
-inconclusive watch. The program MUST report the evidence failure; it MUST NOT omit a coin,
-report success or present exhaustion as a no-nag-due maturity result.
+This includes movement in the chain reads governed here and the positive leaf tip mismatch
+specified by `OPR-39`. Discard the entire invalidated bracket, including all inventory and
+evidence. Start any next bracket from fresh reads. Every other error is terminal. An erroneous
+header alone is not observed tip movement and does not authorize a retry. For every caller,
+the limit is at most three brackets per invocation, with no sleep, backoff or scheduler.
+This count includes the first bracket and all retries from either trigger. The existing
+`OPR-50` deadlines apply per call without an additional invocation deadline. Exhaustion is a
+local refusal with exit `1`, not an inconclusive watch. The program MUST report the evidence
+failure; it MUST NOT omit a coin, report success or present exhaustion as a no-nag-due maturity result.
 
 **OPR-34** Outside the `OPR-39` Spend case, a scanned confirmed vault coin absent from the UTXO set at the same tip MUST refuse
 the WHOLE inventory — never silently omit it, never diagnose "wait for confirmation" on absence alone, because
@@ -469,14 +473,15 @@ not use this exception.
    Do not follow another spender, take an external unconfirmed coin, or infer authority from an
    address, a local record or an indexed transaction.
 3. Read `gettxout` with mempool included for the parent's exact vault output. A null supplies no
-   leaf. For a positive result, first require the scan's exact `bestblock`, then require zero
-   confirmations and the exact output value and script of the verified bytes. A same-tip
-   confirmation or amount/script mismatch is inconsistent backend evidence. A passing read
-   witnesses one joint view: the parent consumes the only mature root and its only vault output
-   is still live. A failed leaf check refuses this invocation. After a passing leaf check read the closing tip as in
-   `OPR-82`. The confirmed path still re-reads its own candidates. This
-   path needs no before-and-after parent or null-root equality. Neither a null nor agreement
-   between separate leaf reads can witness this view.
+   leaf. A well-formed positive leaf read whose tip differs from the bracket's tip MUST invalidate
+   the entire bracket and trigger the shared fresh-bracket rule of `OPR-82`. Check its
+   `bestblock` before testing zero confirmations and the exact output value and script of the
+   verified bytes. A same-tip confirmation or amount/script mismatch is inconsistent backend
+   evidence. A passing read witnesses one joint view: the parent consumes the only mature
+   root and its only vault output is still live. After a passing leaf check read the closing
+   tip as in `OPR-82`. The confirmed path still re-reads its own candidates. This path needs
+   no before-and-after parent or null-root equality. Neither a null nor agreement between
+   separate leaf reads can witness this view.
 4. Use that one leaf in both members and any rung, giving its full verified parent to the
    signer under `CHN-22` and applying the existing fee, size, coverage, preview and wire checks.
    The observation proves the inventory at that instant. It does not guarantee later residency,
@@ -489,6 +494,14 @@ ordinary release checks (`DUR-29`) yet refuse assembly because it never accepted
 locally (`WTC-24`). A holder of a full quorum can still complete the exact user-signed transaction
 (`SEC-9`). The 24-ancestor assembly bound is the wallet's own rule. Backend policy does not
 enforce that wallet rule on behalf of another recipient.
+
+If the parent's change is unavailable through the sweep window, the Escape that spends it
+misses that window. On an armed node Lockdown still applies (`DUR-7`). The accepted child can
+continue to occupy its slot and hold its Hot booking under `SPN-41`, `SPN-42`, `POL-18` and
+`POL-19`. A holder of already released shares can still use them on the exact signed
+transaction if its input returns.
+The operator program has no channel for broadcasting the parent. Absence alone supplies
+neither confirmation nor proof that authorized bytes cannot return (`OPR-34`).
 
 Before signature, PIN or ingress, refuse unsupported unconfirmed shapes with exit `1`. For an
 additional mature confirmed coin and a null root read, report `inventory unavailable for
@@ -505,19 +518,21 @@ composer cannot promise the same protected value that each signing node counts (
 or a fast exit for every fragmented wallet (`F1`).
 
 For an observed spender without exactly one root input and one positive vault output, or a
-null leaf read, report
-`unsupported unconfirmed vault shape`. A leaf at a different tip has the reason
-`unconfirmed vault view changed`. A same-tip leaf with inconsistent evidence has the reason
+null leaf read, report `unsupported unconfirmed vault shape`. When the shared bracket limit
+is exhausted on a positive leaf tip mismatch, report `unconfirmed vault view changed`.
+A same-tip leaf with inconsistent evidence has the reason
 `unconfirmed vault evidence inconsistent`. For a shape refusal or unavailable inventory,
 tell the Operator to wait for confirmation if a prior spend is pending, and to reconcile
 independently before making a new request. Do not infer a pending spend from a null.
-Missing or invalid authority evidence,
-an absent spender and unusable backend replies are evidence or backend refusals. Apply
-`OPR-8`'s redaction. A refused shape, absent spender or failed leaf check does not omit a coin,
-fall back to a partial inventory or schedule a retry. Do not perform another read to look for
-tip movement after these failures. Observed tip movement in `OPR-82`'s own chain
-reads takes its existing whole-bracket rule, including the closing tip read after a passing leaf
-check.
+Missing or invalid authority evidence, an absent spender and unusable backend replies are
+evidence or backend refusals. Apply `OPR-8`'s redaction. A refused shape, null leaf, absent
+spender or malformed or inconsistent evidence remains terminal. Do not read again to look
+for tip movement after a terminal failure. No failure permits omission or partial inventory.
+The spender lookup is tipless. If the parent confirms before that lookup and no spender
+is returned, this supplies no retry evidence. A retry may take the confirmed path only
+if the wholly fresh complete bracket passes `OPR-33` and `OPR-82`. No observations from
+the discarded bracket may be reused. The retry adds no diagnostic read and does not
+remove an independent reconciliation duty under `OPR-34` or `OPR-51`.
 
 **OPR-40** When the sealed ceiling admits rungs, the **ladder composer** derives them from the
 base Escape's own fee at 4×, 16× and 64× (`CHN-17`), never from a second fee source, dropping
@@ -665,7 +680,13 @@ broadcast. No generic lookup, no new backend method and no direct broadcast may 
 the watch. An ordinary Hot share can have left a node even if it could not assemble the child
 locally (`SEC-9`). An exposed Hot reservation is not refunded at collection (`POL-18`). The
 watch supplies neither a statement about released shares nor a reason to reissue on an inconclusive
-result. Once delivery is possible, a failure to write any endpoint fact, warning or report is latched,
+result. For a Spend over unconfirmed change, the watched output is the child's change. A null does
+not identify what happened to its parent. If the parent's change output stays unavailable for
+the sweep window, the dependent Escape misses the window and an armed node still enters
+Lockdown (`DUR-7`).
+The child can keep its slot and booking, and a holder of released shares can still use them if
+the exact input returns. This watch neither restores the parent nor broadcasts it.
+Once delivery is possible, a failure to write any endpoint fact, warning or report is latched,
 MUST NOT skip the final poll, and makes the exit `1` even if the backend later observes the
 change. A hot TTL normally outlives the Hold plus combine slack — 24 hours by default — and
 the watch is a foreground session the Operator keeps alive: there is no daemon, no signal

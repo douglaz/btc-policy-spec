@@ -2,7 +2,8 @@ import BtcPolicy.Coverage
 
 /-! The bounded observation used by `OPR-39`. The backend's completeness and atomic positive
 coin read, derivation of outpoints from full transaction bytes and cryptographic verification
-are inputs to this model. It checks which evidence the composer may use, not later node release. -/
+are inputs to this model. The retry projection takes earlier chain-read verdicts and complete
+confirmed inventory checks as inputs. It checks composition, not later node release. -/
 
 namespace BtcPolicy.ComposerView
 
@@ -74,10 +75,9 @@ structure Change where
   immatureValue : Nat
   deriving DecidableEq, Repr
 
-@[req "OPR-39"]
-def change (rule : ChangeView) (read : Observations) : Option Change := do
+private def parentOutput (read : Observations) : Option Coin := do
   guard (read.completeScan && read.groundedScan && read.rootReadNull &&
-    read.openingTip == read.scanTip && read.closingTip == read.scanTip)
+    read.openingTip == read.scanTip)
   let [entry] ← some (read.scan.filter ScannedCoin.mature) | none
   let root := entry.coin
   let parent ← read.spender
@@ -85,14 +85,85 @@ def change (rule : ChangeView) (read : Observations) : Option Change := do
     parent.inputs == [root.outpoint] && decide (parent.replyBytes ≤ 16 * 1024 * 1024) &&
     parent.emptyScriptSig && parent.normalWitness)
   let [output] ← some (parent.outputs.filter fun coin => coin.script == root.script) | none
+  guard (decide (0 < output.value))
+  pure output
+
+private def leafMatches (output : Coin) (leaf : LeafRead) : Bool :=
+  leaf.coin == output && leaf.confirmations == 0
+
+private def inventoryChange (read : Observations) (output : Coin) : Change :=
+  ⟨output, read.scan.foldl (fun total entry =>
+    if entry.mature then total else total + entry.coin.value) 0⟩
+
+@[req "OPR-39"]
+def change (rule : ChangeView) (read : Observations) : Option Change := do
+  guard (read.closingTip == read.scanTip)
+  let output ← parentOutput read
   let leaf ← read.leaf
-  guard (decide (0 < output.value) && leaf.coin == output && leaf.confirmations == 0 &&
+  guard (leafMatches output leaf &&
     (match rule with
      | .confirmedOnly => false
      | .sameTip => leaf.tip == read.scanTip
      | .unanchored => true))
-  let immatureValue := read.scan.foldl (fun total entry =>
-    if entry.mature then total else total + entry.coin.value) 0
-  pure ⟨output, immatureValue⟩
+  pure (inventoryChange read output)
+
+inductive RetryRule where
+  | chainOnly | changedLeaf | changedLeafOrNull
+  deriving DecidableEq
+
+def currentRetry : RetryRule := .changedLeaf
+
+/-- Each item supplies one new bracket. Earlier chain movement and other terminal failures
+are classified by the caller. A confirmed item is a complete independently checked inventory.
+An unconfirmed item supplies a decoded leaf or a null. Malformed replies are terminal inputs. -/
+inductive Bracket where
+  | chainMoved | refused
+  | confirmed (coins : List Coin)
+  | unconfirmed (read : Observations)
+
+inductive Inventory where
+  | confirmed (coins : List Coin)
+  | unconfirmed (change : Change)
+  deriving DecidableEq
+
+inductive BracketVerdict where
+  | accept (inventory : Inventory) | tipMoved | refuse
+  deriving DecidableEq
+
+@[req "OPR-39"]
+def evaluateBracket (rule : RetryRule) : Bracket → BracketVerdict
+  | .chainMoved => .tipMoved
+  | .refused => .refuse
+  | .confirmed coins => .accept (.confirmed coins)
+  | .unconfirmed read =>
+    match parentOutput read with
+    | none => .refuse
+    | some output =>
+      match read.leaf with
+      | none => if rule = .changedLeafOrNull then .tipMoved else .refuse
+      | some leaf =>
+        if leaf.tip ≠ read.scanTip then
+          if rule = .chainOnly then .refuse else .tipMoved
+        else if !leafMatches output leaf then .refuse
+        else if read.closingTip ≠ read.scanTip then .tipMoved
+        else .accept (.unconfirmed (inventoryChange read output))
+
+inductive CompositionResult where
+  | accept (inventory : Inventory) | refuse | exhausted | awaitingBracket
+  deriving DecidableEq
+
+private def tryBrackets (rule : RetryRule) : Nat → List Bracket → CompositionResult
+  | 0, _ => .exhausted
+  | _ + 1, [] => .awaitingBracket
+  | remaining + 1, bracket :: rest =>
+    match evaluateBracket rule bracket with
+    | .accept inventory => .accept inventory
+    | .refuse => .refuse
+    | .tipMoved => tryBrackets rule remaining rest
+
+/-- The retry budget is shared. No inventory from an invalidated bracket crosses this boundary. -/
+@[req "OPR-82"]
+def compose (rule : RetryRule) (reads : List Bracket) : CompositionResult :=
+  tryBrackets rule 3 reads
 
 end BtcPolicy.ComposerView

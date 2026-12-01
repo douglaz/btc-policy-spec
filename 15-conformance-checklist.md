@@ -1139,14 +1139,29 @@ before. They are pointers, not the requirement.
       parent and only a positive same-tip `gettxout` yields the leaf, with full parent at the
       signer and the parent field stripped on the wire. Refuse before signature and PIN for an
       extra confirmed coin of 546 sat, a second parent input or vault output, missing or invalid
-      Normal witnesses, a changed txid or value, a confirmed or missing leaf, and a leaf tagged
-      to a different tip even when the tip returns to the opening hash. Refuse a missing method or
+      Normal witnesses, a changed txid or value, and a same-tip confirmed or missing leaf.
+      Discard a bracket with a positive leaf tagged to a different tip, even if the tip
+      returns to the opening hash. Refuse a missing method or
       options, a malformed or over-cap reply, a different outpoint echo, and a reply carrying
       only one spending field. With an extra mature coin and a root read that returns a tipless
       null, verify the diagnostic claims no observed pending spend. A same-tip confirmed or
       mismatched leaf is inconsistent backend evidence and must refuse as such. Check the distinct operator
-      reasons and absence of a retry on a refused shape. Verify the confirmed, claw-back and
-      Refresh paths do not call the lookup.
+      reasons and absence of a retry or diagnostic tip read on a refused shape. Verify the
+      confirmed, claw-back and Refresh paths do not call the lookup.
+
+      Mine the verified parent between the spender lookup and leaf read. The positive leaf
+      now has one confirmation and a different tip. Assert that the composer discards the
+      whole bracket without a closing or diagnostic read and starts a complete fresh
+      confirmed bracket. Verify that the confirmed inputs, full previous transactions and
+      values all come from that new bracket, including a second mature coin that confirmed
+      in the new block. Use only the newly checked confirmed inventory. Exercise the same
+      retry with a different-tip leaf that is still unconfirmed. Then interleave an observed
+      chain-read tip change with positive leaf tip changes. Exhaust the shared budget on
+      the third bracket with a leaf mismatch, report `unconfirmed vault view changed` and
+      exit `1` before signature, PIN or ingress. There is no fourth scan. For a null leaf, or
+      a parent mined before the tipless lookup returns no spender, provide no other observed
+      tip movement. Assert terminal refusal with no extra tip read and no new bracket.
+      (`OPR-33`, `OPR-39`, `OPR-43`, `OPR-50`, `OPR-82`)
       For the accepted one-parent shape, keep the correctly proved 900,000-sat leaf live on a
       node that did not accept the parent and on a node that did. In a normal-PIN run with an
       opened, due candidate and current prevout evidence, assert release on both nodes. With an
