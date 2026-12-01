@@ -1114,8 +1114,8 @@ before. They are pointers, not the requirement.
       capped enumeration and shared call allowance, counting failed confirmation and scan calls.
       (`WTC-10`)
 - [ ] **CNF-93** Against a live backend: exercise the whole-inventory refusal for a scanned
-      mempool-spent coin outside the Spend and named claw-back cases of `OPR-39` and
-      `OPR-68`, and leave an immature coinbase out
+      mempool-spent coin outside the Spend, named claw-back and replacement cases of
+      `OPR-39`, `OPR-68` and `OPR-69`, and leave an immature coinbase out
       of confirmed composition instead of refusing (`OPR-33`):
       with one coinbase paying the vault script at 1, 99, 100 and 101 confirmations, and across a
       reorg that takes it from 100 back below 100, the coinbase is validated, then left out of a
@@ -1563,7 +1563,8 @@ before. They are pointers, not the requirement.
       tip changes with positive moved-tip leaf reads and exhaust the shared third bracket.
       A null at the named leaf never triggers a fourth scan or a diagnostic tip read.
       For `--replace`, inject bad block-qualified evidence for an unrecorded scanned coin
-      with both reads of the target null. Refuse the whole attempt. At opening and closing,
+      after an opening null. Script a moved-tip positive reply if the program tries to close
+      the target. Refuse after the bad evidence without making the closing read. At opening and closing,
       a well-formed positive target read at a different tip discards the bracket. Interleave
       that trigger with chain-read movement and exhaust the same three-bracket allowance.
       Assert no diagnostic or closing read after the refusal or invalidation and no reuse

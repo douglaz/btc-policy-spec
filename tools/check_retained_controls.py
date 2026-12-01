@@ -115,6 +115,10 @@ CONTROLS = {
         "ComposerView", "currentReplacementRetry", "ReplacementRetry", "changedTip", "terminalPositive",
         ("replacement_positive_reads_obey_shared_retry",),
     ),
+    "composer-replacement-order": (
+        "ComposerView", "currentReplacementRetry", "ReplacementRetry", "changedTip", "earlyClosing",
+        ("replacement_chain_evidence_precedes_closing_reads",),
+    ),
 }
 EXHIBIT = "BtcPolicy/Exhibits/EscapeAccounting.lean"
 DECLARATION = re.compile(
@@ -199,6 +203,7 @@ def main():
         run_control(root, "composer-claw-leaf")
         run_control(root, "composer-claw-replacement")
         run_control(root, "composer-replacement-retry")
+        run_control(root, "composer-replacement-order")
 
 
 if __name__ == "__main__":

@@ -795,7 +795,7 @@ read: `DUR-22`, `DUR-23`, `DUR-24`, `WTC-24`, `API-4`, `API-6`, `NCH-10`, `OPR-3
 | `ComposerView.change` | The Spend composer has the accepted evidence for one resident-parent leaf | `OPR-32`, `OPR-39` |
 | `ComposerView.evaluateBracket`, `ComposerView.compose` | A positive change leaf at a different tip triggers a fresh bracket within the shared limit. Only the newly accepted bracket supplies inventory. | `OPR-39`, `OPR-82` |
 | `ComposerView.mayReadSpender`, `ComposerView.composeClawLeaf` | The targeted read belongs to the Spend and named unconfirmed paths. The latter accepts only its exact named leaf, or that same named coin from a fresh valid confirmed bracket. | `OPR-32`, `OPR-68`, `OPR-82` |
-| `ComposerView.replacementBracket`, `ComposerView.compose` | A positive replacement target read at a different tip uses the same retry limit. Same-tip positive and malformed reads stop. Nulls advance to the remaining checked evidence and closing verdict. | `OPR-69`, `OPR-82` |
+| `ComposerView.replacementBracket`, `ComposerView.compose` | A positive replacement target read at a different tip uses the same retry limit. Same-tip positive and malformed reads stop. The independent chain evidence verdict intervenes between opening and closing reads. A terminal evidence failure stops before consulting any closing reply. | `OPR-69`, `OPR-82` |
 
 `Exhibits.ComposerView.clawback_requires_the_exact_named_leaf` and
 `clawback_retry_keeps_the_exact_target` exercise the singleton and same-target rules, a

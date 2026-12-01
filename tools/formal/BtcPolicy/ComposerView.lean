@@ -1,6 +1,7 @@
 import BtcPolicy.Coverage
 
-/-! The bounded observation used by `OPR-39` and the named-leaf path of `OPR-68`.
+/-! The bounded observations used by `OPR-39`, the named-leaf path of `OPR-68` and
+the replacement reads in `OPR-69`.
 The backend's completeness and atomic positive
 coin read, derivation of outpoints from full transaction bytes and cryptographic verification
 are inputs to this model. The retry projection takes earlier chain-read verdicts and complete
@@ -134,22 +135,39 @@ inductive ReplacementRead where
   | null | malformed | positive (tip : Nat)
 
 inductive ReplacementRetry where
-  | changedTip | terminalPositive
+  | changedTip | terminalPositive | earlyClosing
 
 def currentReplacementRetry : ReplacementRetry := .changedTip
 
-/-- The target reads in call order. The caller supplies the result of the remaining
-independent evidence and closing tip checks once every applicable read is null. -/
-@[req "OPR-69"]
-def replacementBracket (rule : ReplacementRetry) (scanTip : Nat) (finish : Bracket) :
+private def afterReplacementReads (rule : ReplacementRetry) (scanTip : Nat) (next : Unit → Bracket) :
     List ReplacementRead → Bracket
-  | [] => finish
-  | .null :: rest => replacementBracket rule scanTip finish rest
+  | [] => next ()
+  | .null :: rest => afterReplacementReads rule scanTip next rest
   | .malformed :: _ => .refused
   | .positive tip :: _ =>
     match rule with
-    | .changedTip => if tip = scanTip then .refused else .chainMoved
     | .terminalPositive => .refused
+    | .changedTip | .earlyClosing => if tip = scanTip then .refused else .chainMoved
+
+/-- The caller supplies normalized observations. The opening reads precede the independent
+chain evidence result, which must pass before consulting any closing target read. A final
+tip observation is used only after all applicable reads are null. -/
+@[req "OPR-69"]
+def replacementBracket (rule : ReplacementRetry) (scanTip : Nat)
+    (opening : List ReplacementRead) (evidence : Bracket)
+    (closing : List ReplacementRead) (closingTip : Option Nat) : Bracket :=
+  let finish : Unit → Bracket := fun _ =>
+    match evidence with
+    | .confirmed coins =>
+      match closingTip with
+      | some tip => if tip = scanTip then .confirmed coins else .chainMoved
+      | none => .refused
+    | .chainMoved => .chainMoved
+    | _ => .refused
+  afterReplacementReads rule scanTip (fun _ =>
+    match rule, evidence with
+    | .earlyClosing, _ | _, .confirmed _ => afterReplacementReads rule scanTip finish closing
+    | _, _ => finish ()) opening
 
 inductive Inventory where
   | confirmed (coins : List Coin)

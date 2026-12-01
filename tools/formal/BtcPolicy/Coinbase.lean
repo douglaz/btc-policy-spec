@@ -29,8 +29,9 @@ MTP age, which `refresh` takes as a parameter.
 **Not modelled.** `OPR-82`'s brackets and retries; sorting (the scan is taken in canonical order, so
 a duplicate shows as an out-of-order outpoint); the primary spend's outputs, dust and fee bounds
 beyond `Feasibility.composeEvery`'s; refresh's age order and its partition into batches of `SPN-44`'s
-input limit, its fee cap and its watch; the claw-back's fee, dust and output checks; a cache
-implementation, which is runtime conformance. -/
+input limit, its fee cap and its watch; the claw-back's fee checks beyond a replacement's
+absolute fee increase, its dust and output checks; a cache implementation, which is runtime
+conformance. -/
 
 namespace BtcPolicy.Coinbase
 open BtcPolicy.Coverage (Coin Outpoint sumValues)

@@ -409,7 +409,8 @@ This count includes the first bracket and all retries from these triggers. The e
 local refusal with exit `1`, not an inconclusive watch. The program MUST report the evidence
 failure; it MUST NOT omit a coin, report success or present exhaustion as a no-nag-due maturity result.
 
-**OPR-34** Subject to the `OPR-39` Spend case and the named-input rules of `OPR-68`, a scanned confirmed vault coin absent from the UTXO set at the same tip MUST refuse
+**OPR-34** Subject to the `OPR-39` Spend case, the named-input rules of `OPR-68` and the
+replacement rules of `OPR-69`, a scanned confirmed vault coin absent from the UTXO set at the same tip MUST refuse
 the WHOLE inventory — never silently omit it, never diagnose "wait for confirmation" on absence alone, because
 the conflicting spend may never confirm — and MUST tell the Operator not to reissue until
 independent chain reconciliation accounts for that coin. `clawback --replace` uses the

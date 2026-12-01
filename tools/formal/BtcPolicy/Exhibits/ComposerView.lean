@@ -132,14 +132,25 @@ theorem clawback_retry_keeps_the_exact_target :
 
 @[req "OPR-69"]
 theorem replacement_positive_reads_obey_shared_retry :
-    let finish := Bracket.confirmed [leaf]
-    let moved := replacementBracket currentReplacementRetry 7 finish [.null, .positive 8]
-    let terminal := replacementBracket currentReplacementRetry 7 finish [.positive 7, .positive 8]
-    let malformed := replacementBracket currentReplacementRetry 7 finish [.malformed, .positive 8]
-    let clear := replacementBracket currentReplacementRetry 8 finish [.null, .null]
+    let evidence := Bracket.confirmed [leaf]
+    let moved := replacementBracket currentReplacementRetry 7 [.null] evidence [.positive 8] none
+    let terminal := replacementBracket currentReplacementRetry 7 [.positive 7] evidence
+      [.positive 8] none
+    let malformed := replacementBracket currentReplacementRetry 7 [.malformed] evidence
+      [.positive 8] none
+    let clear := replacementBracket currentReplacementRetry 8 [.null] evidence [.null] (some 8)
     compose currentRetry [.chainMoved, moved, clear] = .accept (.confirmed [leaf]) ∧
     compose currentRetry [.chainMoved, moved, moved, clear] = .exhausted ∧
     compose currentRetry [terminal, clear] = .refuse ∧
     compose currentRetry [malformed, clear] = .refuse := by decide
+
+@[req "OPR-69"]
+theorem replacement_chain_evidence_precedes_closing_reads :
+    let failed := replacementBracket currentReplacementRetry 7 [.null] .refused [.positive 8] none
+    let moved := replacementBracket currentReplacementRetry 7 [.null] .chainMoved [.positive 7] none
+    let clear := replacementBracket currentReplacementRetry 8 [.null] (.confirmed [leaf])
+      [.null] (some 8)
+    compose currentRetry [failed, clear] = .refuse ∧
+    compose currentRetry [moved, clear] = .accept (.confirmed [leaf]) := by decide
 
 end BtcPolicy.Exhibits.ComposerView
