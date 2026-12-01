@@ -1116,7 +1116,7 @@ before. They are pointers, not the requirement.
       Exercise `OPR-33`'s "rejects duplicates, off-script records and an empty set", "runs the
       zero-amount two-shape preflight", and "every closing value and script equals its opening
       read". Shared evidence, retry and initial-block-download cases live in `CNF-151`.
-      A correct header must not bypass a missing mempool-inclusive candidate, an opening-value
+      On the confirmed path a correct header must not bypass a missing mempool-inclusive candidate, an opening-value
       mismatch or a closing-value change; `OPR-34` requires "refuse the WHOLE inventory".
       For `OPR-39`, spend a 1,000,000-sat root whose resident authorized Hot parent pays an
       external destination and leaves a 900,000-sat vault leaf. Exercise the same shape with
@@ -1127,10 +1127,11 @@ before. They are pointers, not the requirement.
       signer and the parent field stripped on the wire. Refuse before signature and PIN for an
       extra confirmed coin of 546 sat, a second parent input or vault output, missing or invalid
       Normal witnesses, a changed txid or value, a confirmed or missing leaf, and a leaf tagged
-      to a different tip even when opening and closing tips agree. Refuse a missing method or
+      to a different tip even when the tip returns to the opening hash. Refuse a missing method or
       options, a malformed or over-cap reply, a different outpoint echo, and a reply carrying
       only one spending field. With an extra mature coin and a root read that returns a tipless
-      null, verify the diagnostic claims no observed pending spend. Check the distinct operator
+      null, verify the diagnostic claims no observed pending spend. A same-tip confirmed or
+      mismatched leaf is inconsistent backend evidence and must refuse as such. Check the distinct operator
       reasons and absence of a retry on a refused shape. Verify the confirmed, claw-back and
       Refresh paths do not call the lookup.
       Both size bounds refuse before allocation,

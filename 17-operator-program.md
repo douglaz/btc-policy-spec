@@ -346,9 +346,11 @@ empties the inventory, a spend refuses with that check's report and `clawback --
 because `OPR-68`'s `T` "MUST be non-empty". The node's denominator still
 counts it (`DUR-22`).
 
-The composer MUST additionally compare each creating transaction's referenced output to the
-candidate's opening value and script. These candidate reads and comparisons are composer
-preconditions, separate from the independent evidence contract.
+For the confirmed path, the composer MUST additionally compare each creating transaction's
+referenced output to the candidate's opening value and script. These candidate reads and
+comparisons are composer preconditions, separate from the independent evidence contract.
+For the `OPR-39` root whose opening read is null, use the complete scan's value and script
+under `OPR-82`. Keep the opening comparisons for any verified immature coins.
 
 **OPR-82** The program MUST validate independent chain evidence over a caller-supplied coin set
 inside one tip bracket. The caller supplies each coin's scanned outpoint, confirmation height,
@@ -466,11 +468,12 @@ not use this exception.
    outpoint observation binds that transaction's inputs and outputs, not its witness bytes.
    Do not follow another spender, take an external unconfirmed coin, or infer authority from an
    address, a local record or an indexed transaction.
-3. Read `gettxout` with mempool included for the parent's exact vault output. Require a positive
-   result with zero confirmations, the scan's exact `bestblock`, and the exact output value and
-   script of the verified bytes. This final output read witnesses one joint view. At that instant
-   the parent consumes the only mature root and its only vault output is still live. A failed
-   leaf check refuses this invocation. After a passing leaf check read the closing tip as in
+3. Read `gettxout` with mempool included for the parent's exact vault output. A null supplies no
+   leaf. For a positive result, first require the scan's exact `bestblock`, then require zero
+   confirmations and the exact output value and script of the verified bytes. A same-tip
+   confirmation or amount/script mismatch is inconsistent backend evidence. A passing read
+   witnesses one joint view: the parent consumes the only mature root and its only vault output
+   is still live. A failed leaf check refuses this invocation. After a passing leaf check read the closing tip as in
    `OPR-82`. The confirmed path still re-reads its own candidates. This
    path needs no before-and-after parent or null-root equality. Neither a null nor agreement
    between separate leaf reads can witness this view.
@@ -483,13 +486,17 @@ not use this exception.
 Before signature, PIN or ingress, refuse unsupported unconfirmed shapes with exit `1`. For an
 additional mature confirmed coin and a null root read, report `inventory unavailable for
 unconfirmed composition with additional mature coins`. For an observed spender without exactly
-one root input and one positive vault output, or an identified parent whose leaf check fails,
-report `unsupported unconfirmed vault shape`. Tell the Operator to wait for
-confirmation if a prior spend is pending, and to reconcile independently before making a new
-request. Do not infer a pending spend from a null. Missing or invalid authority evidence,
+one root input and one positive vault output, or a null leaf read, report
+`unsupported unconfirmed vault shape`. A leaf at a different tip has the reason
+`unconfirmed vault view changed`. A same-tip leaf with inconsistent evidence has the reason
+`unconfirmed vault evidence inconsistent`. For a shape refusal or unavailable inventory,
+tell the Operator to wait for confirmation if a prior spend is pending, and to reconcile
+independently before making a new request. Do not infer a pending spend from a null.
+Missing or invalid authority evidence,
 an absent spender and unusable backend replies are evidence or backend refusals. Apply
-`OPR-8`'s redaction. A refused shape, including a failed leaf check, does not omit a coin, fall
-back to a partial inventory or schedule a retry. Observed tip movement in `OPR-82`'s own chain
+`OPR-8`'s redaction. A refused shape, absent spender or failed leaf check does not omit a coin,
+fall back to a partial inventory or schedule a retry. Do not perform another read to look for
+tip movement after these failures. Observed tip movement in `OPR-82`'s own chain
 reads takes its existing whole-bracket rule, including the closing tip read after a passing leaf
 check.
 
