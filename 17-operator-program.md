@@ -492,8 +492,20 @@ enforce that wallet rule on behalf of another recipient.
 
 Before signature, PIN or ingress, refuse unsupported unconfirmed shapes with exit `1`. For an
 additional mature confirmed coin and a null root read, report `inventory unavailable for
-unconfirmed composition with additional mature coins`. For an observed spender without exactly
-one root input and one positive vault output, or a null leaf read, report
+unconfirmed composition with additional mature coins`.
+
+While a resident parent spends the confirmed root, one additional mature confirmed vault
+deposit of any amount, even 546 sat, blocks the next Spend over its unconfirmed change and
+the fast exit that Spend would have carried. Anyone who knows the vault address can cause
+this by funding a deposit that confirms before the parent. This refusal precedes PIN entry
+and dispatch, so it gives no PIN-class signal and sends no new arm request. This block clears
+once the composer's checked view reflects the parent's confirmation. The confirmed inventory
+must still meet its own checks, and confirmation has no protocol time bound. Even a wider
+composer cannot promise the same protected value that each signing node counts (`DUR-22`),
+or a fast exit for every fragmented wallet (`F1`).
+
+For an observed spender without exactly one root input and one positive vault output, or a
+null leaf read, report
 `unsupported unconfirmed vault shape`. A leaf at a different tip has the reason
 `unconfirmed vault view changed`. A same-tip leaf with inconsistent evidence has the reason
 `unconfirmed vault evidence inconsistent`. For a shape refusal or unavailable inventory,

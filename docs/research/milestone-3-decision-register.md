@@ -63,7 +63,7 @@ adoption or implementation is chosen. Completion requires a stated domain,
 construction-versus-existence distinction and boundary refusals, without a universal exit
 promise, plus a bounded-selection proposal for owner approval before any amendment.
 
-**F2 — direction, strict backend view, tenth call and ordinary release recorded.**
+**F2 — direction, strict view, tenth call, ordinary release and joint design scope recorded.**
 [Conditional feasibility, F2](conditional-spend-feasibility.md#f2-authorization-and-a-bounded-view-are-separate-obligations)
 pins `Exhibits.Feasibility.prior_spend_composer_refuses` and `deep_chain_infeasible` to
 their confirmed-inventory refusal and over-depth fixtures. OPR-39 says
@@ -107,9 +107,16 @@ on 2026-12-01 (comment 375).
 
 Discovery and selection budgets, the use and contents of composer records, claw-back
 inventory, parent recovery, the watch rule, and retry after a refused shape remain open.
-The strict composer takes only one verified
-parent and refuses additional spendable coins or ancestry. It requires neither a composer record nor a
-replacement or new observation rule. F2 remains open for the wider supported states.
+The strict composer takes only one verified parent and refuses additional spendable coins
+or ancestry. It requires neither a composer record nor a replacement or new observation rule.
+
+Keep the landed single-root behavior and disclose the extra-deposit block. Design wider F2
+discovery and F1 bounded selection together. Accepted under the owner's 2026-11-05 panel
+rule, 3 of 3 (`bps-xmq1.9`, comment 376). First decide the supported states and what the wider
+view must prove. Then decide topology, exact work and storage budgets, omission policy,
+refusal reasons, the watch rule and parent handling. F1 stays approved for design only.
+No selection or omission rule is adopted. The landed decisions and the release freeze
+remain in force, and F2 stays open for the wider supported states.
 
 **Retained-Escape floor — owner chose the direction and authorized drafting.**
 The preexisting availability defect is recorded on `bps-2egj`. The owner answered
@@ -254,10 +261,10 @@ it cannot close end-to-end timing. No deployed timing theorem is claimed.
 ## Ordered follow-up work
 
 1. Scope F48's decided decode-format/API amendment and formal correspondence, leaving unchosen
-   diagnostics and parser mechanics open. Document F1's supported-state promise and refusals
-   and design bounded selection under the recorded scope. Draft the chosen retained-floor
-   amendments subject to the certificate proof, then return the final text to the owner.
-   Design F2's wider supported states only after the remaining decisions are settled.
+   diagnostics and parser mechanics open. Draft the chosen retained-floor amendments subject
+   to the certificate proof, then return the final text to the owner. Design F1 bounded
+   selection and wider F2 discovery together. First settle the supported states and what the
+   wider view must prove, then take up the remaining decisions in the order recorded under F2.
 2. Independently scope F3 admission, F4 expiry authority and F13 service/enabling evidence.
    Each mechanism follows its own decision; none waits for the other findings. Evidence
    preparation for F18/F21/F22 can proceed without selecting those mechanisms.

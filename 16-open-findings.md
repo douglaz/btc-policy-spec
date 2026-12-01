@@ -56,12 +56,23 @@ script is a separate case with its own rule, `F69`.
 
 **F2. OPEN — the strict composer view supports one resident parent and one unspent change output.**
 (`btc-policy-w2b`.) `OPR-39` permits a Spend over one exact, vault-authorized unconfirmed leaf
-when a positive read binds it to the complete confirmed scan's tip. An additional mature confirmed
-coin, even a small one, or more than one unconfirmed parent can still prevent a second Spend
-and its fast exit. Confirmation has no protocol time bound, and eviction does not prove an
-earlier transaction cannot return. `OPR-34` requires independent reconciliation before reissue.
-Wider discovery and selection remain open in the decision register. An unbounded mempool
-download and a generic wallet endpoint are excluded. `DUR-22` still owns the full node floor.
+when a positive read binds it to the complete confirmed scan's tip. While the parent is
+resident and still unconfirmed, even one additional mature confirmed vault deposit of 546 sat
+blocks the next Spend over its change and the fast exit that Spend would carry. The refusal
+applies to a mature deposit of any amount. Anyone who knows the vault address can cause it
+by funding a deposit that confirms before the parent. `OPR-43` says “Composition refusal
+precedes the user key, the PIN and ingress”, so this refusal reveals no PIN class and sends
+no new arm request. This particular block clears once the composer's checked view reflects
+the parent's confirmation. Confirmation has no protocol time bound, and eviction does not
+prove an earlier transaction cannot return.
+`OPR-34` requires independent reconciliation before reissue. More than one unconfirmed parent
+remains outside the supported shape.
+
+Wider discovery and bounded selection remain open for joint design with `F1`. An unbounded
+mempool download and a generic wallet endpoint are excluded. Even a wider composer cannot
+promise the same protected value each signing node counts under `DUR-22`, or promise a fast
+exit for every fragmented wallet. Some fragmented wallets have no selection that both fits
+`OPR-35` and delivers the required coverage. The decision register keeps the release freeze in place.
 `BtcPolicy.Exhibits.Feasibility.prior_spend_composer_refuses` describes the confirmed path;
 `BtcPolicy.Exhibits.Feasibility.deep_chain_infeasible` describes a state `WTC-24` itself leaves
 without a bounded request.
