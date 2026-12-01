@@ -1056,8 +1056,9 @@ role and prevout evidence and the applicable registry generation under `SPN-38`.
 For ordinary Hot, that evidence is the successful current direct prevout observation of the
 exact candidate inputs under `WTC-2` (“an unspent output INCLUDING this node's mempool, with a
 confirmed flag; batched”), bound to the ordinary release attempt and the applicable registry
-generation. A missing or failed required observation supplies no release evidence. An unconfirmed
-but live output can supply direct prevout evidence. That evidence does not establish the parent's
+generation. A missing or failed required observation supplies no release evidence. A null reply
+does not show an unspent output, while a positive reply for a live unconfirmed output can supply
+direct prevout evidence. That evidence does not establish the parent's
 membership in this node's authorized set, transitive ancestry, or the `WTC-24` ancestor count.
 This is separate from the confirmed script/value comparison at ingress (`SPN-25`) and the
 assembly walk (`SPN-39`).

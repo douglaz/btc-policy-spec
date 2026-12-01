@@ -318,13 +318,16 @@ before. They are pointers, not the requirement.
       backend I/O under a node lock. (`SPN-20`, `SPN-21`, `SPN-23`, `SPN-24`)
       For a pair over live unconfirmed change whose parent the node never accepted, repeat with
       an exact fresh-nonce `Accepted` replay and live holder decision. Neither the replay nor
-      opening exports a share. On an ordinary due pass with current direct prevout evidence and
-      all other release checks passing, the node journals and releases the Hot share. A missing
-      required observation supplies no new release authority. With an exact quorum held and the
-      child still unseen on the network, the node's assembly refuses on parent authorization.
+      opening exports a share. Fork the fixture before the first ordinary due pass, with no
+      row authorized and the release cursor unchanged. With live direct prevout evidence and
+      all other release checks passing, the node journals and releases the Hot share. In separate
+      branches for a null required prevout and a failed read, assert no journal row, queued share
+      or cursor advance. In the positive branch, with an exact quorum held and the child still
+      unseen on the network, the node's assembly refuses on parent authorization.
       The release is not undone. A duress twin inherits the mark, does not release this Hot
       share, and still requires the automatic Escape's own checks. Compare the request, replay
-      and holder observations before `T`. (`SEC-9`, `DUR-5`, `DUR-8`, `DUR-21`, `DUR-29`,
+      and holder observations before `T`. This release and assembly case requires separate
+      evidence from the existing replay cases. (`SEC-9`, `DUR-5`, `DUR-8`, `DUR-21`, `DUR-29`,
       `SPN-38`, `SPN-39`, `WTC-24`)
       *(reference: `duress-resubmission`,
       `preflight_concurrency::a_fetch_failure_does_not_override_an_already_accepted_replay`;
@@ -1152,7 +1155,8 @@ before. They are pointers, not the requirement.
       before any send can settle it from network observation. On collection of an exposed,
       unbroadcast booking, verify the reservation still waits for ledger release. Confirm that
       composition success does not imply confirmation and that an inconclusive watch does not
-      authorize reissue. (`SEC-9`, `DUR-29`, `SPN-39`, `WTC-24`, `POL-18`, `POL-19`, `OPR-51`)
+      authorize reissue. The multi-node release and assembly case requires separate evidence
+      from the composer checks. (`SEC-9`, `DUR-29`, `SPN-39`, `WTC-24`, `POL-18`, `POL-19`, `OPR-51`)
       Both size bounds refuse before allocation,
       an absent fee estimate yields a zero rate rather than an invented floor, and a destination for another
       network is refused before any chain read. (`WTC-28`, `CHN-18`, `CHN-19`, `CHN-20`,

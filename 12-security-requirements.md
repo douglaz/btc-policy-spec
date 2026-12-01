@@ -177,10 +177,11 @@ Ordinary Hot release uses its own current prevout evidence and release authority
 `SPN-39`, after share release can already have occurred. Refresh and claw-back use their
 applicable ordinary release checks (`DUR-29`) and applicable replacement treatment at
 assembly (`WTC-25`).
-An honest partial is usable authority. A recipient with the exact user signatures and `t`
-distinct valid node partials on every input can finalize the signed transaction, including
-when a releasing node would refuse to assemble it. With `t − 1` distinct valid node partials
-per input, one more valid partial from a different signer on each input completes the quorum.
+An honest partial is usable authority. A recipient with the exact user signatures and valid
+partials from `t` distinct node signers on every input of the exact transaction can assemble
+its Normal witness, including when a releasing node would refuse assembly. A set of `t − 1`
+compromised peers with their valid partials on every input can complete that quorum with one
+more valid partial from a different signer on each input.
 `BtcPolicy.Kernel.hot_release_provenance` carries only the local hot input-0 release portion:
 `DUR-8`'s formal scope says "is unarmed and has an earlier normal-PIN holder" decision,
 under its execution, accepted-only opening and release-effect membership premises. That scope
@@ -863,8 +864,8 @@ this set claims none of it.
 ## What a reviewer should attack first
 
 **SEC-53** In order of damage if wrong: SILENCE — diff every observable between the two PIN
-classes, hunting a length-preserving difference; the release gate — any path where a partial
-leaves before every fire-time check, or any second egress; determinism — different decisions
+classes, hunting a length-preserving difference; the release gate — any path where a new partial
+leaves before its role's release checks (`SEC-9`), or any second authority for egress; determinism — different decisions
 from the same applicable inputs, especially across manifest-pinned fields, or a progress claim
 that ignores the local inputs of `OVR-9`; Lockdown unconditionality — a failure that skips it, since delay is
 already known and unbounded; the ceremony — a way to seal a vault whose manifest, descriptor,
