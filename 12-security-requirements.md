@@ -169,9 +169,18 @@ identical to a normal one". Break it and the wrench attacker learns the duress P
 escalates. No theorem carries "Break it and the wrench attacker learns the duress PIN was used and
 escalates". This is the invariant most easily lost to an innocuous new field or endpoint.
 
-**SEC-9** **Signer/partial coupling and the release gate** (`DUR-8`). A partial is finalizable
-authority the moment `t − 1` compromised peers hold it, so every fire-time check runs before
-release and the gate is the sole egress.
+**SEC-9** **Signer/partial coupling and the release gate** (`DUR-8`). A new partial may leave
+only through the release gate, after its role's release checks and exact-row authorization
+(`DUR-29`). Automatic Escape release checks coverage and ancestry as ordered by `DUR-21`.
+Ordinary Hot release uses its own current prevout evidence and release authority under
+`DUR-8`, `SPN-38` and `DUR-29`. The `WTC-24` ancestry walk for Hot runs at assembly under
+`SPN-39`, after share release can already have occurred. Refresh and claw-back use their
+applicable ordinary release checks (`DUR-29`) and applicable replacement treatment at
+assembly (`WTC-25`).
+An honest partial is usable authority. A recipient with the exact user signatures and `t`
+distinct valid node partials on every input can finalize the signed transaction, including
+when a releasing node would refuse to assemble it. With `t − 1` distinct valid node partials
+per input, one more valid partial from a different signer on each input completes the quorum.
 `BtcPolicy.Kernel.hot_release_provenance` carries only the local hot input-0 release portion:
 `DUR-8`'s formal scope says "is unarmed and has an earlier normal-PIN holder" decision,
 under its execution, accepted-only opening and release-effect membership premises. That scope
@@ -184,11 +193,11 @@ commitment 5 over the same transaction. It proves `exposedQuorum wTwo c1' = true
 input 0; it proves no Bitcoin signature verification, assembly or gate breach. For a selected
 Escape's base rung, `BtcPolicy.PreRelease.release_origin` and `BtcPolicy.PreRelease.no_premature_exposure` prove that
 the checks `DUR-21` lists run before release, under `DUR-21`'s formal scope. No theorem
-carries the rest of "A partial is finalizable
-authority the moment `t − 1` compromised peers hold it"; no theorem carries the rest of
-"every fire-time check runs before
-release and the gate is the sole egress". Break it and a `t − 1` set combines a transaction the
-honest node refused. No theorem carries this.
+carries full Bitcoin finalizability of a quorum, all observable egress paths or production
+conformance of the role-specific release checks. `ADR-0010` keeps shares and finalization off
+the coordinator's interface. `DUR-29` says “A recipient with enough authority can use the
+earlier signature.” The ordinary Hot split between release and assembly is exercised in
+`CNF-29` and `CNF-93`.
 
 **SEC-10** The **scope of SILENCE** MUST be stated wherever it is claimed: silence against a
 coordinator that turns hostile at the wrench, across every observable a node emits (`DUR-1`:

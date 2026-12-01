@@ -562,8 +562,10 @@ structure Observation where
   backend : Sweep.Backend
   variantAt : Nat → Nat → Option Variant
   singletonRole : Nat → Option Role := fun _ => none
-  /-- A candidate's successful ordinary prevout preflight and applicable registry generation,
-  acquired apart from Sweep. A missing or failed ordinary read supplies no observation. -/
+  /-- `DUR-29`'s ordinary release observation, supplied independently of Sweep. The tuple carries
+  the tip, mempool sequence and applicable registry generation for the candidate's successful
+  ordinary prevout preflight. A missing or failed required read supplies no observation. This
+  field abstracts the direct evidence; it does not establish `WTC-24` ancestry or acceptance. -/
   ordinaryView : Nat → Option (Chain.Anchor × Nat × Nat) := fun _ => none
   paths : Nat → List (List Tx)
 
@@ -714,6 +716,17 @@ def rowAllowed (rule : AccountingRule) (o : Observation) (h : History) (permit :
       (h.material.find? (·.id == p.commitment)).any fun f =>
         (authorize currentClawback currentCohort (o.attempt h f) permit o.stamp p pct true).isSome
     else permit.rows.contains p
+
+/-- The ordinary Hot row check in `SEC-9` matches the reserved row and supplied ordinary
+observation. It does not consume the automatic Escape's evidence or an assembly verdict.
+The candidate's due and release authority checks are in `candidateProposal`. -/
+@[req "SEC-9"]
+theorem hot_row_checks (rule : AccountingRule) (o : Observation) (h : History) (permit : Permit)
+    (pct : Nat) (p : Partial) (hot : p.role = .hot) :
+    rowAllowed rule o h permit pct p =
+      (p.bound && h.reserved.contains p && permit.ordinary.any (fun ordinary =>
+        o.ordinaryView p.commitment == some ordinary.view && ordinary.rows.contains p)) := by
+  simp [rowAllowed, hot]
 
 def queueDeadline (n : Kernel.Node) (c : Kernel.Cand) : Wall :=
   c.windowClose.getD (match c.hot, c.fireAt with

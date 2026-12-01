@@ -252,7 +252,8 @@ def exactOk (cfg : Cfg) (A : List Nat) (n : Node) (b : Backend) (c : Cand) : Boo
 
 /-- `SPN-39`'s assembly of one candidate at instant `b`, authorized set `A`, registered claw-backs `C`, registry
 `n` and possession `R`, in its order: `t` distinct signers on every input, the Escape's exact re-evaluation,
-the package's ancestry, and the backend's acceptance. -/
+the package's ancestry, and the backend's acceptance. This is the node's own assembly check;
+ordinary Hot release does not use it (`SEC-9`). -/
 @[req "SPN-39"]
 def checkAt (cfg : Cfg) (A C : List Nat) (n : Node) (R : List Authority.Sig) (b : Backend) (c : Cand) : Bool :=
   Sweep.possessed cfg.pre.sweep n.t R c && exactOk cfg A n b c &&

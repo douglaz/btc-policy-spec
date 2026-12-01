@@ -109,6 +109,12 @@ outside the `OPR-39` Spend case. That case must “prove authorization from the 
 ancestry — never merely from a script paying the vault”. Its one-parent bound governs
 composer construction. `DUR-22` still owns the independent node floor.
 
+The composer's parent proof and a node's accepted set have separate purposes. `SEC-9`
+says “The `WTC-24` ancestry walk for Hot runs at assembly under `SPN-39`, after share
+release can already have occurred.” Current direct prevout evidence permits the node to
+reach its ordinary release gate without proving local parent acceptance. A valid quorum
+can still finalize the exact authorized transaction independently of that node.
+
 | State | Discovery and current construction | Conditional existence |
 | --- | --- | --- |
 | A prior Spend remains resident. | Only a sole mature confirmed root with a verified parent and a positive same-tip unspent leaf qualifies. An additional mature coin still refuses the whole shape. | `prior_spend_composer_refuses` and `confirmed_only_undercovers` cover the separate confirmed path. |

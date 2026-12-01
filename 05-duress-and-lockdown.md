@@ -1053,6 +1053,14 @@ fails its applicable eligibility or history checks it MUST queue nothing and kee
 Use the automatic Escape's coverage, window, per-entry and retirement gates only for that role.
 Ordinary Hot, refresh and claw-back release uses its own applicable preflight, including current
 role and prevout evidence and the applicable registry generation under `SPN-38`.
+For ordinary Hot, that evidence is the successful current direct prevout observation of the
+exact candidate inputs under `WTC-2` (“an unspent output INCLUDING this node's mempool, with a
+confirmed flag; batched”), bound to the ordinary release attempt and the applicable registry
+generation. A missing or failed required observation supplies no release evidence. An unconfirmed
+but live output can supply direct prevout evidence. That evidence does not establish the parent's
+membership in this node's authorized set, transitive ancestry, or the `WTC-24` ancestor count.
+This is separate from the confirmed script/value comparison at ingress (`SPN-25`) and the
+assembly walk (`SPN-39`).
 An automatic Sweep snapshot fault alone cannot withhold those rows. A claw-back also uses the
 applicable commit checks of `DUR-36`. Record authorized authority before queueing even if
 transport never succeeds.

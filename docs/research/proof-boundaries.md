@@ -1433,6 +1433,17 @@ node's possession, the Escape's coverage at the assembly's own pass and its fee 
 target is the first resident other than itself that spends one of its inputs and is a claw-back the node registered,
 now or earlier in its history (`Assembly.clawTxs`); a Hot spend and a base Escape replace nothing.
 
+**Release and assembly are separate.** `SEC-9` says “A new partial may leave only through the
+release gate, after its role's release checks and exact-row authorization”. For an ordinary
+Hot share `RetainedRelease.hot_row_checks` characterizes the row check: it matches
+`RetainedRelease.Observation.ordinaryView` and the exact reserved row. The ordinary observation
+is an input, not a proof of transaction ancestry or backend coherence. `Assembly.checkAt_spend`
+tests ancestry and backend acceptance at local assembly, not at ordinary release. The kernel's
+`Kernel.hot_release_provenance` proves local Hot opening provenance at input 0 under its
+stated execution and accepted-only premises. `PreRelease.release_origin` includes the
+Escape-role verdict at the admitted base release. These claims neither run the ordinary
+preflight nor model a recipient's independent Bitcoin submission.
+
 | Claim | Declaration | Premises and domain |
 | --- | --- | --- |
 | What an admitted assembly checked | `Assembly.checkAt_iff`, `Package.admitted_only_when` | Every authorized set, claw-back list, registry, possession, instant and candidate: the quorum on every input, the Escape's coverage and exact fee, an admitted ancestry verdict, and one tolerated entry from the backend. With `Package.admitted_only_when`, every input shown or the replaced resident's own, every unconfirmed ancestor authorized and at most `Package.ancestorLimit` |

@@ -316,6 +316,16 @@ before. They are pointers, not the requirement.
       `Accepted`; a retry whose fetch consumes the expiry or delivery margin instead takes the
       post-preflight clock refusal and stages. Neither case skips the PIN/arm hook or performs
       backend I/O under a node lock. (`SPN-20`, `SPN-21`, `SPN-23`, `SPN-24`)
+      For a pair over live unconfirmed change whose parent the node never accepted, repeat with
+      an exact fresh-nonce `Accepted` replay and live holder decision. Neither the replay nor
+      opening exports a share. On an ordinary due pass with current direct prevout evidence and
+      all other release checks passing, the node journals and releases the Hot share. A missing
+      required observation supplies no new release authority. With an exact quorum held and the
+      child still unseen on the network, the node's assembly refuses on parent authorization.
+      The release is not undone. A duress twin inherits the mark, does not release this Hot
+      share, and still requires the automatic Escape's own checks. Compare the request, replay
+      and holder observations before `T`. (`SEC-9`, `DUR-5`, `DUR-8`, `DUR-21`, `DUR-29`,
+      `SPN-38`, `SPN-39`, `WTC-24`)
       *(reference: `duress-resubmission`,
       `preflight_concurrency::a_fetch_failure_does_not_override_an_already_accepted_replay`;
       the elapsed-clock case requires separate evidence)*
@@ -1134,6 +1144,15 @@ before. They are pointers, not the requirement.
       mismatched leaf is inconsistent backend evidence and must refuse as such. Check the distinct operator
       reasons and absence of a retry on a refused shape. Verify the confirmed, claw-back and
       Refresh paths do not call the lookup.
+      For the accepted one-parent shape, keep the correctly proved 900,000-sat leaf live on a
+      node that did not accept the parent and on a node that did. In a normal-PIN run with an
+      opened, due candidate and current prevout evidence, assert release on both nodes. With an
+      exact quorum, observe assembly refusal on the first node and admission to the backend
+      package test on the second. Hold shared chain evidence stable and check the first refusal
+      before any send can settle it from network observation. On collection of an exposed,
+      unbroadcast booking, verify the reservation still waits for ledger release. Confirm that
+      composition success does not imply confirmation and that an inconclusive watch does not
+      authorize reissue. (`SEC-9`, `DUR-29`, `SPN-39`, `WTC-24`, `POL-18`, `POL-19`, `OPR-51`)
       Both size bounds refuse before allocation,
       an absent fee estimate yields a zero rate rather than an invented floor, and a destination for another
       network is refused before any chain read. (`WTC-28`, `CHN-18`, `CHN-19`, `CHN-20`,

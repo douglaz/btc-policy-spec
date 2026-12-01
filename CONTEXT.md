@@ -258,6 +258,8 @@ everything node-local — candidate pruning, settlement, the reservation's refun
 (`POL-18`, `POL-19`) — and two commitments over one transaction share it, because `CHN-24` binds an expiry
 the sighash does not. The `exposed` bit a reservation carries (`POL-18`, `SPN-33`) is its
 per-candidate projection, not the thing itself.
+A node's refusal to assemble an ordinary Hot candidate does not retract Exposed authority
+from its earlier release (`SEC-9`, `DUR-29`).
 _Avoid_: exposure (bare — say exposed authority, or the node's exposed bit, and say which),
 leaked signature, compromised partial
 

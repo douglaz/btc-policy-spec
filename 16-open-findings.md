@@ -66,6 +66,14 @@ download and a generic wallet endpoint are excluded. `DUR-22` still owns the ful
 `BtcPolicy.Exhibits.Feasibility.deep_chain_infeasible` describes a state `WTC-24` itself leaves
 without a bounded request.
 
+Ordinary Hot release and node assembly have separate checks (`SEC-9`). A node may release a
+share for a live change output whose parent it never accepted locally, then refuse its own
+assembly. A holder of a full quorum can complete the exact user-signed transaction even then.
+The backend applies its own policy, and does not enforce the wallet's 24-ancestor bound on the
+wallet's behalf. A child that stays pending can block Refresh. If exposed, its booking is not
+refunded at collection and awaits ledger release (`SPN-42`, `SPN-45`, `POL-18`, `POL-19`).
+The automatic Escape floor and the pre-`T` concealment rules still apply.
+
 **F3. OPEN — a forward freshness high-water can blackhole a peer for unbounded real time.**
 (`btc-policy-r1g`.) The channel ingress guard advances its high-water to `max(high_water,
 raw_now)` and never lowers it (`NCH-13`, `NCH-38`). A receiver clock that jumps forward past the

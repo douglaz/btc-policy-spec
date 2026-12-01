@@ -328,8 +328,10 @@ replacing an earlier key or the commitment's first `Accepted`. What a retained k
 **SPN-25** For every input whose prevout the backend reports as **confirmed**, the node MUST
 require the PSBT's `witness_utxo` script and value to equal the chain's; a difference is
 `PSBT_INCONSISTENT` / `prevout_ground_truth`. A prevout the backend reports absent or
-unconfirmed is tolerated here — it is the vault-authorized-unconfirmed case, and its
-admissibility is decided at fire time (`DUR-22`). The fault-list rule is `API-25`'s
+unconfirmed is tolerated here. For ordinary Hot release, `DUR-29` requires “current role and
+prevout evidence and the applicable registry generation”; `SPN-39` requires “Assemble the
+package (`WTC-24`) and test it for mempool acceptance” for the node's own finalization.
+The fault-list rule is `API-25`'s
 "Confirmed prevout script/value mismatches" row; absent and unconfirmed prevouts do not enter it.
 For automatic Escape authorization, `DUR-22` requires "Every target input MUST have an
 independently grounded value equal to its signed claim, including an unconfirmed input."

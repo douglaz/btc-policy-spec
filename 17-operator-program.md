@@ -483,6 +483,13 @@ not use this exception.
    admission, release, assembly or confirmation. A different later view or retained floor can
    leave the Escape inadmissible. In that case `DUR-7` still governs Lockdown and Recovery.
 
+The composer proves parent authority from the full Normal witness. That proof does not populate
+any node's accepted set (`WTC-18`). A node with current evidence of the live leaf can pass its
+ordinary release checks (`DUR-29`) yet refuse assembly because it never accepted the parent
+locally (`WTC-24`). A holder of a full quorum can still complete the exact user-signed transaction
+(`SEC-9`). The 24-ancestor assembly bound is the wallet's own rule. Backend policy does not
+enforce that wallet rule on behalf of another recipient.
+
 Before signature, PIN or ingress, refuse unsupported unconfirmed shapes with exit `1`. For an
 additional mature confirmed coin and a null root read, report `inventory unavailable for
 unconfirmed composition with additional mature coins`. For an observed spender without exactly
@@ -643,7 +650,10 @@ on any of them is a defect, because a later poll can still return the exact matc
 the deadline exactly one final attempt is made; only an exact match succeeds; a final null,
 mismatch or error is inconclusive and exits `1`. A null or a final error does not prove no
 broadcast. No generic lookup, no new backend method and no direct broadcast may be added to
-the watch. Once delivery is possible, a failure to write any endpoint fact, warning or report is latched,
+the watch. An ordinary Hot share can have left a node even if it could not assemble the child
+locally (`SEC-9`). An exposed Hot reservation is not refunded at collection (`POL-18`). The
+watch supplies neither a statement about released shares nor a reason to reissue on an inconclusive
+result. Once delivery is possible, a failure to write any endpoint fact, warning or report is latched,
 MUST NOT skip the final poll, and makes the exit `1` even if the backend later observes the
 change. A hot TTL normally outlives the Hold plus combine slack — 24 hours by default — and
 the watch is a foreground session the Operator keeps alive: there is no daemon, no signal
