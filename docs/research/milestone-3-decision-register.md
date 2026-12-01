@@ -168,6 +168,40 @@ caller permissions and the node verdicts stay as specified. This closes the smal
 unconfirmed-change decisions. Wider search and bounded coin selection come next as a
 joint design (`bps-xmq1.9`, comment 379).
 
+**Joint discovery and bounded-selection design — supported states and proof scope.**
+
+Three exact rules tied at one vote each. After one consensus round, the optional-change
+variant with a wider named sweep drew two of three votes. The required-change variant
+with the existing named sweep drew one. The current limits, several independent
+pending parents and chains drew none. A subsequent check verified a P1 in omitting
+change. On 2026-12-01 the owner made all three decisions directly. They reopen the
+strict view in ADR-0012 and `bps-xmq1.9` comment 374 and the named sweep in ADR-0022
+decision 3 and comment 378.
+
+1. Support one pending parent consuming one or more mature confirmed roots and
+   leaving exactly one vault output. Its change can be used beside other mature confirmed
+   coins, with bounded selection. Read the other coins individually at the scan tip.
+   Separate same-tip reads do not establish that the coins were live together. Disclose
+   that several independent pending parents and change of unconfirmed change are unsupported.
+2. Require the change in the Spend, paired Escape and every rung, with the same exact
+   input set. In the verified case, a 100,000-sat root funds a parent leaving 40,000 sat
+   of change, then a 1,000,000-sat deposit confirms. An Escape over the deposit alone
+   delivers 997,850 sat and passes the composer's 988,000-sat floor. A node still
+   counting the earlier Escape requires 1,083,000 sat and withholds its share. The required
+   input means the signed pair fails if the parent leaves the mempool, even when the confirmed
+   coins would suffice. The operator reconciles independently and composes again when eligible.
+3. Use the same one-parent proof for a claw-back that names one unconfirmed change
+   output, including a parent spending several roots or other mature confirmed coins
+   in the scan. The named output is its only input. A node can assemble only if it
+   accepted the parent itself. The `--all` and named-confirmed modes remain as specified.
+   The confirmed-now bump still waits for parent confirmation.
+
+These decisions belong to the joint design opened by comment 376. `OPR-33`, `OPR-34`,
+`OPR-39`, `OPR-68`, ADR-0012 and ADR-0022 decision 3 stay as landed until the joint
+design is complete. Dated amendment notes will accompany the affected text then.
+The remaining decisions, in order, are the selection rule and its coverage rule,
+discovery and transaction budgets, refusal reasons and retry, then watch and parent-loss handling.
+
 **Retained-Escape floor — owner chose the direction and authorized drafting.**
 The preexisting availability defect is recorded on `bps-2egj`. The owner answered
 “E, with the value of 10” on 2026-11-25 and gave the remaining answers on 2026-11-29.
