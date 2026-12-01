@@ -248,18 +248,32 @@ def composeSpend (lim : Limits) (txid : Nat) (s : Vault) (p : Pass) :
 
 /-! ## Claw-back -/
 
+/-- The validated `OPR-54` input list and the fee recovered from the original display.
+Record decoding and unambiguous wallet and transaction matching are supplied by the caller. -/
+structure BumpRecord where
+  inputs : List Outpoint
+  fee : Nat
+  deriving DecidableEq, Repr
+
+inductive ClawReplacement where
+  | recordOnly | confirmedNow
+
+def currentClawReplacement : ClawReplacement := .confirmedNow
+
 /-- `OPR-67`'s confirmed composition modes. The named unconfirmed proof is in `ComposerView`.
-The replacement input vector is supplied under `OPR-69`'s existing confirmed-at-composition scope. -/
+The replacement reads this pass's opening pool and the supplied closing pool. The new absolute
+fee is supplied only when an explicit rate was given. -/
 inductive Selection
   | outpoints (T : List Outpoint)
   | all
-  | replace (recorded : List Outpoint)
+  | replace (recorded : Option BumpRecord) (fee : Option Nat) (closing : Package.MempoolRead)
   deriving DecidableEq, Repr
 
 /-- `OPR-68`'s refusals that this module reads. -/
 inductive ClawRefusal
   | inventory (e : Refusal)
   | emptyTarget | duplicate | immatureTarget | notInventory
+  | replacementRecord | replacementFee | replacementLive
   deriving DecidableEq, Repr
 
 /-- A composed claw-back: its inputs, exactly `T`, and for `--all` the count of immature coinbases it
@@ -284,11 +298,30 @@ def acceptNamed (s : Vault) (p : Pass) (T : List Outpoint) : Except Refusal Acce
     | .whole => fun _ => true
     | .named => T.contains)
 
+/-- A target is hidden in both mempool-inclusive views. The spender's identity plays no
+part in this test. -/
+@[req "OPR-69"]
+def replacementReadsNull (s : Vault) (closing : Package.MempoolRead) (T : List Outpoint) : Bool :=
+  T.all fun o => Sweep.spentInMempool s.b o && Sweep.spentInMempool { s.b with mempool := closing } o
+
 /-- `OPR-68` over the confirmed scan: the named set must be live, non-empty, unique and mature.
-`--all` checks every coin for liveness. `--replace` uses the supplied recorded outpoints (`OPR-69`). -/
+`--all` checks every coin for liveness. `--replace` checks the full chain evidence, maturity
+and null target reads under `OPR-69`. Tip movement and malformed replies are projected in
+`ComposerView`. Other fee constraints, transaction assembly and node acceptance are outside. -/
 @[req "OPR-68"]
-def composeClaw (s : Vault) (p : Pass) : Selection → Except ClawRefusal Claw
-  | .replace recorded => .ok { inputs := recorded, leftOutCount := none }
+def composeClaw (s : Vault) (p : Pass) (selection : Selection)
+    (replacement : ClawReplacement := currentClawReplacement) : Except ClawRefusal Claw :=
+  match selection with
+  | .replace none _ _ => .error .replacementRecord
+  | .replace _ none _ => .error .replacementFee
+  | .replace (some recorded) (some fee) closing => do
+    if fee ≤ recorded.fee then throw .replacementFee
+    match replacement with
+    | .recordOnly => return { inputs := recorded.inputs, leftOutCount := none }
+    | .confirmedNow =>
+      let claw ← target (accept s p (fun _ => false)) recorded.inputs false
+      if replacementReadsNull s closing recorded.inputs then return claw
+      else throw .replacementLive
   | .outpoints T => target (acceptNamed s p T) T false
   | .all => match accept s p with
     | .error e => .error (.inventory e)
@@ -833,12 +866,26 @@ theorem claw_all {s : Vault} {p : Pass} {acc : Accepted} (hacc : accept s p = .o
       if_neg (by rw [hall]; simp), if_neg he]
     simp
 
-/-- Property 12, the existing replacement contract: with its recorded outpoints supplied,
-`--replace` reads neither the instant nor the scan (`OPR-69`). This does not construct a
-record or extend the contract to claw-backs composed over unconfirmed change. -/
-@[req "OPR-68"]
-theorem claw_replace_reads_no_scan (s s' : Vault) (p p' : Pass) (recorded : List Outpoint) :
-    composeClaw s p (.replace recorded) = composeClaw s' p' (.replace recorded) := rfl
+/-- An increase in fee cannot bypass an invalid confirmed scan for the replacement. -/
+@[req "OPR-69"]
+theorem claw_replace_refuses_bad_scan {s : Vault} {p : Pass} {recorded : BumpRecord}
+    {fee : Nat} {closing : Package.MempoolRead} {e : Refusal}
+    (raised : recorded.fee < fee) (bad : accept s p (fun _ => false) = .error e) :
+    composeClaw s p (.replace (some recorded) (some fee) closing) .confirmedNow =
+      .error (.inventory e) := by
+  simp [composeClaw, composeClaw.target, bad, Nat.not_le.mpr raised]
+  rfl
+
+/-- After the scan and named-input checks, both null observations are required. -/
+@[req "OPR-69"]
+theorem claw_replace_needs_two_nulls {s : Vault} {p : Pass} {recorded : BumpRecord}
+    {fee : Nat} {closing : Package.MempoolRead} {claw : Claw}
+    (raised : recorded.fee < fee)
+    (checked : composeClaw.target (accept s p (fun _ => false)) recorded.inputs false = .ok claw) :
+    composeClaw s p (.replace (some recorded) (some fee) closing) .confirmedNow =
+      if replacementReadsNull s closing recorded.inputs then .ok claw else .error .replacementLive := by
+  by_cases h : replacementReadsNull s closing recorded.inputs = true <;>
+    simp [composeClaw, checked, h, Nat.not_le.mpr raised] <;> rfl
 
 /-! ## Refresh, inverted -/
 

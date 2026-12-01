@@ -135,8 +135,10 @@ The strict view uses `OPR-32`'s targeted `gettxspendingprevout` as its tenth met
 bracket gives no inventory to a retry. The closed method list still excludes a generic
 wallet or full mempool download. The watch keeps one output, whose null is inconclusive
 (`OPR-51`). The same strict proof can supply a named claw-back leaf (`OPR-68`). The
-composer records, including any fee bump for that leaf, remain open before joint work
-on wider discovery and selection. The exhibits in
+authorization record retains ordered outpoints for Spend and claw-back (`OPR-54`).
+The fee bump needs the leaf to have confirmed, a new complete scan and null reads
+of the exact recorded inputs (`OPR-69`). Wider discovery and bounded selection are the
+next joint design. The exhibits in
 `BtcPolicy.Exhibits.ComposerView` check the accepted observation, refusal boundaries and
 shared retry limit. They do not prove backend atomicity or a later node verdict.
 

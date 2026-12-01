@@ -84,8 +84,13 @@ not authorize reissue (`OPR-51`).
 `OPR-68` permits a claw-back to use one named unconfirmed change output under the same
 strict proof. A second mature confirmed coin blocks that path. Losing the parent can
 make the leaf unavailable, and assembly needs a node that accepted the parent. A
-claw-back cannot replace a resident Hot spend. The existing fee bump is not extended to
-a claw-back composed from an unconfirmed leaf; the composer records decision is open.
+claw-back cannot replace a resident Hot spend. A fee bump over the named leaf must wait
+until its parent confirms. Every bump needs a fresh full confirmed scan and null opening
+and closing reads of its recorded inputs (`OPR-69`). Null cannot identify the resident
+spender, and a fee based on the recorded sweep can still fail the backend's replacement
+test. The private ordered input list in the authorization record helps identify coins
+for reconciliation. It confers no signing authority and cannot defend against a hostile
+host or authorize reissue from a null watch (`OPR-54`, `OPR-51`).
 
 Wider discovery and bounded selection remain open for joint design with `F1`. An unbounded
 mempool download and a generic wallet endpoint are excluded. Even a wider composer cannot

@@ -130,6 +130,27 @@ inductive Bracket where
   | confirmed (coins : List Coin)
   | unconfirmed (read : Observations)
 
+inductive ReplacementRead where
+  | null | malformed | positive (tip : Nat)
+
+inductive ReplacementRetry where
+  | changedTip | terminalPositive
+
+def currentReplacementRetry : ReplacementRetry := .changedTip
+
+/-- The target reads in call order. The caller supplies the result of the remaining
+independent evidence and closing tip checks once every applicable read is null. -/
+@[req "OPR-69"]
+def replacementBracket (rule : ReplacementRetry) (scanTip : Nat) (finish : Bracket) :
+    List ReplacementRead → Bracket
+  | [] => finish
+  | .null :: rest => replacementBracket rule scanTip finish rest
+  | .malformed :: _ => .refused
+  | .positive tip :: _ =>
+    match rule with
+    | .changedTip => if tip = scanTip then .refused else .chainMoved
+    | .terminalPositive => .refused
+
 inductive Inventory where
   | confirmed (coins : List Coin)
   | unconfirmed (change : Change)

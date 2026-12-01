@@ -107,6 +107,14 @@ CONTROLS = {
         "ComposerView", "currentClawLeaf", "ClawLeafProof", "namedLeaf", "anyLeaf",
         ("clawback_requires_the_exact_named_leaf",),
     ),
+    "composer-claw-replacement": (
+        "Coinbase", "currentClawReplacement", "ClawReplacement", "confirmedNow", "recordOnly",
+        ("replacement_needs_confirmed_scan_and_null_reads",),
+    ),
+    "composer-replacement-retry": (
+        "ComposerView", "currentReplacementRetry", "ReplacementRetry", "changedTip", "terminalPositive",
+        ("replacement_positive_reads_obey_shared_retry",),
+    ),
 }
 EXHIBIT = "BtcPolicy/Exhibits/EscapeAccounting.lean"
 DECLARATION = re.compile(
@@ -189,6 +197,8 @@ def main():
         run_control(root, "composer-retry-null")
         run_control(root, "composer-claw-liveness")
         run_control(root, "composer-claw-leaf")
+        run_control(root, "composer-claw-replacement")
+        run_control(root, "composer-replacement-retry")
 
 
 if __name__ == "__main__":

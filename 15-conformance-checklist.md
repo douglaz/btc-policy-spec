@@ -1342,8 +1342,10 @@ before. They are pointers, not the requirement.
       the named set, it pays one output to the escape descriptor, no vault change, every
       `nSequence` at `0xfffffffd`; it reads no PIN and opens no credential before the user key
       is dropped; it is watched on its output 0 and reaches exit `0` when it appears; run again
-      with `--replace` while the first is resident it composes over the recorded outpoints at a
-      strictly higher fee and the nodes accept it as a replacement, and with `--outpoint` and
+      with `--replace` while the first is resident and its inputs are confirmed and mature.
+      Verify the recorded input order, fresh scan, opening and closing nulls and
+      full previous transactions at the signer. A higher fee that passes the existing node and
+      backend checks replaces the first sweep. With `--outpoint` and
       `--all` together it exits `2`; help text states that the sweep is pin-less, the bump path
       and the coercion ordering; `rotate` orders its steps by trigger.
       (`OPR-66`, `OPR-67`, `OPR-68`, `OPR-69`, `OPR-76`)
@@ -1374,8 +1376,20 @@ before. They are pointers, not the requirement.
       invalid parent proof, null leaf, same-tip wrong value or script, and positive leaf
       evidence at a different tip. Assert terminal refusal where specified and a wholly
       fresh bracket for tip movement, including acceptance when it proves the exact named
-      coin has since confirmed. A named-leaf claw-back gains no fee-bump path from this
-      rule. Exercise the existing bump over confirmed-at-composition inputs separately.
+      coin has since confirmed.
+
+      Make the first claw-back over the unconfirmed 900,000-sat leaf resident at a
+      2,150-sat fee. Reopen the program and attempt `--replace` from its authorization record.
+      The scan before parent confirmation must refuse the bump before signing. Confirm the
+      parent while the sweep stays resident and add an unrelated mature 546-sat deposit.
+      Require a fresh scan and independently ground both coins. Read mempool liveness only
+      for the recorded leaf and observe null twice. Send a 10,750-sat bump with the full
+      verified parent at authorization and no parent on the wire. Assert no targeted lookup.
+      Exercise a replacement over multiple recorded confirmed coins and compare input order.
+      Refuse a missing, ambiguous, malformed or older record with no ordered input list.
+      Refuse an absent explicit rate, an unchanged absolute fee and a fee above the cap.
+      Compare the same two local nulls when a different resident hides the input and the
+      backend refuses the bump. No local spender identity follows from those reads.
       (`CHN-22`, `OPR-32`, `OPR-35`, `OPR-39`, `OPR-68`, `OPR-69`, `OPR-82`, `POL-12`)
 
       Exercise refresh batch outcomes under `OPR-65`: "Batch k+1 MUST be sent only after batch
@@ -1429,7 +1443,13 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-123** `status` reports an unreachable node rather than dropping it and does not
       hang; `pending` shows per-node divergence; both diff against the authorization record,
       which every authorizing command writes before its first request byte; help states that a
-      pending id is insufficient to identify coins. (`OPR-52`, `OPR-53`, `OPR-54`, `OPR-55`)
+      pending id is insufficient to identify coins. Verify that Spend and claw-back write
+      the versioned list in the exact approved input order, with 36 raw bytes per input
+      plus framing. Refresh does not add the field. Restart and use the local list to
+      distinguish two equal-value outputs without exposing the field in diagnostics.
+      Verify the field carries only the outpoints and an inconclusive watch stays inconclusive.
+      The watch makes no second read and does not authorize a reissue from the record.
+      (`OPR-45`, `OPR-51`, `OPR-52`, `OPR-53`, `OPR-54`, `OPR-55`)
 - [ ] **CNF-124** `receive` renders the one address Bitcoin Core's `deriveaddresses` derives
       for the sealed definite descriptor on the sealed network, with the coordinator absent,
       holds no index state, discloses that every deposit reuses that address, and retires it
@@ -1542,7 +1562,14 @@ before. They are pointers, not the requirement.
       every named read passes. Refuse before signing. For a named leaf, interleave chain
       tip changes with positive moved-tip leaf reads and exhaust the shared third bracket.
       A null at the named leaf never triggers a fourth scan or a diagnostic tip read.
-      (`OPR-68`)
+      For `--replace`, inject bad block-qualified evidence for an unrecorded scanned coin
+      with both reads of the target null. Refuse the whole attempt. At opening and closing,
+      a well-formed positive target read at a different tip discards the bracket. Interleave
+      that trigger with chain-read movement and exhaust the same three-bracket allowance.
+      Assert no diagnostic or closing read after the refusal or invalidation and no reuse
+      of the discarded evidence. A same-tip positive or malformed reply is terminal before
+      signing. Nulls pass only the target-read check and supply no retry evidence.
+      (`OPR-68`, `OPR-69`)
 
       Check `OPR-82`'s "At `h = 0`, use the confirming genesis block itself" without a negative
       predecessor-height lookup. Reorg between the scan, parent/header reads and closing tip

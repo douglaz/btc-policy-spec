@@ -130,4 +130,16 @@ theorem clawback_retry_keeps_the_exact_target :
     composeClawLeaf currentRetry [leaf.outpoint]
       [.unconfirmed {view with leaf := none}, .confirmed [leaf]] = .refuse := by decide
 
+@[req "OPR-69"]
+theorem replacement_positive_reads_obey_shared_retry :
+    let finish := Bracket.confirmed [leaf]
+    let moved := replacementBracket currentReplacementRetry 7 finish [.null, .positive 8]
+    let terminal := replacementBracket currentReplacementRetry 7 finish [.positive 7, .positive 8]
+    let malformed := replacementBracket currentReplacementRetry 7 finish [.malformed, .positive 8]
+    let clear := replacementBracket currentReplacementRetry 8 finish [.null, .null]
+    compose currentRetry [.chainMoved, moved, clear] = .accept (.confirmed [leaf]) ∧
+    compose currentRetry [.chainMoved, moved, moved, clear] = .exhausted ∧
+    compose currentRetry [terminal, clear] = .refuse ∧
+    compose currentRetry [malformed, clear] = .refuse := by decide
+
 end BtcPolicy.Exhibits.ComposerView

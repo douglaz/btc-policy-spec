@@ -241,8 +241,7 @@ def clawVault : Vault := at_ 200 [(1, 60000), (2, 40000), (3, 5000)]
 def clawPass : Pass := pass [(1, ordinaryAt 10 60000), (2, ordinaryAt 20 40000), (3, coinbaseAt 150 5000)]
 
 /-- **A known-outpoint claw-back over other valid coins composes.** The immature coin 3 outside `T` does
-not refuse it; naming coin 3 refuses; `--all` names `U` and reports one coin left out; `--replace`
-composes over its recorded outpoints without the scan. -/
+not refuse it; naming coin 3 refuses; `--all` names `U` and reports one coin left out. -/
 @[req "OPR-68"]
 theorem clawback_outside_target :
     (composeClaw clawVault clawPass (.outpoints [1, 2])).toOption =
@@ -250,8 +249,7 @@ theorem clawback_outside_target :
       err (composeClaw clawVault clawPass (.outpoints [3])) = some .immatureTarget ∧
       err (composeClaw clawVault clawPass (.outpoints [2, 3])) = some .immatureTarget ∧
       err (composeClaw clawVault clawPass (.outpoints [4])) = some .notInventory ∧
-      (composeClaw clawVault clawPass .all).toOption = some { inputs := [1, 2], leftOutCount := some 1 } ∧
-      (composeClaw clawVault clawPass (.replace [3])).toOption = some { inputs := [3], leftOutCount := none } := by
+      (composeClaw clawVault clawPass .all).toOption = some { inputs := [1, 2], leftOutCount := some 1 } := by
   decide +kernel
 
 /-- A different confirmed coin can be swept while a resident transaction spends the root.
@@ -264,6 +262,40 @@ theorem named_clawback_ignores_unnamed_spend :
       err (composeClaw wallet clawPass (.outpoints [1, 2])) = some (.inventory .mempoolSpent) ∧
       err (composeClaw wallet clawPass .all) = some (.inventory .mempoolSpent) := by
   decide +kernel
+
+private def filledBump : BumpRecord := ⟨[2], 2150⟩
+private def leafSpent : Package.MempoolRead := [(9, [2])]
+private def confirmedLeaf : Vault :=
+  let s := at_ 200 [(2, 900000), (3, 546)]
+  { s with b := { s.b with mempool := leafSpent } }
+private def confirmedLeafPass : Pass := pass [(2, ordinaryAt 195 900000), (3, ordinaryAt 200 546)]
+
+/-- The same record is ineligible before the leaf is confirmed. After confirmation,
+both reads must hide it, and the chain evidence must include the unnamed deposit. -/
+@[req "OPR-69"]
+theorem replacement_needs_confirmed_scan_and_null_reads :
+    let before := at_ 194 [(1, 1000000)]
+    let request := Selection.replace (some filledBump) (some 10750) leafSpent
+    (composeClaw confirmedLeaf confirmedLeafPass request).toOption =
+      some { inputs := [2], leftOutCount := none } ∧
+    err (composeClaw before (pass [(1, ordinaryAt 10 1000000)]) request) = some .notInventory ∧
+    err (composeClaw confirmedLeaf (pass [(2, ordinaryAt 195 900000)]) request) =
+      some (.inventory .evidence) ∧
+    err (composeClaw confirmedLeaf confirmedLeafPass (.replace (some filledBump) (some 10750) [])) =
+      some .replacementLive ∧
+    err (composeClaw { confirmedLeaf with b := { confirmedLeaf.b with mempool := [] } }
+        confirmedLeafPass request) = some .replacementLive ∧
+    err (composeClaw clawVault clawPass (.replace (some ⟨[3], 2150⟩) (some 10750) [])) =
+      some .immatureTarget := by decide +kernel
+
+@[req "OPR-69"]
+theorem replacement_refuses_missing_record_and_fee :
+    err (composeClaw confirmedLeaf confirmedLeafPass (.replace none (some 10750) leafSpent)) =
+      some .replacementRecord ∧
+    err (composeClaw confirmedLeaf confirmedLeafPass (.replace (some filledBump) none leafSpent)) =
+      some .replacementFee ∧
+    err (composeClaw confirmedLeaf confirmedLeafPass (.replace (some filledBump) (some 2150) leafSpent)) =
+      some .replacementFee := by decide +kernel
 
 /-! #### Refresh -/
 

@@ -60,7 +60,13 @@ The leaf is the parent's sole vault output, witnessed unspent at the scan's tip.
 **Inventory bracket**:
 One attempt to validate an inventory from an opening tip through its closing checks
 (`OPR-82`). A well-formed positive change leaf tagged to a different tip invalidates that
-attempt (`OPR-39`). A retry takes fresh observations and counts toward the same limit.
+attempt (`OPR-39`), as does a positive replacement input read tagged to a different tip
+(`OPR-69`). A retry takes fresh observations and counts toward the same limit.
+
+**Authorization record**:
+The private append-only file written before request delivery (`OPR-54`). A Spend or
+claw-back entry includes its ordered input outpoints for reconciliation and fresh
+fee-bump checks. The record confers no signing authority.
 
 **Normal path**:
 The branch needing the user key plus a quorum of node signatures; every spend through it is

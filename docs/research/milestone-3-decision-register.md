@@ -145,10 +145,28 @@ fix had support from 2 of 3; the named confirmed fix had support from all 3. Ret
 scan and chain evidence and check mempool liveness only for the named confirmed inputs.
 Alternatively sweep exactly one named unconfirmed leaf under the one-root proof, pricing
 the sweep alone. The ten methods, node rules, Spend rules and all-coins mode continue to
-govern. Composer records and whether to support `--replace` for a claw-back composed over
-an unconfirmed leaf remain open. Wider discovery and bounded selection follow jointly;
-mixed inputs, more roots and a parent-inclusive fee target belong there
+govern. This decision left composer records and the leaf fee bump open. Wider discovery
+and bounded selection follow jointly. Mixed inputs, more roots and a parent-inclusive fee
+target belong there
 (`bps-xmq1.9`, comment 378).
+
+Both remaining questions tied on the first ballot and went to one consensus round.
+The private authorization record gains one versioned ordered-outpoint field for Spend
+and claw-back, 36 raw bytes per input plus framing, retained through authorization and
+written before the first request byte. It adds no signing authority or permission to
+reissue from a null watch. Accepted under the owner's 2026-11-05 panel rule, 3 of 3
+(`bps-xmq1.9`, comment 379).
+
+On 2026-12-01 the owner approved confirmed-now fee bumps, supported 3 of 3 in the
+consensus round. The owner made the choice directly because it replaces the scan-skip
+sentence in ADR-0022 decision 3. A bump selects one earlier claw-back record and runs a
+fresh complete confirmed scan. Its recorded inputs must be confirmed and mature now
+with both mempool-inclusive reads null. Independent block-qualified evidence covers
+every scanned coin, supported 2 of 3 in the final round. The explicit rate still
+governs. A leaf bump can pass only after the parent confirms. The ten methods, their
+caller permissions and the node verdicts stay as specified. This closes the smaller
+unconfirmed-change decisions. Wider search and bounded coin selection come next as a
+joint design (`bps-xmq1.9`, comment 379).
 
 **Retained-Escape floor — owner chose the direction and authorized drafting.**
 The preexisting availability defect is recorded on `bps-2egj`. The owner answered

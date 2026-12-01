@@ -70,6 +70,15 @@ root and its resident Normal-authorized parent. The fee prices only the sweep.
 composed from an unconfirmed leaf. Node ingress, release and replacement checks continue
 to apply.
 
+**Fee-bump amendment, 2026-12-01 (owner).** The bump now runs a complete confirmed scan
+with independent evidence for every scanned coin. This replaces the scan-skip rule above
+and supersedes the original leaf-bump limit once the parent has confirmed. Use the exact
+ordered inputs in the private authorization record and require those inputs to be
+mature and confirmed at bump time with null opening and closing mempool-inclusive reads
+(`OPR-54`, `OPR-69`). The explicit higher fee and existing node replacement verdict still
+apply. Null does not identify the resident spender. Before the parent confirms,
+the leaf cannot be bumped.
+
 **4. It crosses the user-signer seam as a third arm, and the seam's freeze becomes three
 arms.** (Decided 2026-09-14.) `OPR-20` froze the seam at Spend and Refresh so a hardware signer
 never needs a retrofit. A claw-back is one PSBT like a refresh, but a signer must display "this
