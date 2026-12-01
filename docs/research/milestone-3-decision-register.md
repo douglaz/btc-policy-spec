@@ -23,7 +23,7 @@ under the conditions below. The final text goes back to the owner before landing
 | --- | --- | --- |
 | F48: forbid `non_witness_utxo` in node `/sign` PSBTs at existing decode steps; accept absence subject to other checks. | **Direct owner decision, 2026-11-24:** “yes”; reason “I don't see why it's hard to refuse a syntatically invalid request”; “follow rec” on keeping decode step 17. Prior option-1 pick (`bps-xmq1.9`, comment 359) withdrawn. | Post-nonce, post-PIN for Spend, with no reordered or new pre-PIN check. Normative/API amendment and formal correspondence pending; diagnostics and parser mechanics unchosen. |
 | F1: document supported states and design bounded coin selection. | **Direct owner answer, 2026-11-24:** “follow rec”. `bps-xmq1.9`, comment 364, strengthens comment 360. | OPR-33 reopened for design only. Skipped coins still count; DUR-22 unchanged. No algorithm, topology, proof carrier, amendment or implementation chosen; no completed supported-state promise. |
-| F2: discover and build over resident vault-authorized change with existing backend calls and unchanged node ingress. | **Accepted under the owner's 2026-11-05 panel rule, 2 of 3.** `bps-xmq1.9`, comment 373. The owner requested support for unconfirmed coins on 2026-11-24 in comment 364. | No new pre-sign ancestry gate or backend epoch call. The exact view and the other decisions listed under F2 remain open. Composition stays confirmed-only until the rules land. |
+| F2: discover and build over resident vault-authorized change with existing backend calls and unchanged node ingress. Keep a strict view for one confirmed root, one resident parent and one unspent vault change leaf. | **Accepted under the owner's 2026-11-05 panel rule, 2 of 3.** `bps-xmq1.9`, comments 373 and 374. The owner requested support for unconfirmed coins on 2026-11-24 in comment 364 and approved the tenth call on 2026-12-01 in comment 374. | No new pre-sign ancestry gate or backend epoch call. Composition stays confirmed-only until the rules land. The remaining decisions are listed under F2. |
 | Retained floor: exclude ancestry conflicts from protected value. Retire an Escape only if this node never released a partial for it and a node-authorized transaction outside its family has spent one of its inputs and reached ten confirmations. | **Direct owner answers, 2026-11-25 and 2026-11-29.** `bps-xmq1.9`, comment 365, and `bps-2egj`, comment 366. | The guarantee covers this node's automatic Escape signatures for the protected cohort of checked records. The certificate proof and the owner’s reading of final text are required before landing. The separate unconfirmed-change direction is recorded under F2. |
 | F3/F4/F13: conditional progress with named enabling and bounded-service premises. | **Three of three readers.** `bps-xmq1.10`, comment 358. | Scope only; no mechanism, service bound, requirement or ADR change. No residual is newly accepted. |
 
@@ -63,7 +63,7 @@ adoption or implementation is chosen. Completion requires a stated domain,
 construction-versus-existence distinction and boundary refusals, without a universal exit
 promise, plus a bounded-selection proposal for owner approval before any amendment.
 
-**F2 — direction recorded; backend view and other rules open.**
+**F2 — direction, strict backend view and tenth call recorded.**
 [Conditional feasibility, F2](conditional-spend-feasibility.md#f2-authorization-and-a-bounded-view-are-separate-obligations)
 pins `Exhibits.Feasibility.prior_spend_composer_refuses` and `deep_chain_infeasible` to
 their resident-Spend and over-depth fixtures. OPR-39 says “confirmed-only” and
@@ -82,11 +82,21 @@ after a child was accepted, the pending child can hold Hot budget and block refr
 the applicable collection or ledger rules release it. The current node checks and
 protected-value floor still govern.
 
-The exact backend view, discovery and selection budgets, the use and contents of composer
-records, claw-back inventory, parent recovery, the watch rule, and an explicit ordinary
-pre-release ancestry check each require a later decision. OPR-32 says “No generic method
-string, no batch”; widening its closed inventory **needs an owner decision**. Until the
-corresponding rules land, composition stays confirmed-only and F2 stays open.
+Keep the strict view. Support one mature confirmed root, a resident vault-authorized
+parent spending it and one unspent change leaf. A positive `gettxout` with mempool included
+must witness that leaf at the scan's tip. Refuse every other unconfirmed shape. Wait for
+confirmation and reconcile before making a new request. Accepted under the owner's
+2026-11-05 panel rule, 2 of 3 (`bps-xmq1.9`, comment 374).
+
+On 2026-12-01 the owner answered “Yes, add gettxspendingprevout as the tenth call.”
+This authorizes widening `OPR-32` to the targeted read-only mempool spender lookup returning the
+spending transaction within the existing reply bound. “No generic method string, no batch”
+continues to apply. The owner also answered “Yes, clean the old bps-xmq1.9 comments (wording only).”
+
+Discovery and selection budgets, the use and contents of composer records, claw-back
+inventory, parent recovery, the watch rule, the explicit ordinary pre-release ancestry
+check, and retry after a refused shape remain open. Until the amendment lands, composition
+stays confirmed-only. F2 remains open for the wider supported states.
 
 **Retained-Escape floor — owner chose the direction and authorized drafting.**
 The preexisting availability defect is recorded on `bps-2egj`. The owner answered
@@ -234,8 +244,7 @@ it cannot close end-to-end timing. No deployed timing theorem is claimed.
    diagnostics and parser mechanics open. Document F1's supported-state promise and refusals
    and design bounded selection under the recorded scope. Draft the chosen retained-floor
    amendments subject to the certificate proof, then return the final text to the owner.
-   Specify F2's backend-view rule under the recorded direction before adopting a discovery
-   contract.
+   Amend F2's backend-view rule and method inventory within the recorded scope.
 2. Independently scope F3 admission, F4 expiry authority and F13 service/enabling evidence.
    Each mechanism follows its own decision; none waits for the other findings. Evidence
    preparation for F18/F21/F22 can proceed without selecting those mechanisms.
