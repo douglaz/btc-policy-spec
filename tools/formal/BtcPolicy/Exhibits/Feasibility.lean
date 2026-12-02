@@ -148,8 +148,8 @@ theorem ladder_lowers_capacity :
 def dustCoins : List Coin := (0, 1000000000) :: (List.range 621).map fun i => (i + 1, 546)
 def dustVault : Vault := mk dustCoins (fun o => if o == 0 then 1000000000 else 546) fun _ => some plain
 
-/-- **The composer's refusal is not infeasibility.** Dust alone stops `OPR-33`'s composer, which has
-"no coin selection and no omission"; one input covers the vault, and the dust stays in its
+/-- **The composer's refusal is not infeasibility.** Dust alone stops the all-input composer, the
+Spend's only candidate before `OPR-83`'s selection; one input covers the vault, and the dust stays in its
 denominator. -/
 @[req "OPR-33"]
 theorem dust_stops_composer_only :

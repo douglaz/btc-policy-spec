@@ -1325,8 +1325,9 @@ theorem no_submission_of_uncovered {cfg : Sweep.Cfg} {r : Kernel.Rules} {honest 
 
 /-! ## Bounded-selection ideas, compared and not chosen
 
-`F1` lists "deterministic bounded input selection" among its candidates. These two are that family's
-simplest members, there to be measured by `bounded`: neither is a rule of this set. -/
+`F1` once listed deterministic bounded input selection among its candidates, and `OPR-83` now
+specifies one. These two are that family's simplest members, there to be measured by `bounded`:
+neither is `OPR-83`'s rule. -/
 
 /-- A request over these inputs at the floor's fee, parents stripped. -/
 def requestOver (s : Vault) (lim : Limits) (txid : Nat) (r : List Outpoint) : Request :=

@@ -519,7 +519,8 @@ claw-back path in `OPR-68` reuses the proof below, with the specified named-outp
    together with the optional coins `OPR-83` selects, even when the confirmed coins alone would
    cover the floor. Give every full verified parent to the signer under `CHN-22` and apply the
    existing fee, size, coverage, preview and wire checks.
-   The observation proves the inventory at that instant. It does not guarantee later residency,
+   The leaf observation proves the parent and its change at that instant, and each other coin's
+   reads prove that coin alone at its own instant. Neither guarantees later residency,
    admission, release, assembly or confirmation. A different later view or retained floor can
    leave the Escape inadmissible. In that case `DUR-7` still governs Lockdown and Recovery. If
    the parent is replaced, evicted or conflicted, neither member nor any rung can confirm unless
@@ -547,17 +548,18 @@ independently before a new request (`OPR-34`), and it states no cause and no adv
 The reasons are exactly:
 
 - `unsupported unconfirmed vault shape`, when the parent spends an input outside the mature
-  confirmed scan, or does not leave exactly one vault output that is positive;
+  confirmed scan, does not leave exactly one vault output, or leaves that output at zero;
 - `unconfirmed vault authority not proved`, when the txid recomputation, an empty `scriptSig`
   or the Normal-path user and quorum witnesses of step 2 fail, a Recovery witness included;
-- `unconfirmed vault evidence inconsistent`, for malformed or inconsistent evidence: a
-  malformed spender reply, a same-tip confirmed leaf, a value or script mismatch, or an
-  `OPR-82` evidence reply that fails validation;
+- `unconfirmed vault evidence inconsistent`, for evidence that arrives within its reply shape
+  but is malformed or inconsistent: spending-transaction bytes that do not decode, a same-tip
+  confirmed leaf, a value or script mismatch, or `OPR-82` evidence that fails its checks;
 - `vault coin unavailable`, when a mature root reads null and is not an input of the proved
   parent (no spender included), when a parent input's root read positive at opening, or when
   the pending change reads null;
-- a backend refusal: `OPR-32`'s unavailable, over-limit or malformed spender-lookup reasons,
-  `OPR-50`'s per-reply cap, the failed `OPR-82` evidence step named, or initial block download;
+- a backend refusal: `OPR-32`'s unavailable, over-limit or malformed spender-lookup reasons
+  for a lookup that fails or replies outside its shape, `OPR-50`'s per-reply cap, an `OPR-82`
+  evidence call that fails, with its step named, or initial block download;
 - `unconfirmed vault view changed`, when the third bracket is used up on observed tip
   movement;
 - the budget refusal of `OPR-84`, naming the limit;
@@ -579,8 +581,7 @@ required. The spender lookup is tipless. If the parent confirms before that look
 spender is returned, this supplies no retry evidence. The retry adds no diagnostic read and
 does not remove an independent reconciliation duty under `OPR-34` or `OPR-51`.
 
-While a payment over pending change is resident, the next Spend refuses until the first
-parent confirms or leaves the mempool. Even this composer cannot promise the same protected
+While a payment over pending change is resident, the next Spend refuses. Even this composer cannot promise the same protected
 value that each signing node counts (`DUR-22`), or a fast exit for every fragmented wallet
 (`F1`). `OPR-85` lists what the Operator is told.
 
@@ -788,8 +789,9 @@ nonce and signature placeholders — is encoded, and both the raw `/sign` JSON a
 channel-envelope expansion must fit the HTTP body cap (`API-4`) and the authenticated
 `max_msg_bytes` (`API-6`); the actual request is rechecked before ingress. Oversize is a
 local typed refusal, never a probe that lets a node answer 413. Before the preview, `OPR-83`
-projects the same worst-case shell over each candidate's unsigned pair and ladder; that
-projection selects, and this check after authorization still refuses.
+projects the same worst-case shell over each candidate's pair and ladder, counting every user
+signature the authorization will add at its maximum length; that projection selects, and this
+check after authorization still refuses.
 
 **OPR-47** The wall clock is sampled first, then the monotonic clock, exactly once, with no
 fallible work between. Checked arithmetic derives `expiry = wall + TTL`, the aggregate ingress

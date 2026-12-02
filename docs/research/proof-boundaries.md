@@ -1332,8 +1332,9 @@ confirmations no longer suffice, and `Exhibits.Coinbase.mature_at_hundred` fails
 and the formula are emitted values the copies gate holds `OPR-33`, `OPR-38` and `WTC-28` to.
 
 **The old boundary that changed.** Section 9's composer spent every confirmed coin of the backend, and its backend
-carried no coinbase class. `Feasibility.composeEvery` is unchanged and stays `OPR-33`'s composer over an inventory
-that leaves nothing out; `Coinbase.composeSpend` is the refinement, and `Coinbase.spend_reduces` is the relation.
+carried no coinbase class. `Feasibility.composeEvery` is unchanged and stays the all-input candidate of `OPR-33`
+and `OPR-83` over an inventory that leaves nothing out; `Coinbase.composeSpend` is the refinement, and
+`Coinbase.spend_reduces` is the relation. `OPR-83`'s other candidates are not modelled.
 
 **Not modelled.** `OPR-82`'s brackets, retries and freshness. Sorting the scan: it is taken in canonical order, so a
 duplicate shows as an out-of-order outpoint. The primary's outputs and dust, and fee bounds beyond

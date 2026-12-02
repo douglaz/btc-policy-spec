@@ -67,7 +67,7 @@ and every rung; other mature confirmed coins are read individually at that tip a
 under `OPR-83`, so an extra confirmed deposit no longer blocks the Spend. Separate same-tip
 reads leave the coins' simultaneous liveness unproved. A second resident parent and change of
 unconfirmed change are refused, so while a payment over pending change is resident the next
-Spend refuses until the first parent confirms or leaves the mempool. `OPR-43` says “Composition refusal
+Spend refuses. `OPR-43` says “Composition refusal
 precedes the user key, the PIN and ingress”, so these refusals reveal no PIN class and send
 no new arm request. Confirmation has no protocol time bound, and eviction does not
 prove an earlier transaction cannot return.
