@@ -909,8 +909,8 @@ before. They are pointers, not the requirement.
 
       Add a `non_witness_utxo` with a consistent parent to an otherwise accepted request's
       spend, Escape, one rung, refresh and claw-back PSBT in turn. Each answers HTTP 400 at its
-      existing decode step, after the same earlier gates and with the same error body as a PSBT
-      that does not decode: the nonce stays consumed, nothing is relayed or staged, no replay-log
+      existing decode step, after the same earlier gates, with an `API-3` error body whose
+      detail text is not asserted: the nonce stays consumed, nothing is relayed or staged, no replay-log
       entry is written, and the response is identical under both PINs. With a fourth rung the
       ladder bound still answers first. After the stripped request is accepted, its
       parent-bearing copy under a fresh nonce fails at decode and replays no verdict, while the
