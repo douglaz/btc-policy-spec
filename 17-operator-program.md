@@ -553,16 +553,20 @@ The reasons are exactly:
 - `unconfirmed vault authority not proved`, when the txid recomputation, an empty `scriptSig`
   or the Normal-path user and quorum witnesses of step 2 fail, a Recovery witness included;
 - `unconfirmed vault evidence inconsistent`, for evidence that arrives within its reply shape
-  but is inconsistent: a same-tip confirmed leaf, a value or script mismatch, a closing value
-  or script that differs from its opening read, or `OPR-82` evidence that fails its checks;
+  but is inconsistent: a same-tip confirmed leaf, a confirmed-path coin read at zero
+  confirmations, a value or script mismatch, a closing value or script that differs from its
+  opening read, or `OPR-82` evidence that fails its checks;
 - `vault coin unavailable`, when the spender lookup returns no spender; when the returned
   parent leaves out a mature root that read null, or spends a root that read positive at
-  opening; or when a read of a scanned coin or of the pending change returns null, other than
-  the opening read of a mature root, a closing null and a verified immature coinbase included;
+  opening; or when any other read of a scanned coin or of the pending change returns null.
+  Only the opening read of a mature root is excepted; closing reads and the reads of a
+  verified immature coinbase are covered;
 - a backend refusal: `OPR-32`'s unavailable, over-limit or malformed spender-lookup reasons
   for a lookup that fails or replies outside its shape, spending-transaction bytes that do not
-  decode included, a coin read that fails or replies outside its shape, `OPR-50`'s per-reply
-  cap, an `OPR-82` evidence call that fails, with its step named, or initial block download;
+  decode included; any other backend call of the composition, the scan, the tip and chain
+  reads, the coin reads, the `OPR-82` evidence calls and the fee reads included, that fails or
+  replies outside its shape, with its step named; `OPR-50`'s per-reply cap; or initial block
+  download;
 - `unconfirmed vault view changed`, when the third bracket is used up on observed tip
   movement;
 - the budget refusal of `OPR-84`, naming the limit;
@@ -572,8 +576,8 @@ The reasons are exactly:
 Where more than one reason could apply, the first in this list applies.
 
 Landed refusals outside composition keep their own reasons: the destination and change script
-(`OPR-37`, `OPR-42`), chain identity (`WTC-3`), the fee cap and classification (`OPR-38`) and
-the wire size (`OPR-46`). A refusal remains terminal. Do not read again to look for tip
+(`OPR-37`, `OPR-42`), chain identity (`WTC-3`), the scan's duplicates, off-script records and
+empty set (`OPR-33`), the fee cap and classification (`OPR-38`) and the wire size (`OPR-46`). A refusal remains terminal. Do not read again to look for tip
 movement after a terminal failure. No failure permits omission or partial inventory.
 
 When observed tip movement discards a bracket, the next bracket redoes the scan, the opening
