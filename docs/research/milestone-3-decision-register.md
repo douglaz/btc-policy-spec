@@ -16,7 +16,8 @@ The unconfirmed-change direction was deferred pending retained-floor design and 
 recorded in `bps-xmq1.9`, comment 373.
 The F3/F4/F13 pick retains its acceptance under the owner's standing panel rule of
 2026-11-05; the owner may overrule it before landing. Authority extends only to the
-stated scope. The owner has chosen the retained-floor direction and authorized drafting
+stated scope. On 2026-12-02 the owner scheduled `bps-xmq1.10` for the text-only change
+that states the F3, F4 and F13 premises, recorded under those findings below. The owner has chosen the retained-floor direction and authorized drafting
 under the conditions below. The final text goes back to the owner before landing.
 
 | Pick | Authority and record | Exclusions |
@@ -26,6 +27,7 @@ under the conditions below. The final text goes back to the owner before landing
 | F2: discover and build over resident vault-authorized change with existing backend calls and unchanged node ingress. Keep a strict view for one confirmed root, one resident parent and one unspent vault change leaf. | **Accepted under the owner's 2026-11-05 panel rule, 2 of 3.** `bps-xmq1.9`, comments 373 and 374. The owner requested support for unconfirmed coins on 2026-11-24 in comment 364 and approved the tenth call on 2026-12-01 in comment 374. | No new pre-sign ancestry gate or backend epoch call. See `OPR-39` for the narrow Spend case and F2 below for the remaining decisions. |
 | Retained floor: exclude ancestry conflicts from protected value. Retire an Escape only if this node never released a partial for it and a node-authorized transaction outside its family has spent one of its inputs and reached ten confirmations. | **Direct owner answers, 2026-11-25 and 2026-11-29.** `bps-xmq1.9`, comment 365, and `bps-2egj`, comment 366. | The guarantee covers this node's automatic Escape signatures for the protected cohort of checked records. The certificate proof and the owner’s reading of final text are required before landing. The separate unconfirmed-change direction is recorded under F2. |
 | F3/F4/F13: conditional progress with named enabling and bounded-service premises. | **Three of three readers.** `bps-xmq1.10`, comment 358. | Scope only; no mechanism, service bound, requirement or ADR change. No residual is newly accepted. |
+| F3/F4/F13 premises: F3's receipt-only exception meets the scope, its premise named in full; F4 keeps the one shared nonce high-water; F13's service and enabling premises are stated in slots. | **F3 and both F13 premises accepted under the owner's 2026-11-05 panel rule, 4 of 4 each. F4: direct owner decision, 2026-12-02.** `bps-xmq1.10`, comment 398. | Text only, at `NCH-36`, `NCH-37`, `NCH-38`, `DUR-15` and the three findings. No mechanism, theorem, ADR decision or finding closure. The raw-sample receipt reading is design candidate `bps-7d6q`. |
 
 All other protocol and semantic choices remain **open with the owner**. Future design,
 service and evidence authors own the corresponding proposals and evidence, not authority
@@ -398,7 +400,7 @@ the final text before it lands. The rules in force at the recording decision gov
 until the amendment lands. The defect stays open on `bps-2egj`. At that point the separate
 unconfirmed-change choice was deferred. See F2 above for the later direction.
 
-**F3 — decision recorded for progress scope; admission mechanism open.**
+**F3 — progress scope and premise recorded; no admission mechanism.**
 [Clock record, F3](clock-fault-decisions.md#f3-channel-freshness-after-a-forward-excursion)
 pins `BtcPolicy.Progress.f3_blackhole` to a forward latch and corrected traffic delivered
 every slot; quota and outer-stale answers are outside the model. NCH-38 says “A receiver's
@@ -407,7 +409,19 @@ whether existing receipt-only exceptions meet the chosen scope before any broade
 Completion requires named enabling premises and replay, quota, refusal-nonmutation and
 PIN-independent observation evidence; lowering the latch **needs an owner decision**.
 
-**F4 — decision recorded for progress scope; expiry authority open.**
+On 2026-12-02 the existing receipt-only exception was found to meet the conditional
+scope, so no admission mechanism is designed and `NCH-38` names the premise in full:
+`Progress.envelopeFits` (the stamp within the past and future bounds of the larger of the
+guard's high-water and the raw sample, and an unseen nonce) under bounded delivery, the
+quota admitting, NCH-34's attempt time below `E` and `mono_now < D`, and NCH-36's
+coordinator-nonce high-water below `E`; arming takes `Progress.armed_within`'s premises.
+This narrows the first statement of the premise, which named `envelopeFits` alone and
+folded the quota, `E` and `D` into it. `Progress.received_within` concludes only that the
+guard took a nonce, not that a holder was counted, and the outer-stale path counts no
+holder (NCH-37). Accepted under the owner's 2026-11-05 panel rule, 4 of 4 (`bps-xmq1.10`,
+comment 398). F3 stays open.
+
+**F4 — progress scope recorded; shared expiry authority kept.**
 [Clock record, F4](clock-fault-decisions.md#f4-a-pruned-refresh-poisons-attempt-authority)
 gives the accepting-prune trace and `BtcPolicy.Progress.f4_no_arming` with resident
 Carrier expiry at or below the nonce latch, despite continuous relays.
@@ -417,7 +431,16 @@ Splitting authority or sampling raw time **needs an owner decision**. The next a
 scope that choice; completion requires rollback, capacity, refusal-nonmutation, immutable
 accepted-`D` and PIN-uniform evidence, without changing F3's latch.
 
-**F13 — decision recorded for progress scope; service premise open.**
+On 2026-12-02 the owner decided to keep the one shared nonce high-water. Every recovery
+claim states beside it that a live Carrier recovers only while that high-water is still
+below its signed expiry (NCH-36, NCH-37, F4). Three of four assessments recommended this;
+the fourth preferred reading the raw wall sample on the receipt path only and could accept
+keeping the shared high-water. At the owner's request that reading is design candidate
+`bps-7d6q`, priority 2. It would restore the holder count and arming, not a spend or
+Escape candidate SPN-41 has already pruned (`Kernel.exemptEscape`), and it holds nothing
+(`bps-xmq1.10`, comment 398). F4 stays open.
+
+**F13 — progress scope and premises recorded; no service mechanism.**
 [Clock record, F13](clock-fault-decisions.md#f13-lockdown-needs-service-and-an-enabled-comparison)
 pins `BtcPolicy.Progress.f13_starved` and `f13_postponed` to competing signed work and
 delayed driver service. DUR-15 says “The DELAY before Lockdown lands has no finite bound
@@ -425,6 +448,14 @@ and this set claims none”. A future service author must propose enabling and s
 premises for owner acceptance. Completion requires evidence for both; eventual fairness
 alone supplies no finite bound. Changing ratchet updates **needs an owner decision** under
 ADR-0026 decision 1: “Nothing else moves it”.
+
+On 2026-12-02 both premises were stated in DUR-15, in slots, with no mechanism. Service:
+the deadline driver is granted the sign lock within `B` slots of every instant; a
+post-wrench flood makes it false. Enabling: the comparison holds at the driver's own
+samples (`Progress.latch_within`) or the time ratchet has read `T` on the armed node
+(`Progress.latch_within_of_read`); a wall stepped back below `T` before either holds is
+outside it. Each accepted under the owner's 2026-11-05 panel rule, 4 of 4 (`bps-xmq1.10`,
+comment 398). No ratchet update changes and F13 stays open.
 
 **F18 — blocked on named human evidence.**
 [Stage-9 evidence](coercion-human-review-packet.md#stage-9-evidence-still-needed) and
@@ -459,7 +490,9 @@ it cannot close end-to-end timing. No deployed timing theorem is claimed.
    F2 discovery together. Start that joint design with the supported states and what the
    wider view must prove.
 2. Independently scope F3 admission, F4 expiry authority and F13 service/enabling evidence.
-   Each mechanism follows its own decision; none waits for the other findings. Evidence
+   Each mechanism follows its own decision; none waits for the other findings. Their
+   conditional premises are stated (2026-12-02) and no mechanism is chosen; the raw-sample
+   receipt reading waits as design candidate `bps-7d6q`. Evidence
    preparation for F18/F21/F22 can proceed without selecting those mechanisms.
 3. Queue existing evidence/record tasks from [the receipt lifecycle boundaries](proof-boundaries.md#30-the-expiry-aware-receipt-on-the-lifecycle-run):
 

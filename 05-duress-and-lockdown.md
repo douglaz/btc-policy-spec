@@ -725,7 +725,20 @@ statement about the decision, never about its latency (`SEC-11`).
 and `BtcPolicy.Progress.delayed_node_frozen` proves, over every schedule from a reachable world, that a
 fire pass on the armed node queues no hot partial.
 `BtcPolicy.Progress.latch_within` takes driver service within a bound and the comparison true at the
-driver's samples; no such service is claimed.
+driver's samples; no such service is claimed. A positive statement is conditional and counted in
+slots, a slot being one critical section and not a second, so it is not a latency and `SEC-11`'s
+"as a decision and never as a latency" stands. Service premise: the deadline driver is granted the
+sign lock within `B` slots of every instant. Enabling premise, in one of two forms: the comparison
+holds at every driver sample from slot `t0` to slot `t0 + B` (`BtcPolicy.Progress.latch_within`,
+run by `BtcPolicy.Exhibits.Progress.bounded_service_latches`), or the time ratchet has read `T` on
+the armed node at `t0`, under the clamp on the arm bit as it stood before the decision and the
+driver comparing at the ratchet, whatever the wall reads after (`BtcPolicy.Progress.latch_within_of_read`,
+run by `BtcPolicy.Exhibits.Progress.read_past_survives_backward_wall`). Under both, the latch is
+set by slot `t0 + B + 1`. A wall stepped back below `T` before either form holds is outside the
+premise: `BtcPolicy.Exhibits.Progress.alternating_samples_never_latch` serves the driver at every
+other slot at a sample below `T`, a store prune tick between them samples past `T`, and the node
+never latches. Under a post-wrench coordinator's flood of signed requests the service premise is
+false (`BtcPolicy.Progress.f13_starved`), and the unconditional sentences above govern.
 
 **DUR-16** There is no abort of the safety track and there MUST be no cancel operation for a
 pending spend. Once armed, no key, PIN, or command cancels Lockdown; the user can truthfully say

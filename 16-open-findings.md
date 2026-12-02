@@ -126,7 +126,13 @@ proved: bounded high-water decay, or an exact authenticated-message exception. `
 delivery at every slot, so no scheduling premise repairs it. The bar for a
 fix: corrected traffic makes progress within a stated finite bound without accepting a captured
 or replayed envelope, without bypassing quota, without consuming a nonce on refusal, and
-without a PIN-dependent observable.
+without a PIN-dependent observable. Progress is claimed only under the premises `NCH-38` names in
+full: the guard takes an envelope under `BtcPolicy.Progress.received_within`'s bounded delivery and
+`BtcPolicy.Progress.envelopeFits`, the quota admitting it; counting a holder and arming further
+need `NCH-34`'s bounds on `E` and `D` and `NCH-36`'s coordinator-nonce premise. The outer-stale
+exception keeps an exact resident Carrier's sender retrying and counts no holder (`NCH-37`). No
+admission mechanism is chosen, and the finding stays open for an excursion that keeps the premise
+false until `E` or `D` ends.
 
 **F4. OPEN — an unrelated Refresh can advance the coordinator-nonce high-water past a live
 Carrier.** (`btc-policy-i3p`.) The nonce log shares one non-decreasing high-water across Spend
@@ -139,7 +145,11 @@ rollback protection for forgotten nonces (`SPN-13`), capacity accounting, accept
 immutability and PIN-uniform work, and MUST NOT lower the channel high-water, which is `F3`'s.
 `BtcPolicy.Progress.f4_no_arming` runs the Carrier's outage with relays at every slot, and
 `BtcPolicy.Progress.f4_log_outage` runs the log's own, which grows with an excursion but needs an
-expiry signed against that excursion.
+expiry signed against that excursion. The owner kept the shared authority on 2026-12-02: every
+recovery claim for a live Carrier carries `NCH-36`'s premise that the coordinator-nonce high-water
+is still below `E`, with the rest of `BtcPolicy.Progress.armed_within`'s premises. Splitting the
+high-water and reading the raw sample on the receipt path are not chosen. The finding stays open
+for a Carrier whose `E` an accept has latched the high-water past.
 
 **F8. OPEN — the node lifecycle decision waits on stage-4 attrition data.** (`btc-policy-nju`.)
 `OPS-62` is the procedure: one ADR choosing immutable one-shot nodes — the specified default —
@@ -158,7 +168,12 @@ successive work, and a post-wrench coordinator can mint requests indefinitely. W
 consequence is the release gate (`DUR-8`). No mechanism that would bound the delay is on the
 table; the finding exists so nobody claims one by accident. `BtcPolicy.Progress.f13_starved` and
 `BtcPolicy.Progress.f13_postponed` are the history; `BtcPolicy.Progress.latch_within` names what a
-bound would take.
+bound would take. That bound is conditional and in slots (`DUR-15`): with the deadline driver
+granted the sign lock within `B` slots of every instant, and either the comparison true at the
+driver's own samples or the time ratchet having read `T` on the armed node
+(`BtcPolicy.Progress.latch_within_of_read`), the latch is set by slot `t0 + B + 1`. A post-wrench
+flood makes the service premise false, and a wall stepped back below `T` before either enabling
+form holds is outside it. No scheduler mechanism and no change to the ratchet's updates is chosen.
 
 **F14. OPEN — per-rule authority is a mechanism nobody has yet seen fail.** (`btc-policy-0ip`.)
 The reference project counted twelve "same claim, two places, one updated" defects across
