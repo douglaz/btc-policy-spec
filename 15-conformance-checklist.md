@@ -1205,7 +1205,9 @@ before. They are pointers, not the requirement.
       user key, the PIN and ingress, naming no outpoint. Exercise a fresh bracket after tip
       movement that selects different inputs and previews only the final bracket. Check each
       Spend-notice condition, including item 17 for a left-out former change below 10
-      confirmations, and the absent items; the notice sits in the checked preview flush and
+      confirmations, item 19 and the wallet-floor counts-once sentence on a Spend that requires
+      pending change (the sentence alone when nothing is left out and no immature value is
+      present), and the absent items; the notice sits in the checked preview flush and
       outside the byte-for-byte comparison. (`OPR-35`, `OPR-38`, `OPR-39`, `OPR-43`, `OPR-46`,
       `OPR-83`, `OPR-84`, `OPR-85`)
 - [ ] **CNF-154** With one coinbase output paying the vault script at 1, 99, 100 and 101

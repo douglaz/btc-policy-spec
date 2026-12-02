@@ -705,7 +705,10 @@ bracket after two tip movements can refuse a wallet that the first bracket admit
     never if the node released a share of it; the wallet cannot see either condition, so no
     wait makes a new Escape certain to be released.
 18. A claw-back cannot replace a resident Hot payment.
-19. While a payment over pending change is resident, the next Spend is refused; this lasts until the first parent confirms or leaves the mempool, with no protocol time bound. During the Hold the payment is not resident and this does not apply.
+19. While a payment over pending change is resident, the next Spend is refused; this lasts
+    until the first parent confirms, or the first parent or that payment leaves the mempool,
+    with no protocol time bound. During the Hold the payment is not resident and this does not
+    apply.
 
 The Hold is the period `SPN-30` gives a hot spend between acceptance and combine; "resident"
 means present in the backend's mempool, unconfirmed (`CONTEXT.md`).
@@ -717,17 +720,19 @@ conditions come only from the final accepted bracket, the one-parent proof, sele
 
 - item 1 when the final bracket has two or more positive coin reads (mature confirmed coins,
   selected or left out, verified immature coinbases and the change leaf);
-- items 2, 3, 6, 8 and 16 when the Spend requires pending change;
+- items 2, 3, 6, 8, 16 and 19 when the Spend requires pending change;
 - items 4, 7, 11, 12 and 13 always;
 - item 5 when a mature confirmed coin is left out or verified immature value is present, with a
-  separate count and sum for each, and its counts-once sentence only when the Spend requires
-  pending change;
+  separate count and sum for each, and its counts-once sentence only as the next line says;
+- whenever the Spend requires pending change, item 5's counts-once sentence in the words "This
+  wallet's floor counts the change once for the roots its parent spent.", alone when nothing
+  is left out and no immature value is present;
 - item 9 always, naming the parent-gone cause only when the Spend requires pending change;
 - item 17 when a left-out mature confirmed coin's creating transaction has the sealed vault
   witness script on every input, exactly one vault output, at least one other output, and
   fewer than 10 confirmations at the accepted tip.
 
-Items 10, 14, 15, 18 and 19 are not on the Spend notice. The named-path notice of `OPR-68` for
+Items 10, 14, 15 and 18 are not on the Spend notice. The named-path notice of `OPR-68` for
 pending change carries items 10, 16 and 18 and the sentence that the claw-back cannot confirm
 if the parent is replaced, evicted or conflicted unless that exact change output becomes
 available again.
