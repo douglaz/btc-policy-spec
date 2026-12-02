@@ -130,7 +130,8 @@ without a PIN-dependent observable. Progress is claimed only under the premises 
 full: the guard takes an envelope under `BtcPolicy.Progress.received_within`'s bounded delivery and
 `BtcPolicy.Progress.envelopeFits`, the quota admitting it; counting a holder and arming further
 need `NCH-34`'s bounds on `E` and `D` and `NCH-36`'s coordinator-nonce premise. The outer-stale
-exception keeps an exact resident Carrier's sender retrying and counts no holder (`NCH-37`). No
+exception counts no holder; only its `RATE_LIMITED` answers keep an exact resident Carrier's
+sender retrying (`NCH-37`). No
 admission mechanism is chosen, and the finding stays open for an excursion that keeps the premise
 false until `E` or `D` ends.
 
@@ -169,11 +170,13 @@ consequence is the release gate (`DUR-8`). No mechanism that would bound the del
 table; the finding exists so nobody claims one by accident. `BtcPolicy.Progress.f13_starved` and
 `BtcPolicy.Progress.f13_postponed` are the history; `BtcPolicy.Progress.latch_within` names what a
 bound would take. That bound is conditional and in slots (`DUR-15`): with the deadline driver
-granted the sign lock within `B` slots of every instant, and either the comparison true at the
-driver's own samples or the time ratchet having read `T` on the armed node
-(`BtcPolicy.Progress.latch_within_of_read`), the latch is set by slot `t0 + B + 1`. A post-wrench
-flood makes the service premise false, and a wall stepped back below `T` before either enabling
-form holds is outside it. No scheduler mechanism and no change to the ratchet's updates is chosen.
+granted the sign lock within `B` slots of every instant, and either the comparison true at every
+driver sample from slot `t0` to slot `t0 + B` or the time ratchet having read `T` on the armed
+node at `t0` under the clamp on the arm bit as it stood before the decision and the driver
+comparing at the ratchet (`BtcPolicy.Progress.latch_within_of_read`), the latch is set by slot
+`t0 + B + 1`. In this finding's own trace the service premise is false: the schedule grants a
+post-wrench coordinator's requests ahead of the driver at every slot. A wall stepped back below
+`T` before either enabling form holds is outside the premise. No scheduler mechanism and no change to the ratchet's updates is chosen.
 
 **F14. OPEN — per-rule authority is a mechanism nobody has yet seen fail.** (`btc-policy-0ip`.)
 The reference project counted twelve "same claim, two places, one updated" defects across

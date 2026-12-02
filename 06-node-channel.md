@@ -344,8 +344,9 @@ the in-window path reads the same `effective_now` (`SPN-12`) and an unrelated la
 entry can latch it past a live Carrier (`F4`); retries are bounded by `E` and `D`, never
 unbounded. One shared high-water stays (`SPN-12`), so a claim that a relay arms the node carries
 `BtcPolicy.Progress.armed_within`'s premises in full: relays of that Carrier delivered within `B`
-slots of every instant and, across that window, `BtcPolicy.Progress.deciding`, which holds when
-the envelope passes the ingress guard (`BtcPolicy.Progress.envelopeFits`), the Carrier is
+slots of every instant and, across that window, `BtcPolicy.Progress.deciding` for every envelope
+granted, whatever its sender or Carrier. `BtcPolicy.Progress.deciding` holds when the envelope
+passes the ingress guard (`BtcPolicy.Progress.envelopeFits`), the Carrier is
 resident, `D` has not passed on the HotClock sample, `E` has not passed on the effective sample
 (so the coordinator-nonce high-water and the raw sample are both below `E`), the sender completes
 `t`, and the pair's duress bit is set. The quota of `NCH-15` must also admit the envelope, and the
@@ -366,10 +367,11 @@ outside every lock, and revalidate after reacquisition. The final decision brief
 sign lock then store lock so it cannot observe the acceptance-to-claim gap. Outcomes map to
 `STALE_TIMESTAMP` (terminal), `RATE_LIMITED{30}` (actionable), or `RATE_LIMITED{1}`
 (derivation pending). The exception never enters ordinary ingress, reads the PIN, or does
-signing, candidate, history-reservation or outbox work. None of its outcomes counts a holder. It
-keeps an exact resident Carrier's sender retrying, and that sender's relay counts only through
-ordinary ingress, once `NCH-38`'s premises hold and only while the coordinator-nonce high-water is
-still below `E` (`NCH-36`).
+signing, candidate, history-reservation or outbox work. None of its outcomes counts a holder. Its
+two `RATE_LIMITED` answers keep an exact resident Carrier's sender retrying; `STALE_TIMESTAMP`
+ends the attempt, including once the coordinator-nonce high-water has reached `E`. A retried
+relay counts only through ordinary ingress, once `NCH-38`'s premises hold and only while the
+coordinator-nonce high-water is still below `E` (`NCH-36`).
 
 **NCH-38** A receiver's wall-clock correction MUST NOT lower the freshness high-water. A stale
 sender recovers only when elapsed real time brings its timestamps back inside the 300-second
@@ -377,15 +379,16 @@ window before `E` and `D`; a larger excursion can make the authenticated channel
 unbounded real time (`F3`). `E`, `D`, capacity, the Hot budget and Recovery bound the retained
 state and the loss consequence, not the outage duration. Recovery is claimed only under named
 premises. `BtcPolicy.Progress.received_within` takes the sender's envelopes delivered within `B`
-slots of every instant and, across that window, `BtcPolicy.Progress.envelopeFits`: the stamp no
-further below the larger of the high-water and the raw sample than `NCH-12`'s past bound, no
-further above it than the future bound, and a nonce the guard has not seen. It concludes only that
+slots of every instant and, across that window, `BtcPolicy.Progress.envelopeFits` for every
+envelope granted, whatever its sender: the stamp no further below the larger of the high-water and
+the raw sample than `NCH-12`'s past bound, no further above it than the future bound, and a nonce
+the guard has not seen from that sender. It concludes only that
 the guard took one envelope's nonce, not that a holder was counted. The quota of `NCH-15` must also
 admit the envelope, and the model leaves it out. Counting that relay toward a holder decision
 further needs `NCH-34`'s "attempt time `< E` AND `mono_now < D`" and the coordinator-nonce
 high-water below `E`, and arming from it takes `BtcPolicy.Progress.armed_within`'s premises
-(`NCH-36`). After a forward excursion the first premise is false until honest stamps come within
-the past bound of the latch: `BtcPolicy.Progress.f3_blackhole` delivers at every slot and the
+(`NCH-36`). After a forward excursion `BtcPolicy.Progress.envelopeFits` is false until honest
+stamps come within the past bound of the latch, while delivery can hold: `BtcPolicy.Progress.f3_blackhole` delivers at every slot and the
 guard takes nothing, `BtcPolicy.Exhibits.Progress.f3_recovers_before_expiry` arms below `E` once
 the stamps come within it in time, and `BtcPolicy.Exhibits.Progress.f3_outlasts_expiry` takes the
 envelope after `E` and arms nothing.

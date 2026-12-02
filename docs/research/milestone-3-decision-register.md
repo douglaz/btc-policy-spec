@@ -412,7 +412,8 @@ PIN-independent observation evidence; lowering the latch **needs an owner decisi
 On 2026-12-02 the existing receipt-only exception was found to meet the conditional
 scope, so no admission mechanism is designed and `NCH-38` names the premise in full:
 `Progress.envelopeFits` (the stamp within the past and future bounds of the larger of the
-guard's high-water and the raw sample, and an unseen nonce) under bounded delivery, the
+guard's high-water and the raw sample, and an unseen nonce, for every envelope granted in
+the window) under bounded delivery, the
 quota admitting, NCH-34's attempt time below `E` and `mono_now < D`, and NCH-36's
 coordinator-nonce high-water below `E`; arming takes `Progress.armed_within`'s premises.
 This narrows the first statement of the premise, which named `envelopeFits` alone and
@@ -451,10 +452,10 @@ ADR-0026 decision 1: “Nothing else moves it”.
 
 On 2026-12-02 both premises were stated in DUR-15, in slots, with no mechanism. Service:
 the deadline driver is granted the sign lock within `B` slots of every instant; a
-post-wrench flood makes it false. Enabling: the comparison holds at the driver's own
-samples (`Progress.latch_within`) or the time ratchet has read `T` on the armed node
-(`Progress.latch_within_of_read`); a wall stepped back below `T` before either holds is
-outside it. Each accepted under the owner's 2026-11-05 panel rule, 4 of 4 (`bps-xmq1.10`,
+post-wrench flood can make it false, and does in F13's own trace. Enabling: the comparison
+holds at every driver sample from `t0` to `t0 + B` (`Progress.latch_within`) or the time
+ratchet has read `T` on the armed node at `t0` (`Progress.latch_within_of_read`); a wall
+stepped back below `T` before either holds is outside it. Each accepted under the owner's 2026-11-05 panel rule, 4 of 4 (`bps-xmq1.10`,
 comment 398). No ratchet update changes and F13 stays open.
 
 **F18 — blocked on named human evidence.**

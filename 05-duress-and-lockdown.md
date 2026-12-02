@@ -737,8 +737,9 @@ run by `BtcPolicy.Exhibits.Progress.read_past_survives_backward_wall`). Under bo
 set by slot `t0 + B + 1`. A wall stepped back below `T` before either form holds is outside the
 premise: `BtcPolicy.Exhibits.Progress.alternating_samples_never_latch` serves the driver at every
 other slot at a sample below `T`, a store prune tick between them samples past `T`, and the node
-never latches. Under a post-wrench coordinator's flood of signed requests the service premise is
-false (`BtcPolicy.Progress.f13_starved`), and the unconditional sentences above govern.
+never latches. A post-wrench coordinator's flood of signed requests can make the service premise
+false: in `BtcPolicy.Progress.f13_starved` the schedule grants the flood ahead of the driver at
+every slot. Where a premise fails, the unconditional sentences above govern.
 
 **DUR-16** There is no abort of the safety track and there MUST be no cancel operation for a
 pending spend. Once armed, no key, PIN, or command cancels Lockdown; the user can truthfully say
