@@ -370,8 +370,8 @@ sign lock then store lock so it cannot observe the acceptance-to-claim gap. Outc
 signing, candidate, history-reservation or outbox work. None of its outcomes counts a holder. Its
 two `RATE_LIMITED` answers keep an exact resident Carrier's sender retrying; `STALE_TIMESTAMP`
 ends the attempt, including once the coordinator-nonce high-water has reached `E`. A retried
-relay counts only through ordinary ingress, once `NCH-38`'s premises hold and only while the
-coordinator-nonce high-water is still below `E` (`NCH-36`).
+relay counts only through ordinary ingress, once the guard takes it (`NCH-12`, `NCH-13`), and
+only while the coordinator-nonce high-water is still below `E` (`NCH-36`).
 
 **NCH-38** A receiver's wall-clock correction MUST NOT lower the freshness high-water. A stale
 sender recovers only when elapsed real time brings its timestamps back inside the 300-second
