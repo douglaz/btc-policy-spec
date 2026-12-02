@@ -555,10 +555,10 @@ The reasons are exactly:
 - `unconfirmed vault evidence inconsistent`, for evidence that arrives within its reply shape
   but is inconsistent: a same-tip confirmed leaf, a value or script mismatch, a closing value
   or script that differs from its opening read, or `OPR-82` evidence that fails its checks;
-- `vault coin unavailable`, when any read of a scanned coin or of the pending change returns
-  null, other than the opening read of a root that the proved parent spends (a mature root the
-  parent does not spend, no spender, a closing null and a verified immature coinbase included),
-  or when a parent input's root read positive at opening;
+- `vault coin unavailable`, when the spender lookup returns no spender; when the returned
+  parent leaves out a mature root that read null, or spends a root that read positive at
+  opening; or when a read of a scanned coin or of the pending change returns null, other than
+  the opening read of a mature root, a closing null and a verified immature coinbase included;
 - a backend refusal: `OPR-32`'s unavailable, over-limit or malformed spender-lookup reasons
   for a lookup that fails or replies outside its shape, spending-transaction bytes that do not
   decode included, a coin read that fails or replies outside its shape, `OPR-50`'s per-reply
@@ -568,6 +568,8 @@ The reasons are exactly:
 - the budget refusal of `OPR-84`, naming the limit;
 - `this search found no covering set`, `no covering set exists` and `the payment cannot be
   funded`, as `OPR-83` defines them.
+
+Where more than one reason could apply, the first in this list applies.
 
 Landed refusals outside composition keep their own reasons: the destination and change script
 (`OPR-37`, `OPR-42`), chain identity (`WTC-3`), the fee cap and classification (`OPR-38`) and
