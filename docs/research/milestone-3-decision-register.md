@@ -298,6 +298,11 @@ whether the search and funding refusals also report a sum of mature confirmed co
 which has no defined set when no candidate is selected, and whether the Spend notice carries
 item 19, for which the fifth round's mapping has no line.
 
+A further ballot kept the order of `OPR-39`'s refusal reasons, 4 of 4, accepted under the
+panel rule (`bps-xmq1.9`, comment 393). The first reason in the list applies, so the owner's
+`vault coin unavailable` label for a parent input whose root read live applies when no earlier
+reason in the list does, for example a parent that also leaves two vault outputs.
+
 **Retained-Escape floor — owner chose the direction and authorized drafting.**
 The preexisting availability defect is recorded on `bps-2egj`. The owner answered
 “E, with the value of 10” on 2026-11-25 and gave the remaining answers on 2026-11-29.
