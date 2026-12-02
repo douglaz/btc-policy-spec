@@ -202,6 +202,72 @@ design is complete. Dated amendment notes will accompany the affected text then.
 The remaining decisions, in order, are the selection rule and its coverage rule,
 discovery and transaction budgets, refusal reasons and retry, then watch and parent-loss handling.
 
+**Joint discovery and bounded-selection design — selection, budgets, refusals, retry, watch and
+disclosures.**
+
+Four more review rounds ran on 2026-12-01 and 2026-12-02. The second tied at one vote each
+for three exact selection rules. The owner asked for the third with two additional
+assessments, six in all. The points below are accepted under the owner's 2026-11-05 panel
+rule, design only. Counts are over four assessments, with the third round's six-assessment
+count in parentheses. `bps-xmq1.9` comment 381 holds the full lists.
+
+1. Selection. Every Spend compares the required change alone when a parent is pending, the
+   all-input set, and the prefixes of fixed search orders, 4 of 4 (6 of 6). Every candidate
+   passes every check: payment and dust change, the fee cap, the 598-input release screen,
+   100,000 vB, the 64 MiB projection, the ladder derived as landed with each rung's
+   coverage disclosed, the wire projection and base Escape coverage of the whole floor.
+   Passing candidates rank by greatest base Escape delivery, then more inputs, then the
+   smallest canonical outpoint list, 3 of 4 (5 of 6). The floor is the sealed coverage
+   percentage of the whole known value: every mature confirmed coin other than the parent's
+   spent roots, whether selected or left out, every verified immature coinbase, and the
+   required change once. This changes which inputs are used in
+   wallets that compose today. At 2-of-3 and 95%, forty 100,000-sat coins at 1 sat/vB still
+   use all forty and deliver 3,993,506 sat against 3,800,000. A 100,000,000-sat coin with
+   100 deposits of 330 sat at 232 sat/vB is spent alone for a 57,072-sat fee instead of
+   3,792,272, and delivers 99,952,904 sat instead of 96,250,704. A 10,000,000-sat coin with
+   699 deposits of 546 sat at 1 sat/vB, refused today at 700 inputs, uses 598 inputs if the
+   wire check passes, delivering 10,229,628 sat against 9,862,572.
+2. Budgets apply to the new Spend composition and the widened named sweep only. They never
+   apply to the landed all-coins, named-confirmed or bump modes, or to the watch after
+   dispatch. The budgets are 1,024 scanned rows per bracket, 21,524 backend calls, 1 GiB
+   cumulative raw replies, 128 MiB unique parent evidence per bracket and 512 MiB peak live,
+   each 4 of 4 (6 of 6). Cumulative decoded is 256 MiB, 3 of 4 (4 of 6); a third bracket
+   can then refuse a wallet the first admitted. Each budget is charged before its call or
+   allocation. Exhaustion is a typed refusal before key, PIN and ingress, never a
+   truncated view. No new overall deadline is added; comment 377 stays.
+3. One spender lookup per pending parent, from the first null mature root in canonical
+   order. That transaction's own inputs must be exactly the mature roots that read null,
+   4 of 4.
+4. Refusals follow the typed list of comment 381, 4 of 4. The reason for a second spender is
+   deleted, and "vault coin unavailable" covers a null root the proved parent does not
+   spend. Every refusal comes before the preview, key, PIN and ingress and names no coin.
+   "This search found no covering set", "no covering set exists" and "the payment cannot
+   be funded" are distinct.
+5. A fresh bracket redoes the scan, proof and selection from fresh reads, and the preview
+   is the final bracket's. A parent that confirmed between brackets leaves an ordinary
+   confirmed coin, 4 of 4.
+6. After signing there is no new read, report or action, and the one-output watch stays as
+   landed (comment 378), 4 of 4. `OPR-51` will gain the words that another spent input is
+   also a possible cause of a null.
+7. Former change after its parent confirms gets disclosure only, no rule, 4 of 4. Forcing it
+   in can refuse a payment that works.
+8. Disclosures: eighteen items in the documentation, listed in comment 381, two of them
+   first included 3 of 4 and the rest 4 of 4. A separate preview notice carries the items that apply,
+   3 of 4, by a mapping settled item by item.
+
+Still open, for the owner or for drafting: the third search order (two variants that
+differ in one constant) and the bound for "no covering set exists" (the size count, 598, or
+the smaller of the two), each tied 2 of 4 although 4 of 6 favored one option; the
+disclosure that the next Spend is refused while a payment over pending change is in the
+mempool (2 of 4 each way); the reason label for a parent input whose coin read live at the
+first read (2 of 4 each way); the named pending sweep's own notice; whether to raise the
+cumulative decoded budget from 256 MiB to 384 MiB, which removes the third-bracket refusal;
+one notice sentence proposed by one assessment; and the final wording of the disclosure on
+the parent's earlier Escape. `OPR-33`, `OPR-34`, `OPR-35`,
+`OPR-38`, `OPR-39`, `OPR-43`, `OPR-46`, `OPR-51`, `OPR-68`, `WTC-28/29`, `CHN-18`,
+ADR-0012 and ADR-0022 decision 3 stay as landed until the amendment, which follows the
+open points.
+
 **Retained-Escape floor — owner chose the direction and authorized drafting.**
 The preexisting availability defect is recorded on `bps-2egj`. The owner answered
 “E, with the value of 10” on 2026-11-25 and gave the remaining answers on 2026-11-29.
