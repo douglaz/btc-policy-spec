@@ -58,9 +58,12 @@ structure LeafRead where
   confirmations : Nat
   deriving DecidableEq, Repr
 
+/-- `openingNull` is the coin's opening mempool-inclusive read. The scan is in canonical outpoint
+order without duplicates. -/
 structure ScannedCoin where
   coin : Coin
   mature : Bool
+  openingNull : Bool
   deriving DecidableEq, Repr
 
 structure Observations where
@@ -70,7 +73,6 @@ structure Observations where
   scanTip : Nat
   closingTip : Nat
   groundedScan : Bool
-  rootReadNull : Bool
   spender : Option Spender
   leaf : Option LeafRead
   deriving DecidableEq, Repr
@@ -80,21 +82,36 @@ inductive ChangeView where
 
 def currentView : ChangeView := .sameTip
 
+/-- `oneParent` is the 2026-12-02 amendment: one resident parent over every mature root that
+read null, beside other mature coins read live. `oneRoot` is the earlier single-root view. -/
+inductive ParentShape where
+  | oneParent | oneRoot
+
+def currentParentShape : ParentShape := .oneParent
+
+/-- `optional` holds the mature coins read live, which selection may use or leave out. -/
 structure Change where
   leaf : Coin
   immatureValue : Nat
+  optional : List Coin
   deriving DecidableEq, Repr
 
-private def parentOutput (read : Observations) : Option Coin := do
-  guard (read.completeScan && read.groundedScan && read.rootReadNull &&
-    read.openingTip == read.scanTip)
-  let [entry] ← some (read.scan.filter ScannedCoin.mature) | none
-  let root := entry.coin
+private def parentOutput (shape : ParentShape) (read : Observations) : Option Coin := do
+  guard (read.completeScan && read.groundedScan && read.openingTip == read.scanTip)
+  let mature := read.scan.filter ScannedCoin.mature
+  let roots := (mature.filter ScannedCoin.openingNull).map ScannedCoin.coin
+  let first :: _ ← some roots | none
+  let shapeOk : Bool := match shape with
+    | .oneParent => true
+    | .oneRoot => mature.length == 1
+  guard shapeOk
   let parent ← read.spender
-  guard (parent.echoedRoot == root.outpoint && parent.announcedTxid == parent.computedTxid &&
-    parent.inputs == [root.outpoint] && decide (parent.replyBytes ≤ 16 * 1024 * 1024) &&
+  guard (parent.echoedRoot == first.outpoint && parent.announcedTxid == parent.computedTxid &&
+    parent.inputs.length == roots.length &&
+    roots.all (fun root => parent.inputs.contains root.outpoint) &&
+    decide (parent.replyBytes ≤ 16 * 1024 * 1024) &&
     parent.emptyScriptSig && parent.normalWitness)
-  let [output] ← some (parent.outputs.filter fun coin => coin.script == root.script) | none
+  let [output] ← some (parent.outputs.filter fun coin => coin.script == first.script) | none
   guard (decide (0 < output.value))
   pure output
 
@@ -103,12 +120,14 @@ private def leafMatches (output : Coin) (leaf : LeafRead) : Bool :=
 
 private def inventoryChange (read : Observations) (output : Coin) : Change :=
   ⟨output, read.scan.foldl (fun total entry =>
-    if entry.mature then total else total + entry.coin.value) 0⟩
+    if entry.mature then total else total + entry.coin.value) 0,
+   (read.scan.filter fun entry => entry.mature && !entry.openingNull).map ScannedCoin.coin⟩
 
 @[req "OPR-39"]
-def change (rule : ChangeView) (read : Observations) : Option Change := do
+def change (rule : ChangeView) (read : Observations) (shape : ParentShape := currentParentShape) :
+    Option Change := do
   guard (read.closingTip == read.scanTip)
-  let output ← parentOutput read
+  let output ← parentOutput shape read
   let leaf ← read.leaf
   guard (leafMatches output leaf &&
     (match rule with
@@ -207,7 +226,7 @@ def evaluateBracket (rule : RetryRule) (scope : Scope := .spend) : Bracket → B
   | .confirmed coins =>
     if scope.permitsConfirmed coins then .accept (.confirmed coins) else .refuse
   | .unconfirmed read =>
-    match parentOutput read with
+    match parentOutput currentParentShape read with
     | none => .refuse
     | some output =>
       if !scope.permitsLeaf output then .refuse else

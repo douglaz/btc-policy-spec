@@ -89,7 +89,13 @@ CONTROLS = {
     ),
     "composer-confirmed-only": (
         "ComposerView", "currentView", "ChangeView", "sameTip", "confirmedOnly",
-        ("one_root_one_change", "immature_value_is_kept_for_coverage"),
+        ("one_root_one_change", "immature_value_is_kept_for_coverage", "extra_mature_coin_is_optional",
+         "several_roots_one_parent"),
+    ),
+    "composer-one-parent": (
+        "ComposerView", "currentParentShape", "ParentShape", "oneParent", "oneRoot",
+        ("extra_mature_coin_is_optional", "several_roots_one_parent",
+         "clawback_requires_the_exact_named_leaf"),
     ),
     "composer-retry-leaf": (
         "ComposerView", "currentRetry", "RetryRule", "changedLeaf", "chainOnly",
@@ -197,6 +203,7 @@ def main():
     control = sys.argv[1]
     run_control(root, control)
     if control == "composer-view":
+        run_control(root, "composer-one-parent")
         run_control(root, "composer-retry-leaf")
         run_control(root, "composer-retry-null")
         run_control(root, "composer-claw-liveness")

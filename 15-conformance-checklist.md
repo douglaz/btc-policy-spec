@@ -1127,9 +1127,9 @@ before. They are pointers, not the requirement.
       exit `0` with no authorization and the coin counted as held back; it
       prices both shapes at their preflighted vsizes, and leaves the backend's UTXO set and
       mempool unchanged. Exercise `OPR-32`'s "closed, read-only set of exactly ten calls"
-      using its method inventory. For spend and claw-back, exercise `OPR-33`'s "there is no
-      coin selection and no omission"; preserve the named-set
-      and replacement cases. For refresh, exercise its "The entire stable confirmed inventory
+      using its method inventory. For spend and claw-back, exercise `OPR-33`'s "no
+      composer omits a scanned coin from that validation"; preserve the named-set
+      and replacement cases; Spend selection is in `CNF-157`. For refresh, exercise its "The entire stable confirmed inventory
       MUST be validated before any refresh filtering"; eligibility scenarios live in `CNF-151`.
       Exercise `OPR-33`'s "rejects duplicates, off-script records and an empty set", "runs the
       zero-amount two-shape preflight", and "every closing value and script equals its opening
@@ -1144,14 +1144,18 @@ before. They are pointers, not the requirement.
       immature coinbase and count it under `OPR-38` without spending it. Assert that one
       targeted mempool-only lookup returns the complete
       parent and only a positive same-tip `gettxout` yields the leaf, with full parent at the
-      signer and the parent field stripped on the wire. Refuse before signature and PIN for an
-      extra confirmed coin of 546 sat, a second parent input or vault output, missing or invalid
+      signer and the parent field stripped on the wire. Add a mature confirmed 546-sat coin
+      read live and assert it is an optional input; repeat with a parent spending two mature
+      roots, both reading null, and assert one lookup on the first in canonical order and no
+      closing read for either. Refuse before signature and PIN for a parent input outside the
+      scan, a null root the parent does not spend, a parent input whose root read live, a
+      second vault output, missing or invalid
       Normal witnesses, a changed txid or value, and a same-tip confirmed or missing leaf.
       Discard a bracket with a positive leaf tagged to a different tip, even if the tip
       returns to the opening hash. Refuse a missing method or
       options, a malformed or over-cap reply, a different outpoint echo, and a reply carrying
-      only one spending field. With an extra mature coin and a root read that returns a tipless
-      null, verify the diagnostic claims no observed pending spend. A same-tip confirmed or
+      only one spending field. With a null root and no spender, verify `vault coin unavailable`
+      states no cause and no advice to wait. A same-tip confirmed or
       mismatched leaf is inconsistent backend evidence and must refuse as such. Check the distinct operator
       reasons and absence of a retry or diagnostic tip read on a refused shape. Verify the
       confirmed, all-coins claw-back, named confirmed claw-back, replacement and Refresh paths
@@ -1186,6 +1190,24 @@ before. They are pointers, not the requirement.
       `CHN-21`, `OPR-32`, `OPR-33`, `OPR-34`, `OPR-35`, `OPR-36`, `OPR-37`, `OPR-38`, `OPR-39`,
       `OPR-65`, `OPR-68`)
       *(reference: the `core-view` CI leg)*
+- [ ] **CNF-157** Against a live backend at 2-of-3 with a 95% coverage seal and an Escape rate
+      equal to the fee rate, exercise bounded selection: forty confirmed 100,000-sat coins at
+      1 sat/vB select all forty; one 100,000,000-sat coin and 100 deposits of 330 sat at
+      232 sat/vB select the large coin alone, and the 33,000 sat left out still count in the
+      floor; one 10,000,000-sat coin and 699 deposits of 546 sat at 1 sat/vB, whose all-input
+      set exceeds 100 000 vB, select 598 inputs when the wire projection passes. Assert the
+      required pending change is in every candidate, the base pair, every rung and the
+      signer's group, and that equal-delivery candidates break ties by input count and then
+      canonical outpoint list. With 700 coins of 100,000 sat, refuse with `no covering set
+      exists`; with a payment above the whole inventory, `the payment cannot be funded`; with
+      1,025 scanned rows, the budget refusal naming the row limit before any per-coin read.
+      Charge every budget before its call or allocation and refuse before the preview, the
+      user key, the PIN and ingress, naming no outpoint. Exercise a fresh bracket after tip
+      movement that selects different inputs and previews only the final bracket. Check each
+      Spend-notice condition, including item 17 for a left-out former change below 10
+      confirmations, and the absent items; the notice sits in the checked preview flush and
+      outside the byte-for-byte comparison. (`OPR-35`, `OPR-38`, `OPR-39`, `OPR-43`, `OPR-46`,
+      `OPR-83`, `OPR-84`, `OPR-85`)
 - [ ] **CNF-154** With one coinbase output paying the vault script at 1, 99, 100 and 101
       confirmations, and across a reorg that takes it from 100 back below 100, the wallet path,
       the delta walk and the cold scan each serve the same vault-unspent cache, holding that
@@ -1371,8 +1393,10 @@ before. They are pointers, not the requirement.
       and separately at the fee snapshot. Assert the separate named-only notice in this
       mode as well. Add a verified 200,000-sat immature coinbase and verify its required
       opening and closing reads, while the same named sweep still passes with the leaf
-      as its only input. Check dust, size and fee-cap refusal. Test a
-      second mature coin of 546 sat, a mixed request, a wrong named outpoint, no spender,
+      as its only input. Add a mature 546-sat coin read live and, separately, a second root
+      spent by the same parent; the same named sweep passes with the leaf as its only input,
+      and its notice carries the pending-change lines of `OPR-85`. Check dust, size and
+      fee-cap refusal. Test a mixed request, a wrong named outpoint, no spender,
       invalid parent proof, null leaf, same-tip wrong value or script, and positive leaf
       evidence at a different tip. Assert terminal refusal where specified and a wholly
       fresh bracket for tip movement, including acceptance when it proves the exact named

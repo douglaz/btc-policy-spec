@@ -9,9 +9,14 @@ private def leaf : Coin := ⟨2, 900000, 8⟩
 private def smallDeposit : Coin := ⟨3, 546, 8⟩
 private def coinbase : Coin := ⟨6, 1000, 8⟩
 private def payment : Coin := ⟨9, 98000, 10⟩
+private def secondRoot : Coin := ⟨11, 500000, 8⟩
 private def parent : Spender := ⟨root.outpoint, 4, 4, [root.outpoint], [payment, leaf], 500, true, true⟩
 private def anchor : LeafRead := ⟨leaf, 7, 0⟩
-private def view : Observations := ⟨[⟨root, true⟩], true, 7, 7, 7, true, true, some parent, some anchor⟩
+private def view : Observations := ⟨[⟨root, true, true⟩], true, 7, 7, 7, true, some parent, some anchor⟩
+private def twoParent : Spender := { parent with inputs := [secondRoot.outpoint, root.outpoint] }
+private def twoRoots : Observations :=
+  { view with scan := [⟨root, true, true⟩, ⟨secondRoot, true, true⟩], spender := some twoParent }
+private def liveDeposit : Observations := { view with scan := view.scan ++ [⟨smallDeposit, true, false⟩] }
 
 @[req "OPR-32"]
 theorem tenth_read_is_targeted :
@@ -29,23 +34,41 @@ theorem targeted_read_callers :
     mayReadSpender .other = false := by decide
 
 @[req "OPR-39"]
-theorem one_root_one_change : change currentView view = some ⟨leaf, 0⟩ := by decide
+theorem one_root_one_change : change currentView view = some ⟨leaf, 0, []⟩ := by decide
 
 @[req "OPR-39"]
 theorem old_view_refuses_this_change : change .confirmedOnly view = none := by decide
 
 @[req "OPR-39"]
 theorem immature_value_is_kept_for_coverage :
-    change currentView { view with scan := view.scan ++ [⟨coinbase, false⟩] } =
-      some ⟨leaf, coinbase.value⟩ := by decide
+    change currentView { view with scan := view.scan ++ [⟨coinbase, false, false⟩] } =
+      some ⟨leaf, coinbase.value, []⟩ := by decide
 
 @[req "OPR-39"]
 theorem wrong_tip_cannot_witness_change :
     change currentView { view with leaf := some { anchor with tip := 6 } } = none := by decide
 
 @[req "OPR-39"]
-theorem an_extra_coin_refuses_the_whole_shape :
-    change currentView { view with scan := view.scan ++ [⟨smallDeposit, true⟩] } = none := by decide
+theorem extra_mature_coin_is_optional :
+    change currentView { view with scan := view.scan ++ [⟨smallDeposit, true, false⟩] } =
+      some ⟨leaf, 0, [smallDeposit]⟩ := by decide
+
+@[req "OPR-39"]
+theorem several_roots_one_parent :
+    change currentView twoRoots = some ⟨leaf, 0, []⟩ := by decide
+
+@[req "OPR-39"]
+theorem old_shape_refuses_extra_coin_and_second_root :
+    change currentView { view with scan := view.scan ++ [⟨smallDeposit, true, false⟩] } .oneRoot =
+      none ∧
+    change currentView twoRoots .oneRoot = none := by decide
+
+@[req "OPR-39"]
+theorem parent_must_spend_exactly_the_null_roots :
+    change currentView { twoRoots with spender := some parent } = none ∧
+    change currentView { liveDeposit with spender := some { parent with inputs := [root.outpoint, smallDeposit.outpoint] } } = none ∧
+    change currentView { twoRoots with spender := some { parent with echoedRoot := secondRoot.outpoint, inputs := [root.outpoint, secondRoot.outpoint] } } = none ∧
+    change currentView { view with scan := [⟨root, true, false⟩] } = none := by decide
 
 @[req "OPR-39"]
 theorem unsupported_change_evidence_refuses :
@@ -84,7 +107,7 @@ theorem retrying_null_can_reach_another_bracket :
 @[req "OPR-39"]
 theorem moved_leaf_retries_only_within_shared_bracket_limit :
     compose currentRetry [.unconfirmed { view with leaf := some { anchor with tip := 8 } },
-      .unconfirmed view] = .accept (.unconfirmed ⟨leaf, 0⟩) ∧
+      .unconfirmed view] = .accept (.unconfirmed ⟨leaf, 0, []⟩) ∧
     compose currentRetry [.chainMoved, parentConfirmed, .confirmed [leaf, smallDeposit]] =
       .accept (.confirmed [leaf, smallDeposit]) ∧
     compose currentRetry [.chainMoved, parentConfirmed, parentConfirmed, .confirmed [leaf]] =
@@ -112,12 +135,15 @@ theorem passing_leaf_still_checks_closing_tip :
 @[req "OPR-68"]
 theorem clawback_requires_the_exact_named_leaf :
     composeClawLeaf currentRetry [leaf.outpoint] [.unconfirmed view] =
-      .accept (.unconfirmed ⟨leaf, 0⟩) ∧
+      .accept (.unconfirmed ⟨leaf, 0, []⟩) ∧
     composeClawLeaf currentRetry [smallDeposit.outpoint] [.unconfirmed view] = .refuse ∧
     composeClawLeaf currentRetry [leaf.outpoint, smallDeposit.outpoint] [.unconfirmed view] =
       .refuse ∧
     composeClawLeaf currentRetry [leaf.outpoint]
-      [.unconfirmed { view with scan := view.scan ++ [⟨smallDeposit, true⟩] }] = .refuse := by decide
+      [.unconfirmed { view with scan := view.scan ++ [⟨smallDeposit, true, false⟩] }] =
+      .accept (.unconfirmed ⟨leaf, 0, [smallDeposit]⟩) ∧
+    composeClawLeaf currentRetry [leaf.outpoint] [.unconfirmed twoRoots] =
+      .accept (.unconfirmed ⟨leaf, 0, []⟩) := by decide
 
 @[req "OPR-68"]
 theorem clawback_retry_keeps_the_exact_target :

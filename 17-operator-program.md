@@ -313,10 +313,12 @@ backend error, over-limit response or response outside this shape MUST refuse lo
 signing or PIN collection with an unavailable, over-limit or malformed spender-lookup reason.
 Do not try weaker options or another method for that evidence.
 
-**OPR-33** The spend and claw-back composers spend **every** coin of the stable confirmed
-inventory in canonical outpoint order; there is no coin selection and no omission, subject to
-the Spend case in `OPR-39` and the claw-back contracts in `OPR-68` ("the transaction's inputs are exactly `T`") and `OPR-69`
-("exactly those recorded inputs"). Refresh instead applies `OPR-65`'s age filter:
+**OPR-33** Every composer validates the **whole** stable confirmed inventory in canonical
+outpoint order, and no composer omits a scanned coin from that validation. `clawback --all`
+spends every coin of it. The other claw-back contracts are in `OPR-68` ("the transaction's inputs are exactly `T`") and `OPR-69`
+("exactly those recorded inputs"). The Spend composer chooses its inputs by the bounded
+selection of `OPR-83`, over this inventory and the one resident parent's change of `OPR-39`;
+a coin it leaves out is still validated and still counts in its floor. Refresh instead applies `OPR-65`'s age filter:
 "Only coins meeting this inequality are eligible; equality passes." The entire stable confirmed
 inventory MUST be validated before any refresh filtering; age filtering MUST NOT narrow a
 spend's or its mandatory Escape's inputs. `DUR-22` says "Apply the protected-value rule
@@ -327,7 +329,8 @@ backoff or scheduler" and "The chain info MUST NOT report initial block download
 node does (`WTC-3`: "the backend's reported chain equals the sealed `network`, and on signet
 its `signet_challenge` equals the default public signet's"). It sorts the scan and rejects
 duplicates, off-script records and an empty set, runs the zero-amount two-shape preflight
-subject to the named claw-back rule below, opens the candidates that path requires, resolves
+subject to the named claw-back rule below and, for a Spend, to `OPR-35`'s per-candidate rule,
+opens the candidates that path requires, resolves
 grouped block-qualified full parents through the evidence contract, and closes the required
 confirmed-path candidates before the bracket closes. That path accepts only if
 every closing value and script equals its opening read. A confirmed-path coin needs more than
@@ -413,7 +416,9 @@ failure; it MUST NOT omit a coin, report success or present exhaustion as a no-n
 replacement rules of `OPR-69`, a scanned confirmed vault coin absent from the UTXO set at the same tip MUST refuse
 the WHOLE inventory — never silently omit it, never diagnose "wait for confirmation" on absence alone, because
 the conflicting spend may never confirm — and MUST tell the Operator not to reissue until
-independent chain reconciliation accounts for that coin. `clawback --replace` uses the
+independent chain reconciliation accounts for that coin. Selection under `OPR-83` leaves out
+only coins whose reads passed; a coin that reads null is never left out, and under `OPR-39` it
+is either an input of the proved parent or a refusal. `clawback --replace` uses the
 complete confirmed scan and independent evidence under `OPR-69`. For that mode only,
 the recorded inputs must read null at both mempool-inclusive reads. The replacement verdict
 belongs to the nodes (`WTC-25`). A Spend composed over only the remainder can leave
@@ -425,7 +430,10 @@ prove the already-authorized bytes cannot return (`F2`).
 full parent transactions — parent size × candidate multiplicity × both PSBT input maps, in
 checked arithmetic — at most 64 MiB, equality passing, refused before retaining an over-cap
 parent; and each composed shape's maximum finalized vsize at most 100 000 vB, checked in the
-zero-amount preflight before any candidate or parent read.
+zero-amount preflight before any candidate or parent read. For a Spend, both bounds apply to
+each candidate input set of `OPR-83` instead: a candidate over either bound fails or is skipped
+there, and never refuses the whole Spend by itself; the budgets of `OPR-84` bound the evidence
+read before selection.
 
 **OPR-36** Fee signals are read only after the inventory is accepted and are a liveness
 snapshot, not part of the consistency proof. The rate is `max(estimate if present,
@@ -449,13 +457,15 @@ own script's default dust minimum, equality passing, which establishes nothing a
 with a custom dust relay fee. Coverage is `sweep × 100 ≥ total_in × escape_coverage_pct`,
 widened, equality passing (`CHN-21`). When the accepted pass left immature coinbases out
 (`OPR-33`), the composer additionally requires `sweep × 100 ≥ (total_in + I) × escape_coverage_pct`,
-widened, equality passing, where `I` is the sum of their values read in that pass: `DUR-22`
-counts them in every node's denominator, so without this check the pair could pass here and fail
-a node's `DUR-24`. On failure the whole command refuses before signing, reporting `I` and the tip
-height at which every coin counted in `I` has 100 confirmations, `h + 99` for the highest
-confirmation height `h` among them, and naming no outpoint (`OPR-8`). That height is when those
-coins stop counting in `I`, not a promise that the command then succeeds. `CHN-21` is unchanged
-and this check is the composer's alone. Both shapes are priced at their maximum finalized vsize
+widened, equality passing, where `I` is the sum of their values read in that pass. When
+`OPR-83` leaves mature confirmed coins out, the same check also runs, with their values added
+to `total_in + I`, so that it measures `OPR-83`'s whole known value. `DUR-22` counts all of
+them in every node's denominator, so without this check the pair could pass here and fail
+a node's `DUR-24`. A candidate failing it moves on under `OPR-83`; a refusal there reports `I`
+and, only when `I > 0`, the tip height at which every coin counted in `I` has 100
+confirmations, `h + 99` for the highest confirmation height `h` among them, naming no outpoint
+(`OPR-8`). That height is when those coins stop counting in `I`, not a promise that the
+command then succeeds. `CHN-21` is unchanged and this check is the composer's alone. Both shapes are priced at their maximum finalized vsize
 (`CHN-20`); a finalized transaction that measures smaller keeps the composed absolute fee. The
 full previous transaction of every input of both is attached from the
 completed inventory with an explicit `SIGHASH_ALL`; that refusal names no identifier
@@ -463,47 +473,57 @@ completed inventory with an explicit `SIGHASH_ALL`; that refusal names no identi
 authority for the 10% whole-fee cap — and the primary must classify `Hot`, the Escape
 `Escape`.
 
-**OPR-39** The Spend composer MAY use unconfirmed change only from one resident parent spending
-one mature confirmed vault root. It MUST take one bounded internally consistent backend view,
-prove authorization from the vault-spend ancestry — never merely from a script paying the vault —
-exclude external unconfirmed deposits, obey `WTC-24` and `OPR-35`, and leave the node's coverage
-denominator unchanged. `OPR-33` remains the confirmed inventory path. Refresh does not use
-this exception. The named unconfirmed claw-back path in `OPR-68` reuses the strict inventory
-proof below, with the specified named-output check.
+**OPR-39** The Spend composer MAY use unconfirmed change only from one **resident parent**: a
+transaction in the backend's mempool that spends one or more mature confirmed vault roots and
+leaves exactly one vault output, its **pending change**. The pending change is a required
+input; the other mature confirmed coins of the scan are optional inputs under `OPR-83`. The
+composer MUST take one bounded backend view, prove authorization from the vault-spend ancestry —
+never merely from a script paying the vault — exclude external unconfirmed deposits, obey
+`WTC-24`, `OPR-35` and `OPR-84`, and leave the node's coverage denominator unchanged. A second
+resident parent and change of unconfirmed change are outside the supported shape. `OPR-33`
+remains the confirmed inventory path. Refresh does not use this path. The named unconfirmed
+claw-back path in `OPR-68` reuses the proof below, with the specified named-output check.
 
 1. Use `OPR-33`'s chain identity, opening tip and complete successful confirmed scan, with its
-   scan tag equal to the opening tip. Follow the existing shape preflight and opening
-   mempool-inclusive reads. Use `OPR-82`'s independent block-qualified evidence at that tip to
-   validate exact outpoints, values, scripts and maturity. Consider the exception only when the
-   scan contains exactly one mature vault coin and its opening read returns null. An empty scan
-   or a second mature confirmed coin of any amount cannot enter the exception. Any other scanned
-   coin must be a verified immature coinbase. Validate and close those reads as in `OPR-33` and
-   count their values under `OPR-38`. A null is a reason to investigate the root, never evidence
-   of the cause.
-2. Call `OPR-32`'s targeted spender lookup once for the root in this bracket. Independently compute the returned
-   parent's non-witness txid and match the reply. Require exactly one input naming that root,
-   an empty `scriptSig`, exactly one output paying the vault script and that output positive, and the
-   complete valid Normal-path user and quorum witnesses of `CHN-9`, `CHN-11` and `CHN-13`, checked over the
-   root's independently proved script and value. The witnesses establish Normal-path authority
-   for the exact non-witness transaction. A Recovery witness supplies no such proof. The final
-   outpoint observation binds that transaction's inputs and outputs, not its witness bytes.
-   Do not follow another spender, take an external unconfirmed coin, or infer authority from an
-   address, a local record or an indexed transaction.
+   scan tag equal to the opening tip. Read every scanned coin at opening with mempool included.
+   Use `OPR-82`'s independent block-qualified evidence at that tip to validate exact outpoints,
+   values, scripts and maturity. Take this path only when the opening read of at least one
+   mature root returns null. Any immature scanned coin must be a verified immature coinbase.
+   Validate and close its reads as in `OPR-33` and count its value under `OPR-38`. A null is a
+   reason to investigate the root, never evidence of the cause.
+2. Call `OPR-32`'s targeted spender lookup once in this bracket, on the first mature root in
+   canonical outpoint order whose opening read returned null. Independently compute the returned
+   parent's non-witness txid and match the reply. Require the parent's inputs, each once, to be
+   exactly the mature roots whose opening reads returned null; an empty `scriptSig` on every
+   input; exactly one output paying the vault script and that output positive; and on every
+   input the complete valid Normal-path user and quorum witnesses of `CHN-9`, `CHN-11` and
+   `CHN-13`, checked over that root's independently proved script and value. The witnesses
+   establish Normal-path authority for the exact non-witness transaction. A Recovery witness
+   supplies no such proof. The final outpoint observation binds that transaction's inputs and
+   outputs, not its witness bytes. Do not follow another spender, take an external unconfirmed
+   coin, or infer authority from an address, a local record or an indexed transaction. A root
+   that read null gets no closing read.
 3. Read `gettxout` with mempool included for the parent's exact vault output. A null supplies no
    leaf. A well-formed positive leaf read whose tip differs from the bracket's tip MUST invalidate
    the entire bracket and trigger the shared fresh-bracket rule of `OPR-82`. Check its
    `bestblock` before testing zero confirmations and the exact output value and script of the
    verified bytes. A same-tip confirmation or amount/script mismatch is inconsistent backend
-   evidence. A passing read witnesses one joint view: the parent consumes the only mature
-   root and its only vault output is still live. After a passing leaf check read the closing
-   tip as in `OPR-82`. The confirmed path still re-reads its own candidates. This path needs
-   no before-and-after parent or null-root equality. Neither a null nor agreement between
-   separate leaf reads can witness this view.
-4. Use that one leaf in both members and any rung, giving its full verified parent to the
-   signer under `CHN-22` and applying the existing fee, size, coverage, preview and wire checks.
+   evidence. A passing read witnesses one joint view: the parent consumes every root that read
+   null and its only vault output is still live. After a passing leaf check, close the reads of
+   every mature coin whose opening read was positive as in `OPR-33`, then read the closing tip as
+   in `OPR-82`. This path needs no before-and-after parent or null-root equality. Neither a null
+   nor agreement between separate leaf reads can witness this view. Each other coin is read
+   individually at the same tip: its reads witness that coin alone, and the reads do not prove
+   that the coins were live together.
+4. Use the pending change in both members and every rung, with the same exact input set,
+   together with the optional coins `OPR-83` selects, even when the confirmed coins alone would
+   cover the floor. Give every full verified parent to the signer under `CHN-22` and apply the
+   existing fee, size, coverage, preview and wire checks.
    The observation proves the inventory at that instant. It does not guarantee later residency,
    admission, release, assembly or confirmation. A different later view or retained floor can
-   leave the Escape inadmissible. In that case `DUR-7` still governs Lockdown and Recovery.
+   leave the Escape inadmissible. In that case `DUR-7` still governs Lockdown and Recovery. If
+   the parent is replaced, evicted or conflicted, neither member nor any rung can confirm unless
+   that exact change output becomes available again; if it confirms, the signed pair stays valid.
 
 The composer proves parent authority from the full Normal witness. That proof does not populate
 any node's accepted set (`WTC-18`). A node with current evidence of the live leaf can pass its
@@ -520,36 +540,187 @@ transaction if its input returns.
 The operator program has no channel for broadcasting the parent. Absence alone supplies
 neither confirmation nor proof that authorized bytes cannot return (`OPR-34`).
 
-Before signature, PIN or ingress, refuse unsupported unconfirmed shapes with exit `1`. For an
-additional mature confirmed coin and a null root read, report `inventory unavailable for
-unconfirmed composition with additional mature coins`.
+Every refusal of this composition exits `1` before the preview, the user key, the PIN and
+ingress, so it gives no PIN-class signal and sends no new arm request. It names no txid, block
+hash or outpoint (`OPR-8`). Where a coin read null it tells the Operator to reconcile
+independently before a new request (`OPR-34`), and it states no cause and no advice to wait.
+The reasons are exactly:
 
-While a resident parent spends the confirmed root, one additional mature confirmed vault
-deposit of any amount, even 546 sat, blocks the next Spend over its unconfirmed change and
-the fast exit that Spend would have carried. Anyone who knows the vault address can cause
-this by funding a deposit that confirms before the parent. This refusal precedes PIN entry
-and dispatch, so it gives no PIN-class signal and sends no new arm request. This block clears
-once the composer's checked view reflects the parent's confirmation. The confirmed inventory
-must still meet its own checks, and confirmation has no protocol time bound. Even a wider
-composer cannot promise the same protected value that each signing node counts (`DUR-22`),
-or a fast exit for every fragmented wallet (`F1`).
+- `unsupported unconfirmed vault shape`, when the parent spends an input outside the mature
+  confirmed scan, or does not leave exactly one vault output that is positive;
+- `unconfirmed vault authority not proved`, when the txid recomputation, an empty `scriptSig`
+  or the Normal-path user and quorum witnesses of step 2 fail, a Recovery witness included;
+- `unconfirmed vault evidence inconsistent`, for malformed or inconsistent evidence: a
+  malformed spender reply, a same-tip confirmed leaf, a value or script mismatch, or an
+  `OPR-82` evidence reply that fails validation;
+- `vault coin unavailable`, when a mature root reads null and is not an input of the proved
+  parent (no spender included), when a parent input's root read positive at opening, or when
+  the pending change reads null;
+- a backend refusal: `OPR-32`'s unavailable, over-limit or malformed spender-lookup reasons,
+  `OPR-50`'s per-reply cap, the failed `OPR-82` evidence step named, or initial block download;
+- `unconfirmed vault view changed`, when the third bracket is used up on observed tip
+  movement;
+- the budget refusal of `OPR-84`, naming the limit;
+- `this search found no covering set`, `no covering set exists` and `the payment cannot be
+  funded`, as `OPR-83` defines them.
 
-For an observed spender without exactly one root input and one positive vault output, or a
-null leaf read, report `unsupported unconfirmed vault shape`. When the shared bracket limit
-is exhausted on a positive leaf tip mismatch, report `unconfirmed vault view changed`.
-A same-tip leaf with inconsistent evidence has the reason
-`unconfirmed vault evidence inconsistent`. For a shape refusal or unavailable inventory,
-tell the Operator to wait for confirmation if a prior spend is pending, and to reconcile
-independently before making a new request. Do not infer a pending spend from a null.
-Missing or invalid authority evidence, an absent spender and unusable backend replies are
-evidence or backend refusals. Apply `OPR-8`'s redaction. A refused shape, null leaf, absent
-spender or malformed or inconsistent evidence remains terminal. Do not read again to look
-for tip movement after a terminal failure. No failure permits omission or partial inventory.
-The spender lookup is tipless. If the parent confirms before that lookup and no spender
-is returned, this supplies no retry evidence. A retry may take the confirmed path only
-if the wholly fresh complete bracket passes `OPR-33` and `OPR-82`. No observations from
-the discarded bracket may be reused. The retry adds no diagnostic read and does not
-remove an independent reconciliation duty under `OPR-34` or `OPR-51`.
+Landed refusals outside composition keep their own reasons: the destination and change script
+(`OPR-37`, `OPR-42`), chain identity (`WTC-3`), the fee cap and classification (`OPR-38`) and
+the wire size (`OPR-46`). A refusal remains terminal. Do not read again to look for tip
+movement after a terminal failure. No failure permits omission or partial inventory.
+
+When observed tip movement discards a bracket, the next bracket redoes the scan, the opening
+reads, the spender lookup, the parent proof and selection from fresh reads and may select
+different inputs. The preview is always the final bracket's. No observations from the
+discarded bracket may be reused. The invocation's bracket count and `OPR-84`'s cumulative
+budgets carry over. A parent that confirmed between brackets leaves an ordinary confirmed
+coin, which is not required; a replacement parent is proved afresh and its change is
+required. The spender lookup is tipless. If the parent confirms before that lookup and no
+spender is returned, this supplies no retry evidence. The retry adds no diagnostic read and
+does not remove an independent reconciliation duty under `OPR-34` or `OPR-51`.
+
+While a payment over pending change is resident, the next Spend refuses until the first
+parent confirms or leaves the mempool. Even this composer cannot promise the same protected
+value that each signing node counts (`DUR-22`), or a fast exit for every fragmented wallet
+(`F1`). `OPR-85` lists what the Operator is told.
+
+**OPR-83** **Bounded selection.** After a complete accepted bracket the Spend composer fixes
+the **whole known value** `W`: every mature confirmed coin of the bracket other than the roots
+the resident parent spent, whether selected or left out, every verified immature coinbase
+(`I`, `OPR-38`), and the pending change of `OPR-39` once. The **floor** is
+`W × escape_coverage_pct / 100`, compared in `OPR-38`'s widened form. A coin's **parent bytes**
+are the byte length of its full creating transaction obtained under `OPR-82`. Every Spend
+compares these candidate input sets, each in canonical outpoint order, even when the
+all-input set passes:
+
+1. the pending change alone, when the Spend requires it;
+2. the all-input set: the pending change, if any, and every mature confirmed coin read live;
+3. every prefix of three walks over the optional coins, each starting from the pending change,
+   or from no input without one: value descending, then parent bytes ascending; value per
+   parent byte descending, then value descending; and value ÷ (parent bytes + 100 000)
+   descending. Ratios compare by checked cross-multiplication, and remaining ties fall in
+   canonical outpoint order. A walk skips a coin only when adding it would exceed 598 inputs,
+   100 000 vB in either transaction or the 64 MiB projection of `OPR-35`, or the base pair's
+   worst-case wire size under `OPR-46`; otherwise it adds the coin, tests the prefix and goes on.
+
+Every candidate MUST pass every check, and a failed check moves on to the other candidates:
+the exact payment, change at or above dust and no value absorbed into a fee (`OPR-38`); the fee
+cap of `POL-12`; at most 598 inputs, the most `SPN-38`'s release budget admits per variant at
+`NCH-15`'s default quota of 600; 100 000 vB and the 64 MiB projection (`OPR-35`); the ladder of
+`OPR-40` derived as specified there, with each rung's coverage of the floor shown before
+signing; the worst-case wire projection of `OPR-46`; and base Escape coverage of the floor
+(`OPR-38`). Passing candidates rank by greatest base Escape delivery, then more inputs, then the
+lexicographically smallest canonical outpoint list; the first is composed. Selection uses only
+the bracket's checked chain evidence, the sealed manifest, the amount, the destination and the
+fee snapshot (`OPR-9`), and adds no backend call.
+
+If no candidate passes, refuse with exactly one of these reasons:
+
+- `the payment cannot be funded`, when no candidate, the all-input set included, pays the exact
+  amount and its fee with every output, change included, at or above dust;
+- otherwise `no covering set exists`, only when the pending change and the `K − 1`
+  highest-value optional coins (without pending change, the `K` highest-value optional coins),
+  valued at zero fee, fall strictly below the floor, `K` being the `CHN-34` size count: the
+  largest input count at which the one-output Escape's maximum finalized vsize stays within
+  100 000 vB for the sealed `t` and `n` (620 at 2-of-3, 268 at 8-of-15);
+- otherwise `this search found no covering set`.
+
+Each carries `OPR-38`'s report of `I`. The bounded search can miss a covering set that exists.
+
+**OPR-84** **Composition budgets.** The Spend composition of `OPR-33`, `OPR-39` and `OPR-83`,
+and the named unconfirmed claw-back path of `OPR-68`, run within these limits per invocation:
+
+- 1 024 scanned rows per bracket, checked on the scan reply before any per-coin read;
+- 21 524 backend calls: three brackets of at most 7 174 calls each (seven per scanned row and
+  five fixed, plus the spender lookup and the leaf read, less the closing read each null root
+  does not get) and two fee reads;
+- 1 GiB of cumulative raw replies and 256 MiB of cumulative decoded data;
+- 128 MiB of unique parent evidence per bracket;
+- 512 MiB of peak live memory, charging every coexisting allocation: reply buffers, decoder
+  work, parent evidence, every PSBT including rung copies, signer clones and serialization.
+
+Each budget is charged before the call or allocation it covers. Exhaustion is a local refusal,
+`composition budget exhausted` naming the limit, with exit `1` before the preview, the user
+key, the PIN and ingress; it never yields a truncated view or an omitted coin. These budgets
+are distinct from `OPR-50`'s per-reply cap and `OPR-35`'s bounds and add no invocation deadline
+(`OPR-82`). They do not apply to `clawback --all`, the named confirmed claw-back, `--replace`,
+refresh or the watch after dispatch (`OPR-51`). Under the cumulative decoded limit a third
+bracket after two tip movements can refuse a wallet that the first bracket admitted.
+
+**OPR-85** **What the Operator is told.** Help text and the runbook MUST carry this list:
+
+1. Each coin is read individually at the same tip; the reads do not prove the coins were live
+   together.
+2. One pending parent only; a second pending parent and change of unconfirmed change are
+   refused.
+3. While a parent is pending, its change is required in the payment, the paired Escape and
+   every rung, even when the confirmed coins alone would suffice. If the parent confirms, the
+   signed pair stays valid. If it is replaced, evicted or conflicted, none of them can confirm
+   unless that exact change output becomes available again.
+4. A bounded search can miss a covering set that exists. "This search found no covering set",
+   "no covering set exists", an exhausted budget and "the payment cannot be funded" are
+   different outcomes.
+5. Mature confirmed coins left out and verified immature coinbases still count in the floor.
+   The change counts once for the roots its parent spent. Coins left out can later be spent by
+   a Spend or named claw-back, moved by an eligible refresh, or spent through Recovery after
+   their timelock.
+6. While the parent is unconfirmed, a node can assemble the payment only if it accepted the
+   parent itself.
+7. A deposit that confirms after signing can raise a node's floor and leave the Escape
+   unreleasable.
+8. If the change stays unavailable through the sweep window, the Escape misses it. Armed nodes
+   still enter Lockdown, the payment can keep its slot and Hot booking, released shares stay
+   usable if the exact input returns, and the wallet cannot broadcast the parent.
+9. The watch reads only the payment's change. A null is inconclusive (parent gone, payment
+   never appeared, another input spent, or the change already spent) and never permits reissue.
+10. A claw-back naming the pending change spends only that output, needs a node that accepted
+    the parent, and its fee bump waits until the parent confirms.
+11. A node can release an ordinary Hot share and still be unable to assemble. A full quorum
+    can complete the exact signed transaction, and an exposed Hot booking is not refunded at
+    collection.
+12. A node's retained accounting can already set a higher floor than the wallet's at signing,
+    with no later deposit, so a passing preview does not guarantee an emergency exit.
+13. Unconfirmed deposits are outside the wallet's inventory and are never spent or counted
+    until they confirm.
+14. Refusals name no coin. Reconcile independently; an input record from an earlier Spend or
+    claw-back (`OPR-54`) can help, and a refused attempt writes none.
+15. A Spend is refused with the budget reason whenever the scan returns more than 1 024 rows,
+    whatever the amount. Anyone who knows the vault address can cause this, for example with
+    1 025 deposits of 546 sat (559 650 sat).
+16. The pending parent is proved vault-authorized by user and quorum signatures, not proved to
+    be one this coordinator requested.
+17. After the parent confirms, a node may still count the parent's own Escape and withhold its
+    share for a new Escape that leaves the former change out. A node stops counting that
+    Escape only after the parent has at least ten confirmations at the node's own tip, and
+    never if the node released a share of it; the wallet cannot see either condition, so no
+    wait makes a new Escape certain to be released.
+18. A claw-back cannot replace a resident Hot payment.
+19. While a payment over pending change is resident, the next Spend is refused; this lasts until the first parent confirms or leaves the mempool, with no protocol time bound. During the Hold the payment is not resident and this does not apply.
+
+The Hold is the period `SPN-30` gives a hot spend between acceptance and combine; "resident"
+means present in the backend's mempool, unconfirmed (`CONTEXT.md`).
+
+A Spend MUST show a separate notice beside the canonical `OPR-29` display, inside `OPR-43`'s
+checked preview flush and outside `OPR-45`'s comparison, carrying the items that apply. Its
+conditions come only from the final accepted bracket, the one-parent proof, selection and the
+`OPR-82` evidence, so none differs by PIN class:
+
+- item 1 when the final bracket has two or more positive coin reads (mature confirmed coins,
+  selected or left out, verified immature coinbases and the change leaf);
+- items 2, 3, 6, 8 and 16 when the Spend requires pending change;
+- items 4, 7, 11, 12 and 13 always;
+- item 5 when a mature confirmed coin is left out or verified immature value is present, with a
+  separate count and sum for each, and its counts-once sentence only when the Spend requires
+  pending change;
+- item 9 always, naming the parent-gone cause only when the Spend requires pending change;
+- item 17 when a left-out mature confirmed coin's creating transaction has the sealed vault
+  witness script on every input, exactly one vault output, at least one other output, and
+  fewer than 10 confirmations at the accepted tip.
+
+Items 10, 14, 15, 18 and 19 are not on the Spend notice. The named-path notice of `OPR-68` for
+pending change carries items 10, 16 and 18 and the sentence that the claw-back cannot confirm
+if the parent is replaced, evicted or conflicted unless that exact change output becomes
+available again.
 
 **OPR-40** When the sealed ceiling admits rungs, the **ladder composer** derives them from the
 base Escape's own fee at 4×, 16× and 64× (`CHN-17`), never from a second fee source, dropping
@@ -593,7 +764,8 @@ parse → load secret-free artifacts → per-RPC chain snapshot and fee
 ```
 
 Composition refusal precedes the user key, the PIN and ingress. A preview sink failure opens
-no key, reads no PIN, opens no credential and reaches no ingress.
+no key, reads no PIN, opens no credential and reaches no ingress. The Spend notice of
+`OPR-85` is part of the checked preview flush, beside the canonical display.
 
 **OPR-44** Confirmation is echo-on: the program writes and flushes exactly
 `Type SPEND to authorize:` and accepts only exactly `SPEND` followed by newline — no trimming,
@@ -615,7 +787,9 @@ maximum PIN length at six bytes per character of escape expansion, maximum expir
 nonce and signature placeholders — is encoded, and both the raw `/sign` JSON and its exact
 channel-envelope expansion must fit the HTTP body cap (`API-4`) and the authenticated
 `max_msg_bytes` (`API-6`); the actual request is rechecked before ingress. Oversize is a
-local typed refusal, never a probe that lets a node answer 413.
+local typed refusal, never a probe that lets a node answer 413. Before the preview, `OPR-83`
+projects the same worst-case shell over each candidate's unsigned pair and ladder; that
+projection selects, and this check after authorization still refuses.
 
 **OPR-47** The wall clock is sampled first, then the monotonic clock, exactly once, with no
 fallible work between. Checked arithmetic derives `expiry = wall + TTL`, the aggregate ingress
@@ -699,7 +873,8 @@ the watch. An ordinary Hot share can have left a node even if it could not assem
 locally (`SEC-9`). An exposed Hot reservation is not refunded at collection (`POL-18`). The
 watch supplies neither a statement about released shares nor a reason to reissue on an inconclusive
 result. For a Spend over unconfirmed change, the watched output is the child's change; a null
-can mean the parent vanished, the child never appeared, or the watched change was already spent.
+can mean the parent vanished, the child never appeared, one of its other inputs was spent, or
+the watched change was already spent.
 The watch does not read the parent's output. If the parent's change output stays unavailable for
 the sweep window, the dependent Escape misses the window and an armed node still enters
 Lockdown (`DUR-7`).
@@ -990,19 +1165,20 @@ complete scan and independent chain evidence of `OPR-33` and `OPR-82`:
    whole request before signing, without a spender lookup or a switch to the unconfirmed
    path.
 2. An outpoint outside the confirmed scan is eligible only as the sole named input and the
-   exact live change output of one resident Normal-authorized parent spending the scan's
-   only mature confirmed coin. Require that root's opening read to be null, then use exactly
-   one targeted spender lookup on the root and all parent checks in `OPR-39` step 2. Before
+   pending change of the one resident parent that `OPR-39` steps 1 to 3 prove, including a
+   parent spending several mature roots and a scan holding other mature confirmed coins.
+   Use exactly one targeted spender lookup, on the first root in canonical outpoint order
+   whose opening read is null, and all parent checks in `OPR-39` step 2. Before
    reading a leaf, require the named outpoint to be the verified parent's sole positive
-   vault output. Require every other scanned coin to be a verified immature coinbase.
-   Validate its opening and closing reads under `OPR-33` as for the strict Spend view.
-   The claw-back spends only the named leaf and uses the fee cap of `POL-12`.
+   vault output. The claw-back spends only the named leaf and uses the fee cap of `POL-12`.
    For the leaf, use `OPR-39` step 3: require a positive read at the scan tip with zero
-   confirmations and matching script and value, then read the closing tip. Retain the verified full
-   parent within `OPR-35`'s bound and attach it under `CHN-22`.
+   confirmations and matching script and value, then close the other reads and read the
+   closing tip. Retain the verified full parent within `OPR-35`'s bound and attach it under
+   `CHN-22`. The budgets of `OPR-84` apply.
 
 For either named path, the program MUST show a separate notice alongside the canonical
-`OPR-29` preview stating that it covers only the named coins. Include it in `OPR-43`'s
+`OPR-29` preview stating that it covers only the named coins. On the unconfirmed path it
+also carries the lines `OPR-85` names for it. Include it in `OPR-43`'s
 checked preview flush before approval. Compare the canonical display under `OPR-45`.
 
 Both paths use `OPR-82`'s shared limit of three fresh brackets in total, including the
@@ -1010,16 +1186,15 @@ positive leaf tip-mismatch trigger in `OPR-39`. An unidentified named outpoint, 
 named evidence or unsupported shape refuses the entire request before signing or dispatch.
 For a missing or invalid named input, report the reason subject to `OPR-8` and direct the
 Operator to reconcile independently before reissuing under `OPR-34`; a null supplies no
-cause. Apply `OPR-32`'s backend refusal reasons and `OPR-39`'s shape, evidence and retry
-refusal reasons on the unconfirmed path. A null, absent spender, malformed evidence or
+cause. Apply `OPR-32`'s backend refusal reasons and `OPR-39`'s shape, evidence, availability,
+budget and retry refusal reasons on the unconfirmed path. A null, absent spender, malformed evidence or
 other terminal refusal triggers no additional tip read. A retry may move to confirmed
 composition only on a wholly fresh passing confirmed bracket.
 
-A second mature confirmed coin, even a 546-sat deposit, blocks the named unconfirmed path
-before the targeted lookup. Report `inventory unavailable for unconfirmed composition with
-additional mature coins`. Without a mature root, report `unsupported unconfirmed vault shape`.
-It can also fail if the parent leaves the mempool or no node that accepted the parent can
-assemble (`WTC-24`). The claw-back cannot replace a resident Hot spend (`WTC-25`).
+Without a mature root whose opening read is null, the named outpoint is unidentified and
+the request refuses. If the parent is replaced, evicted or conflicted, the claw-back cannot
+confirm unless that exact change output becomes available again; it also fails if no node
+that accepted the parent can assemble (`WTC-24`). The claw-back cannot replace a resident Hot spend (`WTC-25`).
 A claw-back over the named leaf can use `OPR-69`'s fee-bump path once the parent has
 confirmed and the leaf passes the recorded-input checks. Before the parent confirms,
 that mode refuses locally (`F2`).

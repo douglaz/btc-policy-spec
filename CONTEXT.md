@@ -54,8 +54,23 @@ One wallet with two spend paths defined by one descriptor (`CHN-1`); identified 
 _Avoid_: wallet (alone), safe, cold storage
 
 **Confirmed root and change leaf**:
-In `OPR-39`, the root is the mature confirmed vault outpoint spent by the resident parent.
-The leaf is the parent's sole vault output, witnessed unspent at the scan's tip.
+In `OPR-39`, a root is a mature confirmed vault outpoint spent by the resident parent; one
+parent may spend several. The leaf is the parent's sole vault output, witnessed unspent at the
+scan's tip. While the parent is unconfirmed it is the **pending parent** and the leaf is
+**pending change**, a required input of the Spend, its paired Escape and every rung. Not a
+Pending spend, which is a node's.
+
+**Resident**:
+In `17-operator-program.md`, a transaction is resident while it is in the backend's mempool,
+unconfirmed: a resident parent, a resident payment, a resident claw-back. A payment is not
+resident during its Hold, before any node has broadcast it. Elsewhere a resident candidate is
+one held in a node's registry (`SPN-41`).
+
+**Whole known value and floor**:
+In `OPR-83`, the whole known value is every mature confirmed coin other than the resident
+parent's roots, selected or left out, every verified immature coinbase and the pending change
+once; the floor is the sealed coverage percentage of it. Leaving a coin out of a Spend never
+removes it from the floor.
 
 **Inventory bracket**:
 One attempt to validate an inventory from an opening tip through its closing checks

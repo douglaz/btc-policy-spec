@@ -55,6 +55,18 @@ What this buys and its limit: a hostile (post-wrench) coordinator can **censor**
   use the strict one-root proof. The Spend view, release freeze and node policy continue
   to apply.
 
+  **One-parent view and bounded selection, 2026-12-02 (owner, `bps-xmq1.9` comment 380).**
+  This amends the strict view above. `OPR-39` supports one resident parent that spends one or
+  more mature confirmed roots and leaves one vault output. Its change is required in the
+  Spend, the paired Escape and every rung, beside other mature confirmed coins read
+  individually at the scan's tip. A second resident parent and change of unconfirmed change
+  stay outside it, and the extra-deposit block described above no longer applies.
+  `OPR-83` chooses the inputs by a bounded deterministic search and checks the base Escape
+  against a floor over the whole known value, the coins it leaves out included, so the
+  node's independent denominator (`DUR-22`) is unchanged. `OPR-84` bounds the work.
+  Ingress, node release and assembly checks, the one-output watch and the release freeze
+  while `F2` stays open are preserved.
+
   M3's one-change consolidation also leaves a one-UTXO vault after a normal Spend, while the former incident escape-class pair required two nonempty disjoint sets. That pair limitation is withdrawn history under ADR-0022; the reserve/output-topology discussion remains historical here.
 - **Refreshes carry no pin — so they are not a duress surface** (this closes re-review #2 at its root, correcting an earlier over-fix). A refresh is a pin-less self-spend (vault → vault; nodes validate every output pays the vault descriptor, so it can move nothing to anyone and needs no pin). Because there is no duress-vs-normal decision on a refresh, it **cannot be coerced as a duress probe** — there is no signal to read. The `{pin, spend, escape}` request and the whole duress state machine apply only to **spends** (a refresh is a distinct request type — see [ADR-0013](0013-concrete-protocol-schemas.md)).
 

@@ -79,6 +79,14 @@ mature and confirmed at bump time with null opening and closing mempool-inclusiv
 apply. Null does not identify the resident spender. Before the parent confirms,
 the leaf cannot be bumped.
 
+**Named pending change amendment, 2026-12-02 (owner, `bps-xmq1.9` comment 380).** The named
+unconfirmed leaf may now be the change of a resident parent spending several mature confirmed
+roots, in a scan that also holds other mature confirmed coins: `OPR-68` uses the one-parent
+proof of `OPR-39` and the budgets of `OPR-84`. This replaces the one-root form above. The
+sweep still spends exactly the named output and has no other input, and a node can assemble
+it only if it accepted the parent. `--all`, the named confirmed mode and the confirmed-now
+fee bump stay as specified, and a bump still waits for the parent to confirm.
+
 **4. It crosses the user-signer seam as a third arm, and the seam's freeze becomes three
 arms.** (Decided 2026-09-14.) `OPR-20` froze the seam at Spend and Refresh so a hardware signer
 never needs a retrofit. A claw-back is one PSBT like a refresh, but a signer must display "this

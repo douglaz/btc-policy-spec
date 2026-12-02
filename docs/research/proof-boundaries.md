@@ -791,15 +791,16 @@ read: `DUR-22`, `DUR-23`, `DUR-24`, `WTC-24`, `API-4`, `API-6`, `NCH-10`, `OPR-3
 | --- | --- | --- |
 | `Feasibility.Vault.nodeOk` | A node takes the request and passes it at the read | `API-4`, `API-6`, `WTC-24`, `DUR-23`, `DUR-24` |
 | `Feasibility.Vault.bounded` | Also inside what any composer and signer are held to | `OPR-35`, `CHN-22` |
-| `Feasibility.composeEvery` | The confirmed path as specified builds it | `OPR-33`, `OPR-34`, `CHN-21` |
-| `ComposerView.change` | The Spend composer has the accepted evidence for one resident-parent leaf | `OPR-32`, `OPR-39` |
+| `Feasibility.composeEvery` | The all-input candidate of the confirmed path builds it | `OPR-33`, `OPR-34`, `CHN-21` |
+| `ComposerView.change` | The Spend composer has the accepted evidence for one resident parent's leaf over every root that read null, and the mature coins read live that selection may use | `OPR-32`, `OPR-39` |
 | `ComposerView.evaluateBracket`, `ComposerView.compose` | A positive change leaf at a different tip triggers a fresh bracket within the shared limit. Only the newly accepted bracket supplies inventory. | `OPR-39`, `OPR-82` |
 | `ComposerView.mayReadSpender`, `ComposerView.composeClawLeaf` | The targeted read belongs to the Spend and named unconfirmed paths. The latter accepts only its exact named leaf, or that same named coin from a fresh valid confirmed bracket. | `OPR-32`, `OPR-68`, `OPR-82` |
 | `ComposerView.replacementBracket`, `ComposerView.compose` | A positive replacement target read at a different tip uses the same retry limit. Same-tip positive and malformed reads stop. The scan must contain every target before opening. The independent evidence and maturity verdict intervenes between opening and closing reads. A terminal evidence failure stops before consulting any closing reply. | `OPR-69`, `OPR-82` |
 
 `Exhibits.ComposerView.clawback_requires_the_exact_named_leaf` and
 `clawback_retry_keeps_the_exact_target` exercise the singleton and same-target rules, a
-second mature coin, terminal null and shared bracket exhaustion. The projection treats the
+second mature coin and a second root now accepted beside the named leaf, terminal null and
+shared bracket exhaustion. The projection treats the
 checked confirmed selection, full parent validation and atomic leaf read as supplied
 evidence. It does not model fees, authorization records or node assembly.
 
@@ -809,10 +810,18 @@ evidence. It does not model fees, authorization records or node assembly.
 and Normal-path proof, and accepts the positive zero-confirmation leaf at that scan's tip.
 `old_view_refuses_this_change` verifies the historical refusal on that same observation.
 `wrong_tip_cannot_witness_change` refuses a different leaf tip even when the two endpoint
-tips match. `an_extra_coin_refuses_the_whole_shape` adds a mature 546-sat coin to the scan,
-`immature_value_is_kept_for_coverage` carries a verified immature coinbase's amount, and
+tips match. Under the guard `ComposerView.currentParentShape`, `extra_mature_coin_is_optional`
+returns a mature 546-sat coin read live as an optional coin and `several_roots_one_parent`
+accepts one parent over two null roots, inputs in either order;
+`old_shape_refuses_extra_coin_and_second_root` gives both traces under the earlier one-root
+shape. `parent_must_spend_exactly_the_null_roots` refuses a parent missing a null root, a
+parent input whose coin read live, a lookup on a root other than the first null one, and a
+scan with no null root. `immature_value_is_kept_for_coverage` carries a verified immature coinbase's amount, and
 `unsupported_change_evidence_refuses` covers missing or invalid evidence, additional
-inputs or outputs, and a reply over the cap. `moved_leaf_retries_only_within_shared_bracket_limit`
+inputs or outputs, and a reply over the cap. The projection returns the optional coins and
+does not model `OPR-83`'s selection, ranking, floor or refusals, or `OPR-84`'s budgets.
+`Coinbase.extraCovers` is `OPR-38`'s widened check for a Spend that leaves no mature coin out;
+the values `OPR-83` adds for mature coins left out are not modelled. `moved_leaf_retries_only_within_shared_bracket_limit`
 shows a parent becoming confirmed and exhaustion after three mixed triggers.
 `terminal_leaf_does_not_try_another_bracket` checks nulls and terminal evidence, and
 `passing_leaf_still_checks_closing_tip` preserves the existing closing-tip trigger.
@@ -864,7 +873,8 @@ runs the other side: both nodes armed and frozen, one registered Escape uncovere
 nothing submitted. A request over all three coins would pass at that read, so that run is one Escape's failure and
 not a state with no request.
 
-**What this shows about the findings.** Dust alone costs an outsider little and stops the composer. It does
+**What this shows about the findings.** Dust alone costs an outsider little and stops the all-input
+composer, the Spend's only candidate before `OPR-83`; `OPR-83`'s other candidates are not modelled here. It does
 not remove every request. Under a count bound there is none exactly when, at every count within `N`, the most
 valuable usable coins less the floor's fee fall short of the share (`Feasibility.feasible_iff_best`): value outside
 those coins, or a fee that outweighs them. With parents stripped, one consensus-valid parent paying the vault up to
@@ -877,7 +887,8 @@ first with a full ladder at the assumed wire sizes. Under `refuse`, no request `
 **Bounded-selection ideas, compared and not chosen.** `Exhibits.Feasibility.selection_ideas_compared`: spending
 every coin fails where a prefix works, a prefix fails where largest-first works, and largest-first fails
 where a third selection works. Every selection fails on a state with no bounded request, being a request.
-`F1`'s candidates remain the finding's to settle. Narrowing the denominator is no candidate:
+`OPR-83` has since specified a bounded selection; this comparison does not model it, and
+`F1`'s remaining candidates are the finding's to settle. Narrowing the denominator is no candidate:
 `Exhibits.Feasibility.omitting_admits_two` lets two input-disjoint Escapes both cover, the case `MAN-9`'s floor
 exists to refuse.
 

@@ -54,8 +54,8 @@ follows.
 
 ## F1: confirmed value can exceed construction or existence bounds
 
-[OPR-33](../../17-operator-program.md) says “there is no coin selection and no
-omission.” [DUR-22](../../05-duress-and-lockdown.md) says “What the coordinator
+`OPR-33` once said “there is no coin selection and no omission.” The Spend now
+selects under [OPR-83](../../17-operator-program.md). [DUR-22](../../05-duress-and-lockdown.md) says “What the coordinator
 composes over (`OPR-33`) never changes this denominator.” Selection can change
 the numerator and costs, never discard deposits from the denominator.
 
@@ -64,7 +64,7 @@ the numerator and costs, never discard deposits from the denominator.
 | A normal bounded confirmed state fits. | Retention, preflight vsize and wire bounds pass. | Selection is unnecessary if the whole request covers. | `feasible_constructed` validates the abstract construction under its premises. |
 | Many confirmed outputs accumulate. | The modeled vsize capacity binds at composition. | Sometimes: 620 of 1 213 equal coins cover the unchanged total. | `fragments_feasible_below` proves existence, not current selection. |
 | A signer parent is large. | Retained full-parent bytes bind before retention. | Sometimes multiplicity falls enough; size alone is insufficient to refute existence. | `one_large_parent_composes` contrasts with `toxic_infeasible`. |
-| A bounded selection exists but composition refuses. | Whole-inventory vsize preflight fails. | Yes: one valuable coin covers with dust still counted. | `dust_stops_composer_only` has 621 dust coins beside that coin. |
+| A bounded selection exists but the all-input candidate refuses. | Whole-inventory vsize preflight fails. | Yes: one valuable coin covers with dust still counted, a candidate `OPR-83` tests. | `dust_stops_composer_only` has 621 dust coins beside that coin, against the all-input composer only. |
 | No bounded request exists. | Retention or vsize and whole-denominator coverage conflict. | No selection can repair the state. | `toxic_infeasible` and `fragments_infeasible` quantify over every request. |
 
 For a concrete example, [the existing toxic fixture](../../tools/formal/BtcPolicy/Exhibits/Feasibility.lean)
@@ -88,7 +88,7 @@ parents remain a separate refusal, even when wire admission accepts omission.
 | Proposal | Layer it could improve | Remaining refusal or conflict |
 | --- | --- | --- |
 | Declare an unsupported-state boundary. | It makes discovery and construction refusals intelligible. | It creates no request in an infeasible state and needs an explicit supported-state promise. |
-| Add bounded selection. | It could improve construction where existence already holds. | `OPR-33` says “no coin selection and no omission”; the owner has reopened it for design only (`bps-xmq1.9`, comment 364). No algorithm or amendment is adopted; skipped coins still count. |
+| Add bounded selection. | It improves construction where its search finds a covering set. | Adopted as `OPR-83` with the budgets of `OPR-84` (`bps-xmq1.9`, comments 380 to 382); skipped coins still count, and the search can miss a set that exists. |
 | Constrain supported topology. | It could improve existence within a maintained domain and simplify discovery. | External deposits still enter coverage; topology cannot exclude them by wish. |
 | Revise the proof carrier. | It could improve retention or wire feasibility and construction. | `CHN-22` requires a “full previous transaction”; replacing it needs an owner decision. |
 
@@ -117,8 +117,8 @@ can still finalize the exact authorized transaction independently of that node.
 
 | State | Discovery and current construction | Conditional existence |
 | --- | --- | --- |
-| A prior Spend remains resident. | Only a sole mature confirmed root with a verified parent and a positive same-tip unspent leaf qualifies. An additional mature coin still refuses the whole shape. | `prior_spend_composer_refuses` and `confirmed_only_undercovers` cover the separate confirmed path. |
-| Authorized ancestry is shallow. | The strict case admits one resident parent; wider discovery remains open. | `shallow_chain_feasible` fits 24 candidate ancestors in the abstraction. |
+| A prior Spend remains resident. | One verified parent over every mature root that read null, with a positive same-tip unspent leaf, qualifies; its change is required, and other mature coins read live are optional under `OPR-83`. | `prior_spend_composer_refuses` and `confirmed_only_undercovers` cover the separate confirmed path. |
+| Authorized ancestry is shallow. | One resident parent is admitted; several parents and chains remain open. | `shallow_chain_feasible` fits 24 candidate ancestors in the abstraction. |
 | Ancestry is deep or unavailable. | Missing evidence refuses; depth cannot be solved by inventing authorization. | `deep_chain_infeasible` rejects every request at its state; unavailable signer parents independently obstruct bounded requests. |
 | The view moves or the parent later disappears. | `OPR-39` admits a fresh bracket for a positive leaf tip mismatch under the shared `OPR-82` limit. A null leaf or absent spender stays terminal. | An old verdict proves no later existence or construction guarantee. |
 
@@ -130,15 +130,15 @@ tail from selection therefore cannot help. Changed membership does not revoke
 already authorized bytes: OPR-34 warns that “eviction does not prove the
 already-authorized bytes cannot return”.
 
-The strict view uses `OPR-32`'s targeted `gettxspendingprevout` as its tenth method and
+The one-parent view uses `OPR-32`'s targeted `gettxspendingprevout` as its tenth method and
 `OPR-39`'s positive leaf read to tie the verified parent to the complete scan. A failed
 bracket gives no inventory to a retry. The closed method list still excludes a generic
 wallet or full mempool download. The watch keeps one output, whose null is inconclusive
-(`OPR-51`). The same strict proof can supply a named claw-back leaf (`OPR-68`). The
+(`OPR-51`). The same proof can supply a named claw-back leaf (`OPR-68`). The
 authorization record retains ordered outpoints for Spend and claw-back (`OPR-54`).
 The fee bump needs the leaf to have confirmed, a new complete scan and null reads
-of the exact recorded inputs (`OPR-69`). Wider discovery and bounded selection are the
-next joint design. The exhibits in
+of the exact recorded inputs (`OPR-69`). Bounded selection is `OPR-83` and its budgets
+are `OPR-84`. The exhibits in
 `BtcPolicy.Exhibits.ComposerView` check the accepted observation, refusal boundaries and
 shared retry limit. They do not prove backend atomicity or a later node verdict.
 

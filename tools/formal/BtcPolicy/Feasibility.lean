@@ -12,8 +12,8 @@ observation and this model supplies no claim about sequential release under reta
 * `bounded`: also inside the bounds every composer and signer are held to whatever coins they pick:
   `F1` says whatever is chosen MUST "stay inside the size bounds of `OPR-35`", and `CHN-22` requires
   each input's "full previous transaction".
-* `composeEvery`: does the confirmed path build it? `OPR-33` says it spends "**every** coin
-  of the stable confirmed inventory" and `OPR-34` says a coin absent from the UTXO set "MUST refuse the
+* `composeEvery`: does the confirmed path's all-input candidate build it? `OPR-83` compares that
+  candidate with others and is not modelled here; `OPR-34` says a coin absent from the UTXO set "MUST refuse the
   WHOLE inventory" outside `OPR-39`'s unconfirmed-change case.
 
 `compose_bounded` is the inclusion: a composed request is bounded, given no unconfirmed
@@ -291,7 +291,7 @@ def everyRequest (lim : Limits) (txid : Nat) (s : Vault) : Request :=
   { txid := txid, inputs := s.b.confirmed.map (·.1),
     fee := s.floor * vsizeOf lim (s.b.confirmed.map (·.1)).length }
 
-/-- `OPR-33`'s composer: every confirmed coin in order, in `OPR-33`'s order of reads: the empty set,
+/-- `OPR-33`'s all-input candidate: every confirmed coin in order, in `OPR-33`'s order of reads: the empty set,
 the zero-amount preflight, each candidate (`OPR-34`), the parents and their retention (`OPR-35`),
 the stripped wire (`OPR-46`), then the Escape's own `CHN-21`, "`sweep × 100 ≥ total_in ×
 escape_coverage_pct`", at the feerate floor (`OPR-38`'s lowest case). `OPR-39`: unconfirmed value is

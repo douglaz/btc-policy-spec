@@ -52,7 +52,7 @@ as stated there; no ADR change or finding closure is selected.
 [Conditional feasibility, F1](conditional-spend-feasibility.md#f1-confirmed-value-can-exceed-construction-or-existence-bounds)
 separates `Exhibits.Feasibility.dust_stops_composer_only` from
 `fragments_infeasible` and `toxic_infeasible`, under that section's explicit abstract
-cost, retention and coverage assumptions. OPR-33 says “there is no coin selection and no
+cost, retention and coverage assumptions. `OPR-33` once said “there is no coin selection and no
 omission.” The owner's “follow rec” of 2026-11-24 (`bps-xmq1.9`, comment 364)
 authorizes both the supported-state/refusal contract and bounded-selection design,
 reopening OPR-33 for design only and strengthening comment 360. At that decision DUR-22 said

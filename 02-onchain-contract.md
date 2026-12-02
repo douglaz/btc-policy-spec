@@ -158,8 +158,9 @@ that yields an empty ladder is a supported outcome (`OPR-40`).
 order (sorted by txid then vout, no duplicates). A hot spend pays the exact requested amount to
 the destination plus one mandatory vault-change output; its Escape pays one output to the escape
 descriptor at derivation index 0 of the first canonical branch. That single change output
-consolidates the vault to one coin, which a claw-back sweeps as readily as many (`CHN-35`);
-whether a reserve topology is still wanted is `F1`. A refresh sets every input's
+consolidates the inputs the Spend spends into one coin, which a claw-back sweeps as readily as
+many (`CHN-35`); coins the composer leaves out under `OPR-83` stay as they are and still count
+in its floor. Whether a reserve topology is still wanted is `F1`. A refresh sets every input's
 `nSequence` to `0xfffffffd`, signalling BIP125 so that a higher-fee replacement of it can enter
 the mempool (`WTC-25`); it has no ladder.
 

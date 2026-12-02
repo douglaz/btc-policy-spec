@@ -38,35 +38,40 @@ moves to the withdrawn list below and its narrative to the non-normative `docs/a
 very large parent, or fragment the vault into enough confirmed outputs, without any vault
 authorization; because every signer PSBT input carries its full previous transaction (`CHN-22`)
 and the node bounds request and envelope size (`API-4`, `NCH-10`), a large or fragmented deposit
-makes the normal Spend and its Escape uncomposable. (The consolidation half of this finding —
+can make the normal Spend and its Escape uncomposable. (The consolidation half of this finding —
 the one-change Spend leaving no disjoint residual for the claw-back — closed with `ADR-0022`: a
 claw-back sweeps one coin as readily as many, `CHN-35`.) Funds remain under vault and Recovery
-authority; what is lost is the fast exit. Candidates: deterministic bounded input selection, two vault-change outputs, another
-reserve topology, or a revised full-prevtx proof carrier. Whatever is chosen MUST never omit
+authority; what is lost is the fast exit. Deterministic bounded input selection is now
+specified (`OPR-83`, `OPR-84`): a Spend composes when its search finds a covering set, and coins
+it leaves out still count in its floor. The finding stays open for what selection cannot
+reach: a wallet with no covering set within the bounds, a set the bounded search misses, and a
+scan an outsider pushes past `OPR-84`'s row budget. Remaining candidates: two vault-change
+outputs, another reserve topology, or a revised full-prevtx proof carrier. Whatever is chosen MUST never omit
 value in a way that fails `DUR-22`'s coverage, never trust `witness_utxo` or script equality in
 place of prevout authority, keep `SIGHASH_ALL` and all-validation-before-signature, stay inside
 the size bounds of `OPR-35`, re-derive the change-outpoint watch anchor atomically with any change-output edit, and
 distinguish an unsupported toxic fragment from insufficient funds. `BtcPolicy.Feasibility` separates a request a node
 would take from one inside these bounds and from one the composer builds:
-`BtcPolicy.Exhibits.Feasibility.dust_stops_composer_only` stops the composer while one input covers,
+`BtcPolicy.Exhibits.Feasibility.dust_stops_composer_only` stops the all-input composer, the
+Spend's only candidate before `OPR-83`, while one input covers,
 `BtcPolicy.Exhibits.Feasibility.fragments_infeasible` and `BtcPolicy.Exhibits.Feasibility.toxic_infeasible` have no
 bounded request at all, and `BtcPolicy.Feasibility.feasible_iff_best` characterizes existence under a count bound. No
-candidate is chosen (`docs/research/proof-boundaries.md`). An immature coinbase paying the vault
+remaining candidate is chosen (`docs/research/proof-boundaries.md`). An immature coinbase paying the vault
 script is a separate case with its own rule, `F69`.
 
-**F2. OPEN — the strict composer view supports one resident parent and one unspent change output.**
-(`btc-policy-w2b`.) `OPR-39` permits a Spend over one exact, vault-authorized unconfirmed leaf
-when a positive read binds it to the complete confirmed scan's tip. While the parent is
-resident and still unconfirmed, even one additional mature confirmed vault deposit of 546 sat
-blocks the next Spend over its change and the fast exit that Spend would carry. The refusal
-applies to a mature deposit of any amount. Anyone who knows the vault address can cause it
-by funding a deposit that confirms before the parent. `OPR-43` says “Composition refusal
-precedes the user key, the PIN and ingress”, so this refusal reveals no PIN class and sends
-no new arm request. This particular block clears once the composer's checked view reflects
-the parent's confirmation. Confirmation has no protocol time bound, and eviction does not
+**F2. OPEN — the composer view supports one resident parent, not several or a chain.**
+(`btc-policy-w2b`.) `OPR-39` permits a Spend over the exact, vault-authorized change of one
+resident parent spending one or more mature confirmed roots, when a positive read binds that
+change to the complete confirmed scan's tip. The change is required in the Spend, its Escape
+and every rung; other mature confirmed coins are read individually at that tip and selected
+under `OPR-83`, so an extra confirmed deposit no longer blocks the Spend. Separate same-tip
+reads leave the coins' simultaneous liveness unproved. A second resident parent and change of
+unconfirmed change are refused, so while a payment over pending change is resident the next
+Spend refuses until the first parent confirms or leaves the mempool. `OPR-43` says “Composition refusal
+precedes the user key, the PIN and ingress”, so these refusals reveal no PIN class and send
+no new arm request. Confirmation has no protocol time bound, and eviction does not
 prove an earlier transaction cannot return.
-`OPR-34` requires independent reconciliation before reissue. More than one unconfirmed parent
-remains outside the supported shape.
+`OPR-34` requires independent reconciliation before reissue.
 
 The bracket retry in `OPR-39` can recover when a positive leaf tags a different tip, including
 when the parent confirms after the spender lookup. Confirmation before that tipless lookup
@@ -82,7 +87,7 @@ The operator program has no parent broadcast channel, and an inconclusive watch 
 not authorize reissue (`OPR-51`).
 
 `OPR-68` permits a claw-back to use one named unconfirmed change output under the same
-strict proof. A second mature confirmed coin blocks that path. Losing the parent can
+one-parent proof. Losing the parent can
 make the leaf unavailable, and assembly needs a node that accepted the parent. A
 claw-back cannot replace a resident Hot spend. A fee bump over the named leaf must wait
 until its parent confirms. Every bump needs a fresh full confirmed scan and null opening
@@ -92,11 +97,13 @@ test. The private ordered input list in the authorization record helps identify 
 for reconciliation. It confers no signing authority and cannot defend against a hostile
 host or authorize reissue from a null watch (`OPR-54`, `OPR-51`).
 
-Wider discovery and bounded selection remain open for joint design with `F1`. An unbounded
-mempool download and a generic wallet endpoint are excluded. Even a wider composer cannot
+Several resident parents and chains remain open. An unbounded
+mempool download and a generic wallet endpoint are excluded. Even the wider composer cannot
 promise the same protected value each signing node counts under `DUR-22`, or promise a fast
 exit for every fragmented wallet. Some fragmented wallets have no selection that both fits
-`OPR-35` and delivers the required coverage. The decision register keeps the release freeze in place.
+`OPR-35` and delivers the required coverage. After the parent confirms, a node may still
+count the parent's Escape and withhold its share for a new Escape that leaves the former
+change out; `OPR-85` discloses it and no rule changes it. The decision register keeps the release freeze in place.
 `BtcPolicy.Exhibits.Feasibility.prior_spend_composer_refuses` describes the confirmed path;
 `BtcPolicy.Exhibits.Feasibility.deep_chain_infeasible` describes a state `WTC-24` itself leaves
 without a bounded request.

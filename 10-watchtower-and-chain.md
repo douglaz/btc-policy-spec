@@ -352,8 +352,10 @@ refused, and is counted by `OPR-38`'s second coverage check (`OPR-33`). A scanne
 from the UTXO set at the same tip follows `OPR-34`'s "MUST refuse the WHOLE inventory" outside
 the Spend and claw-back cases in `OPR-39`, `OPR-68` and `OPR-69`. The named confirmed
 claw-back checks liveness only for its named inputs. A replacement uses the full confirmed
-scan and checks both null reads only for its recorded inputs. Both unconfirmed paths prove one
-unspent change output by a positive same-tip observation.
+scan and checks both null reads only for its recorded inputs. Both unconfirmed paths prove the
+one resident parent's unspent change output by a positive same-tip observation, and read every
+other mature coin individually at that tip. The Spend selects its inputs from this inventory
+and that change under `OPR-83`; a coin it leaves out is still validated and counted in its floor.
 `OPR-39` says a positive leaf tagged to a different tip “MUST invalidate
 the entire bracket and trigger the shared fresh-bracket rule of `OPR-82`”.
 The node's own view and floor remain under `WTC-10` and `DUR-22`.
@@ -364,7 +366,8 @@ vsize at most 100 000 vB. The coordinator's HTTP client for the backend MUST cre
 deadline before connecting (60 seconds; 600 for the full scan), cap the entire raw response
 (16 MiB), frame strictly at end of stream, and hold the response in one zeroizing allocation
 that never grows (`DEF-8`). That cap bounds the wire, not the heap a decoded reply costs
-(`F1`).
+(`F1`). The Spend composition and the named unconfirmed claw-back also run within `OPR-84`'s
+per-invocation budgets, which do bound decoded data and peak live memory.
 
 **WTC-30** The composer MUST verify the backend's chain identity exactly as a node does
 (`WTC-3`) before it reads anything, refuse during initial block download, and read the backend's
