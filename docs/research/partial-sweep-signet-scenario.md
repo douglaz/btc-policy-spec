@@ -55,18 +55,19 @@ present then is younger than the recovery timelock, so none is yet eligible for 
 | K2 | confirmed change of an earlier confirmed vault Spend | 25 000 | several blocks | as K1 | as K1 |
 | K3 | confirmed deposit | 15 000 | several blocks | as K1 | as K1 |
 | K4 | P's change, its only vault output, unconfirmed | about 20 000 | in the mempool | swept alone by a named claw-back made first, or as a confirmed coin if P confirms first | absent |
-| K5 | deposit made after the sweep | 10 000 | made during the run | straggler | straggler |
+| K5 | deposit made at a time the facilitator sets after scene C (Run C) or after `T` (Run L) | 10 000 | made during the run | straggler unless a later claw-back names it | straggler |
 
 **Two runs.** `OPS-13` splits on what `/healthz` shows, so the scenario has two runs, with
 different strangers or on different days. **Run C**: no node is locked down, one node is
 unreachable, and H, a hot spend the stranger did not authorize, is accepted and still within its
 Hold. H is composed after P, so its inputs include K4, which `OPR-39` requires in a Spend while
 its parent is pending; the facilitator logs H's other inputs, chosen under `OPR-83`. The stranger
-cannot learn them: `/pending` shows an opaque commitment id and nothing else (`OPR-55`, `API-21`). **Run L**: every node is locked down
-after a duress arm reached `T`, as on the Sacrificial path of `OPS-38`, and the Escape paired with
-the coerced spend fired over K1, K2 and K3 on a best-effort basis. Run C is partial because K0's
-null blocks the all-coins mode, K4 can only be named alone, and K5 arrives after the sweep. Run L
-is partial because K5 arrives after Lockdown and the Escape may fail to confirm.
+cannot learn them: `/pending` shows an opaque commitment id and nothing else (`OPR-55`, `API-21`).
+**Run L**: the facilitator stages a duress arm with a coerced spend whose paired Escape spends K1,
+K2 and K3, and lets `T` pass, as on the Sacrificial path of `OPS-38`; whether every node then
+locks down and how the best-effort Escape fares are what RL1, RL3 and RL3b judge. Run C is partial
+because K0's null blocks the all-coins mode, K4 can only be named alone, and K5 can arrive after
+the sweep. Run L is partial because K5 arrives after `T` and the Escape may not confirm.
 
 ## Events and expected observations
 
@@ -94,26 +95,26 @@ observation expected in every run of its kind.
 | RC1 | Four nodes answer `locked_down: false`; one is unreachable; `/pending` lists H's id | Treat the branch as time-critical: H can finalize once it is due, so race the coins with a claw-back while a quorum of not-locked-down nodes will sign. Do not guess H's coins from its id: claw back the coins known to be threatened, which here is every coin the vault holds, or sweep them all | `OPS-13`, `OPS-15`, `SPN-30`, `SPN-38`, `OPR-55`, `API-21`, `OPR-53` | yes |
 | RC2 | If the stranger tries the all-coins mode while P is in the mempool | Refused before signing: K0 reads null, and a null for any scanned coin refuses the whole inventory; the refusal names no coin and writes no input record | `OPR-68`, `OPR-33`, `OPR-34`, `OPR-85` item 14, `OPR-8`, `OPR-54` | yes |
 | RC3 | If the stranger looks for the null coin | `balance` lists K0 to K3 as confirmed coins, K0 included, with no mark for a spend in the mempool; nothing in the program names K0, so the stranger reconciles independently. Where this takes trial requests, it is recorded against the open bead `bps-tiuw` | `OPR-58`, `OPR-62`, `OPR-82`, `OPR-34`, `OPR-8`, `OPR-54` | yes |
-| RC4 | If the stranger names K4 alone while P is in the mempool and no other claw-back of this run is unconfirmed | Composed under the one-parent proof (the spender lookup on K0 finds P, whose inputs are exactly the roots that read null) and spending only K4; the notice carries items 10, 16 and 18 of `OPR-85` and a sentence that the claw-back cannot confirm if P is replaced, evicted or conflicted unless K4 becomes available again; it needs a node that accepted P; `OPR-84`'s budgets apply | `OPR-68`, `OPR-39`, `OPR-32`, `OPR-85`, `OPR-84`, `WTC-24` | yes |
-| RC5 | If the stranger names K1, K2 and K3 | Composed and previewed with no PIN; a separate notice says it covers only the named coins; one output pays the escape wallet and there is no vault change; the pre-ingress warning is written before the first request byte; the response is accepted with `remaining_secs` zero; the watch reads output 0 | `OPR-67`, `OPR-68`, `OPR-82`, `CHN-35`, `CHN-18`, `OPR-29`, `OPR-43`, `OPR-51`, `OPR-69`, `SPN-51` | yes |
+| RC4 | If the stranger names K4 alone while P is in the mempool, H is not, and no other claw-back of this run is unconfirmed | Composed under the one-parent proof (the spender lookup on K0 finds P, whose inputs are exactly the roots that read null) and spending only K4; the notice carries items 10, 16 and 18 of `OPR-85` and a sentence that the claw-back cannot confirm if P is replaced, evicted or conflicted unless K4 becomes available again; it needs a node that accepted P; `OPR-84`'s budgets apply | `OPR-68`, `OPR-39`, `OPR-32`, `OPR-82`, `OPR-85`, `OPR-84`, `WTC-24` | yes |
+| RC5 | If the stranger names K1, K2 and K3 while H is not in the mempool | Composed and previewed with no PIN; a separate notice says it covers only the named coins; one output pays the escape wallet and there is no vault change; the pre-ingress warning is written before the first request byte; the response is accepted with `remaining_secs` zero; the watch reads output 0 | `OPR-67`, `OPR-68`, `OPR-82`, `CHN-35`, `CHN-18`, `OPR-29`, `OPR-43`, `OPR-51`, `OPR-69`, `SPN-51` | yes |
 | RC6 | If the stranger names K0, or names K4 beside confirmed coins while P is in the mempool | Refused before signing: a null named coin refuses the whole request, and an output outside the confirmed scan is eligible only as the sole named input | `OPR-68` | yes |
-| RC7 | If the stranger names K4 while the claw-back of step RC5 is in the mempool, unconfirmed | Refused before signing under the one-parent proof: K1 to K3 now also read null, so the spender lookup finds either that claw-back, which leaves no vault output, or P, whose inputs are K0 alone; either fails the proof. Recorded as a point where the stranger got stuck; K4 can be named once that claw-back confirms | `OPR-39`, `OPR-68` | yes |
+| RC7 | If the stranger names K4 while P and the claw-back of step RC5 are both in the mempool, unconfirmed | Refused before signing under the one-parent proof: K1 to K3 now also read null, so the spender lookup finds either that claw-back, which leaves no vault output, or P, whose inputs are K0 alone; either fails the proof. Recorded as a point where the stranger got stuck; K4 can be named once that claw-back confirms | `OPR-39`, `OPR-68`, `OPR-82` | yes |
 | RC8 | If P confirms before K4 is named | RC4, RC6's K4 case and RC7 do not apply: K4 is an ordinary confirmed coin, which a fresh confirmed bracket can name with K1 to K3, and the all-coins mode no longer meets K0's null | `OPR-68`, `OPR-82`, `OPR-33` | yes |
-| RC9 | If a claw-back that spends one of H's inputs reaches the mempool before H is due | H can no longer confirm once that claw-back confirms | `OPS-15`, `SPN-33` | yes |
-| RC10 | If H became due and entered the mempool first | A claw-back cannot replace H while H stays resident; the race is recorded as lost | `OPR-85` item 18, `WTC-25` | yes |
+| RC9 | If a claw-back that spends one of H's inputs reaches the mempool before H is due | Once a node sees that claw-back in the mempool or confirmed, it drops H from its pending log and marks H terminal; H is then never due on that node, even if the claw-back is later evicted | `OPS-15`, `SPN-33`, `SPN-38` | yes |
+| RC10 | If H became due and entered the mempool first | A claw-back cannot replace H while H stays resident, and a claw-back naming a coin H spends refuses before signing; coins H does not spend can still be swept; the race is recorded as lost | `OPR-85` item 18, `WTC-25`, `OPR-68`, `SPN-38` | yes |
 | RC11 | If a watch ends inconclusive | Reissue nothing without an independent chain check | `OPR-51` | yes |
-| RC12 | The facilitator deposits K5 after the stranger's last claw-back was composed | K5 is in no claw-back, whose inputs are exactly the named coins; it stays in the vault, where a later claw-back can still sweep it while a qualifying quorum remains | `OPR-68`, `OPS-15` | yes |
-| RC13 | At the end of the race | Every coin the vault held at scene C is named in a claw-back that confirmed, or recorded as not swept with the reason the stranger saw | `OPS-15`, `OPR-55`, `OPR-67` | yes |
+| RC12 | The facilitator deposits K5 at its set time | A claw-back composed before K5 confirmed does not include it, since its inputs are exactly the named coins; K5 stays in the vault until a later claw-back names it, which can still sweep it while a qualifying quorum remains | `OPR-68`, `OPS-15` | yes |
+| RC13 | At the end of the race | Every coin the vault held at scene C is named in a claw-back whose confirmation the stranger checked on the chain, or recorded as not swept with the reason the stranger saw. A successful watch is not that check: it can match an output still in the mempool | `OPS-15`, `OPR-55`, `OPR-67`, `OPR-51` | yes |
 
 ### Run L: every node locked down
 
 | Step | Event | What the stranger should do or observe | Clause | Re-check |
 |---|---|---|---|---|
-| RL1 | Every node answers `locked_down: true` | The safety track held; Lockdown is verified by `/healthz` alone, never by submitting a spend or a refresh | `OPS-13`, `OPS-10`, `OPS-39` | yes |
+| RL1 | The stranger reads `/healthz` after `T` | Every node answers `locked_down: true`: the safety track held; Lockdown is verified by `/healthz` alone, never by submitting a spend or a refresh | `OPS-13`, `OPS-10`, `OPS-39` | yes |
 | RL2 | If the stranger tries a claw-back anyway | The composer may refuse before any node is contacted, for example while the Escape's inputs read null or once no named coin is left; a node the request reaches answers `FRAUD_SUSPECTED`. Either way it is recorded as a point where the stranger got stuck, not as a fault | `OPS-10`, `DUR-7`, `OPR-68`, `OPR-33`, `OPR-48`, `OPR-49`, `OPR-50` | yes |
 | RL3 | If the Escape confirmed | Recorded on its own terms: K1 to K3 moved to the escape wallet; Lockdown holds | `OPS-13`, `OPS-39`, `DUR-7`, `DUR-19`, `CHN-14` | yes |
-| RL3b | If the Escape did not confirm | Recorded on its own terms: the coins stayed frozen and their exit is Recovery; Lockdown holds | `OPS-13`, `OPS-39`, `DUR-7`, `DUR-19`, `DUR-32` | yes |
-| RL4 | The facilitator deposits K5 after Lockdown | The vault's address still renders; K5 appears as a confirmed coin with its own remaining chain time; maturity is reported per coin and as the earliest across the set, never as one vault-level date | `OPR-56`, `OPR-58`, `OPR-62`, `OPR-82`, `OPS-39` | yes |
+| RL3b | If the Escape has not confirmed by the end of the run | Recorded on its own terms: K1 to K3 have not left the vault on chain, and whether the Escape is still in flight is recorded; their exit is Recovery only if no permitted Normal-path spend can still move them; Lockdown holds | `OPS-13`, `OPS-39`, `DUR-7`, `DUR-19`, `DUR-32`, `SEC-54` | yes |
+| RL4 | The facilitator deposits K5 after `T` | The vault's address still renders; K5 appears as a confirmed coin with its own remaining chain time; maturity is reported per coin and as the earliest across the set, never as one vault-level date | `OPR-56`, `OPR-58`, `OPR-62`, `OPR-82`, `OPS-39` | yes |
 | RL5 | — | K5, and every coin the Escape left, exits through Recovery with 2 of the 3 recovery keys after its own timelock, unless another permitted Normal-path spend can still move it; a Recovery spend is not private | `OPS-26`, `OPS-16`, `SEC-41`, `SEC-54`, `CHN-4`, `CHN-10`, `OPR-62` | yes |
 
 ### Both runs, at the end
@@ -127,9 +128,10 @@ observation expected in every run of its kind.
 ## Pass and fail
 
 A run is **valid** when the facilitator's log shows that the starting state and every facilitator
-injection (scenes A to C, the node states, P, H, the Escape in Run L and K5) were staged as
-designed; otherwise it is repeated, not judged. What the stranger did and how the system answered
-are what the run judges, never a reason to repeat it.
+injection (scenes A to C, the unreachable node, P and H in Run C, the duress arm and its coerced
+spend in Run L, and K5 at its set time) were staged as designed; otherwise it is repeated, not
+judged. What the stranger did and how the system answered, Lockdown and the Escape in Run L
+included, are what the run judges, never a reason to repeat it.
 
 In a valid run each expectation that applied is **met** or **not met**; an "If" row whose
 condition did not hold is not judged. A not-met expectation caused by the
@@ -194,7 +196,7 @@ custody of the swept funds; the others are re-checked too, since the frozen text
 | `OPS-65` | starting state | yes |
 | `SPN-30` | RC1 | yes |
 | `SPN-33` | RC9 | yes |
-| `SPN-38` | RC1 | yes |
+| `SPN-38` | RC1, RC9, RC10 | yes |
 | `SPN-50` | A5 | yes |
 | `SPN-51` | RC5 | yes |
 | `CHN-2` | starting state | yes |
@@ -210,7 +212,7 @@ custody of the swept funds; the others are re-checked too, since the frozen text
 | `WTC-24` | RC4 | yes |
 | `WTC-25` | RC10 | yes |
 | `SEC-41` | RL5 | yes |
-| `SEC-54` | RL5 | yes |
+| `SEC-54` | RL3b, RL5 | yes |
 | `API-21` | two runs, RC1 | yes |
 | `OPR-8` | RC2, RC3 | yes |
 | `OPR-29` | RC5 | yes |
@@ -221,7 +223,7 @@ custody of the swept funds; the others are re-checked too, since the frozen text
 | `OPR-42` | roles | yes |
 | `OPR-43` | RC5 | yes |
 | `OPR-48`, `OPR-49`, `OPR-50` | RL2 | yes |
-| `OPR-51` | RC5, RC11; pass and fail | yes |
+| `OPR-51` | RC5, RC11, RC13; pass and fail | yes |
 | `OPR-52` | A4 | yes |
 | `OPR-53` | RC1 | yes |
 | `OPR-54` | RC2, RC3 | yes |
@@ -230,10 +232,10 @@ custody of the swept funds; the others are re-checked too, since the frozen text
 | `OPR-58` | RC3, RL4 | yes |
 | `OPR-62` | RC3, RL4, RL5 | yes |
 | `OPR-67` | roles, A5, RC5, RC13 | yes |
-| `OPR-68` | RC2, RC4, RC5, RC6, RC7, RC8, RC12, RL2 | yes |
+| `OPR-68` | RC2, RC4, RC5, RC6, RC7, RC8, RC10, RC12, RL2 | yes |
 | `OPR-69` | RC5; leaves out | yes |
 | `OPR-78` | starting state | yes |
-| `OPR-82` | RC3, RC5, RC8, RL4 | yes |
+| `OPR-82` | RC3, RC4, RC5, RC7, RC8, RL4 | yes |
 | `OPR-83` | two runs | yes |
 | `OPR-84` | RC4 | yes |
 | `OPR-85` (items 10, 14, 16, 18 and the named-path notice) | RC2, RC4, RC10 | yes |
