@@ -552,13 +552,14 @@ The reasons are exactly:
 - `unconfirmed vault authority not proved`, when the txid recomputation, an empty `scriptSig`
   or the Normal-path user and quorum witnesses of step 2 fail, a Recovery witness included;
 - `unconfirmed vault evidence inconsistent`, for evidence that arrives within its reply shape
-  but is malformed or inconsistent: spending-transaction bytes that do not decode, a same-tip
-  confirmed leaf, a value or script mismatch, or `OPR-82` evidence that fails its checks;
+  but is inconsistent: a same-tip confirmed leaf, a value or script mismatch, or `OPR-82`
+  evidence that fails its checks;
 - `vault coin unavailable`, when a mature root reads null and is not an input of the proved
   parent (no spender included), when a parent input's root read positive at opening, or when
   the pending change reads null;
 - a backend refusal: `OPR-32`'s unavailable, over-limit or malformed spender-lookup reasons
-  for a lookup that fails or replies outside its shape, `OPR-50`'s per-reply cap, an `OPR-82`
+  for a lookup that fails or replies outside its shape, spending-transaction bytes that do not
+  decode included, `OPR-50`'s per-reply cap, an `OPR-82`
   evidence call that fails, with its step named, or initial block download;
 - `unconfirmed vault view changed`, when the third bracket is used up on observed tip
   movement;
