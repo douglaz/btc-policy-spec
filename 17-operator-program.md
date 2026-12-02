@@ -329,8 +329,8 @@ backoff or scheduler" and "The chain info MUST NOT report initial block download
 node does (`WTC-3`: "the backend's reported chain equals the sealed `network`, and on signet
 its `signet_challenge` equals the default public signet's"). It sorts the scan and rejects
 duplicates, off-script records and an empty set, runs the zero-amount two-shape preflight
-subject to the named claw-back rule below and, for a Spend, to `OPR-35`'s per-candidate rule,
-opens the candidates that path requires, resolves
+subject to the named claw-back rule below and, for a Spend, to `OPR-35`'s per-candidate rule
+(for a Refresh, to its per-batch rule), opens the candidates that path requires, resolves
 grouped block-qualified full parents through the evidence contract, and closes the required
 confirmed-path candidates before the bracket closes. That path accepts only if
 every closing value and script equals its opening read. A confirmed-path coin needs more than
@@ -433,7 +433,13 @@ parent; and each composed shape's maximum finalized vsize at most 100 000 vB, ch
 zero-amount preflight before any candidate or parent read. For a Spend, both bounds apply to
 each candidate input set of `OPR-83` instead: a candidate over either bound fails or is skipped
 there, and never refuses the whole Spend by itself; the budgets of `OPR-84` bound the evidence
-read before selection.
+read before selection. For a Refresh, the vsize bound applies to each batch of `OPR-65` instead,
+never to one shape over the whole scan: the number of scanned or eligible coins is not measured
+against it, and the whole inventory is still validated before any refresh filtering (`OPR-33`).
+At every shape `CHN-2` permits, a batch of at most `SPN-44`'s 24 inputs with one output paying
+the vault script measures at most 8 994 vB under `CHN-34`
+(`BtcPolicy.Feasibility.refresh_batch_fits`), so no refresh batch reaches the bound. This
+Refresh rule leaves unchanged how the retained-parent bound counts a Refresh.
 
 **OPR-36** Fee signals are read only after the inventory is accepted and are a liveness
 snapshot, not part of the consistency proof. The rate is `max(estimate if present,
@@ -1074,7 +1080,9 @@ within that input limit, all from one accepted inventory pass. Each batch MUST b
 the limit before starting the next; only the final batch may be smaller. A height approximation
 MUST NOT replace MTP ordering. Batch membership and sending order follow that age order.
 Every eligible coin MUST be included, with no input-value threshold; dust is not grounds for
-omission. Existing output validity, checked arithmetic and fee bounds still apply. An immature
+omission. Existing output validity, checked arithmetic and fee bounds still apply. `OPR-35`'s
+vsize bound applies to each batch, not to the whole inventory, so it refuses no refresh for the
+number of coins scanned or eligible. An immature
 coinbase (`OPR-33`) is never eligible, whatever its age; it is counted with the coins held back
 and never refuses refresh, so a valid scan holding only immature coinbases is the no-op below.
 

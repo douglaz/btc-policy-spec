@@ -1144,8 +1144,9 @@ before. They are pointers, not the requirement.
       MUST be validated before any refresh filtering"; eligibility scenarios live in `CNF-151`.
       Exercise `OPR-33`'s "rejects duplicates, off-script records and an empty set", "runs the
       zero-amount two-shape preflight", and "every closing value and script equals its opening
-      read". Named claw-back preflights its single sweep shape. Named confirmed claw-back
-      matches only its named set at opening and closing.
+      read". Named claw-back preflights its single sweep shape. Refresh measures `OPR-35`'s
+      vsize bound per batch, never one shape over the whole scan; its large-inventory case is in
+      `CNF-151`. Named confirmed claw-back matches only its named set at opening and closing.
       Shared evidence, retry and initial-block-download cases live in `CNF-151`.
       On the confirmed path a correct header must not bypass a missing mempool-inclusive candidate, an opening-value
       mismatch or a closing-value change; `OPR-34` requires "refuse the WHOLE inventory".
@@ -1332,7 +1333,9 @@ before. They are pointers, not the requirement.
       `OPR-2`'s boundary, "No HTTP response from a node is success". Backend
       failure, invalid or empty composer inventory, node refusal and inconclusive watch remain
       distinct error cases; none may be reported as this no-op. Repeat with long and short
-      refresh intervals. Eligibility scenarios are in `CNF-151`; batch outcomes are in `CNF-122`.
+      refresh intervals. Repeat at 2-of-3 with 621 valid scanned coins, none eligible: the
+      result is this no-op with a held-back count of 621, not a size refusal (`OPR-35`).
+      Eligibility scenarios are in `CNF-151`; batch outcomes are in `CNF-122`.
 - [ ] **CNF-117** Each of the nine live-vault conditions refuses when violated singly, before
       any socket; a malformed decoy `coordinator-auth.secret` beside the public artifacts is
       ignored; an old-revision manifest is refused before any current-field error and still
@@ -1657,10 +1660,16 @@ before. They are pointers, not the requirement.
       outpoint or other chain identifier (`OPR-65`: "Coins held back for age or margin MUST be
       reported only by count").
 
+      At 2-of-3, supply 621 eligible coins, one more than an all-input shape with one output can
+      hold within 100 000 vB (`BtcPolicy.Exhibits.Feasibility.vsize_capacity`). Assert that
+      every scanned coin is validated, that no size refusal occurs, and that twenty-five batches
+      of 24 and one of 21 are composed from one accepted pass in age order: `OPR-35` says "the
+      number of scanned or eligible coins is not measured against it".
+
       The zero-eligible no-op is exercised in `CNF-116`, batch outcomes and stopping in
       `CNF-122`, and fault-list independence in `CNF-150`.
-      (`OPR-4`, `OPR-8`, `OPR-33`, `OPR-58`, `OPR-62`, `OPR-63`, `OPR-65`, `OPR-72`, `OPR-82`,
-      `CHN-18`, `SPN-44`, `SPN-47`)
+      (`OPR-4`, `OPR-8`, `OPR-33`, `OPR-35`, `OPR-58`, `OPR-62`, `OPR-63`, `OPR-65`, `OPR-72`,
+      `OPR-82`, `CHN-18`, `SPN-44`, `SPN-47`)
 
 ## Deployment and rollout
 

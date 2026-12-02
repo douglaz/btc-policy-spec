@@ -1,5 +1,7 @@
 import BtcPolicy.Sweep
 import BtcPolicy.Witness
+import BtcPolicy.Shapes
+import BtcPolicy.Classification
 /-! Fast-exit feasibility: whether a request exists that meets the size and ancestry bounds and
 `DUR-24`'s coverage at once (`F1`, `F2`, `F48`). Research and counterexamples using the
 historical restore-all signer denominator. `ComposerView` owns the separate unconfirmed-change
@@ -157,6 +159,44 @@ theorem vsizeOf_mono (lim : Limits) {a b : Nat} (h : a ≤ b) : vsizeOf lim a �
   have hc := csLen_mono h
   unfold vsizeOf Witness.maxVsize Witness.maxWeight legacyLen
   exact Nat.div_le_div_right (by omega)
+
+/-! ## A refresh batch -/
+
+/-- A refresh batch's output section: `OPR-65`'s "exactly one output to the vault script", whose
+script is the 34-byte program of `CHN-1`'s `wsh(…)` descriptor. The output count, eight value bytes,
+the script's length byte and the script. -/
+@[req "OPR-65"] def refreshOutBytes : Nat := 1 + 8 + 1 + 34
+
+/-- `CHN-34`'s maximum finalized vsize of a refresh batch of `k` inputs at shape `t`-of-`n`. -/
+@[req "OPR-35"]
+def refreshBatchVsize (t n k : Nat) : Nat :=
+  Witness.maxVsize (legacyLen refreshOutBytes k) k t n
+
+theorem refreshBatchVsize_mono (t n : Nat) {a b : Nat} (h : a ≤ b) :
+    refreshBatchVsize t n a ≤ refreshBatchVsize t n b := by
+  have hm : a * Witness.W t n ≤ b * Witness.W t n := Nat.mul_le_mul_right _ h
+  have hc := csLen_mono h
+  unfold refreshBatchVsize Witness.maxVsize Witness.maxWeight legacyLen
+  exact Nat.div_le_div_right (by omega)
+
+/-- The most a refresh batch measures at any shape `CHN-2` permits. -/
+@[req "OPR-35"] def refreshBatchCeiling : Nat := 8994
+
+/-- **No refresh batch reaches `OPR-35`'s vsize bound.** At every shape `CHN-2` permits, a batch of
+at most `SPN-44`'s 24 inputs measures at most `refreshBatchCeiling`; a full batch at the largest
+shape measures exactly that, and it is below `vsizeCap`. -/
+@[req "OPR-35"]
+theorem refresh_batch_fits :
+    (∀ p ∈ Shapes.shapes, ∀ k, k ≤ Classification.maxRefreshInputs →
+        refreshBatchVsize p.1 p.2 k ≤ refreshBatchCeiling) ∧
+      refreshBatchVsize Shapes.maxT Shapes.maxN Classification.maxRefreshInputs = refreshBatchCeiling ∧
+      refreshBatchCeiling < vsizeCap := by
+  have full : ∀ p ∈ Shapes.shapes,
+      refreshBatchVsize p.1 p.2 Classification.maxRefreshInputs ≤ refreshBatchCeiling := by
+    decide +kernel
+  refine ⟨fun p hp k hk => Nat.le_trans (refreshBatchVsize_mono p.1 p.2 hk) (full p hp), ?_, ?_⟩
+  · decide +kernel
+  · decide +kernel
 
 /-! ## The state and the request -/
 
