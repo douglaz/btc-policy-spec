@@ -293,15 +293,22 @@ The design of comments 376, 380 and 381, with these answers, is now requirement 
 `OPR-33`, `OPR-34`, `OPR-35`, `OPR-38`, `OPR-39`, `OPR-43`, `OPR-46`, `OPR-51`, `OPR-68`,
 `WTC-28`, `WTC-29`, `CHN-18` and the new `OPR-83` (selection), `OPR-84` (budgets) and `OPR-85`
 (disclosures and notices). ADR-0012 and ADR-0022 decision 3 carry dated amendment notes. `F1`
-and `F2` are narrowed and stay open, and the release freeze stays. Still open for the owner:
-whether the search and funding refusals also report a sum of mature confirmed coins left out,
-which has no defined set when no candidate is selected, and whether the Spend notice carries
-item 19, for which the fifth round's mapping has no line.
+and `F2` are narrowed and stay open, and the release freeze stays.
 
 A further ballot kept the order of `OPR-39`'s refusal reasons, 4 of 4, accepted under the
 panel rule (`bps-xmq1.9`, comment 393). The first reason in the list applies, so the owner's
 `vault coin unavailable` label for a parent input whose root read live applies when no earlier
 reason in the list does, for example a parent that also leaves two vault outputs.
+
+Four more points were settled, each accepted under the panel rule (`bps-xmq1.9`, comment 396,
+which supersedes the item 19 wording recorded in comment 382). Item 19 now also ends when
+the payment over pending change leaves the mempool on its own, 4 of 4; the earlier wording
+omitted that case. The Spend notice carries item 19 whenever the Spend requires pending
+change, 4 of 4. On such a Spend it also carries "This wallet's floor counts the change once
+for the roots its parent spent.", even when nothing is left out, 4 of 4 after one consensus
+round; this settles the counts-once point above. The search and funding refusals carry no
+sum of mature confirmed coins left out, which has no defined set when no candidate is
+selected, 3 of 4.
 
 **Retained-Escape floor — owner chose the direction and authorized drafting.**
 The preexisting availability defect is recorded on `bps-2egj`. The owner answered
