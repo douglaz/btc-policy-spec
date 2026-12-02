@@ -268,6 +268,36 @@ the parent's earlier Escape. `OPR-33`, `OPR-34`, `OPR-35`,
 ADR-0012 and ADR-0022 decision 3 stay as landed until the amendment, which follows the
 open points.
 
+**Joint discovery and bounded-selection design — owner answers, drafting ballot and the
+amendment.**
+
+On 2026-12-02 the owner answered the four open questions (`bps-xmq1.9`, comment 382). The
+third search order uses the fixed constant 100,000. "No covering set exists" is said only when
+the required change and the K − 1 highest-value optional coins (without a required change, the
+K highest), at zero fee, fall strictly below the floor, K being the `CHN-34` size count: 620 at
+2-of-3 and 268 at 8-of-15. Otherwise the refusal is "this search found no covering set". The
+next-Spend disclosure goes in as item 19, with the Hold defined where it stands. A parent input
+whose root read live at the opening read is refused as "vault coin unavailable". The
+cumulative decoded budget stays 256 MiB, 3 of 4 in the third round; a third bracket after two
+tip movements can refuse a wallet the first admitted. The owner has been told and may still
+raise it.
+
+A drafting ballot of four assessments followed. Item 17's wording, naming the parent's own
+Escape and saying the wallet cannot see when a node stops counting it, was accepted under the
+panel rule, 3 of 4. The named pending claw-back's notice carries items 10, 16 and 18 and the
+sentence on a replaced, evicted or conflicted parent, accepted under the panel rule, 4 of 4.
+Showing item 5's counts-once sentence when nothing is left out tied 2 of 4. Every assessment
+accepts either reading, so the notice leaves it out and the point stays open.
+
+The design of comments 376, 380 and 381, with these answers, is now requirement text in
+`OPR-33`, `OPR-34`, `OPR-35`, `OPR-38`, `OPR-39`, `OPR-43`, `OPR-46`, `OPR-51`, `OPR-68`,
+`WTC-28`, `WTC-29`, `CHN-18` and the new `OPR-83` (selection), `OPR-84` (budgets) and `OPR-85`
+(disclosures and notices). ADR-0012 and ADR-0022 decision 3 carry dated amendment notes. `F1`
+and `F2` are narrowed and stay open, and the release freeze stays. Still open for the owner:
+whether the search and funding refusals also report a sum of mature confirmed coins left out,
+which has no defined set when no candidate is selected, and whether the Spend notice carries
+item 19, for which the fifth round's mapping has no line.
+
 **Retained-Escape floor — owner chose the direction and authorized drafting.**
 The preexisting availability defect is recorded on `bps-2egj`. The owner answered
 “E, with the value of 10” on 2026-11-25 and gave the remaining answers on 2026-11-29.
