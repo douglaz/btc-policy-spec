@@ -495,7 +495,7 @@ it cannot close end-to-end timing. No deployed timing theorem is claimed.
 ## Ordered follow-up work
 
 1. F48's decode-format/API amendment and formal correspondence are done (2026-12-02); the
-   error detail stays the existing undecodable-PSBT body. Draft the chosen retained-floor amendments subject
+   refusal is the existing HTTP 400 with an error body and no detail text is specified. Draft the chosen retained-floor amendments subject
    to the certificate proof, then return the final text to the owner. Finish the three
    remaining smaller decisions under F2 before designing F1 bounded selection and wider
    F2 discovery together. Start that joint design with the supported states and what the

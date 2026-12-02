@@ -97,9 +97,9 @@ these is checked after the nonce is consumed so that a request this node cannot 
 acknowledged and never relayed by a peer that could.
 A `/sign` PSBT any of whose input maps carries a `non_witness_utxo`, the full previous
 transaction of an input, does not decode as a node request, even when it is otherwise a decodable
-BIP174 PSBT and the parent it carries is consistent. It takes the HTTP 400 with an error body that
-a PSBT that does not decode takes (`API-5`), with no detail text specified, at that request kind's
-existing decode step: `SPN-5` gate 17 for the
+BIP174 PSBT and the parent it carries is consistent. It takes the existing HTTP 400 for a PSBT that
+does not decode, with an error body of `API-3`'s shape and no detail text specified (`API-5`), at
+that request kind's existing decode step: `SPN-5` gate 17 for the
 spend and the Escape, gate 18 for each rung after the 3-rung bound, and the decode step of
 `SPN-43` and of `SPN-50`. Each step keeps its place and its nonce, propagation and staging
 effects; no check moves before the nonce or the PIN, and the outcome depends on the PSBT bytes,
