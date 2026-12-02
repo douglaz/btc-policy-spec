@@ -437,8 +437,9 @@ read before selection. For a Refresh, the vsize bound applies to each batch of `
 never to one shape over the whole scan: the number of scanned or eligible coins is not measured
 against it, and the whole inventory is still validated before any refresh filtering (`OPR-33`).
 At every shape `CHN-2` permits, a batch of at most `SPN-44`'s 24 inputs with one output paying
-the vault script measures at most 8 994 vB under `CHN-34`
-(`BtcPolicy.Feasibility.refresh_batch_fits`), so no refresh batch reaches the bound. This
+the vault script measures under `CHN-34` at most `BtcPolicy.Feasibility.refreshBatchCeiling`,
+which is below the bound (`BtcPolicy.Feasibility.refresh_batch_fits`), so no refresh batch
+reaches it. This
 Refresh rule leaves unchanged how the retained-parent bound counts a Refresh.
 
 **OPR-36** Fee signals are read only after the inventory is accepted and are a liveness
