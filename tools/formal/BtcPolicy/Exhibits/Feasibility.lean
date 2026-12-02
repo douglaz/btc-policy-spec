@@ -363,7 +363,7 @@ theorem f48_moves_the_verdict (q : Request) :
       largeVault.nodeOk lim .refuse q = false := by
   refine ⟨by decide +kernel, by decide +kernel, ?_⟩
   cases hc : q.carried with
-  | false => simp [Vault.nodeOk, Vault.wireOk, hc]
+  | false => simp [Vault.nodeOk, Vault.wireOk, ParentRule.admits, hc]
   | true =>
     by_cases hin : 0 ∈ q.inputs
     · have : largeVault.wireOk lim .refuse q.inputs true = false :=
@@ -375,6 +375,20 @@ theorem f48_moves_the_verdict (q : Request) :
       obtain ⟨o, ho, rfl⟩ := List.mem_map.1 hc'
       have : o ≠ 0 := fun he => hin (he ▸ ho)
       simpa using this
+
+/-- **`SPN-8`'s rule against the readings before it.** The request over every coin of `smallVault`
+carries its three small parents and still fits both wire bounds: under `ignore` and `verify`, readings
+under which such a PSBT was still decodable before `SPN-8`, its bytes pass; under `currentParentRule` they
+fail, while the same request stripped passes. `currentParentRule` is not `refuse`, so
+`compose_bounded` covers it. Flipping `currentParentRule` to any older reading turns this red. -/
+@[req "SPN-8"]
+theorem f48_presence_refused_under_current :
+    currentParentRule ≠ .refuse ∧
+      smallVault.wireOk lim .ignore [1, 2, 3] true = true ∧
+      smallVault.wireOk lim .verify [1, 2, 3] true = true ∧
+      smallVault.wireOk lim currentParentRule [1, 2, 3] true = false ∧
+      smallVault.wireOk lim currentParentRule [1, 2, 3] false = true := by
+  decide +kernel
 
 /-- Coin 0's full previous transaction cannot be obtained. -/
 def missingVault : Vault :=

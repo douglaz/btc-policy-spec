@@ -1,10 +1,18 @@
 # F48 node admission: owner decided
 
-**Owner decided, 2026-11-24; normative amendment pending.** The owner forbids
+**Owner decided, 2026-11-24.** The owner forbids
 `non_witness_utxo` in node `/sign` PSBTs, answering “yes” with the reason “I don't see why it's
 hard to refuse a syntatically invalid request”, and answered “follow rec” on keeping the
-existing decode step 17. This withdraws the prior option-1 standing-rule pick. F48 remains
-open pending the rule and its formal correspondence; this research record changes neither.
+existing decode step 17. This withdraws the prior option-1 standing-rule pick.
+
+**Made normative on 2026-12-02.** [SPN-8](../../04-spend-lifecycle.md#the-ingress-pipeline) now
+states the rule, and `SPN-5` gates 17 and 18, `API-5`, `SPN-43` and `SPN-50` point to it with the
+existing undecodable-PSBT HTTP 400 and no new error detail. `NCH-27` answers a relayed copy that fails
+a peer's gate 17 or 18 decode `ACCEPTED`, as an acknowledgement of receipt only. `OPR-65` now strips
+refresh wire PSBTs after the signer's verification. `BtcPolicy.Feasibility.currentParentRule` is the
+decided reading, with `Exhibits.Feasibility.f48_presence_refused_under_current` as its paired exhibit.
+F48 is closed; the register records the decisions and their counts. The sections below keep their
+earlier wording except where noted.
 
 ## Decided format/decode form
 
@@ -63,8 +71,10 @@ this preceding-gate condition or block the decided decode placement.
 [SPN-35](../../04-spend-lifecycle.md) requires “one relay of the verbatim request to every peer”.
 An honest relay therefore does not strip parents. Earlier propagating failures can still
 carry an arbitrary authenticated client's parent-bearing request; peers may fail earlier too.
-The honest originating program instead follows [OPR-46](../../17-operator-program.md):
-“Every `non_witness_utxo` is stripped from the WIRE PSBTs after verification”. The decision
+For spend the honest originating program instead follows [OPR-46](../../17-operator-program.md):
+“Every `non_witness_utxo` is stripped from the WIRE PSBTs after verification”. Claw-back strips
+through `OPR-43`'s order (`OPR-69`); refresh stripped under no clause until the strip was added
+to `OPR-65` on 2026-12-02 (corrected here; this sentence first named `OPR-46` alone). The decision
 establishes no general parent-free relay or storage invariant.
 
 ### PIN argument and excluded observations
@@ -103,9 +113,12 @@ their own existing decode steps, not Spend gate numbers: [SPN-43](../../04-spend
 calls Refresh “pin-less” and orders “decode, idempotent replay, pruning, verification”;
 [SPN-50](../../04-spend-lifecycle.md) calls Clawback “pin-less” and likewise orders “decode,
 idempotent replay, pruning, verification”. No PIN work is added to either variant.
-SPN-23's preceding-gate condition, NCH-21/SPN-35's verbatim relay, OPR-46's originating
-stripping and CHN-22's signer-side “full previous transaction” stay intact, as does SPN-25's
-backend comparison “to equal the chain's”. Requirements, ADRs and Lean are untouched here.
+SPN-23's preceding-gate condition, NCH-21/SPN-35's verbatim relay, OPR-46's stripping for spend
+(which claw-back takes through OPR-69) and CHN-22's signer-side “full previous transaction” stay
+intact, as does SPN-25's backend comparison “to equal the chain's”. Refresh had no stripping
+clause; the 2026-12-02 amendment adds one at OPR-65 (corrected here; this sentence first read
+“OPR-46's originating stripping” as covering every variant). Requirements, ADRs and Lean are
+untouched by this section; the amendment that followed is summarized at the top.
 Diagnostics, parser mechanics and formal correspondence remain unperformed; any further
 untouched-clause conflict **needs an owner decision**, and that part must stop.
 
@@ -234,8 +247,10 @@ The specified originating program differs from arbitrary authenticated clients.
 [OPR-43/46](../../17-operator-program.md) order “strip signed wire parents → worst-case preflight
 → PIN” and require “Every `non_witness_utxo` is stripped”. Refresh delivery uses
 “`RefreshAuthorization  = { refresh }`”; [OPR-69](../../17-operator-program.md) uses
-“`OPR-43`'s order with the PIN step absent” for Clawback. Their stripped requests pass this
-parent check. A non-stripping client's decodable fresh request would instead be refused when
+“`OPR-43`'s order with the PIN step absent” for Clawback. Claw-back's stripped requests pass this
+parent check. Refresh requests were not stripped by any clause and would have failed it until
+the strip was added to `OPR-65` on 2026-12-02 (corrected here; this passage first said both were
+stripped). A non-stripping client's decodable fresh request would instead be refused when
 the check is reached, a compatibility loss relative to verify-supplied and ignore-supplied.
 
 Honest relay need not reach that check: [SPN-5](../../04-spend-lifecycle.md)'s clock and PIN

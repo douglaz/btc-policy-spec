@@ -17,7 +17,10 @@ recorded in `bps-xmq1.9`, comment 373.
 The F3/F4/F13 pick retains its acceptance under the owner's standing panel rule of
 2026-11-05; the owner may overrule it before landing. Authority extends only to the
 stated scope. On 2026-12-02 the owner scheduled `bps-xmq1.10` for the text-only change
-that states the F3, F4 and F13 premises, recorded under those findings below. The owner has chosen the retained-floor direction and authorized drafting
+that states the F3, F4 and F13 premises, recorded under those findings below.
+On 2026-12-02 `bps-xmq1.9` was scheduled for the F48 amendment under the owner's standing rule of
+that date that a question on which the recommendation and the independent assessments agree is
+settled without a separate owner answer; the amendment is recorded in the table and under F48 below. The owner has chosen the retained-floor direction and authorized drafting
 under the conditions below. The final text goes back to the owner before landing.
 
 | Pick | Authority and record | Exclusions |
@@ -28,27 +31,34 @@ under the conditions below. The final text goes back to the owner before landing
 | Retained floor: exclude ancestry conflicts from protected value. Retire an Escape only if this node never released a partial for it and a node-authorized transaction outside its family has spent one of its inputs and reached ten confirmations. | **Direct owner answers, 2026-11-25 and 2026-11-29.** `bps-xmq1.9`, comment 365, and `bps-2egj`, comment 366. | The guarantee covers this node's automatic Escape signatures for the protected cohort of checked records. The certificate proof and the owner’s reading of final text are required before landing. The separate unconfirmed-change direction is recorded under F2. |
 | F3/F4/F13: conditional progress with named enabling and bounded-service premises. | **Three of three readers.** `bps-xmq1.10`, comment 358. | Scope only; no mechanism, service bound, requirement or ADR change. No residual is newly accepted. |
 | F3/F4/F13 premises: F3's receipt-only exception meets the scope, its premise named in full; F4 keeps the one shared nonce high-water; F13's service and enabling premises are stated in slots. | **F3 and both F13 premises accepted under the owner's 2026-11-05 panel rule, 4 of 4 each. F4: direct owner decision, 2026-12-02.** `bps-xmq1.10`, comment 398. | Text only, at `NCH-36`, `NCH-37`, `NCH-38`, `DUR-15` and the three findings. No mechanism, theorem, ADR decision or finding closure. The raw-sample receipt reading is design candidate `bps-7d6q`. |
+| F48 amendment: the rule's home is `SPN-8`, pointed to by `SPN-5` gates 17 and 18, `API-5`, `SPN-43` and `SPN-50`; the existing undecodable-PSBT HTTP 400 and error body; a fourth formal reading, current, with a paired exhibit; `NCH-27` answers a relayed copy that fails a peer's gate 17 or 18 decode `ACCEPTED`, receipt only; refresh strips its wire PSBTs after the signer's verification (`OPR-65`). | **Error detail and formal correspondence accepted under the owner's 2026-11-05 panel rule, 3 of 4 each; the relayed copy, 4 of 4. Refresh stripping: direct owner decision, 2026-12-02 (three of four assessments had recommended it; the fourth stated the same rule). Scheduling: under the owner's standing rule of 2026-12-02 described above, not a separate owner answer.** `bps-xmq1.9`, comment 399. | No new pre-PIN check, reordering, error name, error detail, wire field or replay-log entry; no ADR decision change. `OPR-33` and `bps-5o4v` untouched. F48 closes; `bps-xmq1.9` stays open for F1 and F2. |
 
 All other protocol and semantic choices remain **open with the owner**. Future design,
 service and evidence authors own the corresponding proposals and evidence, not authority
-to change those choices. F48 remains open until a later normative amendment; the other
-selected findings also remain open. There is no fresh triage here.
+to change those choices. F48 closed with its 2026-12-02 normative amendment; the other
+selected findings remain open. There is no fresh triage here.
 
 ## Findings, evidence and completion
 
 Each entry gives the smallest next change and evidence required to complete that change,
 not criteria claimed satisfied by this writing pass.
 
-**F48 — direct owner decision recorded; prior pick withdrawn.**
+**F48 — closed by the 2026-12-02 amendment.**
 [The decided format/decode form](f48-node-prevtx-decision.md#decided-formatdecode-form)
 owns the assessment, quotations, earlier-failure effects, replay condition and excluded
-observations. Presence becomes invalid request format at existing decode steps, distinct
+observations. Presence is invalid request format at the existing decode steps, distinct
 from the historical late policy check and from `ParentRule.refuse`'s refusal of absence.
-Completion requires the named SPN-5/SPN-8/API-5 and variant-decode amendment, preserved cache
-eligibility, and formal correspondence; the model has no refuse-presence reading.
-The record supplies only a PIN-outcome argument conditional on reaching decode, not a
-byte-length, timing, intent-equality or production theorem. Other duties and choices remain
-as stated there; no ADR change or finding closure is selected.
+Completion required the named SPN-5/SPN-8/API-5 and variant-decode amendment, preserved cache
+eligibility, and formal correspondence. All three are met. The rule's home is `SPN-8`, and
+`SPN-5` gates 17 and 18, `API-5`, `SPN-43` and `SPN-50` point to it. A decode failure is not an origin
+the replay log records, and `SPN-24`'s cache-eligibility text is unchanged. The decided reading
+`ParentRule.refusePresent`, selected by `currentParentRule`, has its paired exhibit
+`Exhibits.Feasibility.f48_presence_refused_under_current` and a CI control that flips it back.
+The formal model reads the rule as part of the bytes a node measures, not its gate placement or
+its nonce, relay and staging effects. The record still supplies only a PIN-outcome argument
+conditional on reaching decode, not a byte-length, timing, intent-equality or production
+theorem. `NCH-27` and `OPR-65` were amended with it; no ADR decision changed. F48 moves to the
+withdrawn findings.
 
 **F1 — supported-state documentation and bounded-selection design authorized.**
 [Conditional feasibility, F1](conditional-spend-feasibility.md#f1-confirmed-value-can-exceed-construction-or-existence-bounds)
@@ -484,8 +494,8 @@ it cannot close end-to-end timing. No deployed timing theorem is claimed.
 
 ## Ordered follow-up work
 
-1. Scope F48's decided decode-format/API amendment and formal correspondence, leaving unchosen
-   diagnostics and parser mechanics open. Draft the chosen retained-floor amendments subject
+1. F48's decode-format/API amendment and formal correspondence are done (2026-12-02); the
+   error detail stays the existing undecodable-PSBT body. Draft the chosen retained-floor amendments subject
    to the certificate proof, then return the final text to the owner. Finish the three
    remaining smaller decisions under F2 before designing F1 bounded selection and wider
    F2 discovery together. Start that joint design with the supported states and what the

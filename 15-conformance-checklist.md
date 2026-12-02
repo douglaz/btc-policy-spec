@@ -906,6 +906,17 @@ before. They are pointers, not the requirement.
       or request whose payload is noise — never panic at any parser, and the near-valid corpus
       asserts the EXACT reject reason. (`API-5`, `NCH-18`) *(reference: `prop_decoder`,
       `prop_decoder_robustness`)*
+
+      Add a `non_witness_utxo` with a consistent parent to an otherwise accepted request's
+      spend, Escape, one rung, refresh and claw-back PSBT in turn. Each answers HTTP 400 at its
+      existing decode step, after the same earlier gates and with the same error body as a PSBT
+      that does not decode: the nonce stays consumed, nothing is relayed or staged, no replay-log
+      entry is written, and the response is identical under both PINs. With a fourth rung the
+      ladder bound still answers first. After the stripped request is accepted, its
+      parent-bearing copy under a fresh nonce fails at decode and replays no verdict, while the
+      stripped request still replays its first `Accepted`. A relayed copy that fails a peer's gate 17 or 18 this way is answered `ACCEPTED`
+      with no holder counted, while a payload that is not a tagged request still answers
+      `MALFORMED_PAYLOAD`. (`SPN-5`, `SPN-8`, `SPN-43`, `SPN-50`, `API-5`, `NCH-27`)
 - [ ] **CNF-145** Every refusal `code` the implementation can emit is one of exactly `API-13`'s
       set and every `check` one of exactly `API-14`'s, asserted by enumerating the
       implementation's emitters against the two lists — a string either side does not name is a
@@ -1354,7 +1365,11 @@ before. They are pointers, not the requirement.
       only when connect fails; the wire PSBTs carry no `non_witness_utxo` and an oversize
       request is refused locally before ingress; the clocks are sampled once and the expected
       commitment id is computed locally; a response crossing the cap is an ambiguous failure
-      that keeps a valid status. (`OPR-46`, `OPR-47`, `OPR-48`, `OPR-49`, `OPR-50`)
+      that keeps a valid status. For every refresh batch, the signer receives each input's full
+      previous transaction, the wire PSBT carries none, the expected commitment id is computed
+      over the stripped wire PSBT, and a batch whose worst-case shell or actual request is
+      oversize is refused locally before its first request byte. (`OPR-46`, `OPR-47`, `OPR-48`,
+      `OPR-49`, `OPR-50`, `OPR-65`)
 - [ ] **CNF-121** The pre-ingress warning is written and flushed before the first request byte;
       all endpoints `NotSent` yields the definite-no-delivery report and no watch; a
       pre-deadline null continues; exactly one final poll runs at the deadline; a report-sink

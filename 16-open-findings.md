@@ -266,14 +266,6 @@ when its notification channel is down must be stated.
 worker: blocking I/O, not a lock, on the poison path only. Accept explicitly as a documented
 exception, or move it with the rest.
 
-**F48. OPEN — whether a node accepts a `/sign` PSBT whose inputs carry no full previous
-transaction.** (`CHN-22`, `OPR-46`, `SPN-25`.) The signer requires `non_witness_utxo`, the wire
-strips it after signing, and the node takes prevout truth from its backend. The node-side rule —
-refuse, ignore, or verify when present — is unstated, and it matters for `F1`'s size bounds.
-`BtcPolicy.Exhibits.Feasibility.f48_moves_the_verdict` is one state whose verdict turns on it, and
-`BtcPolicy.Feasibility.refuse_refuses_composed` shows the refuse reading rejects every request `OPR-46` strips. The
-finding stays open.
-
 **F49. OPEN — how a finalize retry proves a stale staging directory is orphaned.**
 (`btc-policy-sq7`; `MAN-32`, `OPR-80`.) A process id in the name is not proof, because ids are
 reused; the reference discloses the residue and tells the operator to inspect it. The
@@ -360,6 +352,7 @@ Never reused. Listed so an older citation still resolves.
 | `F32` | incompatible rules and ineffective checks: admission accounting read as a completion-loss guarantee, an expiry predicate that selected live entries, and a gate that checked copied constants. | Corrected at `POL-20`, `ADR-0014`, `SPN-42`, `CHN-20`, `MAN-17`, `MAN-39`, `CHN-25`, `SPN-21`, `SPN-23`, `ADR-0013`; [archived narrative](docs/archive/closed-findings.md) |
 | `F33` | conflicting implementer contracts across replay, settlement, the release cursor, signing groups and response rules. | Corrected at `SPN-23`, `SPN-24`, `SPN-33`, `SPN-38`, `CHN-22`, `CHN-23`, `WIR-6`, `NCH-24`, `API-3`, `WIR-1`; [archived narrative](docs/archive/closed-findings.md) |
 | `F44` | whether the residual of an escape-class pair gets a fee ladder. | Corrected at `ADR-0022`, `CHN-35`; [archived narrative](docs/archive/closed-findings.md) |
+| `F48` | whether a node accepts a `/sign` PSBT whose inputs carry no full previous transaction. | Decided: absence is accepted subject to the other checks; a PSBT carrying a `non_witness_utxo` fails decode at its request kind's existing decode step with the existing HTTP 400, and the operator program strips the field from every wire PSBT it sends. `SPN-8`, `SPN-5`, `API-5`, `SPN-43`, `SPN-50`, `NCH-27`, `OPR-65`, `BtcPolicy.Feasibility.currentParentRule` |
 | `F50` | values that existed only as a library's behaviour, with no bytes or rule of their own. | Corrected at `CHN-34`, `SPN-38`, `SPN-9`, `API-21`, `WIR-11`, `MAN-2`, `NCH-11`, `WTC-2`, `DUR-10`, `ADR-0020`; [archived narrative](docs/archive/closed-findings.md) |
 | `F51` | `SPN-38`'s cap anchored on the cursor, so a candidate whose lowest admissible rung sat above the cursor released nothing, forever; and two interop splits. | Corrected at `SPN-38`, `SPN-47`, `CHN-34`, `DUR-30`, `MAN-2`, `WIR-1`; [archived narrative](docs/archive/closed-findings.md) |
 | `F52` | the refresh interval is read from the chain, not from a node's own log. | Corrected at `SPN-46`, `ADR-0019`, `BtcPolicy.RefreshAge.alternation`; [archived narrative](docs/archive/closed-findings.md) |

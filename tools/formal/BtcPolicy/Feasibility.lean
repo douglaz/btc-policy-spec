@@ -34,10 +34,16 @@ map: this module reads `OPR-35`'s "parent size × candidate multiplicity × both
 multiplicity as the number of inventory coins the parent creates. A reading that also multiplies by
 rungs only raises the projection, so a refutation here stands under it.
 
-**`F48` stays open.** `ParentRule` holds its three readings and no `current` value; `F48` says "The
-node-side rule — refuse, ignore, or verify when present — is unstated". `Request.carried` says whether
-a request carries full parents on the wire. The node has no reason to refuse a stripped request under
-`ignore` or `verify`, and under `refuse` no composed request passes (`refuse_refuses_composed`).
+**The parent rule.** `ParentRule` holds the three readings the finding `F48` compared and the decided
+one, `refusePresent`, which `currentParentRule` selects: a PSBT carrying a `non_witness_utxo` does not
+decode as a node request (`SPN-8`). `Request.carried` says whether a request carries full parents on
+the wire. The node has no reason to refuse a stripped request under `ignore`, `verify` or
+`refusePresent` (`compose_bounded` holds under every reading but `refuse`), and under `refuse`, which
+requires parents, no composed request passes (`refuse_refuses_composed`).
+`Exhibits.Feasibility.f48_presence_refused_under_current` is the paired exhibit: a request carrying its
+parents within both wire bounds passes the byte check under `ignore` and `verify` and fails it under
+`currentParentRule`. The rule is modelled as part of the bytes a node measures; where `SPN-5` places
+it and its nonce, relay and staging effects are not modelled here.
 
 **Not modelled.** The primary spend and the pair's policy checks: a request here is its Escape's
 inputs, fee and wire size. `CHN-16`'s ladder enters only as `Limits.psbts`. `DUR-26`'s rung selection
@@ -172,10 +178,23 @@ structure Request where
   carried : Bool := false
   deriving DecidableEq, Repr
 
-/-- `F48`'s three readings. No `current`: the finding is open. -/
+/-- A node's rule for a full previous transaction on the wire. `refuse` requires one on every input
+and refuses absence; `ignore` and `verify` accept either; `refusePresent` refuses presence and accepts
+absence. The first three are the readings `F48` compared; `currentParentRule` is the decided one. -/
 inductive ParentRule
-  | refuse | ignore | verify
+  | refuse | ignore | verify | refusePresent
   deriving DecidableEq, Repr
+
+/-- `SPN-8`: a `/sign` PSBT carrying a `non_witness_utxo` "does not decode as a node request". -/
+@[req "SPN-8"]
+def currentParentRule : ParentRule := .refusePresent
+
+/-- Whether a rule lets a request through on whether it carries full parents. -/
+def ParentRule.admits : ParentRule → Bool → Bool
+  | .refuse, carried => carried
+  | .ignore, _ => true
+  | .verify, _ => true
+  | .refusePresent, carried => !carried
 
 /-- `CHN-18`'s "canonical outpoint order (sorted by txid then vout, no duplicates)" over the model's
 outpoint order. -/
@@ -237,12 +256,12 @@ def admissible (s : Vault) : Bool :=
 
 /-! ### Validating a request that exists -/
 
-/-- The bytes a node measures: `API-4`'s body cap, `API-6`'s envelope against `NCH-10`, and under
-`F48`'s `refuse` reading a parent on every input. -/
+/-- The bytes a node measures: `API-4`'s body cap, `API-6`'s envelope against `NCH-10`, and the parent
+rule: under `refuse` a parent on every input, under `refusePresent` (`SPN-8`) none on any. -/
 @[req "API-4"]
 def wireOk (s : Vault) (lim : Limits) (rule : ParentRule) (r : List Outpoint) (carried : Bool) : Bool :=
   decide (s.wire lim r carried ≤ bodyCap) && decide (s.wire lim r carried + lim.envelope ≤ lim.msg) &&
-    (rule != .refuse || carried)
+    rule.admits carried
 
 /-- `WTC-24` on these inputs, read through `Package.validate` with no resident named. -/
 @[req "WTC-24"]
@@ -1017,6 +1036,7 @@ theorem countOnly_of_slack (s : Vault) (lim : Limits) (rule : ParentRule) (N m :
       | refuse => exact absurd rfl hrule
       | ignore => rfl
       | verify => rfl
+      | refusePresent => rfl
     · have hanc : Package.ancestors s.cfg.creator s.b.mempool r = [] := by
         apply ancestors_of_no_unconfirmed
         intro o ho
@@ -1060,17 +1080,17 @@ theorem composeEvery_carried {lim : Limits} {txid : Nat} {s : Vault} {q : Reques
   cases h
   rfl
 
-/-- `OPR-46` strips every parent, so under `F48`'s `refuse` reading a composed request never passes:
-that reading and the stripped wire cannot both stand. -/
+/-- `OPR-46` strips every parent, so under the `refuse` reading, which requires parents, a composed
+request never passes: that reading and the stripped wire cannot both stand. -/
 @[req "OPR-46"]
 theorem refuse_refuses_composed {lim : Limits} {txid : Nat} {s : Vault} {q : Request}
     (h : composeEvery lim txid s = .ok q) : s.bounded lim .refuse q = false := by
   have hc := composeEvery_carried h
-  simp [Vault.bounded, Vault.nodeOk, Vault.wireOk, hc]
+  simp [Vault.bounded, Vault.nodeOk, Vault.wireOk, ParentRule.admits, hc]
 
 /-- **What the composer builds validates.** With no unconfirmed vault-authorized value at the read
-and every confirmed coin's creator outside the mempool, a composed request is bounded under `F48`'s
-`ignore` and `verify` readings. The converse fails: `Exhibits.Feasibility.dust_stops_composer_only` and
+and every confirmed coin's creator outside the mempool, a composed request is bounded under every
+parent rule but `refuse`: `ignore`, `verify` and `currentParentRule`. The converse fails: `Exhibits.Feasibility.dust_stops_composer_only` and
 `Exhibits.Feasibility.prior_spend_composer_refuses` hold bounded requests at states the composer refuses. -/
 @[req "OPR-33"]
 theorem compose_bounded {lim : Limits} {txid : Nat} {s : Vault} {q : Request} (rule : ParentRule)
@@ -1158,6 +1178,7 @@ theorem compose_bounded {lim : Limits} {txid : Nat} {s : Vault} {q : Request} (r
     | refuse => exact absurd rfl hrule
     | ignore => rfl
     | verify => rfl
+    | refusePresent => rfl
   · simp only [Vault.feeOk, Bool.and_eq_true, decide_eq_true_eq, hEi, hEf, Vault.inSum, hcoins]
     exact ⟨Nat.le_refl _, by omega⟩
   · simp only [Vault.coverOk, hde, Vault.escape, hEi, hEf, Vault.inSum, hcoins, Vault.total, hread]

@@ -125,6 +125,10 @@ CONTROLS = {
         "ComposerView", "currentReplacementRetry", "ReplacementRetry", "changedTip", "earlyClosing",
         ("replacement_chain_evidence_precedes_closing_reads",),
     ),
+    "parent-presence": (
+        "Feasibility", "currentParentRule", "ParentRule", "refusePresent", "ignore",
+        ("f48_presence_refused_under_current",),
+    ),
 }
 EXHIBIT = "BtcPolicy/Exhibits/EscapeAccounting.lean"
 DECLARATION = re.compile(
@@ -163,6 +167,7 @@ def run_control(root, control):
     exhibit = {
         "ComposerView": "BtcPolicy/Exhibits/ComposerView.lean",
         "Coinbase": "BtcPolicy/Exhibits/Ladder.lean",
+        "Feasibility": "BtcPolicy/Exhibits/Feasibility.lean",
     }.get(module, EXHIBIT)
     source = root / "BtcPolicy" / f"{module}.lean"
     original = source.read_bytes()
@@ -211,6 +216,7 @@ def main():
         run_control(root, "composer-claw-replacement")
         run_control(root, "composer-replacement-retry")
         run_control(root, "composer-replacement-order")
+        run_control(root, "parent-presence")
 
 
 if __name__ == "__main__":

@@ -61,8 +61,8 @@ propagating.
 | — | lock released; chain preflight (`SPN-21`) | |  |  |  |
 | 15 | not locked down | `FRAUD_SUSPECTED` | `consumed` | `no` | `no` |
 | 16 | the three clock predicates, re-decided after the preflight | as 13 | `consumed` | `yes` | `yes` |
-| 17 | spend and Escape PSBTs decode | HTTP 400 | `consumed` | `no` | `no` |
-| 18 | ladder has at most 3 rungs, then each rung decodes | `PSBT_INCONSISTENT` / `escape:bump_ladder`; HTTP 400 | `consumed` | `no` | `no` |
+| 17 | spend and Escape PSBTs decode, neither carrying a `non_witness_utxo` (`SPN-8`) | HTTP 400 | `consumed` | `no` | `no` |
+| 18 | ladder has at most 3 rungs, then each rung decodes and carries no `non_witness_utxo` (`SPN-8`) | `PSBT_INCONSISTENT` / `escape:bump_ladder`; HTTP 400 | `consumed` | `no` | `no` |
 | 19 | idempotent replay of an earlier ACCEPTED verdict (`SPN-23`) | returns it, re-stages |  | `yes` | `yes` |
 | 20 | replay of an earlier Spend refusal with an exact retained binding for the incoming Escape (`SPN-23`) | returns it |  | `no` | `no` |
 | 20a | provisionally reserve the incoming Escape binding for a matched Spend refusal or complete history for fresh evaluation. On exhaustion, bind the canonical pair in the admitted nonce slot | `HISTORY_CAPACITY` / `retained_history_capacity` | `consumed` | `yes` | `yes` |
@@ -95,6 +95,20 @@ not decode as the tagged union, a PSBT that does not decode, and a request that 
 the federation-uniform channel envelope MUST be refused HTTP 400 (`API-5`, `API-6`). The last of
 these is checked after the nonce is consumed so that a request this node cannot relay is never
 acknowledged and never relayed by a peer that could.
+A `/sign` PSBT any of whose input maps carries a `non_witness_utxo`, the full previous
+transaction of an input, does not decode as a node request, even when it is otherwise a decodable
+BIP174 PSBT and the parent it carries is consistent. It takes the HTTP 400 and error body of a
+PSBT that does not decode, at that request kind's existing decode step: `SPN-5` gate 17 for the
+spend and the Escape, gate 18 for each rung after the 3-rung bound, and the decode step of
+`SPN-43` and of `SPN-50`. Each step keeps its place and its nonce, propagation and staging
+effects; no check moves before the nonce or the PIN, and the outcome depends on the PSBT bytes,
+not on the PIN. A PSBT without the field passes this check, subject to every other check. The
+failure precedes the replay lookup, so a copy matching a retained key fails here rather than
+returning that key's verdict, and it creates no replay-log entry: `SPN-24` says the log records
+"`Accepted` and the eligible spend-evaluation policy refusals", and a decode failure is neither.
+The user's signer still requires the field (`CHN-22`); the operator program strips it from every
+wire PSBT it sends (`OPR-46`, `OPR-65`, `OPR-69`). The answer to a relayed copy that fails this
+check is `NCH-27`'s.
 
 **SPN-9** A request MUST satisfy `expiry ≥ now + delivery_horizon_secs`, so that a Carrier this
 node admits can still reach and be processed by every peer before it lapses. The horizon is
@@ -848,7 +862,8 @@ the resident is a vault-authorized refresh over exactly these ordered outpoints 
 under the lock again, Lockdown, the two expiry predicates, decode, idempotent replay, reservation
 of retained history on a miss, pruning,
 verification, class, subordination, interval (a comparison of the values already fetched),
-feerate, signing, registration, and the response.
+feerate, signing, registration, and the response. Its decode step refuses a refresh PSBT that
+carries a `non_witness_utxo`, with HTTP 400 and no PIN work (`SPN-8`).
 
 A fresh evaluation MUST provisionally reserve its applicable history before computing a fresh
 commitment or signing. The refresh is the principal under `STO-7`'s “exclusive provisional
@@ -987,6 +1002,8 @@ reservation on a miss, pruning, verification
 as a spend (`SPN-26`, whose `POL-6` pass is the claw-back's only fee bound, `POL-12`), class —
 escape-class per `CHN-35`, with its no-change, `nSequence` and `nLockTime` rules, refused
 `PSBT_INCONSISTENT` / `transaction_class` otherwise — signing, registration, and the response.
+Its decode step refuses a claw-back PSBT that carries a `non_witness_utxo`, with HTTP 400 and no
+PIN work (`SPN-8`).
 `SPN-43` says "On a fresh miss, run the `SPN-41` prune before verification".
 On that miss path, verification and registration use the registry after pruning, which persists
 if verification or registration refuses.

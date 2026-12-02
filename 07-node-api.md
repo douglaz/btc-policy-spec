@@ -62,7 +62,10 @@ an honest coordinator's idempotent resubmit after a 408 races its still-running 
 
 **API-5** `/sign` MUST answer HTTP 400 with an error body for: a body that cannot be read; a
 body that does not decode as the tagged request; a `spend`, `escape`, `escape_bumps` entry,
-`refresh` or `clawback` that is not a decodable base64 PSBT. Everything decodable that is refused is a policy
+`refresh` or `clawback` that is not a decodable base64 PSBT. A PSBT that carries a `non_witness_utxo`
+in any input map is not decodable as a node request, however consistent its parent, and takes the
+same HTTP 400 and error body as any other PSBT that does not decode, at its existing decode step
+(`SPN-8`). Everything decodable that is refused is a policy
 outcome at HTTP 200 (`API-12`), including `HISTORY_CAPACITY`.
 
 **API-6** `/sign` MUST answer HTTP 400 when the request, once wrapped in a channel envelope,

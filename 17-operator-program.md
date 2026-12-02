@@ -1088,7 +1088,16 @@ remain errors, not successful no-ops.
 Each batch is a separate transaction and a separate `RefreshAuthorization` containing one PSBT;
 the program MUST NOT obtain one authorization for several batches. It uses the Refresh arm of
 the seam (`OPR-20`: "RefreshAuthorization  = { refresh }") — no Escape, no ladder — and the
-relay contracts of `OPR-48`–`OPR-50`. Each batch continues through `OPR-51`'s watch on "output 0
+relay contracts of `OPR-48`–`OPR-50`. The batch PSBT reaches the signer with every input's full
+previous transaction (`CHN-22`, `OPR-24`). After the signer has verified and signed it, every
+`non_witness_utxo` is stripped from the batch's wire PSBT and the canonical `witness_utxo` is
+retained, as `OPR-46` does for spend, and the full-parent PSBT is dropped; a node refuses a refresh
+PSBT that still carries the field (`SPN-8`). `OPR-47`'s expected commitment id is computed over
+that exact stripped wire PSBT. Before the first `/sign` byte of each batch, a worst-case request
+shell for that batch, with no PIN member and with maximum expiry and fixed nonce and signature
+placeholders, and then the actual request must fit the HTTP body cap (`API-4`) and, in their
+exact channel-envelope expansion, the authenticated `max_msg_bytes` (`API-6`); oversize is a
+local typed refusal of that batch, never a probe that lets a node answer 413. Each batch continues through `OPR-51`'s watch on "output 0
 of the transaction for `clawback` and for `refresh`"; this demonstrates broadcast, not
 confirmation.
 

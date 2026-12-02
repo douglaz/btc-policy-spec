@@ -260,7 +260,17 @@ or has already pruned it. It is never an error the sender treats as permanent.
 **NCH-27** A `request` payload is handed to the ingress pipeline (`SPN-2`) after channel
 authentication. The receiver MUST re-run every gate itself. Every decodable outcome — including
 `NONCE_REPLAYED`, which is the common case for a request this node already processed — answers
-`ACCEPTED`; an undecodable payload answers `MALFORMED_PAYLOAD`. The relay carries the
+`ACCEPTED`; an undecodable payload answers `MALFORMED_PAYLOAD`. A copy that has passed every
+check before it reaches the pipeline (`NCH-18`'s envelope validation, `NCH-13`'s guard and
+decoding as a tagged request) and then fails this node's own `SPN-5` gate 17 or 18 decode,
+because a PSBT does not decode or carries a `non_witness_utxo` (`SPN-8`), is such a decodable
+outcome and answers `ACCEPTED`: that gate neither stages nor propagates, `NCH-40` (1) retires the
+intent and memo at that non-staged exit, and `NCH-29`'s lookup then finds a vacant or settled
+memo with nothing to count. That `ACCEPTED` acknowledges receipt only: this node has not staged,
+registered or signed anything for the copy and counts the sender as no holder of it. No other
+reply changes: a payload that fails `NCH-18`'s checks keeps its `REJECTED` reason, a refusal
+before the pipeline (`NCH-13`, `NCH-14`, `NCH-19`) keeps its own reply, and every other ingress
+outcome keeps the reply this clause and `NCH-29` give it. The relay carries the
 coordinator's bytes verbatim, PIN included, which is why its contents are pin-dependent by
 construction and only its presence and length are uniform.
 

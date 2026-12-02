@@ -8,7 +8,7 @@ refuses omission: `Feasibility.refuse_refuses_composed` rejects every stripped c
 request. Carrying parents instead can exceed body limits, as
 `Exhibits.Feasibility.f48_moves_the_verdict` demonstrates. The
 [owner's F48 decision](f48-node-prevtx-decision.md#decided-formatdecode-form) now forbids
-parents at existing node-request decode steps, with its normative amendment pending.
+parents at existing node-request decode steps, made normative at `SPN-8` on 2026-12-02.
 The absent-parent feasibility conclusions under their stated model premises are unchanged;
 no production or supplied-parent theorem is gained.
 This record starts no consolidation work and amends no earlier record.
