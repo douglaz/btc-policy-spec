@@ -548,16 +548,17 @@ independently before a new request (`OPR-34`), and it states no cause and no adv
 The reasons are exactly:
 
 - `unsupported unconfirmed vault shape`, when the parent spends an input outside the mature
-  confirmed scan, does not leave exactly one vault output, or leaves that output at zero;
+  confirmed scan, spends one input twice, does not leave exactly one vault output, or leaves
+  that output at zero;
 - `unconfirmed vault authority not proved`, when the txid recomputation, an empty `scriptSig`
   or the Normal-path user and quorum witnesses of step 2 fail, a Recovery witness included;
 - `unconfirmed vault evidence inconsistent`, for evidence that arrives within its reply shape
   but is inconsistent: a same-tip confirmed leaf, a value or script mismatch, a closing value
   or script that differs from its opening read, or `OPR-82` evidence that fails its checks;
-- `vault coin unavailable`, when a mature root reads null and is not an input of the proved
-  parent (no spender included), when a parent input's root read positive at opening, when a
-  mature coin that read positive at opening reads null at closing, or when the pending change
-  reads null;
+- `vault coin unavailable`, when any read of a scanned coin or of the pending change returns
+  null, other than the opening read of a root that the proved parent spends (a mature root the
+  parent does not spend, no spender, a closing null and a verified immature coinbase included),
+  or when a parent input's root read positive at opening;
 - a backend refusal: `OPR-32`'s unavailable, over-limit or malformed spender-lookup reasons
   for a lookup that fails or replies outside its shape, spending-transaction bytes that do not
   decode included, a coin read that fails or replies outside its shape, `OPR-50`'s per-reply
