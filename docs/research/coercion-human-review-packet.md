@@ -80,3 +80,10 @@ Its findings “MUST be remediated and re-tested before stage 10”. OPS-69 requ
 [ADR-0016](../adr/0016-the-escape-fee-ladder-is-sealed-and-opt-in.md) “as checked
 at review time”. Those checks, sign-off and frozen-artifact evidence remain
 future work; this preparation supplies none of them.
+
+Two pieces are prepared before the freeze, as preparation and not as evidence:
+a [draft defect history](coercion-defect-history.md) from the public record, and
+the [partial-sweep scenario design](partial-sweep-signet-scenario.md), which is
+not final until it is re-checked against the frozen text. The reviewer brief's
+content and the map from each step to a real operator command wait for the
+freeze.
