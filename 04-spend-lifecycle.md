@@ -995,14 +995,13 @@ that boundary for both pin-less roles (`DUR-29`, `DUR-36`).
 
 **SPN-50** A claw-back MUST arrive only as a ClawbackRequest, pin-less, and fires at ingress
 (`ADR-0022`). Its handler is `SPN-43`'s with the refresh-only steps removed and the spender
-reads below added: Lockdown checks;
+read below added: Lockdown checks;
 coordinator authentication, nonce length, freshness, replay and capacity as `SPN-5` gates 4–8
 (a claw-back, like a Refresh, records no `D` but samples the monotonic clock); propagatability;
 the in-flight marker of `SPN-31`, claimed exactly as a spend claims it, so that `SPN-45` holds
 a refresh off the claw-back's inputs for the length of its preflight; outside the lock, one
 batched prevout fetch, with `SPN-25`'s tolerance of an absent or unconfirmed prevout, then one
-batched mempool spender read of the inputs it reads absent and one batched mempool transaction
-read of the spenders that names (`WTC-2`); under the lock, Lockdown, the two expiry predicates, decode, idempotent replay, retained-history
+batched mempool spender read of the inputs it reads absent (`WTC-2`); under the lock, Lockdown, the two expiry predicates, decode, idempotent replay, retained-history
 reservation on a miss, pruning, verification
 as a spend (`SPN-26`, whose `POL-6` pass is the claw-back's only fee bound, `POL-12`), class —
 escape-class per `CHN-35`, with its no-change, `nSequence` and `nLockTime` rules, refused
@@ -1030,9 +1029,10 @@ Here a resident is a transaction in this node's mempool, not a candidate its reg
 vault-authorized transaction (`WTC-25`)". The mempool spender read decides which absent inputs
 those are. An input it names a spender for is a mempool-spent input, and that spender is the
 resident the test reads, whatever it is: a claw-back, a Hot spend or any other transaction,
-whether or not this node accepted it. The test passes only when the mempool transaction read
-shows the spender to be a claw-back over exactly these ordered outpoints whose txid is in this
-node's vault-authorized set; a spender that read no longer returns fails it. An absent input with
+whether or not this node accepted it. The test passes only when the spender is a claw-back this
+node registered, which put its txid in this node's vault-authorized set (`SPN-51`), over exactly
+these ordered outpoints, as at assembly, where the replacement target is a claw-back this node
+registered; any other spender fails it. An absent input with
 no mempool spender keeps `SPN-25`'s tolerance, whether it was spent in a block, is the output of
 an unconfirmed parent this node has not seen, or does not exist; the node reads nothing more to
 tell those apart, since a mempool transaction cannot spend an output a block already spent. So a
