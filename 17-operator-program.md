@@ -330,7 +330,8 @@ node does (`WTC-3`: "the backend's reported chain equals the sealed `network`, a
 its `signet_challenge` equals the default public signet's"). It sorts the scan and rejects
 duplicates, off-script records and an empty set, runs the zero-amount two-shape preflight
 subject to the named claw-back rule below and, for a Spend, to `OPR-35`'s per-candidate rule
-(for a Refresh, to its per-batch rule), opens the candidates that path requires, resolves
+(for a Refresh, to its per-batch rule; for `clawback --all`, to its rule over `U`), opens the
+candidates that path requires, resolves
 grouped block-qualified full parents through the evidence contract, and closes the required
 confirmed-path candidates before the bracket closes. That path accepts only if
 every closing value and script equals its opening read. A confirmed-path coin needs more than
@@ -440,7 +441,12 @@ At every shape `CHN-2` permits, a batch of at most `SPN-44`'s 24 inputs with one
 the vault script measures under `CHN-34` at most `BtcPolicy.Feasibility.refreshBatchCeiling`,
 which is below the bound (`BtcPolicy.Feasibility.refresh_batch_fits`), so no refresh batch
 reaches it. This
-Refresh rule leaves unchanged how the retained-parent bound counts a Refresh.
+Refresh rule leaves unchanged how the retained-parent bound counts a Refresh. For
+`clawback --all`, the vsize bound applies to its one sweep over `U` (`OPR-68`) instead, never to
+one shape over the scan: the preflight before any candidate or parent read measures no shape for
+it, and the bound is checked once `OPR-82`'s evidence has fixed `U`, before signing, so an
+immature coinbase left out of `U` (`OPR-33`) is not measured against it. The whole scan is still
+validated (`OPR-33`), and how the retained-parent bound counts `clawback --all` is unchanged.
 
 **OPR-36** Fee signals are read only after the inventory is accepted and are a liveness
 snapshot, not part of the consistency proof. The rate is `max(estimate if present,
@@ -1238,7 +1244,7 @@ derivation index 0 of the first canonical branch (`CHN-18`), carries no vault ch
 `nSequence` to `0xfffffffd` and `nLockTime` to `0` (`CHN-35`), and pays `rate × its own maximum
 finalized vsize` without pricing the parent's size. Use the explicit rate for `--replace`
 under `OPR-69`. The other modes use the explicit rate or the existing snapshot (`OPR-36`).
-Apply the dust and size checks and `POL-12`'s cap. A one-coin vault and a selection covering every coin are
+Apply the dust and size checks (`OPR-35`) and `POL-12`'s cap. A one-coin vault and a selection covering every coin are
 ordinary cases. An immature coinbase is not in `U` (`OPR-33`): `--all` leaves it out and reports
 how many it left out. The presence of a proved immature coinbase outside `T` does not itself
 refuse the request. An unknown, off-vault or immature-coinbase input, an unstable scan, a

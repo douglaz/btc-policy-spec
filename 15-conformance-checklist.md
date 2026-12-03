@@ -1144,7 +1144,9 @@ before. They are pointers, not the requirement.
       MUST be validated before any refresh filtering"; eligibility scenarios live in `CNF-151`.
       Exercise `OPR-33`'s "rejects duplicates, off-script records and an empty set", "runs the
       zero-amount two-shape preflight", and "every closing value and script equals its opening
-      read". Named claw-back preflights its single sweep shape. Refresh measures `OPR-35`'s
+      read". Named claw-back preflights its single sweep shape. `clawback --all` measures
+      `OPR-35`'s vsize bound on its one sweep over `U` once the evidence has fixed `U`, never one
+      shape over the scan; its boundary case is in `CNF-122`. Refresh measures `OPR-35`'s
       vsize bound per batch, never one shape over the whole scan; its large-inventory case is in
       `CNF-151`. Named confirmed claw-back matches only its named set at opening and closing.
       Shared evidence, retry and initial-block-download cases live in `CNF-151`.
@@ -1391,6 +1393,18 @@ before. They are pointers, not the requirement.
       `--all` together it exits `2`; help text states that the sweep is pin-less, the bump path
       and the coercion ordering; `rotate` orders its steps by trigger.
       (`OPR-66`, `OPR-67`, `OPR-68`, `OPR-69`, `OPR-76`)
+
+      At 2-of-3 with a 34-byte escape output script (a 44-byte output section, where 620 inputs
+      fit within 100 000 vB and 621 do not: `BtcPolicy.Exhibits.Feasibility.vsize_capacity`), run
+      `clawback --all` over 620 mature confirmed coins and one verified immature coinbase paying
+      the vault script, with values at which the dust, fee and `POL-12` checks pass. Assert
+      that every scanned coin's evidence is checked, that the sweep's
+      inputs are exactly the 620, that it reports one coin left out and that no size refusal
+      occurs: `OPR-33` says "An immature coinbase refuses no command by being present". Repeat
+      with 621 mature confirmed coins beside the same coinbase: every scanned coin's evidence is
+      still checked, then the request refuses on `OPR-35`'s vsize bound before signing and the
+      network, exit `1`. In that run, a failed evidence read or a mempool-spent coin is reported
+      as that refusal, not as a size refusal. (`OPR-33`, `OPR-34`, `OPR-35`, `OPR-68`, `OPR-82`)
 
       With a resident authorized parent spending a 1,000,000-sat root to a 900,000-sat
       change leaf, `--all` and a request naming the root refuse. Add a distinct confirmed
