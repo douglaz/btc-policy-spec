@@ -468,7 +468,8 @@ before. They are pointers, not the requirement.
       do not underflow; a batch unable to fit a complete rung sends nothing and advances no
       release bookkeeping; computed caps never exceed the last rung. The cursor starts at 0,
       advances to `U + 1` only on a pass that released at least one rung, and is never rewound:
-      a quota-starved candidate reaches its top rung across successive passes instead of
+      a quota-starved candidate whose budget affords at least one rung
+      (`affordable_rungs ≥ 1`) reaches its top rung across successive passes instead of
       re-sending its lowest rung forever, and a pass that releases nothing leaves it unchanged.
       At 2-of-3, with every node at `NCH-15`'s default quota of 600 and every other check
       passing, submit two claw-backs, one over 598 inputs and one over 599, both within
