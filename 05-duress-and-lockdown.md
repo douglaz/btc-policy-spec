@@ -1222,10 +1222,13 @@ classification, mempool or confirmed alike: `SPN-33` says "When any transaction 
 the mempool or confirmed, including a confirmed armed Escape — the node MUST remove from the pending
 log the settled id, its paired sibling, and every other hot candidate that shares an input with it".
 So a rung another node sent, resident at or above the latch while the paired spend is still
-pending, removes from the pending log at the node's settlement of it every entry its confirmation
-would, without waiting for that confirmation, and refunds no reservation (`SPN-33`: "Mempool-only
-settlement MUST NOT refund a reservation"). `SPN-39`'s "settle it if the network already shows it (in mempool or
-confirmed) rather than re-sending" is that settlement together with the resident branch's no-send.
+pending, settles at the node's settlement of it without waiting for a confirmation: the entries
+`SPN-33` names leave the pending log then, the paired spend's among them whenever that spend shares
+an input with the rung, and the settlement refunds no reservation (`SPN-33`: "Mempool-only
+settlement MUST NOT refund a reservation"). For a rung above the base and a paired spend that
+shares no input with it, this clause does not say whether the sighting removes that spend's entry.
+`SPN-39`'s "settle it if the network already shows it (in mempool or confirmed) rather than
+re-sending" is that settlement together with the resident branch's no-send.
 A reorg does not itself raise the latch. A confirmation that spends another target's
 required input bars that target while the spend is in its checked view. A confirmation by
 itself does not bar a co-confirmable target. Apply `DUR-22`'s compatibility and retirement

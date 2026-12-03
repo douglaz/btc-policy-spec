@@ -488,9 +488,12 @@ before. They are pointers, not the requirement.
       On an armed node holding a selected Escape whose window is open and whose latch is at rung
       1, with that Escape spending an input of its paired Hot spend and the Hot spend's entry
       still pending before its expiry, put rung 1 as finalized by other nodes in the mempool the
-      node reads, with no rung confirmed and the latch still at 1 on that pass. On that pass the
-      node assembles and sends no rung of the Escape. At its settlement of that sighting, before
-      any confirmation, the Hot spend leaves `/pending` and, still resident, is terminal and never
+      node reads, with no rung confirmed and the latch still at 1 on that pass. Before the pass
+      deliver to the node `t` distinct eligible partials on every input of rung 1, with every
+      check of that rung's assembly before the package test passing, so that only the resident
+      rung stops it. On that pass the node assembles no rung of the Escape, tests none for
+      mempool acceptance and broadcasts none. At its settlement of that sighting, before any
+      confirmation, the Hot spend leaves `/pending` and, still resident, is terminal and never
       due; its reservation stands, and the Escape stays resident and is not marked broadcast.
       Then confirm rung 1: nothing is refunded at the confirmation. From the same starting state,
       confirm rung 1 with no earlier mempool sighting read by the node, and assert the same
