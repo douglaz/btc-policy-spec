@@ -489,17 +489,18 @@ before. They are pointers, not the requirement.
       1, with that Escape spending an input of its paired Hot spend and the Hot spend's entry
       still pending before its expiry, put rung 1 as finalized by other nodes in the mempool the
       node reads, with no rung confirmed and the latch still at 1 on that pass. Before the pass
-      deliver to the node `t` distinct eligible partials on every input of rung 1, with every
-      check of that rung's assembly before the package test passing, so that only the resident
-      rung stops it. On that pass the node assembles no rung of the Escape, tests none for
-      mempool acceptance and broadcasts none. At its settlement of that sighting, before any
+      deliver to the node `t` distinct eligible partials on every input of rung 1. On that pass
+      the node tests no rung of the Escape for mempool acceptance and broadcasts none: the
+      resident branch of `DUR-31` withholds the attempt, and `WTC-24`'s ancestry check, which
+      reads rung 1's own inputs as spent by the resident rung, refuses it as well, so the check
+      fails only an implementation that skips both. At its settlement of that sighting, before any
       confirmation, the Hot spend leaves `/pending` and, still resident, is terminal and never
       due; its reservation stands, and the Escape stays resident and is not marked broadcast.
       Then confirm rung 1: nothing is refunded at the confirmation. From the same starting state,
       confirm rung 1 with no earlier mempool sighting read by the node, and assert the same
       removal at its settlement of the confirmation. An implementation that keeps the entry until
       a confirmation fails the first case.
-      (`SPN-33`, `POL-18`, `POL-19`, `DUR-33`, `DEF-5`, `DUR-31`, `SPN-39`)
+      (`SPN-33`, `POL-18`, `POL-19`, `DUR-33`, `DEF-5`, `DUR-31`, `SPN-39`, `WTC-24`)
 - [ ] **CNF-39** A request fans out to every peer exactly once and ends after one round at
       `n × (n − 1)` relays; a node never relays a request whose nonce it did not consume.
       (`SPN-35`, `NCH-28`)
