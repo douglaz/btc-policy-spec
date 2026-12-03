@@ -1462,9 +1462,7 @@ before. They are pointers, not the requirement.
       Make the first sweep resident at the program's backend and at no node, with its
       recorded inputs confirmed, mature and unspent in every node's view. After the two
       local nulls, each node evaluates the bump as a fresh claw-back and answers
-      `accepted`; a node that refuses it `UNKNOWN_INPUT` fails. Separately, confirm the
-      first sweep after the program's closing read and before ingress: each node refuses
-      `UNKNOWN_INPUT` / `replacement_inputs` with `tx = clawback`.
+      `accepted`; a node that refuses it `UNKNOWN_INPUT` fails.
       (`API-24`, `CHN-22`, `OPR-32`, `OPR-35`, `OPR-39`, `OPR-68`, `OPR-69`, `OPR-82`, `POL-12`,
       `SPN-50`, `WTC-25`)
 

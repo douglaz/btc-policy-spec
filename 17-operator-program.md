@@ -1303,11 +1303,10 @@ the recorded fee can still fail the backend's replacement test against the actua
 resident. The nodes are the authority on whether it is a replacement (`WTC-25`), and each
 node decides from its own view alone: the request names no earlier transaction, since
 `API-24` gives it "`clawback` (required, base64 PSBT of the user-signed sweep to the escape
-wallet), `nonce`, `expiry`, `policy_version` and `coord_sig`". Where a recorded input reads
-absent from a node's mempool-inclusive prevout read, `SPN-50` says "the node MUST apply
-`WTC-25`'s test — the resident is a vault-authorized claw-back over exactly these ordered
-outpoints — or refuse `UNKNOWN_INPUT` / `replacement_inputs` (`API-14`)", which is the
-answer when the earlier claw-back has confirmed. Where every recorded input reads unspent
+wallet), `nonce`, `expiry`, `policy_version` and `coord_sig`". For an outpoint a resident
+claw-back already spends, `SPN-50` says "the node MUST apply `WTC-25`'s test — the resident
+is a vault-authorized claw-back over exactly these ordered outpoints — or refuse
+`UNKNOWN_INPUT` / `replacement_inputs` (`API-14`)". Where every recorded input reads unspent
 at a node, as when the earlier claw-back never became resident there, that node cannot
 tell the bump from a fresh claw-back: it evaluates the request as one under `SPN-50` and,
 with every other check passing, signs it and answers `accepted`.
