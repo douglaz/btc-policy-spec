@@ -27,6 +27,7 @@ backend interoperates if it provides the same contract.
 | prevout | an unspent output INCLUDING this node's mempool, with a confirmed flag; batched | `gettxout` with `include_mempool = true` |
 | vault unspent | confirmed vault outputs plus unconfirmed outputs whose parent is vault-authorized (`WTC-10`) | cache + `gettxout` + `getrawmempool` |
 | mempool transaction | raw bytes iff resident in this node's mempool; batched "first resident of these" from one snapshot | `getrawmempool`, `getrawtransaction` |
+| mempool spender | for each outpoint, the txid of the transaction in this node's mempool that spends it, or none; batched; what `SPN-50`'s ingress replacement test reads | `gettxspendingprevout` |
 | transaction confirmed | in the active chain (Core −5 ⇒ false) | `getrawtransaction` verbose |
 | package acceptance | mempool-acceptance test of a package | `testmempoolaccept` |
 | confirming block of a transaction | the ACTIVE chain's `(height, hash)` in which the transaction confirmed, or none if unconfirmed or not on the active chain | `getrawtransaction` verbose (`blockhash`) + `getblockheader` (active check) |

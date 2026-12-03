@@ -981,6 +981,9 @@ before. They are pointers, not the requirement.
       time; submit a claw-back composed over the named change in `CNF-122` to nodes
       that have or lack the local acceptance of the parent. With the leaf live, apply the
       same ingress checks, and permit assembly only where `WTC-24` admits that parent.
+      Submit it also to a node whose mempool does not yet hold the parent, so that the leaf
+      reads absent there: with every other check passing it is `Accepted` at ingress, and a
+      node that refuses it `UNKNOWN_INPUT` fails.
       Exercise parent eviction and refusal to replace a resident Hot spend under `WTC-25`;
       a refresh arriving during a claw-back's preflight is `REFRESH_SUBORDINATED`; a
       claw-back whose sibling hot spend it defeated is never finalized at that spend's fire time, including
@@ -989,8 +992,16 @@ before. They are pointers, not the requirement.
       enters the mempool, and one over a different outpoint set that overlaps the resident is
       `UNKNOWN_INPUT`; a `spend` variant carrying the same PSBT is `transaction_class`; the
       response is `Accepted` with `remaining_secs = 0`, the txid is in the vault-authorized set,
-      the request is relayed, and `/pending` never lists it. Use a distinct commitment for an
-      exact matching alias of a retired family. The claw-back must journal before egress,
+      the request is relayed, and `/pending` never lists it. Mine a claw-back this node
+      registered while the node still holds it in its registry (`SPN-41`), then submit to that
+      node directly, each under a commitment it has not seen, a higher-fee claw-back over
+      exactly the mined one's ordered outpoints and one over a different outpoint set that
+      overlaps them: with every other check passing each is `Accepted` at ingress, its txid
+      enters the vault-authorized set, and neither is assembled nor submitted to the backend
+      while that block stays in the active chain (`WTC-24`); a node that refuses either
+      `UNKNOWN_INPUT`, or submits either, fails. A claw-back one of whose inputs a transaction
+      this node never accepted spends in its mempool is `UNKNOWN_INPUT` /
+      `replacement_inputs`. Use a distinct commitment for an exact matching alias of a retired family. The claw-back must journal before egress,
       restore the family's counting and preserve its mask. Exercise a mixed-authority pair that
       confirms on one branch, and paired armed/idle histories with differing exposure or
       retirement bits. For the added history work use `DUR-36`'s "equal public request and
@@ -1000,8 +1011,8 @@ before. They are pointers, not the requirement.
       MUST be equal." Exercise history capacity exhaustion and compare the history work's
       write sizes, addresses, visit order, allocations and verdicts, including after the
       SILENCE horizon when those premises hold. Exercise the registry and after-window
-      outcomes under `SPN-41` and `SPN-51` on their own applicable inputs. (`CHN-35`, `SPN-50`, `SPN-51`,
-      `API-24`)
+      outcomes under `SPN-41` and `SPN-51` on their own applicable inputs. (`CHN-35`, `SPN-25`, `SPN-50`,
+      `SPN-51`, `API-13`, `API-24`, `WTC-2`, `WTC-24`, `WTC-25`)
 
       With earlier user-signed Escape, Clawback and Refresh material, exercise an exact retry
       under a fresh nonce where the eligible key is still retained. Then use a fresh nonce

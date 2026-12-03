@@ -64,7 +64,10 @@ Pending spend, which is a node's.
 In `17-operator-program.md`, a transaction is resident while it is in the backend's mempool,
 unconfirmed: a resident parent, a resident payment, a resident claw-back. A payment is not
 resident during its Hold, before any node has broadcast it. Elsewhere a resident candidate is
-one held in a node's registry (`SPN-41`).
+one held in a node's registry (`SPN-41`). The resident a replacement replaces is a transaction in
+the node's own mempool (`WTC-24`, `WTC-25`), and so is the resident of the claw-back's ingress
+replacement test (`SPN-50`); a registry that still holds a confirmed claw-back does not make it
+one.
 
 **Whole known value and floor**:
 In `OPR-83`, the whole known value is every mature confirmed coin other than the resident

@@ -994,13 +994,15 @@ that boundary for both pin-less roles (`DUR-29`, `DUR-36`).
 ## The claw-back path
 
 **SPN-50** A claw-back MUST arrive only as a ClawbackRequest, pin-less, and fires at ingress
-(`ADR-0022`). Its handler is `SPN-43`'s with the refresh-only steps removed: Lockdown checks;
+(`ADR-0022`). Its handler is `SPN-43`'s with the refresh-only steps removed and the spender
+reads below added: Lockdown checks;
 coordinator authentication, nonce length, freshness, replay and capacity as `SPN-5` gates 4–8
 (a claw-back, like a Refresh, records no `D` but samples the monotonic clock); propagatability;
 the in-flight marker of `SPN-31`, claimed exactly as a spend claims it, so that `SPN-45` holds
 a refresh off the claw-back's inputs for the length of its preflight; outside the lock, one
-batched prevout fetch, with `SPN-25`'s tolerance of an absent or unconfirmed prevout; under
-the lock, Lockdown, the two expiry predicates, decode, idempotent replay, retained-history
+batched prevout fetch, with `SPN-25`'s tolerance of an absent or unconfirmed prevout, then one
+batched mempool spender read of the inputs it reads absent and one batched mempool transaction
+read of the spenders that names (`WTC-2`); under the lock, Lockdown, the two expiry predicates, decode, idempotent replay, retained-history
 reservation on a miss, pruning, verification
 as a spend (`SPN-26`, whose `POL-6` pass is the claw-back's only fee bound, `POL-12`), class —
 escape-class per `CHN-35`, with its no-change, `nSequence` and `nLockTime` rules, refused
@@ -1023,6 +1025,25 @@ outpoints — or refuse `UNKNOWN_INPUT` / `replacement_inputs` (`API-14`), with 
 owned by `API-25`'s "Inputs failing the replacement test" row and `tx = clawback`.
 `SPN-24` states: "confirmed-prevout and replacement-test refusals MUST NOT be cached as pure
 policy refusals merely because their codes overlap"; this test depends on this node's mempool.
+Here a resident is a transaction in this node's mempool, not a candidate its registry holds
+(`SPN-41`): `WTC-24` names the replacement case as a candidate that "replaces a mempool-resident
+vault-authorized transaction (`WTC-25`)". The mempool spender read decides which absent inputs
+those are. An input it names a spender for is a mempool-spent input, and that spender is the
+resident the test reads, whatever it is: a claw-back, a Hot spend or any other transaction,
+whether or not this node accepted it. The test passes only when the mempool transaction read
+shows the spender to be a claw-back over exactly these ordered outpoints whose txid is in this
+node's vault-authorized set; a spender that read no longer returns fails it. An absent input with
+no mempool spender keeps `SPN-25`'s tolerance, whether it was spent in a block, is the output of
+an unconfirmed parent this node has not seen, or does not exist; the node reads nothing more to
+tell those apart, since a mempool transaction cannot spend an output a block already spent. So a
+claw-back over coins a confirmed claw-back already spent, over the same ordered outpoints or an
+overlapping set, and even while this node's registry still holds the confirmed one, is signed and
+registered by a fresh evaluation with every other check passing, which `SPN-51` says is
+"answered `Accepted` with `remaining_secs = 0`"; `WTC-24`'s "unknown or spent is an error" then
+refuses its assembly while that block stays in the active chain. The same tolerance admits
+`OPR-68`'s named unconfirmed leaf at ingress on a node whose mempool does not yet hold its parent;
+while that parent is unconfirmed, `WTC-24` requires it to be "resident in the mempool AND in the
+vault-authorized set" before the leaf's claw-back is assembled.
 Every refusal a claw-back can receive is federation-uniform or node-local exactly as the same refusal is on a spend (`SPN-19`); none stages, since a claw-back records no
 arm intent. A new claw-back MUST provisionally reserve the same applicable history as an otherwise
 identical request on an armed or idle node, before fresh commitment computation. The claw-back
