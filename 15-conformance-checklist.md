@@ -551,7 +551,8 @@ before. They are pointers, not the requirement.
       normal ≡ duress ≡ no-op. (`SPN-16`, `MAN-23`, `SEC-23`)
 - [ ] **CNF-43** After flooding wrong PINs to lock a node out, a valid duress request still
       records its intent, still stages, and the node still arms at `t`; a correct PIN while locked
-      out gets the same `BAD_PIN` bytes as a wrong one. (`SPN-18`, `DUR-4`, `SEC-24`)
+      out gets the same `BAD_PIN` bytes as a wrong one. The binding that intent carries is
+      `CNF-158`'s. (`SPN-18`, `DUR-4`, `SEC-24`)
       *(reference: `lockout-then-duress`)*
 - [ ] **CNF-44** Ingress never sets the arm bit; the arm commits only when `t` distinct holders
       are counted on the receipt path; `committed` and `armed` are separate values and nothing
@@ -561,9 +562,9 @@ before. They are pointers, not the requirement.
       Check `DUR-5`'s "A refused Carrier MUST NOT open any candidate" against a resident closed
       pair and unrelated residents, preserving already-open authority. Unbound refusals insert
       no selected id. Bound refusals do the applicable set work. Both still perform duress arm,
-      Hot freeze, deadline and window work. For gates 20a and 21, compare an existing selected entry,
-      an absent entry with a reserved slot, and an absent unreserved entry. Check the first two
-      set their selection and the third stays absent, all without new retained capacity or
+      Hot freeze, deadline and window work. For gates 13, 14, 16, 20a and 21, compare an existing selected entry
+      and an absent entry with a reserved slot, and for gates 20a and 21 also an absent unreserved
+      entry. Check the first two set their selection and the third stays absent, all without new retained capacity or
       opening. At gate 21 supply an earlier entry or independently reserved slot for the
       following role case. At gates 21, 22's `HOT_BUDGET_EXCEEDED` and 24, drive a bound
       refusal whose Escape is a resident hot spend's exact transaction, the same commitment and so
@@ -577,6 +578,37 @@ before. They are pointers, not the requirement.
       the mark nor the time of another unbound intent. Include registration refusal, retained
       lifecycle fields, older reservations and request-local unwind. (`DUR-4`, `DUR-5`,
       `DUR-10`, `DUR-13`, `DUR-20`, `SPN-23`, `SPN-29`, `SPN-30`, `SPN-32`, `DEF-12`)
+- [ ] **CNF-158** The gate 12 binding of `SPN-23`'s "Binding at the arm hook". Accept a hot pair
+      under the normal PIN and leave it closed. Send coordinator-signed wrong PINs until every
+      node is locked out, then submit the duress PIN on the pair's exact bytes under a fresh
+      nonce: each node refuses it `BAD_PIN` / `pin_attempt_budget` and stages an intent bound to
+      that pair. Before the duress Carrier decides, reach the holder decision of the pair's
+      original normal Carrier, and in a second run that of an exact normal copy sent after the
+      lockout clears: the decision inherits the mark, opens and arms in one write and freezes the
+      pair's hot spend, and no Hot partial of it is released at or after its Hold. Repeat with the
+      duress entry refused by a clock predicate at gate 13 and at gate 16 instead of the lockout,
+      on a node that is not locked out, the retained key still in place. Repeat with bytes that
+      match a recorded Spend refusal whose incoming Escape has an exact retained binding: the
+      intent names that refusal's pair. Controls: a duress entry whose PSBT bytes differ from every
+      retained key while encoding the same transactions and expiry, so that its spend commitment
+      is the pair's, and one with a field that does not base64-decode, each leave the intent
+      unbound and the refusal's code, bytes, staging and relay unchanged; after the first, the
+      later normal decision releases the hot spend, one of `DUR-34`'s limits. Run every case with
+      the same request bytes and retained state under the normal, the duress and a wrong PIN, on a
+      locked-out node for a lockout refusal and on one that is not for a clock refusal: the
+      intent's bound pair, or its absence, MUST be the same under all three, and so MUST the
+      allocation counts and ordered operations of the decoding and the lock acquisitions,
+      allocation counts, ordered operations and store-lock hold time of the gate 12 critical
+      section; wherever the three runs leave by the same gate, so are the response bytes and
+      response timing class. On a node that is not locked out a wrong PIN leaves the gate 13 case
+      at gate 13 like the others, and the gate 16 case at gate 14 (`SPN-18`). These reruns compare
+      only those values, and the row fails if any of
+      them differs; the freeze is asserted for the duress run alone, since under the other two PINs
+      the bound intent's own bit is clear. No bound refusal or its decision opens a candidate, and
+      selection follows `DUR-10`'s rule for these gates. A request that matches at gate 12 and is
+      not refused carries that pair from gate 12 on, and gate 19, gate 20, gate 20a or fresh
+      evaluation names the same ids. (`SPN-23`, `DUR-4`, `DUR-5`, `DUR-10`, `DUR-34`, `MAN-23`,
+      `SPN-18`, `SEC-24`)
 - [ ] **CNF-45** For each arm-split vector — an Escape corrupted so local policy refuses before
       propagation, a request oversized past a peer's `max_msg_bytes`, an expiry lapsing
       mid-fan-out — at most `t − 1` releasable partials of the coerced spend exist anywhere in
@@ -668,7 +700,7 @@ before. They are pointers, not the requirement.
       back to the most expensive admissible rung, never selects below the latch, and the latch is
       monotone and bounded by three; with one rung it reads no fee signal. (`DUR-26`, `DUR-27`)
 - [ ] **CNF-140** Select each eligible confirmed duress Escape under `DUR-10`, including its
-      reserved-slot rule for gate 20a and gate 21 refusals. On
+      reserved-slot rule for refusals at gates 13, 14, 16, 20a and 21. On
       3-of-5 with three distinct duress Carriers delivered so that nodes confirm them 2/2/1,
       use Escape families over the same eligible inputs with sufficient coverage, quotas and
       delivery within their windows. The Escape two nodes confirmed plus a third that later

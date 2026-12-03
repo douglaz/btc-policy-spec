@@ -84,7 +84,7 @@ including its bytes, indexes, selected ids, reserved exposure slots, permanent m
 evidence and pending certificates. These are fixed ceilings separate from candidate registry
 capacity, Hot-budget reservations and `WTC-24`'s unconfirmed package bound.
 The live intent and tombstone pair ids use the nonce slot's fixed space under `SPN-11`.
-That space is outside these history ceilings. For gate 20a and gate 21 refusals, `DUR-10`
+That space is outside these history ceilings. For refusals at gates 13, 14, 16, 20a and 21, `DUR-10`
 allows selection “only when its Escape entry already exists or has a separately reserved
 selection slot”.
 

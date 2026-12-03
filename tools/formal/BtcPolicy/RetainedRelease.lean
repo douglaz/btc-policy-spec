@@ -228,6 +228,61 @@ def spendAdmissionWith (rule : CapacityBinding) (h : History) (key : SpendKey)
 @[req "SPN-23"]
 def spendAdmission := spendAdmissionWith currentCapacityBinding
 
+/-- `SPN-23`'s "Binding at the arm hook", decided 2026-12-03. `afterComputation` is the
+withdrawn 2026-10-02 rule: an intent names a pair only once `SPN-23` has computed it, so a refusal
+at gate 13, 14 or 16 names none. `exactAtArm` looks the request up at gate 12. -/
+inductive ArmBinding | afterComputation | exactAtArm
+  deriving DecidableEq
+
+@[req "DUR-4"]
+def currentArmBinding : ArmBinding := .exactAtArm
+
+/-- The gate 12 lookup reads the retained entries gates 19 and 20 read: a retained acceptance key
+over the spend, the Escape and every rung, or a recorded Spend refusal whose incoming Escape has an
+exact retained binding, which reads no rung, as gate 20 does. A ladder of more than
+`Classification.maxRungs` rungs is a miss. It reserves and computes nothing, so a request only
+gate 20a would bind is a miss. It takes no PIN, budget state or clock. -/
+@[req "DUR-4"]
+def armBindingWith (rule : ArmBinding) (h : History) (key : SpendKey)
+    (accepted : List AcceptedSpend) (refusals : List CachedSpendRefusal) : Option (Nat × Nat) :=
+  match rule with
+  | .afterComputation => none
+  | .exactAtArm =>
+    if Classification.maxRungs < key.rungs.length then none else
+    match accepted.find? (·.key == key) with
+    | some hit => some hit.pair
+    | none => (refusals.find? (·.key == key.spend)).bind fun old =>
+      ((((old.escapeBinding.filter (fun (k, _) => k == key.escape)).map (·.2)).orElse fun _ =>
+        (h.refusalBindings.find? fun b =>
+          b.spend == old.spend && b.refusalKey == old.key && b.incoming == key.escape).map
+            (·.escape)).map fun es => (old.spend, es))
+
+@[req "DUR-4"]
+def armBinding := armBindingWith currentArmBinding
+
+/-- The guard under each value: the withdrawn rule binds nothing at gate 12, and the current one
+names a retained acceptance's pair for a ladder within the bound. -/
+@[req "DUR-4"]
+theorem arm_binding_versions (h : History) (a : AcceptedSpend) (refusals : List CachedSpendRefusal)
+    (fits : a.key.rungs.length ≤ Classification.maxRungs) :
+    armBindingWith .afterComputation h a.key [a] refusals = none ∧
+    armBindingWith .exactAtArm h a.key [a] refusals = some a.pair := by
+  refine ⟨rfl, ?_⟩
+  simp [armBindingWith, List.find?, Nat.not_lt.2 fits]
+
+/-- Project a staged refusal at gate 13, 14 or 16 carrying the gate 12 binding, and release its
+in-flight marker. Selection takes `DUR-10`'s existing-entry-or-reserved-slot rule, and the refused
+Carrier opens nothing. The reply is the supplied refusal; the projection starts once gate 12 has
+run. -/
+@[req "SPN-5"]
+def stageArmRefusal (binding : Option (Nat × Nat)) (cfg : Lifetime.Cfg) (ingress : Kernel.Env)
+    (st : Lifetime.St) (marker cid : Nat) (duress : Bool) (expiry : Wall) (response : Silence.Resp) :
+    Lifetime.St × Silence.Resp :=
+  let w := st.sys.world
+  let node := Kernel.refuse cfg.r ingress w.node cid duress expiry binding true
+  let staged := { st with sys := { st.sys with world := { w with node } } }
+  (Lifetime.step cfg staged (.exit marker .refused), response)
+
 inductive PrincipalInputs | nonempty | vacuous
   deriving DecidableEq
 

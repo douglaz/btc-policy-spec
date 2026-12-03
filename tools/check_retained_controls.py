@@ -52,6 +52,10 @@ CONTROLS = {
             "history_capacity_tombstone_keeps_bound_ids",
         ),
     ),
+    "arm-binding": (
+        "RetainedRelease", "currentArmBinding", "ArmBinding", "exactAtArm", "afterComputation",
+        ("lockout_mark_freezes_at_exact_normal_replay", "stored_refusal_binds_at_arm"),
+    ),
     "refusal-binding-release": (
         "RetainedRelease", "currentRefusalBindingRetention", "RefusalBindingRetention",
         "release", "retain", ("cached_spend_refusal_binds_incoming_escape",),
@@ -207,6 +211,8 @@ def main():
 
     control = sys.argv[1]
     run_control(root, control)
+    if control == "history-capacity":
+        run_control(root, "arm-binding")
     if control == "composer-view":
         run_control(root, "composer-one-parent")
         run_control(root, "composer-retry-leaf")

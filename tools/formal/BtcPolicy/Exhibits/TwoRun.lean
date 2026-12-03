@@ -1061,9 +1061,9 @@ theorem f68_resubmission_keeps_T :
   decide +kernel
 
 /-- A late ordinary decision. A request under PIN 2, a wrong PIN under both tables, is refused
-`BAD_PIN` at 5. `SPN-5` says of gate 12 "arm hook records intent (`DUR-4`) — never fails", and it
-runs before gate 14's refusal, which stages it; and no spend commitment is computed yet, so the intent
-is unbound. The duress pair is requested at 500 and committed at 510, writing `T = 700` and arming
+`BAD_PIN` at 5. `SPN-5` says of gate 12 "arm hook records intent (`DUR-4`), bound to the pair an
+exact retained lookup names (`SPN-23`) — never fails", and it runs before gate 14's refusal, which
+stages it; nothing is retained yet for that lookup to match, so the intent is unbound. The duress pair is requested at 500 and committed at 510, writing `T = 700` and arming
 the first world. The wrong-PIN intent's holder decision lands at 530, 525 seconds after its
 ingress, and a fire pass follows at 531. -/
 def wrongPinTrace : List (Env × Input) :=

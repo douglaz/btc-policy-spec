@@ -248,7 +248,8 @@ structure Carrier where
   /-- `DUR-13`: "the INGRESS-hold effective time at which the nonce was consumed, never the
   commit-hold time, so that slow or selective delivery cannot stretch the hostage window". -/
   firstSeen : Effective
-  /-- `DUR-4`: "an intent refused before then names no pair". -/
+  /-- `DUR-4`: "An intent with no gate 12 match that is refused before `SPN-23` computes or
+  matches its ids names no pair". -/
   pair : Option (Nat × Nat)
   /-- This node accepted registration or replay, independently of the PIN verdict. -/
   accepted : Bool := true
@@ -586,8 +587,8 @@ inductive Event
   `arm` event, because `DUR-10` gives `active` "exactly one writer — the holder decision with
   `arm = true`". -/
   | receipt (cid : Nat) (sender : Nat)
-  /-- A refusal which `SPN-5` classifies as staged. The optional binding is available only
-  after `SPN-23`. Authentication, validation and the gate classification are upstream
+  /-- A refusal which `SPN-5` classifies as staged. The optional binding comes from `SPN-23`:
+  its gate 12 lookup for a refusal at gate 13, 14 or 16, or its later computation or match. Authentication, validation and the gate classification are upstream
   assumptions. The code is the upstream refusal response, not a staging classifier. This
   event neither decodes PSBTs nor models a non-staged refusal; those have no kernel transition
   and create no Carrier or holder authority. -/

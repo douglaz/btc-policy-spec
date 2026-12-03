@@ -471,11 +471,15 @@ alone is not sufficient. No theorem carries this.
 
 **SEC-24** A valid duress PIN is a matching compare: it MUST never consume the attempt budget and
 MUST arm regardless of lockout (`MAN-23`, `DUR-4`). The budget rate-limits wrong PINs only, so
-flooding wrong PINs produces denial and never an unfrozen quorum.
+flooding wrong PINs produces denial. A duress entry refused during the lockout is bound at gate 12
+to the pair an exact retained lookup names (`SPN-23`), so a later holder decision on that pair
+inherits its mark. The limits of that binding are `DUR-34`'s.
 `BtcPolicy.Kernel.no_hot_partial_while_armed`, with `Reachable r w` and
 `w.node.armed = true`, proves that one fire pass queues no hot partial. It does not model the
-PIN attempt budget or exclude authority released before arm. No theorem carries the rest of
-"flooding wrong PINs produces denial and never an unfrozen quorum".
+PIN attempt budget or exclude authority released before arm.
+`BtcPolicy.Exhibits.EscapeAccounting.lockout_mark_freezes_at_exact_normal_replay` shows the
+inherited mark on one fixed trace, with the binding supplied by
+`BtcPolicy.RetainedRelease.armBinding`. No theorem carries the rest of this clause.
 
 **SEC-25** The PIN is plaintext to the nodes — Direction 3 of `ADR-0012`, accepted permanently.
 A device-bound coordinator-opaque token would need hardware beyond PSBT signing; a two-key

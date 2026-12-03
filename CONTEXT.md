@@ -307,9 +307,11 @@ _Avoid_: confirmer, acker, voter
 The same-shaped per-Carrier record every SpendRequest writes at ingress under either PIN
 (`DUR-4`); separate Carriers over one pair retain separate intents. What a holder decision reads
 from it is `DUR-5`'s and `DUR-13`'s; what retirement keeps of it is `NCH-40`'s.
-Gate 20a uses `SPN-23`'s “stage and propagate the bound refused intent”. Gate 21 uses `SPN-21`'s
-“stage and relay the gate 21 fail-closed refusal with the canonical pair”. `DUR-10` allows
-selection “only when its Escape entry already exists or has a separately reserved selection slot”.
+The arm hook binds it to the pair an exact retained lookup names (`SPN-23`), so a refusal at gate
+13, 14 or 16 after a match stages it bound. Gate 20a uses `SPN-23`'s “stage and propagate the bound refused intent”. Gate 21 uses `SPN-21`'s
+“stage and relay the gate 21 fail-closed refusal with the canonical pair”. For these five gates
+`DUR-10` allows selection “only when its Escape entry already exists or has a separately reserved
+selection slot”.
 _Avoid_: arm, schedule, duress flag
 
 **Provisional history reservation**:

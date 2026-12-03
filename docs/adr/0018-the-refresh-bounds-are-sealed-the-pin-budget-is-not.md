@@ -45,8 +45,10 @@ ceiling. Leaving these two out made them the only security bounds `MAN-7` marked
 
 **2. `pin_attempt_budget` stays node-local, and is not sealed.** It guards the two PIN digests,
 which `MAN-7` already leaves unsealed, so the guard belongs in the same trust domain as the thing
-it guards. `MAN-23` makes it RAM-only and node-lifetime, and `SPN-18` makes lockout produce denial
-only — never an unfrozen signing quorum. Uniformity would actively hurt: every peer re-runs the
+it guards. `MAN-23` makes it RAM-only and node-lifetime, and `SPN-18` makes lockout itself produce
+denial; a duress entry refused during a lockout still binds its intent to the pair an exact retained
+lookup names (`DUR-4`), within `DUR-34`'s limits. *(Corrected 2026-12-03, `bps-gxdr`: this
+sentence said "never an unfrozen signing quorum"; the decision is unchanged.)* Uniformity would actively hurt: every peer re-runs the
 attempt gate on a relayed request (`NCH-27`), so a uniform budget locks all `n` nodes out on the
 same wrong attempt, where divergent budgets stagger it.
 

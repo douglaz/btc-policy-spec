@@ -1605,6 +1605,89 @@ theorem history_capacity_tombstone_keeps_bound_ids :
       get (Kernel.tick r (envAt 199 155) decided) == get decided &&
       get (Kernel.tick r (envAt 200 154) decided) == get decided) = true := by decide
 
+/-- The exact normal replay of the resident pair, as `history_capacity_mark_freezes_at_exact_normal_replay`
+drives it, under nonce 12. -/
+private def exactReplay (st : Lifetime.St) : Lifetime.St :=
+  match (capacityAttempt fullSpendHistory capacityKey [firstAccepted]).2 with
+  | .acceptedReplay (sp, es) _ =>
+    Lifetime.step capacityCfg st
+      (.kernel (envAt 70 25) (.accept 12 false e1.expiry { capacitySpend with id := sp } { e1 with id := es }))
+  | _ => st
+
+/-- Gate 12 binds the entry to the resident pair through its exact retained acceptance. Refused
+for the lockout or either clock check, under either PIN, the bound Carrier opens nothing and needs
+an entry or slot to select; the exact normal replay's holder decision inherits its mark while the
+refused Carrier still awaits its own receipt. -/
+@[req "DUR-5"]
+theorem lockout_mark_freezes_at_exact_normal_replay :
+    let binding := RetainedRelease.armBinding fullSpendHistory capacityKey [firstAccepted] []
+    let replies : List Silence.Resp := [.refusal .BAD_PIN "pin_attempt_budget",
+      .refusal .COMMITMENT_EXPIRED "commitment_expiry", .refusal .EXPIRY_TOO_SHORT "delivery_horizon"]
+    binding = some (capacitySpend.id, e1.id) ∧
+    replies.all (fun reply => [false, true].all fun d =>
+      let staged := RetainedRelease.stageArmRefusal binding capacityCfg (envAt 60 15)
+        capacityStart 11 11 d e1.expiry reply
+      let repeated := exactReplay staged.1
+      let before := repeated.sys.world.node
+      let decided := receipt guards ledgerCfg capacityRules (envAt 71 26)
+        { live := repeated.sys, history := fullSpendHistory } 12 1
+      let after := decided.live.world.node
+      let due := (Kernel.step capacityRules (envAt 160 115) decided.live.world .firePass).2
+      staged.2 == reply &&
+      staged.1.sys.world.node.carriers.any (fun k => k.cid == 11 && k.duress == d && !k.accepted &&
+        !k.mayOpen && k.needsSelectionSlot && k.pair == some (capacitySpend.id, e1.id)) &&
+      !before.armed && before.cands.all (fun c => !c.quorum) &&
+      after.carriers.any (·.cid == 11) && after.armed == d &&
+      after.cands.all (fun c => c.quorum && c.frozen == (d && c.hot)) &&
+      after.selected == [(e1.id, d)] &&
+      after.T == Wall.sample (if d then 90 else 101) &&
+      (due.any fun effect => effect == .queuePartial (Kernel.sighash capacitySpend.tx 0) 0 true capacitySpend.id) ==
+        !d) = true := by decide
+
+/-- A recorded Spend refusal whose incoming Escape has an exact retained binding names its pair
+at gate 12, reading no rung, as gate 20 does; a ladder over the bound is a miss. A changed Escape,
+Spend context or ordered rungs, which only gate 20a's computation would bind, is a miss. -/
+@[req "DUR-4"]
+theorem stored_refusal_binds_at_arm :
+    let old : RetainedRelease.CachedSpendRefusal :=
+      ⟨7, capacityKey.spend, some (capacityKey.escape, 8), 42⟩
+    let changed := { capacityKey with escape := { capacityKey.escape with psbt := [4] } }
+    let changedContext := { capacityKey with
+      spend := { capacityKey.spend with context := { capacityKey.spend.context with expiry := 201 } } }
+    let retained : History := { fullSpendHistory with
+      refusalBindings := [⟨7, capacityKey.spend, changed.escape, 13⟩] }
+    let look := RetainedRelease.armBinding
+    look fullSpendHistory capacityKey [firstAccepted] [old] = some (capacitySpend.id, e1.id) ∧
+    look fullSpendHistory capacityKey [] [old] = some (7, 8) ∧
+    look fullSpendHistory { capacityKey with rungs := [[5]] } [] [old] = some (7, 8) ∧
+    look fullSpendHistory { capacityKey with rungs := [[5], [5], [5], [5]] } [] [old] = none ∧
+    look retained changed [] [old] = some (7, 13) ∧
+    look fullSpendHistory changed [] [old] = none ∧
+    look fullSpendHistory changedContext [firstAccepted] [old] = none ∧
+    look fullSpendHistory { capacityKey with rungs := [[5]] } [firstAccepted] [] = none := by decide
+
+/-- Changed bytes over the same transactions match no retained key: the lockout refusal stages an
+unbound intent under either PIN with its reply unchanged, and the exact normal replay then opens
+the pair unarmed and releases its Hot share, one of `DUR-34`'s limits. -/
+@[req "SPN-23"]
+theorem unmatched_refusal_stays_unbound :
+    let key := { capacityKey with spend := { capacityKey.spend with psbt := [3] } }
+    let binding := RetainedRelease.armBinding fullSpendHistory key [firstAccepted] []
+    let reply : Silence.Resp := .refusal .BAD_PIN "pin_attempt_budget"
+    binding = none ∧
+    [false, true].all (fun d =>
+      let staged := RetainedRelease.stageArmRefusal binding capacityCfg (envAt 60 15)
+        capacityStart 11 11 d e1.expiry reply
+      let decided := receipt guards ledgerCfg capacityRules (envAt 71 26)
+        { live := (exactReplay staged.1).sys, history := fullSpendHistory } 12 1
+      let after := decided.live.world.node
+      let due := (Kernel.step capacityRules (envAt 160 115) decided.live.world .firePass).2
+      staged.2 == reply &&
+      staged.1.sys.world.node.carriers.any (fun k => k.cid == 11 && k.duress == d && k.pair == none) &&
+      !after.armed && after.cands.all (fun c => c.quorum && !c.frozen) &&
+      due.any (fun effect => effect == .queuePartial (Kernel.sighash capacitySpend.tx 0) 0 true capacitySpend.id)) = true := by
+  decide
+
 end SpendCapacity
 
 /-- The worked three-of-five example supplies the protected amounts from two checked histories.

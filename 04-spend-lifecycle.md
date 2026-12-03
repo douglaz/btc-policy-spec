@@ -55,7 +55,7 @@ propagating.
 | 10 | `expiry ≥ now + delivery_horizon_secs` | `EXPIRY_TOO_SHORT` / `delivery_horizon` | `consumed` | `yes` | `no` |
 | — | lock released; PIN evaluation and carrier derivation (`SPN-16`) | |  |  |  |
 | 11 | not locked down | `FRAUD_SUSPECTED` | `consumed` | `no` | `no` |
-| 12 | arm hook records intent (`DUR-4`) — never fails | |  |  |  |
+| 12 | arm hook records intent (`DUR-4`), bound to the pair an exact retained lookup names (`SPN-23`) — never fails | |  |  |  |
 | 13 | the three clock predicates, re-decided (`SPN-17`) | `COMMITMENT_EXPIRED` ×2, `EXPIRY_TOO_SHORT` | `consumed` | `yes` | `yes` |
 | 14 | PIN attempt budget (`SPN-18`) | `BAD_PIN` / `pin` or `pin_attempt_budget` | `consumed` | `yes` | `yes` |
 | — | lock released; chain preflight (`SPN-21`) | |  |  |  |
@@ -179,7 +179,8 @@ evaluate BOTH enrolled Argon2id digests unconditionally, in the fixed order norm
 and select the verdict in constant time: `0` wrong, `1` normal, `2` duress, with a double match
 failing closed to duress (the parameters: `MAN-20`, `MAN-21`). A PIN that is empty or longer than 64
 bytes is forced to WRONG **after** both evaluations, never before. In the same lock-free window
-the node derives the Carrier identity (`NCH-31`), which is memory-hard for a Spend. Roughly 600
+the node derives the Carrier identity (`NCH-31`), which is memory-hard for a Spend, and
+base64-decodes the fields `SPN-23`'s "Binding at the arm hook" looks up. Roughly 600
 milliseconds of work therefore sits outside the lock a waiting Lockdown contends for (`DUR-15`).
 
 **SPN-17** Under the commit hold the node MUST re-decide the three clock predicates on the commit
@@ -188,7 +189,8 @@ horizon — because the PIN window has no bound. Each failure propagates and sta
 node has by then recorded an intent.
 
 **SPN-18** The PIN attempt budget (`MAN-23`) MUST be charged under the commit hold, AFTER the arm
-hook, so that a locked-out node still records a valid duress intent. Only a WRONG verdict
+hook, so that a locked-out node still records a valid duress intent, with the binding the arm
+hook writes (`DUR-4`). Only a WRONG verdict
 consumes budget. A wrong PIN is refused `BAD_PIN` / `pin`; any PIN on a locked-out node is
 refused `BAD_PIN` / `pin_attempt_budget` with a fixed detail — a correct PIN while locked out
 gets the same bytes, so lockout is not a PIN oracle. The backoff sleep the budget prescribes is
@@ -288,6 +290,83 @@ duress bit**"), including a normal-PIN resubmission. Recording the new intent an
 replay do not themselves arm. The schedule a repeat re-applies is the resident's: `DUR-14` says "a
 repeat reads the resident's `fire_at` and whether the resident is in the domain, never the
 request's".
+
+**Binding at the arm hook.** At gate 12, in the arm hook's critical section under the commit
+hold, the node MUST look every request that reaches gate 12 up once in this exact index, before
+gates 13, 14 and 16 can refuse it. The fields are base64-decoded in `SPN-16`'s lock-free window,
+and later gates reuse the bytes. The lookup reads the retained entries gates 19 and 20 read, with
+vault, expiry and policy version: a retained acceptance key over the spend, the Escape and every
+rung in order, or a recorded Spend refusal over the spend whose incoming Escape has an exact
+retained binding, which reads no rung, as gate 20 does. A field that does not base64-decode, or a
+ladder of more than 3 rungs, left undecoded, is a miss. The lookup refuses nothing, and gates 17
+and 18 keep their place and effects (`SPN-8`: "no check moves before the nonce or the PIN"). Gate
+20a's reservation and computation are not a retained lookup, and a request only they would bind
+is a miss. On a match the arm hook
+writes the two stored ids into `SPN-11`'s “fixed space for two commitment ids and a presence tag”
+and into the intent, in its existing intent write; on a miss it writes the same-shaped absent
+value. A refusal at gate 13, 14 or 16 therefore stages an intent bound to the pair it names
+exactly, and a later holder decision naming that pair inherits its mark (`DUR-5`). The index and
+the nonce space are under the sign lock (`STO-6`), and the intent is under the store lock taken
+inside it (`STO-9`: "sign lock, then store lock"); no lock acquisition is added. Under the lock
+the lookup adds one exact index lookup, at most one comparison bounded by the request's own bytes
+(gates 1 and 9), and fixed-width writes: no memory-hard work, no chain I/O and no
+retained-history allocation. This set states no time bound for that hold, as it states none for
+the delay before Lockdown (`DUR-15`).
+
+The binding grants no replay, registration, opening or signature authority. A match is not a
+Carrier "replayed as accepted" (`DUR-5`); only gate 19's answer is, and `DUR-5` keeps "A refused
+Carrier MUST NOT open any candidate". Selection follows `DUR-10`'s rule for gates 13, 14 and 16.
+The mark is readable by another Carrier's holder decision from the gate 12 write, while the
+request is still being handled, not only once it stages or retires. A request that matches at gate
+12 and is not refused carries that pair from gate 12, earlier than gate 19, gate 20 or the
+computation above would name it; if its retained key is pruned before gate 19, gate 20, gate 20a
+or fresh evaluation names the same ids, since an exact match holds the request's own commitments.
+A request that matches and then leaves by a non-staged exit keeps the pair and its own duress bit
+in its tombstone (`NCH-40`), which a later holder decision of another live Carrier naming that
+pair reads (`DUR-5`). Only a duress verdict on that request changes anything, since a normal one
+leaves a clear bit, and a wrong PIN reaches neither exit (`SPN-18`). There are two such exits:
+- Gate 15, when Lockdown latched while the request was being handled. A holder decision can still
+  run on that node for another Carrier for the same spend, staged before the latch, whose relay is
+  counted after its Lockdown refusal (`NCH-29`); on a poisoned node none runs. No Hot partial is
+  released: the node is armed (`DUR-7`) or poisoned (`DUR-9`), and `DUR-8` says "a hot partial is
+  released only when the node is NOT armed". The decision sets the duress bit on the Escape entry
+  it selects (`DUR-10`), so that Escape becomes releasable on the armed node as an in-flight
+  combine, which Lockdown does not block (`DUR-7`). That partial can complete a signer quorum the
+  other nodes hold one short, and can never make one alone. The moment the first accounting cohort
+  is fixed (`DUR-10`) can come sooner. When the node's effective time is below its ratchet, the
+  decision can write an earlier `T` and move every selected window (`DUR-13`, `DUR-20`), the same
+  computation a staged duress refusal gets.
+- Gate 18, after a recorded-refusal match, whose lookup reads no rung, when a rung fails to
+  decode. A later holder decision naming the pair inherits the bit, and on a node not yet armed it
+  arms the node: it freezes every Hot candidate (`DUR-11`), starts `T` from the tombstone's
+  `first_seen` (`DUR-13`), and Lockdown follows at `T` (`DUR-7`). The same request with decodable
+  rungs left that pair and bit in its tombstone at its gate 20 exit before this rule.
+
+The owner confirmed on 2026-12-03 that the mark stays at these two exits. The decoding, the lookup
+and the write read neither the PIN verdict, nor the attempt budget's state, nor a clock: a normal,
+a duress and a wrong PIN, on a node locked out or not, do the same added work for the same request
+bytes and retained state, and a hit and a miss differ in cost only with those; what the bound
+intent then contributes through its own duress bit follows its verdict, as for any intent
+(`DUR-4`, `DUR-5`). `DUR-1` compares the normal
+and the duress PIN; `SPN-18` answers every PIN on a locked-out node alike, and on a node that is
+not locked out it refuses a wrong PIN at gate 14. Across the three PINs, equal allocation counts
+and ordered operations of the decoding, equal lock counts, allocation counts, ordered operations
+and store-lock hold time of the gate 12 critical section, and, wherever the three requests leave
+by the same gate, equal response bytes and response timing class, are production obligations
+(`CNF-158`); no theorem carries them. What an exact lookup leaves open is `DUR-34`'s.
+*(Decided 2026-12-03; amends the 2026-10-02 rule that an intent names a pair only once this
+clause has computed its commitments.)*
+
+Formal scope: `BtcPolicy.RetainedRelease.armBinding` looks supplied exact keys up and takes no
+PIN, and `BtcPolicy.RetainedRelease.stageArmRefusal` projects a gate 13, 14 or 16 refusal that
+carries its result, with the ingress sample and the reply supplied.
+`BtcPolicy.Exhibits.EscapeAccounting.lockout_mark_freezes_at_exact_normal_replay` checks a resident
+pair, an entry under either PIN refused for the lockout or either clock check, and a timely exact
+normal replay through the latter's holder decision: the inherited freeze, and a Hot share only
+without the duress bit. `BtcPolicy.Exhibits.EscapeAccounting.stored_refusal_binds_at_arm` checks
+the stored-refusal match and the misses gate 20a would compute, and
+`BtcPolicy.Exhibits.EscapeAccounting.unmatched_refusal_stays_unbound` checks that changed bytes
+bind nothing and the replay then releases.
 
 The singleton claw-back matching rule is owned by `SPN-50`; accepting a SpendRequest creates no
 claw-back acceptance key.

@@ -303,9 +303,10 @@ while not locked, record the failure, apply the backoff indexed by the pre-failu
 clamped to the schedule's last entry, and if the failure count reaches `max_attempts` set
 `locked_until = now + backoff + lockout_secs`. Every branch performs the same-shaped writes with
 constant-time selection so a normal and a duress PIN take an identical path. A correct PIN does
-not reset the count; a wrong PIN while locked does not extend the lockout. Lockout produces
-denial only (`SPN-18`), never an unfrozen signing quorum, and a valid duress PIN still records
-its intent while locked out (`DUR-4`).
+not reset the count; a wrong PIN while locked does not extend the lockout. Lockout itself
+produces denial (`SPN-18`). A valid duress PIN still records its intent while locked out, bound
+at gate 12 to the pair an exact retained lookup names (`DUR-4`), so a later holder decision on that
+pair inherits its mark. The limits of that binding are `DUR-34`'s.
 
 ## The ceremony
 

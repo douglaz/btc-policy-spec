@@ -251,13 +251,30 @@ derives it from the request positions.
 
 ### Refused Carriers
 
-`DUR-4` owns pair availability: "its two commitment ids once `SPN-23` has computed or exactly
-matched them". No earlier decoding or gate reordering is introduced.
+`DUR-4` owns pair availability: "its two commitment ids from the gate 12 lookup of `SPN-23`'s
+"Binding at the arm hook", or once `SPN-23` has computed or exactly matched them later". The
+request's fields are base64-decoded earlier, in `SPN-16`'s lock-free window, for that lookup,
+which refuses nothing; no gate is reordered, and `SPN-8` keeps "no check moves before the nonce or
+the PIN".
 `DUR-5` owns opening authority: "A refused Carrier MUST NOT open any candidate". It preserves
 `DUR-4`'s "the duress bit MUST be set for a refused-but-staged duress request just as for an
-accepted one" and "Ingress never arms". Selection follows `DUR-10`, including for gates 20a and
-21 “only when its Escape entry already exists or has a separately reserved selection slot”. An unbound intent
-carries no fabricated selection id.
+accepted one" and "Ingress never arms". Selection follows `DUR-10`, including for gates 13, 14,
+16, 20a and 21 “only when its Escape entry already exists or has a separately reserved selection
+slot”. An unbound intent carries no fabricated selection id.
+
+The gate 12 binding is written for every request, whatever its PIN verdict, budget state or
+clock, from the retained entries gates 19 and 20 read: a retained acceptance key, or a recorded
+Spend refusal whose incoming Escape has an exact retained binding. A refusal at gate 13, 14 or 16
+after a match therefore stages a bound intent, which still opens nothing. A matched request that
+leaves by a non-staged exit, at gate 15 when Lockdown latched during it or at gate 18 when a rung
+fails after a recorded-refusal match, keeps the pair and its duress bit in its tombstone, where a
+later holder decision naming the pair reads them (`SPN-23`). `RetainedRelease.currentArmBinding` is
+the guard parameter: its withdrawn value, `afterComputation`, binds nothing at gate 12, under which
+an intent names a pair only once `SPN-23` has computed or matched it, and
+`RetainedRelease.arm_binding_versions` holds the lookup under each value.
+`Exhibits.EscapeAccounting.lockout_mark_freezes_at_exact_normal_replay` and
+`Exhibits.EscapeAccounting.stored_refusal_binds_at_arm` go red when it flips;
+`Exhibits.EscapeAccounting.unmatched_refusal_stays_unbound` does not.
 
 The kernel represents refused staging as ingress, and stores optional binding and local
 acceptance separately from the intent's duress bit. `Kernel.refused_receipt_preserves_opening`
@@ -378,7 +395,7 @@ retained candidates from new births, and `Kernel.ids_nodup_step` carries registr
 `Silence.inv_sysStep` preserves the invariant through the composed transition, including budget
 refusal. Its window bound applies to the candidates a selected entry acts on, those registered
 in the Escape role (`ADR-0028` decision 5), with opening authority: `DUR-10`
-allows selection at gates 20a and 21 “only when its Escape entry already exists or has a separately
+allows selection at gates 13, 14, 16, 20a and 21 “only when its Escape entry already exists or has a separately
 reserved selection slot”, while `DUR-5` says "A refused Carrier MUST NOT open any candidate". Selection therefore
 implies neither residency nor opening.
 A later registration can create a closed selected Escape; its holder decision installs the

@@ -104,7 +104,7 @@ and before gate 25 verifies its Escape can name a resident hot spend's exact tra
 Escape. In the original treatment, `SPN-5`'s staged paths at gate 21's failed prevout fetch, gate
 22's `HOT_BUDGET_EXCEEDED` and gate 24's `HOT_VELOCITY_EXCEEDED` all admitted the insertion.
 `DUR-10` says "A refused intent
-with computed ids MUST perform the applicable insertion", so the hot spend's id entered
+with bound ids MUST perform the applicable insertion", so the hot spend's id entered
 `selected_escapes`, and the window write and the release gate applied to any candidate carrying its
 id. Gate 29 is
 not such a route: gate 25 precedes it, and `SPN-27` says the Escape's verification runs "with
