@@ -587,7 +587,14 @@ before. They are pointers, not the requirement.
       lockout clears: the decision inherits the mark, opens and arms in one write and freezes the
       pair's hot spend, and no Hot partial of it is released at or after its Hold. Repeat with the
       duress entry refused by a clock predicate at gate 13 and at gate 16 instead of the lockout,
-      on a node that is not locked out, the retained key still in place. Repeat with bytes that
+      on a node that is not locked out, the retained key still in place. In the gate 16 case,
+      also reach the holder decision of the pair's original normal Carrier while the duress entry
+      is still in its chain preflight (`SPN-21`), after gate 14 and before gate 16 refuses and
+      stages it, with `T` arranged to fall after the entry leaves at gate 16: the decision reads
+      the entry's intent from its gate 12 write (`SPN-23`: "The mark is readable by another
+      Carrier's holder decision from the gate 12 write, while the request is still being
+      handled"), inherits the mark and freezes the pair's hot spend as above, so the row fails an
+      implementation whose decision reads only staged intents and retained tombstones. Repeat with bytes that
       match a recorded Spend refusal whose incoming Escape has an exact retained binding: the
       intent names that refusal's pair. Controls: a duress entry whose PSBT bytes differ from every
       retained key while encoding the same transactions and expiry, so that its spend commitment
