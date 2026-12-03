@@ -1124,7 +1124,9 @@ witnesses on every input of the finalized rung. A quorum of exact remote witness
 assembly without a local signature.
 Every selected local witness MUST still be journaled at the send check. The prepared assembly
 must belong to the current pass. `SPN-39` requires assembly and mempool acceptance work "On
-every fire pass". An eligible top rung that
+every fire pass, for each due candidate". A quorum of remote witnesses that reaches this node from
+peers whose own `T` (`DUR-13`) is earlier, before this node's window opens, is therefore not
+assembled until a pass finds the Escape due (`DUR-31`). An eligible top rung that
 fails a later assembly or send check ends that attempt without trying a lower rung on the same
 pass. The final send MUST pass its own current check above.
 First delivery of an already-authorized row can complete a peer's quorum after this sender
@@ -1175,7 +1177,14 @@ verdict, the witness weights and the per-pass ladder reads are inputs, and nothi
 
 The current decision is `BtcPolicy.RetainedRelease.assemble`. It uses the retained denominator,
 the projected eligible rank, the fee check at actual finalized vsize, replacement ancestry and
-the package verdict. On successful retained assembly,
+the package verdict. It takes no instant and reads no due test, and neither does
+`BtcPolicy.RungAssembly.assembleOk` or `BtcPolicy.ClassAssembly.assembleOk`: each admits a rung's
+assembly before the node's window opens, which `SPN-39` and `DUR-31` do not. The window is read at
+the send: `BtcPolicy.RetainedRelease.sendOk` requires `BtcPolicy.RungAssembly.sendOk`, which reads
+`Kernel.due` at the send's own instant. The pass identity is independent of the clocks
+(`BtcPolicy.RetainedRelease.beginPass`), so the formal model also admits a send inside the window
+on a permit assembled earlier in the same pass. No theorem carries `SPN-39`'s due test at a rung's
+assembly. On successful retained assembly,
 `BtcPolicy.RetainedRelease.assemble_uses_projected_rank` identifies the resident Escape, checked
 ladder, projected rank and selected witnesses from that rung's eligible possession.
 The transition records the exact checked rung and shared view stamp for
@@ -1210,15 +1219,18 @@ enough passes that `L < a + k × affordableRungs`, and a finalizer latch at leas
 fresh cursors at latches `L` and `L + 1` the interval walk selects `L`. Delivery, exact eligibility
 and later checks are separate premises for sending a transaction.
 
-**DUR-31** A selected Escape MUST NOT be marked broadcast. On every pass the node re-classifies
-each selected Escape's ladder: any rung confirmed ⇒ the paired spend's Hold and every conflicting
+**DUR-31** A selected Escape MUST NOT be marked broadcast. On every pass that finds a selected
+Escape due (`SPN-39`: "On every fire pass, for each due candidate") the node re-classifies that
+Escape's ladder: any rung confirmed ⇒ the paired spend's Hold and every conflicting
 hot candidate are cleared (`SPN-33`) and that Escape stays resident and unlatched so an in-window
 reorg permits a new attempt; a rung resident at or above the latch ⇒ nothing; otherwise ⇒
 combine and send subject to `DUR-28`'s rank, "the highest rung at or below the latch with
 `≥ t` distinct eligible signers on every input", and `DUR-29`'s later checks. These branches
 decide only this Escape's own attempt: on the resident branch the node combines and sends no rung of
-it on that pass. Settlement is `SPN-33`'s, read off what the network shows and not off this
-classification, mempool or confirmed alike: `SPN-33` says "When any transaction settles — seen in
+it on that pass. Before the Escape's own fire window opens (`DUR-20`) no pass finds it due, so the
+node finalizes, assembles, tests and sends nothing of it, whatever partials it holds. Settlement
+is `SPN-33`'s, read off what the network shows and not off this classification, mempool or
+confirmed alike: `SPN-33` says "When any transaction settles — seen in
 the mempool or confirmed, including a confirmed armed Escape — the node MUST remove from the pending
 log the settled id, its paired sibling, and every other hot candidate that shares an input with it".
 So a rung another node sent, resident at or above the latch while the paired spend is still

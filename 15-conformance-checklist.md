@@ -782,6 +782,16 @@ before. They are pointers, not the requirement.
       selected rung at the package check and observe the pass ends without a base attempt,
       although base passes on the same view when the eligible top quorum is absent. Verify the
       fee latch and cumulative release cursor through these attempts.
+      In a further 2-of-3 run, deliver the duress Carrier to A after B and C, so that A's
+      `first_seen`, and with it A's `T` (`DUR-13`), is later than theirs. When B's and C's
+      windows open, let them release their partials for every rung through their latches on
+      every input, and deliver them to A before A's window opens. On every pass before A's
+      window opens, observe that A finalizes, assembles and package-tests nothing of the
+      Escape: no mempool-acceptance request for it reaches A's backend and no send is
+      prepared. Observing no broadcast does not pass, because the send's re-authorization
+      refuses it anyway. On A's first fire pass inside its window, observe A finalize the
+      highest rung at or below its latch with an eligible quorum, pass the later checks and
+      send.
       Exercise a linked retirement observation at nine, ten and eleven inclusive confirmations,
       a returned-tip fork straddle, a range exceeding its independent reservation, an incomplete
       or timed-out scan, and the race between
@@ -789,7 +799,8 @@ before. They are pointers, not the requirement.
       retirement, and a retirement committed first prevents fresh automatic authorization.
       Show that a removed certificate anchor suppresses new automatic authority without
       clearing masks or the journal.
-      (`DUR-11`, `DUR-27`, `DUR-28`, `DUR-29`, `DUR-31`, `SPN-38`, `SPN-39`, `NCH-23`, `NCH-25`)
+      (`DUR-11`, `DUR-13`, `DUR-27`, `DUR-28`, `DUR-29`, `DUR-31`, `SPN-38`, `SPN-39`, `NCH-23`,
+      `NCH-25`)
 - [ ] **CNF-51** Coverage and the floor are evaluated in overflow-safe arithmetic on outputs at
       the maximum finalized vsize before release and on the exact vsize after finalization; a
       rung that overpays past `100 − coverage` percent is never selected. (`DUR-23`–`DUR-25`)
