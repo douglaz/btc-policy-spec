@@ -1215,8 +1215,18 @@ each selected Escape's ladder: any rung confirmed ⇒ the paired spend's Hold an
 hot candidate are cleared (`SPN-33`) and that Escape stays resident and unlatched so an in-window
 reorg permits a new attempt; a rung resident at or above the latch ⇒ nothing; otherwise ⇒
 combine and send subject to `DUR-28`'s rank, "the highest rung at or below the latch with
-`≥ t` distinct eligible signers on every input", and `DUR-29`'s later checks. A reorg does not
-itself raise the latch. A confirmation that spends another target's
+`≥ t` distinct eligible signers on every input", and `DUR-29`'s later checks. These branches
+decide only this Escape's own attempt: on the resident branch the node combines and sends no rung of
+it on that pass. Settlement is `SPN-33`'s, read off what the network shows and not off this
+classification, mempool or confirmed alike: `SPN-33` says "When any transaction settles — seen in
+the mempool or confirmed, including a confirmed armed Escape — the node MUST remove from the pending
+log the settled id, its paired sibling, and every other hot candidate that shares an input with it".
+So a rung another node sent, resident at or above the latch while the paired spend is still
+pending, removes from the pending log at the node's settlement of it every entry its confirmation
+would, without waiting for that confirmation, and refunds no reservation (`SPN-33`: "Mempool-only
+settlement MUST NOT refund a reservation"). `SPN-39`'s "settle it if the network already shows it (in mempool or
+confirmed) rather than re-sending" is that settlement together with the resident branch's no-send.
+A reorg does not itself raise the latch. A confirmation that spends another target's
 required input bars that target while the spend is in its checked view. A confirmation by
 itself does not bar a co-confirmable target. Apply `DUR-22`'s compatibility and retirement
 checks and `DUR-29`'s current permit and egress fence on each new authorization and finalized
@@ -1258,7 +1268,12 @@ confirmed and neither the rung sent nor any rung at or above the latch resident;
 refused. Below this layer the kernel's own send reads no network, so a settled
 Escape is due again at the fire pass, the package test and the kernel send
 (`BtcPolicy.Exhibits.Lifecycle.settled_kernel_send_widened`), a widening chosen explicitly with this reading; this
-layer refuses every kernel send of an Escape.
+layer refuses every kernel send of an Escape. The settlement half is the kernel's own settle step, below this layer:
+`Kernel.settle` reads presence alone, the same whether the observation showed the transaction resident or confirmed
+(`BtcPolicy.Settlement.settle_reads_seen_only`), and `BtcPolicy.Lifecycle.quiet` reads no pending entry.
+`BtcPolicy.Exhibits.Lifecycle.reorg_resend` settles a confirmed rung at the latch, which clears the pending entry of
+the hot spend sharing its input, and `BtcPolicy.Exhibits.Lifecycle.resident_no_send` refuses the assembly of that rung
+resident; no exhibit settles a rung at the latch on a mempool sighting.
 `BtcPolicy.Lifecycle.submitted_origin` proves that every rung in the submission history was sent by an honest node at
 a state that re-authorizes the Escape, on a permit whose assembly no step of that node's in between ended. No step
 removes a submission (`BtcPolicy.Lifecycle.history_kept`), a rung send moves no chain or ledger state

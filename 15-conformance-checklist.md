@@ -485,7 +485,18 @@ before. They are pointers, not the requirement.
       and is refunded only once that candidate is no longer resident and the wall has passed its
       signed expiry; an exposed one is never refunded; removing candidates alone does not refund
       them. Expiry and aging follow the budget rules.
-      (`SPN-33`, `POL-18`, `POL-19`, `DUR-33`, `DEF-5`)
+      On an armed node holding a selected Escape whose window is open and whose latch is at rung
+      1, with that Escape spending an input of its paired Hot spend and the Hot spend's entry
+      still pending before its expiry, put rung 1 as finalized by other nodes in the mempool the
+      node reads, with no rung confirmed and the latch still at 1 on that pass. On that pass the
+      node assembles and sends no rung of the Escape. At its settlement of that sighting, before
+      any confirmation, the Hot spend leaves `/pending` and, still resident, is terminal and never
+      due; its reservation stands, and the Escape stays resident and is not marked broadcast.
+      Then confirm rung 1: nothing is refunded at the confirmation. From the same starting state,
+      confirm rung 1 with no earlier mempool sighting read by the node, and assert the same
+      removal at its settlement of the confirmation. An implementation that keeps the entry until
+      a confirmation fails the first case.
+      (`SPN-33`, `POL-18`, `POL-19`, `DUR-33`, `DEF-5`, `DUR-31`, `SPN-39`)
 - [ ] **CNF-39** A request fans out to every peer exactly once and ends after one round at
       `n × (n − 1)` relays; a node never relays a request whose nonce it did not consume.
       (`SPN-35`, `NCH-28`)
