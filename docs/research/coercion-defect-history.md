@@ -49,9 +49,10 @@ the finding it stays open under. A comment is cited by its number on the named b
 refers to it. Its own clauses (`DUR-19` to `DUR-33` under "The sweep" in `05-duress-and-lockdown.md`,
 and `DUR-36` on the armed node's claw-back) have their own long defect record in the tracker and the
 archive. The owner decided on 2026-12-03 that this history does not cover them and keeps this
-pointer to where their record lives. The reason recorded with the decision: `OPS-68` asks for the
-round-by-round defect history of the coercion procedure (`OPS-11`–`OPS-17`), the steps a person
-follows, and the Escape at `T` fires on its own and is not one of those steps. Their record is not
+pointer to where their record lives. The reason recorded with the decision: `OPS-68` asks for a
+reading of the coercion procedure (`OPS-11`–`OPS-17`), the steps a person follows, “with its
+round-by-round defect history as the brief”, and the Escape at `T` fires on its own and is not one
+of those steps. Their record is not
 reproduced here; two beads that name `SPN-50` beside `DUR-36` are included because they match the
 search.
 
