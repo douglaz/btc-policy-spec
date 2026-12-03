@@ -448,6 +448,18 @@ it, and the bound is checked once the accepted pass has fixed `U`, before signin
 immature coinbase left out of `U` (`OPR-33`) is not measured against it. The whole scan is still
 validated (`OPR-33`), and how the retained-parent bound counts `clawback --all` is unchanged.
 
+The vsize bound is a limit on what the composer builds, not on what a node releases. Release is
+`SPN-38`'s per-node budget: a node releases nothing of a candidate for which
+`affordable_rungs = rung_budget ÷ inputs_per_variant` is `0` at its own `per_peer_quota_per_min`,
+which `NCH-15` says "is per node, not sealed". At `NCH-15`'s default quota of 600 that is every
+candidate over 598 inputs per variant (`SPN-38`'s boundary rows at 598 and 599). A Spend and its
+Escape are screened at 598 under `OPR-83`, and a refresh batch has at most `SPN-44`'s 24 inputs;
+a claw-back has neither screen. At 2-of-3 with a 34-byte escape output script, a claw-back over
+599 to 620 inputs therefore passes the vsize bound
+(`BtcPolicy.Exhibits.Feasibility.vsize_capacity`) while a node at the default quota
+releases none of its partials on any pass. The fee cap, the request and envelope byte limits and
+the retained-history bound are separate checks and can refuse first.
+
 **OPR-36** Fee signals are read only after the inventory is accepted and are a liveness
 snapshot, not part of the consistency proof. The rate is `max(estimate if present,
 incremental-relay floor, mempool-minimum floor)` through checked amount arithmetic, divided by

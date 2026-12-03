@@ -470,7 +470,13 @@ before. They are pointers, not the requirement.
       advances to `U + 1` only on a pass that released at least one rung, and is never rewound:
       a quota-starved candidate reaches its top rung across successive passes instead of
       re-sending its lowest rung forever, and a pass that releases nothing leaves it unchanged.
-      (`SPN-38`, `DUR-8`, `DUR-27`)
+      At 2-of-3, with every node at `NCH-15`'s default quota of 600 and every other check
+      passing, submit two claw-backs, one over 598 inputs and one over 599, both within
+      `OPR-35`'s vsize bound. Both are accepted, signed and registered. The first releases
+      rung 0 on a pass at which it is due; the second releases nothing on any pass, its cursor
+      stays at 0 and no node sends a partial of it, since
+      `affordable_rungs = rung_budget ÷ inputs_per_variant` is `0`.
+      (`SPN-38`, `DUR-8`, `DUR-27`, `NCH-15`, `SPN-50`, `OPR-35`)
 - [ ] **CNF-38** Mempool settlement removes input-conflicting hot candidates from `/pending`
       but retains their reservations independently of candidate residency. Subsequent conflicting
       confirmation, including an armed Escape, refunds nothing at the confirmation: an unexposed
@@ -1400,11 +1406,14 @@ before. They are pointers, not the requirement.
       the vault script, with values at which the dust, fee and `POL-12` checks pass. Assert
       that every scanned coin's evidence is checked, that the sweep's
       inputs are exactly the 620, that it reports one coin left out and that no size refusal
-      occurs: `OPR-33` says "An immature coinbase refuses no command by being present". Repeat
+      occurs: `OPR-33` says "An immature coinbase refuses no command by being present". This
+      run asserts composition, not broadcast: a node at `NCH-15`'s default quota releases
+      nothing of a 620-input sweep (`OPR-35`, `SPN-38`). Repeat
       with 621 mature confirmed coins beside the same coinbase: every scanned coin's evidence is
       still checked, then the request refuses on `OPR-35`'s vsize bound before signing and the
       network, exit `1`. In that run, a failed evidence read or a mempool-spent coin is reported
-      as that refusal, not as a size refusal. (`OPR-33`, `OPR-34`, `OPR-35`, `OPR-68`, `OPR-82`)
+      as that refusal, not as a size refusal. (`OPR-33`, `OPR-34`, `OPR-35`, `OPR-68`, `OPR-82`,
+      `SPN-38`)
 
       With a resident authorized parent spending a 1,000,000-sat root to a 900,000-sat
       change leaf, `--all` and a request naming the root refuse. Add a distinct confirmed
