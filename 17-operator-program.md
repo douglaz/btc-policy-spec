@@ -444,7 +444,7 @@ reaches it. This
 Refresh rule leaves unchanged how the retained-parent bound counts a Refresh. For
 `clawback --all`, the vsize bound applies to its one sweep over `U` (`OPR-68`) instead, never to
 one shape over the scan: the preflight before any candidate or parent read measures no shape for
-it, and the bound is checked once `OPR-82`'s evidence has fixed `U`, before signing, so an
+it, and the bound is checked once the accepted pass has fixed `U`, before signing, so an
 immature coinbase left out of `U` (`OPR-33`) is not measured against it. The whole scan is still
 validated (`OPR-33`), and how the retained-parent bound counts `clawback --all` is unchanged.
 

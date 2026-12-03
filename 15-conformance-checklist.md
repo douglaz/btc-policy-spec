@@ -1145,8 +1145,8 @@ before. They are pointers, not the requirement.
       Exercise `OPR-33`'s "rejects duplicates, off-script records and an empty set", "runs the
       zero-amount two-shape preflight", and "every closing value and script equals its opening
       read". Named claw-back preflights its single sweep shape. `clawback --all` measures
-      `OPR-35`'s vsize bound on its one sweep over `U` once the evidence has fixed `U`, never one
-      shape over the scan; its boundary case is in `CNF-122`. Refresh measures `OPR-35`'s
+      `OPR-35`'s vsize bound on its one sweep over `U` once the accepted pass has fixed `U`,
+      never one shape over the scan; its boundary case is in `CNF-122`. Refresh measures `OPR-35`'s
       vsize bound per batch, never one shape over the whole scan; its large-inventory case is in
       `CNF-151`. Named confirmed claw-back matches only its named set at opening and closing.
       Shared evidence, retry and initial-block-download cases live in `CNF-151`.
