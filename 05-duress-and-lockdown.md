@@ -409,7 +409,7 @@ and reads no arm state. That prune reads the `active` bit (`DUR-10`): `SPN-41` s
 a conjunct "false on every node until the close, which is at or after `T`". Strictly past `T +
 combine_slack_secs` with the latch clear, an armed node's prune therefore takes each selected pair
 before the claw-back's verification and registration, which `SPN-50` says "use the registry after
-pruning", while a node that is not armed keeps the pair (`SPN-41`). Compare runs with equal public request and admission inputs,
+pruning"; on a node that is not armed that removal takes nothing (`SPN-41`). Compare runs with equal public request and admission inputs,
 applicable role and registry results, backend inputs, external faults, and Lockdown gate
 results. The entering Lockdown latches MUST be equal at the compared gate, or the applicable
 gate verdicts along the compared path MUST be equal. At the existing ingress Lockdown gate
