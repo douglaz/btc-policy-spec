@@ -1348,8 +1348,12 @@ binding, when:
 - the duress request's expiry is re-quoted, which names a different spend commitment (`CHN-27`:
   "A changed transaction or expiry gets a fresh commitment and evaluation");
 - gate 10 refuses the duress request or the node never receives it, so no intent exists.
-Each limit still needs that pending spend and, for any gain, the hot wallet's keys; what is at
-stake is that already-admitted spend. Apart from these, a previously admitted pending spend
+Each limit still needs a pending spend and, for any gain, the hot wallet's keys. What is at stake
+is not only the spend the duress request names but every pending spend, admitted before or after
+the duress entry, whose partial this node releases before a holder decision arms the node, since
+arming is what freezes "every candidate with `hot = true`, existing and future, at once"
+(`DUR-11`); their admission is bounded by the acceptance-time admission bound `POL-20` states
+above. Apart from these, a previously admitted pending spend
 finalizes unfrozen only on a node where no holder decision arms before its partial is released:
 after a true total drop, under sustained admission censorship, or when the spend becomes due
 before the duress Carrier's holder decision on that node, since for the cohort scope of `DUR-8`
