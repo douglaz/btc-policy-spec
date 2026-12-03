@@ -403,7 +403,13 @@ Escape send with a broadcast effect.
 
 **DUR-36** An armed node MUST sign a claw-back under the same applicable role and registry
 rules as an idle node (`SPN-50`, `SPN-51`). The freeze of `DUR-11` reaches hot-class candidates
-only. A claw-back records no intent and reads no arm state. Compare runs with equal public request and admission inputs,
+only. Outside the `SPN-41` prune that `SPN-50` runs on a fresh miss, a claw-back records no intent
+and reads no arm state. That prune reads the `active` bit (`DUR-10`): `SPN-41` says "On a node whose
+`active` bit (`DUR-10`) is set, the registry MUST remove every selected Escape", and makes that removal
+a conjunct "false on every node until the close, which is at or after `T`". Strictly past `T +
+combine_slack_secs` with the latch clear, an armed node's prune therefore takes each selected pair
+before the claw-back's verification and registration, which `SPN-50` says "use the registry after
+pruning", while a node that is not armed keeps the pair (`SPN-41`). Compare runs with equal public request and admission inputs,
 applicable role and registry results, backend inputs, external faults, and Lockdown gate
 results. The entering Lockdown latches MUST be equal at the compared gate, or the applicable
 gate verdicts along the compared path MUST be equal. At the existing ingress Lockdown gate
@@ -465,7 +471,13 @@ which registers `BtcPolicy.Kernel.clawbackBorn`'s one candidate, not hot, born o
 every environment, node and candidate, `BtcPolicy.Kernel.clawback_reads_no_arm` proves that changing the arm
 bit, `sweep_active`, `T`, the selection, the Carriers, the tombstones or the time ratchet before the ingress
 changes the result by that change alone, and `BtcPolicy.Kernel.clawback_records_nothing` that the ingress
-writes none of them nor the pending log. `BtcPolicy.Kernel.clawback_release_arm_blind`, under
+writes none of them nor the pending log. That ingress is the post-check registration and holds no prune:
+`BtcPolicy.RetainedRelease.clawback` runs `BtcPolicy.RetainedRelease.pruneFreshMiss` before its evaluator.
+With both latches clear, `BtcPolicy.Exhibits.EscapeAccounting.frozen_and_ordinary_cleanup_agree_before_T`
+has that prune leave equal registries on an armed and an idle node before `T`, and
+`BtcPolicy.Exhibits.EscapeAccounting.fresh_clawback_prunes_selected_pair_before_verification` has it take
+a selected pair on an armed node strictly past `T + combine_slack_secs` before the claw-back registers.
+`BtcPolicy.Kernel.clawback_release_arm_blind`, under
 `r.entryTarget = .escapeRole`, for a candidate with no pair, proves it is due at one node exactly when it is
 at another with the same time ratchet, `hold_secs` and `combine_slack_secs`, and authorized to release at
 both.

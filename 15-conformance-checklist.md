@@ -799,11 +799,18 @@ before. They are pointers, not the requirement.
       ingress on an armed node and on an idle one. Compare the responses and the added history
       work across both states and PINs, including ordered visits, bytes and allocation. Check a
       failed automatic Sweep snapshot and a one-sided automatic journal advance separately.
+      Run a fresh claw-back miss, latch clear, on a node armed under the duress PIN and on one
+      that took the same holder decision under the normal PIN, each holding the selected pair
+      whose Escape commitment the claw-back names, before that pair's signed expiry and with the
+      claw-back's other checks passing. Before `T` both prunes keep the pair and both nodes refuse
+      `PSBT_INCONSISTENT` / `candidate_identity` alike. Strictly past `T + combine_slack_secs` the
+      armed node's prune takes both pair members before verification and the claw-back is
+      accepted, while the other node keeps the pair and refuses `candidate_identity`.
       A claw-back touches no PIN
       budget, no intent and no overlay; one that spends the armed Escape's inputs is signed, and
       while it is resident or confirmed at `T` the conflicting Escape releases nothing.
       Eviction removes residency evidence but leaves the recorded authority and accounting. A
-      locked-down node refuses it. (`DUR-36`, `SPN-51`)
+      locked-down node refuses it. (`DUR-36`, `SPN-41`, `SPN-50`, `SPN-51`)
       *(reference: `escape-class-sequences`)*
 - [ ] **CNF-56** A killed node cannot restart on the same generation and cannot rejoin.
       Supply an admissible common rung with exact eligible shares from at least `t` armed
