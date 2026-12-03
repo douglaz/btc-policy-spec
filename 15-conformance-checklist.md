@@ -785,8 +785,11 @@ before. They are pointers, not the requirement.
       In a further 2-of-3 run, deliver the duress Carrier to A after B and C, so that A's
       `first_seen`, and with it A's `T` (`DUR-13`), is later than theirs. When B's and C's
       windows open, let them release their partials for every rung through their latches on
-      every input, and deliver them to A before A's window opens. On every pass before A's
-      window opens, observe that A finalizes, assembles and package-tests nothing of the
+      every input, and deliver them to A before A's window opens. Hold B's and C's backend
+      submissions, so that no rung of the Escape is in A's mempool or chain, until A's results
+      below are captured, and drive at least one fire pass at A after those partials are stored
+      and before its window opens. On each pass of A before its window opens, observe that A
+      finalizes, assembles and package-tests nothing of the
       Escape: no mempool-acceptance request for it reaches A's backend and no send is
       prepared. Observing no broadcast does not pass, because the send's re-authorization
       refuses it anyway. On A's first fire pass inside its window, observe A finalize the

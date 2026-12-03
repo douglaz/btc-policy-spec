@@ -1220,8 +1220,8 @@ fresh cursors at latches `L` and `L + 1` the interval walk selects `L`. Delivery
 and later checks are separate premises for sending a transaction.
 
 **DUR-31** A selected Escape MUST NOT be marked broadcast. On every pass that finds a selected
-Escape due (`SPN-39`: "On every fire pass, for each due candidate") the node re-classifies that
-Escape's ladder: any rung confirmed ⇒ the paired spend's Hold and every conflicting
+Escape due (`SPN-38`, `SPN-39`) the node re-classifies that Escape's ladder: any rung confirmed ⇒
+the paired spend's Hold and every conflicting
 hot candidate are cleared (`SPN-33`) and that Escape stays resident and unlatched so an in-window
 reorg permits a new attempt; a rung resident at or above the latch ⇒ nothing; otherwise ⇒
 combine and send subject to `DUR-28`'s rank, "the highest rung at or below the latch with
