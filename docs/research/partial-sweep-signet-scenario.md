@@ -110,11 +110,11 @@ observation expected in every run of its kind.
 
 | Step | Event | What the stranger should do or observe | Clause | Re-check |
 |---|---|---|---|---|
-| RL1 | The stranger reads `/healthz` after `T` | Every node answers `locked_down: true`: the safety track held; Lockdown is verified by `/healthz` alone, never by submitting a spend or a refresh | `OPS-13`, `OPS-10`, `OPS-39` | yes |
+| RL1 | The stranger reads `/healthz` after `T` | If every reachable node answers `locked_down: true`, the safety track held; Lockdown is verified by `/healthz` alone, never by submitting a spend or a refresh. Each node's answer at each read is recorded with the read's time, and a node that does not answer is kept apart as in A4. A node that answers `locked_down: false` before any read has shown it `locked_down: true` is recorded as not locked down at that read and is not a defect: `DUR-15` says "The DELAY before Lockdown lands has no finite bound". A node that has answered `locked_down: true` and later answers `locked_down: false` is a defect finding: `DUR-7` says "Lockdown is a latch that survives for the process lifetime with no reset". "Lockdown holds" in RL3 and RL3b means that no node does so | `OPS-13`, `OPS-10`, `OPS-39`, `DUR-15`, `DUR-7` | yes |
 | RL2 | If the stranger tries a claw-back anyway | The composer may refuse before any node is contacted, for example while the Escape's inputs read null or once no named coin is left; a node the request reaches answers `FRAUD_SUSPECTED`. Either way it is recorded as a point where the stranger got stuck, not as a fault | `OPS-10`, `DUR-7`, `OPR-68`, `OPR-33`, `OPR-48`, `OPR-49`, `OPR-50` | yes |
 | RL3 | If the Escape confirmed | Recorded on its own terms: K1 to K3 moved to the escape wallet; Lockdown holds | `OPS-13`, `OPS-39`, `DUR-7`, `DUR-19`, `CHN-14` | yes |
 | RL3b | If the Escape has not confirmed by the end of the run | Recorded on its own terms: K1 to K3 have not left the vault on chain, and whether the Escape is still in flight is recorded; their exit is Recovery only if no permitted Normal-path spend can still move them; Lockdown holds | `OPS-13`, `OPS-39`, `DUR-7`, `DUR-19`, `DUR-32`, `SEC-54` | yes |
-| RL4 | The facilitator deposits K5 after `T` | The vault's address still renders; K5 appears as a confirmed coin with its own remaining chain time; maturity is reported per coin and as the earliest across the set, never as one vault-level date | `OPR-56`, `OPR-58`, `OPR-62`, `OPR-82`, `OPS-39` | yes |
+| RL4 | The facilitator deposits K5 after `T`: once its own reads of `/healthz` show every node `locked_down: true`, or at a latest time it logged in advance if that comes first | The vault's address still renders; K5 appears as a confirmed coin with its own remaining chain time; maturity is reported per coin and as the earliest across the set, never as one vault-level date. When every node had answered `locked_down: true` before K5 was made, K5 is the deposit `OPS-39` asks for, "a FRESH deposit made to the locked-down vault"; otherwise the log names the nodes that had not, which is not a defect (`DUR-15`), and this row is judged the same, since nothing it expects turns on Lockdown | `OPR-56`, `OPR-58`, `OPR-62`, `OPR-82`, `OPS-39`, `DUR-15` | yes |
 | RL5 | — | K5, and every coin the Escape left, exits through Recovery with 2 of the 3 recovery keys after its own timelock, unless another permitted Normal-path spend can still move it; a Recovery spend is not private | `OPS-26`, `OPS-16`, `SEC-41`, `SEC-54`, `CHN-4`, `CHN-10`, `OPR-62` | yes |
 
 ### Both runs, at the end
@@ -205,7 +205,8 @@ custody of the swept funds; the others are re-checked too, since the frozen text
 | `CHN-14` | RL3 | yes |
 | `CHN-18` | RC5 | yes |
 | `CHN-35` | starting state, RC5 | yes |
-| `DUR-7` | RL2, RL3, RL3b | yes |
+| `DUR-7` | RL1, RL2, RL3, RL3b | yes |
+| `DUR-15` | RL1, RL4 | yes |
 | `DUR-19` | RL3, RL3b | yes |
 | `DUR-32` | RL3b | yes |
 | `WTC-3` | starting state | yes |
