@@ -99,8 +99,8 @@ over.
 **OPS-13** Once safe, read `/healthz` on every node. If at least `t` nodes report
 `locked_down: true` (`n − t + 1`, since `CHN-2` requires "exactly `n = 2t − 1`"), the safety
 track held: the nodes left, answering or not, cannot form a signing quorum, so new hot partials alone
-cannot reach one, though a partial released before its node armed is not revoked (`DUR-8`); the
-sweep either moved the coins to the escape wallet or left them frozen; Recovery is the only exit
+cannot reach one; the sweep either moved the coins to the escape wallet or left them frozen, though
+a partial released before its node armed is not revoked (`DUR-8`); Recovery is the only exit
 for coins no other permitted Normal-path spend can still move (`SEC-54`). If fewer than `t` report
 it, whether the others answer `locked_down: false` or do not answer, the Carrier may not have
 reached `t`, a node that does not report it may not have armed, and a coerced hot

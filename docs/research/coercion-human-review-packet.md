@@ -40,7 +40,8 @@ relay”. Apply that boundary to further requests, including migration.
 
 OPS-13 says “If at least `t` nodes report `locked_down: true`”, whether the
 others answer or not, “the sweep either moved the coins to the escape wallet or
-left them frozen”. If “fewer than `t` report it”, its warning is “a coerced hot
+left them frozen, though a partial released before its node armed is not
+revoked”. If “fewer than `t` report it”, its warning is “a coerced hot
 spend can still finalize once it is due”; the claw-back
 depends on a quorum still able to sign. `SPN-50` says “only as a ClawbackRequest, pin-less”.
 
