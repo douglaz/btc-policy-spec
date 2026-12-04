@@ -97,8 +97,8 @@ generates the successor vault's keys and PINs, and a captive Operator running it
 over.
 
 **OPS-13** Once safe, read `/healthz` on every node. If at least `t` nodes report
-`locked_down: true` (`n − t + 1`, since `CHN-2` makes `n` exactly `2t − 1`), the safety track
-held: the nodes left, answering or not, cannot form a signing quorum, so new hot partials alone
+`locked_down: true` (`n − t + 1`, since `CHN-2` requires "exactly `n = 2t − 1`"), the safety
+track held: the nodes left, answering or not, cannot form a signing quorum, so new hot partials alone
 cannot reach one, though a partial released before its node armed is not revoked (`DUR-8`); the
 sweep either moved the coins to the escape wallet or left them frozen; Recovery is the only exit
 for coins no other permitted Normal-path spend can still move (`SEC-54`). If fewer than `t` report
