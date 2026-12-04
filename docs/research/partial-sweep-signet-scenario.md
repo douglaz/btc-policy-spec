@@ -100,7 +100,7 @@ observation expected in every run of its kind.
 | RC6 | If the stranger names K0, or names K4 beside confirmed coins while P is in the mempool | Refused before signing: a null named coin refuses the whole request, and an output outside the confirmed scan is eligible only as the sole named input | `OPR-68` | yes |
 | RC7 | If the stranger names K4 while P and the claw-back of step RC5 are both in the mempool, unconfirmed | Refused before signing under the one-parent proof: K1 to K3 now also read null, so the spender lookup finds either that claw-back, which leaves no vault output, or P, whose inputs are K0 alone; either fails the proof. Recorded as a point where the stranger got stuck; K4 can be named once that claw-back confirms | `OPR-39`, `OPR-68`, `OPR-82` | yes |
 | RC8 | If P confirms before K4 is named | RC4, RC6's K4 case and RC7 do not apply while P stays confirmed: K4 is then an ordinary confirmed coin, and the all-coins mode no longer meets K0's null. A request that names K4 is judged under this row, not under RC5, whatever else it names. Which case below applies to a request is judged by what the composer's scan and its opening and closing reads show in its last tip bracket. While K4 is a confirmed coin that no transaction in the mempool or on chain spends, a request can name it alone, or with any other confirmed coins that no transaction spends; it is composed on the confirmed path when it also passes the checks of `OPR-68` that do not turn on the coins' state (distinct entries, the chain reads and evidence of `OPR-82` within its bracket limit, dust, size and the fee cap), and is otherwise refused before signing. If K4 is spent instead, in the mempool or on chain (by H, whose inputs include it, or by a claw-back of the run, the all-coins mode included), or any coin named beside it is not a confirmed coin that no transaction spends, the whole request is refused before signing, as in RC6; when H is what spends K4, RC10 also applies and expects the same refusal. The all-coins mode is refused before signing when the stable confirmed inventory is empty and, as in RC2, while any scanned coin reads null, for example while H or a claw-back of the run is in the mempool; otherwise it spends the whole inventory, K4 included while it is a confirmed coin, when it passes the same checks, and is refused before signing when it does not. If P is not confirmed in that bracket, after a reorganization, this row is not judged for that request | `OPR-68`, `OPR-82`, `OPR-33` | yes |
-| RC9 | If a claw-back that spends one of H's inputs reaches the mempool before H is due | Once a node sees that claw-back in the mempool or confirmed, it drops H from its pending log, whether or not its registry still holds H. Where H is still resident in that node's registry, the node also marks H terminal, and H is then never due there while it stays resident, even if the claw-back is later evicted. A node whose registry does not hold H is held only to the removal: `SPN-33` says "the terminal mark is the registry's and reaches resident candidates only". Whether H was resident when the node saw the claw-back is read from that node's log; where the log does not show whether it was, whether that node marked H is not judged | `OPS-15`, `SPN-33`, `SPN-38` | yes |
+| RC9 | If a claw-back that spends one of H's inputs reaches the mempool before H is due | Once a node sees that claw-back in the mempool or confirmed, it drops H from its pending log, whether or not its registry still holds H. Whether a node where H is still resident also marks H terminal, so that H is never due there even if the claw-back is later evicted (`SPN-33`), is not judged here: it is listed under "What the scenario leaves out" | `OPS-15`, `SPN-33`, `SPN-38` | yes |
 | RC10 | If H became due and entered the mempool first | A claw-back cannot replace H while H stays resident. Which case below applies to a request is judged by what the composer's scan and its opening and closing reads show in its last tip bracket; a request that leaves no usable bracket is refused before signing. The cases turn on the named coins as those reads show them, not on where H is. A request naming any outpoint that is not a vault coin or that some transaction spends, in the mempool or on chain, is refused before signing; every coin H spends is such a coin while H is resident or once it has confirmed. Otherwise, a request naming only confirmed coins is composed on the confirmed path when it passes the other checks of `OPR-68`, and is otherwise refused before signing. Otherwise the request names an unconfirmed output: it is refused before signing unless it names that output alone and the output is the pending change of the one resident parent that `OPR-39` proves, and is then composed under that proof when it passes that path's checks and the other checks of `OPR-68`, and otherwise refused before signing. The all-coins mode is refused before signing when the stable confirmed inventory is empty and, as in RC2, while any scanned coin reads null, and otherwise spends the whole inventory when it passes the other checks of `OPR-68`, and is refused before signing when it does not. Once H has left the mempool unconfirmed, for example after an eviction, it no longer spends its inputs, and the same cases judge them as the reads then show them. The race for a coin H spends is recorded as lost once H confirms | `OPR-85` item 18, `WTC-25`, `OPR-68`, `OPR-39`, `OPR-82`, `SPN-38` | yes |
 | RC11 | If a watch ends inconclusive | Reissue nothing without an independent chain check | `OPR-51` | yes |
 | RC12 | The facilitator deposits K5 at its set time | A claw-back does not include K5 while the composer's last tip bracket does not show K5 confirmed. A named claw-back's inputs are exactly the named coins, and an outpoint outside the confirmed scan is eligible only as the sole named input and the pending change of the one resident parent the composer proves (`OPR-68`); the all-coins mode spends the stable confirmed inventory (`OPR-33`), and `OPR-85` item 13 says "Unconfirmed deposits are outside the wallet's inventory and are never spent or counted until they confirm". K5 stays in the vault until a later claw-back spends it, in any mode `OPR-67` allows: it can be named, or, once that bracket shows K5 in the inventory, swept in the all-coins mode, which "spends every coin of it" (`OPR-33`). A request naming K5 is judged under this row, not under RC5 or RC6, whatever else it names: it is composed on the confirmed path when that bracket shows every coin it names, K5 included, as a confirmed coin that no transaction spends and it passes the other checks of `OPR-68`, and is otherwise refused before signing. The all-coins mode is refused before signing when the stable confirmed inventory is empty or while any scanned coin reads null, as in RC2, and otherwise spends the whole inventory, K5 included once that bracket shows it confirmed, when it passes the other checks of `OPR-68`, and is refused before signing when it does not. A claw-back is signed only while a qualifying quorum remains | `OPR-68`, `OPR-33`, `OPR-85` item 13, `OPR-67`, `OPS-15` | yes |
@@ -162,6 +162,12 @@ as checked at review time.
 - An immature coinbase paying the vault: it cannot be staged on the default signet without that
   chain's block producers.
 - A fee bump of a claw-back (`OPR-69`'s `--replace`) and fee-ladder rungs (the vault has none).
+- The terminal mark of RC9: whether a node where H is still resident when it sees the claw-back
+  marks H terminal (`SPN-33`). No node surface shows registry residency or the mark (`API-20`,
+  `API-21`), no clause says what a node's log records about either, and the mark's one
+  consequence, H never due at that node even after the claw-back is evicted, needs an eviction the
+  scenario does not stage. It is no expectation of any row, so it neither stops a pass nor is
+  shown by one: a pass makes no claim about it.
 - Lost quorum (`OPS-22`), retained-history exhaustion and a hostile coordinator's choices.
 - Several pending parents and change of unconfirmed change, which are refused (`F2`), and toxic or
   fragmented deposits (`F1`).
@@ -198,7 +204,7 @@ custody of the swept funds; the others are re-checked too, since the frozen text
 | `OPS-65` | starting state | yes |
 | `SPN-9` | RL3b | yes |
 | `SPN-30` | RC1 | yes |
-| `SPN-33` | RC9, RL3b | yes |
+| `SPN-33` | RC9, RL3b; leaves out | yes |
 | `SPN-38` | RC1, RC9, RC10 | yes |
 | `SPN-50` | A5, RL2 | yes |
 | `SPN-51` | RC5 | yes |
@@ -228,7 +234,7 @@ custody of the swept funds; the others are re-checked too, since the frozen text
 | `MAN-9` | RL3b | yes |
 | `SEC-41` | RL5 | yes |
 | `SEC-54` | RL3b, RL5 | yes |
-| `API-21` | two runs, RC1 | yes |
+| `API-21` | two runs, RC1; leaves out | yes |
 | `OPR-8` | RC2, RC3 | yes |
 | `OPR-29` | RC5 | yes |
 | `OPR-32` | RC4 | yes |
@@ -267,5 +273,6 @@ custody of the swept funds; the others are re-checked too, since the frozen text
 | `OPS-69` | opening; pass and fail; leaves out | no |
 | `OPR-76` | roles, A1 | no |
 | `API-19` | RL3b | no |
+| `API-20` | leaves out | no |
 | `DOM-24` | RL3b | no |
 | `F22`, `F41` | leaves out; starting state | no |
