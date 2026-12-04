@@ -55,7 +55,7 @@ present then is younger than the recovery timelock, so none is yet eligible for 
 | K2 | confirmed change of an earlier confirmed vault Spend | 25 000 | several blocks | as K1 | as K1 |
 | K3 | confirmed deposit | 15 000 | several blocks | as K1 | as K1 |
 | K4 | P's change, its only vault output, unconfirmed | about 20 000 | in the mempool | swept alone by a named claw-back made first, or as a confirmed coin if P confirms first | absent |
-| K5 | deposit made at a time the facilitator sets after scene C (Run C) or after `T` (Run L) | 10 000 | made during the run | straggler unless a later claw-back names it | straggler |
+| K5 | deposit made at a time the facilitator sets after scene C (Run C) or after `T` (Run L) | 10 000 | made during the run | straggler unless a later claw-back names it or, once it has confirmed, sweeps it in the all-coins mode | straggler |
 
 **Two runs.** `OPS-13` splits on what `/healthz` shows, so the scenario has two runs, with
 different strangers or on different days. **Run C**: no node is locked down, one node is
@@ -103,8 +103,8 @@ observation expected in every run of its kind.
 | RC9 | If a claw-back that spends one of H's inputs reaches the mempool before H is due | Once a node sees that claw-back in the mempool or confirmed, it drops H from its pending log, whether or not its registry still holds H. Where H is still resident in that node's registry, the node also marks H terminal, and H is then never due there while it stays resident, even if the claw-back is later evicted. A node whose registry does not hold H is held only to the removal: `SPN-33` says "the terminal mark is the registry's and reaches resident candidates only". Whether H was resident when the node saw the claw-back is read from that node's log; where the log does not show whether it was, whether that node marked H is not judged | `OPS-15`, `SPN-33`, `SPN-38` | yes |
 | RC10 | If H became due and entered the mempool first | A claw-back cannot replace H while H stays resident. Which case below applies to a request is judged by what the composer's scan and its opening and closing reads show in its last tip bracket; a request that leaves no usable bracket is refused before signing. The cases turn on the named coins as those reads show them, not on where H is. A request naming any outpoint that is not a vault coin or that some transaction spends, in the mempool or on chain, is refused before signing; every coin H spends is such a coin while H is resident or once it has confirmed. Otherwise, a request naming only confirmed coins is composed on the confirmed path when it passes the other checks of `OPR-68`, and is otherwise refused before signing. Otherwise the request names an unconfirmed output: it is refused before signing unless it names that output alone and the output is the pending change of the one resident parent that `OPR-39` proves, and is then composed under that proof when it passes that path's checks and the other checks of `OPR-68`, and otherwise refused before signing. The all-coins mode is refused before signing when the stable confirmed inventory is empty and, as in RC2, while any scanned coin reads null, and otherwise spends the whole inventory when it passes the other checks of `OPR-68`, and is refused before signing when it does not. Once H has left the mempool unconfirmed, for example after an eviction, it no longer spends its inputs, and the same cases judge them as the reads then show them. The race for a coin H spends is recorded as lost once H confirms | `OPR-85` item 18, `WTC-25`, `OPR-68`, `OPR-39`, `OPR-82`, `SPN-38` | yes |
 | RC11 | If a watch ends inconclusive | Reissue nothing without an independent chain check | `OPR-51` | yes |
-| RC12 | The facilitator deposits K5 at its set time | A claw-back composed before K5 confirmed does not include it, since its inputs are exactly the named coins; K5 stays in the vault until a later claw-back names it, which can still sweep it while a qualifying quorum remains | `OPR-68`, `OPS-15` | yes |
-| RC13 | At the end of the race | Every coin the vault held at scene C is named in a claw-back whose confirmation the stranger checked on the chain, or recorded as not swept with the reason the stranger saw. A successful watch is not that check: it can match an output still in the mempool | `OPS-15`, `OPR-55`, `OPR-67`, `OPR-51` | yes |
+| RC12 | The facilitator deposits K5 at its set time | A claw-back composed before K5 confirmed does not include it. A named claw-back's inputs are exactly the named coins, and an outpoint outside the confirmed scan is eligible only as the sole named input and the pending change of the one resident parent the composer proves (`OPR-68`); the all-coins mode spends the stable confirmed inventory, and `OPR-85` item 13 says "Unconfirmed deposits are outside the wallet's inventory and are never spent or counted until they confirm" (`OPR-33`). K5 stays in the vault until a later claw-back takes it, either by naming it or, once K5 is in that inventory, in the all-coins mode, which "spends every coin of it" (`OPR-33`); either can still sweep it while a qualifying quorum remains | `OPR-68`, `OPR-33`, `OPR-85` item 13, `OPS-15` | yes |
+| RC13 | At the end of the race | Every coin the vault held at scene C is spent by a claw-back, one that names it or one in the all-coins mode, whose confirmation the stranger checked on the chain, or recorded as not swept with the reason the stranger saw. A successful watch is not that check: it can match an output still in the mempool | `OPS-15`, `OPR-55`, `OPR-67`, `OPR-51` | yes |
 
 ### Run L: every node locked down
 
@@ -228,7 +228,7 @@ custody of the swept funds; the others are re-checked too, since the frozen text
 | `OPR-8` | RC2, RC3 | yes |
 | `OPR-29` | RC5 | yes |
 | `OPR-32` | RC4 | yes |
-| `OPR-33` | RC2, RC8, RL2 | yes |
+| `OPR-33` | RC2, RC8, RC12, RL2 | yes |
 | `OPR-34` | RC2, RC3 | yes |
 | `OPR-39` | two runs, RC4, RC7, RC10 | yes |
 | `OPR-42` | roles | yes |
@@ -249,7 +249,7 @@ custody of the swept funds; the others are re-checked too, since the frozen text
 | `OPR-82` | RC3, RC4, RC5, RC7, RC8, RC10, RL4 | yes |
 | `OPR-83` | two runs | yes |
 | `OPR-84` | RC4 | yes |
-| `OPR-85` (items 10, 14, 16, 18 and the named-path notice) | RC2, RC4, RC10 | yes |
+| `OPR-85` (items 10, 13, 14, 16, 18 and the named-path notice) | RC2, RC4, RC10, RC12 | yes |
 | ADR-0016 decisions 1 and 2 (no ladder by default) | starting state; pass and fail | yes |
 | `F1`, `F2` and the named sweep widened on 2026-12-01 | not final; RC2 to RC8; leaves out | yes |
 | `OPS-11` | A1; pass and fail | no |
