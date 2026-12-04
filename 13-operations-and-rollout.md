@@ -96,17 +96,22 @@ gate is a coercion gate, not an urgency wording, and MUST NOT be replaced by one
 generates the successor vault's keys and PINs, and a captive Operator running it hands them
 over.
 
-**OPS-13** Once safe, read `/healthz` on every node. If at least `t` nodes report
-`locked_down: true` (`n − t + 1`, since `CHN-2` requires "exactly `n = 2t − 1`"), the safety
-track held: the nodes left, answering or not, cannot form a signing quorum, so new hot partials alone
-cannot reach one; the sweep either moved the coins to the escape wallet or left them frozen, though
-a partial released before its node armed is not revoked (`DUR-8`); Recovery is the only exit
-for coins no other permitted Normal-path spend can still move (`SEC-54`). If fewer than `t` report
-it, whether the others answer `locked_down: false` or do not answer, the Carrier may not have
-reached `t`, a node that does not report it may not have armed, and a coerced hot
-spend can still finalize once it is due (`SPN-38`): `hold_secs` has no positive lower bound, so this
-branch IS time-critical — race the coins to the escape wallet with a claw-back (`OPS-15`) if a
-quorum of not-locked-down nodes will still sign one.
+**OPS-13** Once safe, read `/healthz` on every node. If all `n` nodes report `locked_down: true`,
+the safety track held: no theorem carries this, and it rests on the premise that fewer than `t` of
+the vault's node identities are compromised (`SEC-2`'s A5 is "`c < t` compromised nodes"), counting
+each identity once whether it reports `locked_down: true` falsely, its signing key has been
+extracted, or a reply can be made in its name; under that premise, at least `t` latched nodes then
+hold keys that are not extracted, since `CHN-2` requires "exactly `n = 2t − 1`". `DUR-7` says
+"Lockdown blocks NEW signing", so at most `t − 1` keys can still sign anything new, and new hot
+partials alone cannot reach a signing quorum. Check on chain which vault coins the Escape spent,
+which another transaction spent, and which remain unspent in the vault. `DUR-8` says "a partial an
+honest node released before it armed is not revoked". Such a partial can still count toward the
+signing quorum for a coerced hot spend. Recovery is the only exit for coins no other permitted
+Normal-path spend can still move (`SEC-54`). If fewer than `n` report it, whether the others answer
+`locked_down: false` or do not answer, the Carrier may not have reached `t`, a node that does not
+report it may not have armed, and a coerced hot spend can still finalize once it is due (`SPN-38`).
+`hold_secs` has no positive lower bound, so this branch IS time-critical. Race the coins to the
+escape wallet with a claw-back (`OPS-15`) if a quorum of not-locked-down nodes will still sign one.
 
 **OPS-14** Do not send anything through the possibly hostile relay, including a migration spend.
 A request the attacker's coordinator relays is one it can censor, delay or downgrade
