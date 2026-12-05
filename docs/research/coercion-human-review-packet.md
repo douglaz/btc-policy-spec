@@ -38,9 +38,10 @@ Distinguish unreachable nodes from affirmative reports. OPS-14 requires
 on a clean host first” and “Do not send anything through the possibly hostile
 relay”. Apply that boundary to further requests, including migration.
 
-OPS-13 says “If all `n` nodes report `locked_down: true`”, “the safety track
-held: no theorem carries this, and it rests on the premise that fewer than `t`
-of the vault's node identities are compromised”. It then says “Check on chain
+OPS-13 says “If all `n` nodes report `locked_down: true`”, “new hot partials
+alone cannot reach a signing quorum: no theorem carries this, and it rests on
+the premise that fewer than `t` of the vault's node identities are
+compromised”. It then says “Check on chain
 which vault coins the Escape spent, which another transaction spent, and which
 remain unspent in the vault”, since a partial released before its node armed
 “can still count toward the signing quorum for a coerced hot spend”. If “fewer

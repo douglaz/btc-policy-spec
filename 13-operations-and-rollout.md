@@ -97,13 +97,15 @@ generates the successor vault's keys and PINs, and a captive Operator running it
 over.
 
 **OPS-13** Once safe, read `/healthz` on every node. If all `n` nodes report `locked_down: true`,
-the safety track held: no theorem carries this, and it rests on the premise that fewer than `t` of
-the vault's node identities are compromised (`SEC-2`'s A5 is "`c < t` compromised nodes"), counting
-each identity once whether it reports `locked_down: true` falsely, its signing key has been
-extracted, or a reply can be made in its name; under that premise, at least `t` latched nodes then
-hold keys that are not extracted, since `CHN-2` requires "exactly `n = 2t − 1`". `DUR-7` says
-"Lockdown blocks NEW signing", so at most `t − 1` keys can still sign anything new, and new hot
-partials alone cannot reach a signing quorum. Check on chain which vault coins the Escape spent,
+new hot partials alone cannot reach a signing quorum: no theorem carries this, and it rests on the
+premise that fewer than `t` of the vault's node identities are compromised (`SEC-2`'s A5 is
+"`c < t` compromised nodes"), counting each identity once whether it reports `locked_down: true`
+falsely, its signing key has been extracted, or a reply can be made in its name; under that
+premise, at least `t` latched nodes then hold keys that are not extracted, since `CHN-2` requires
+"exactly `n = 2t − 1`". `DUR-7` says "Lockdown blocks NEW signing", so at most `t − 1` keys can
+still sign anything new. A node's `locked_down: true` may be a latch forced on a poisoned node,
+which "MUST release nothing" (`DUR-9`), rather than one the safety track entered (`DUR-2`), so this
+result does not show that the safety track ran. Check on chain which vault coins the Escape spent,
 which another transaction spent, and which remain unspent in the vault. `DUR-8` says "a partial an
 honest node released before it armed is not revoked". Such a partial can still count toward the
 signing quorum for a coerced hot spend. Recovery is the only exit for coins no other permitted
