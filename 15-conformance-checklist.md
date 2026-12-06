@@ -1873,14 +1873,14 @@ with no human in the loop?
 **BLOCKING** — "no" to the first; "no" to the second where the hidden harm is irreversible; or
 "yes" to the third for anything that moves a partial or a coin. The irreversible families are
 **a coerced partial released** (`CNF-37`, `CNF-45`–`CNF-49`, `CNF-53`, `CNF-56`, `CNF-143`,
-`CNF-144`), **silence broken** (`CNF-40`–`CNF-44`, `CNF-55`, `CNF-63`, `CNF-66`, `CNF-150`,
-`CNF-152`), **a wrong
+`CNF-144`, `CNF-155`, `CNF-156`, `CNF-158`), **silence broken** (`CNF-40`–`CNF-44`,
+`CNF-55`, `CNF-63`, `CNF-66`, `CNF-150`, `CNF-152`), **a wrong
 transaction agreed** (`CNF-5`–`CNF-12`, `CNF-50`–`CNF-52`, `CNF-59`, `CNF-76`, `CNF-77`,
 `CNF-102`–`CNF-106`, `CNF-108`–`CNF-112`, `CNF-136`–`CNF-138`, `CNF-141`, `CNF-142`), **a theft
 admitted** (`CNF-13`–`CNF-25`, `CNF-27`–`CNF-30`, `CNF-34`, `CNF-38`, `CNF-58`, `CNF-139`,
 `CNF-146`), **a
 secret escaped** (`CNF-78`, `CNF-83`–`CNF-85`, `CNF-95`, `CNF-116`, `CNF-117`), **the chain
-misread** (`CNF-87`–`CNF-92`, `CNF-151`), **the exit lost** (`CNF-96`, `CNF-126`, `CNF-140`, `CNF-149`), **a coin spent
+misread** (`CNF-87`–`CNF-92`, `CNF-151`, `CNF-154`), **the exit lost** (`CNF-96`, `CNF-126`, `CNF-140`, `CNF-149`), **a coin spent
 twice or a sweep under-covered by the coordinator** (`CNF-118`–`CNF-122`), the ingress and claim
 invariants (`CNF-107`, `CNF-110`, `CNF-111`), and the epistemic pair without which every other
 tick is testimony (`CNF-1`, `CNF-3`, `CNF-4`).
@@ -1890,7 +1890,7 @@ reading every alert by hand: `CNF-26`, `CNF-31`–`CNF-33`, `CNF-35`, `CNF-36`, 
 `CNF-54`, `CNF-57`, `CNF-60`–`CNF-62`, `CNF-64`, `CNF-65`, `CNF-67`–`CNF-75`, `CNF-79`–`CNF-82`,
 `CNF-86`, `CNF-93`, `CNF-94`, `CNF-97`, `CNF-99`, `CNF-100`, `CNF-101`, `CNF-108`, `CNF-109`,
 `CNF-112`–`CNF-115`, `CNF-123`–`CNF-125`, `CNF-127`, `CNF-128`, `CNF-130`–`CNF-132`, `CNF-145`,
-`CNF-147`, `CNF-148`, `CNF-153`.
+`CNF-147`, `CNF-148`, `CNF-153`, `CNF-157`.
 The trigger is whichever comes first: a second vault; a vault the Operator does not personally
 watch; or a second independent implementation, at which point the wire items (`CNF-59`,
 `CNF-70`–`CNF-75`, `CNF-145`) and the replay items (`CNF-147`, `CNF-148`) graduate to BLOCKING
