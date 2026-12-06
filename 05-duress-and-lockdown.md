@@ -983,11 +983,31 @@ sealed floor.
 **DUR-27** The latch MUST be monotone and bounded by the ladder length, so the loop cannot
 bump, unbump and rebump as a median jitters, and a reorg re-broadcast does not raise it (the rung
 re-sent is the one `DUR-28` finalizes, `DUR-31`).
-Partials MUST be released for the prefix from the lowest admissible rung through the latch, and a
+Partials MUST be released for the prefix from the lowest admissible rung through the latch, within
+`SPN-38`'s budget, and a
 rung the node's own predicate refused MUST be released to nobody: a partial on an inadmissible
 rung is finalizable authority in `t − 1` compromised hands. **Prefix** here is the CUMULATIVE
 release obligation across fire passes, not a retransmission of its beginning on every pass;
 `SPN-38` owns how the passes are batched and advances the cursor that makes them cumulative.
+That budget can afford no rung, and then this obligation is not met. `SPN-38` says "If
+`affordable_rungs = 0`, release nothing and advance no release bookkeeping on this pass"; the
+budget reads only this node's `per_peer_quota_per_min`, which `NCH-15` says "is per node, not
+sealed", and the candidate's inputs per variant. At `NCH-15`'s default quota of 600 that is every
+candidate over 598 inputs per variant, and at a quota of 3 every candidate over one input per
+variant (`SPN-38`'s boundary rows). A node whose budget affords no rung of a candidate releases
+no partial of it, its base included, on any pass, and since `DUR-8` says the release gate is "the
+sole authority to export a new partial", that node contributes no partial to any quorum on the
+candidate at another node: for a selected Escape the duress sweep gets nothing from it, and whether
+the Escape still reaches a quorum rests on the other nodes (`DUR-28`). No check at the node's
+ingress refuses such a request, and `SPN-38` names no refusal or event for the starved candidate. The Operator program's screen does not see a node's quota: `OPR-83`
+says its screen of a Spend's input set at 598 inputs is "the most `SPN-38`'s release budget admits
+per variant at `NCH-15`'s default quota of 600", and that "Selection uses only the bracket's checked
+chain evidence, the sealed manifest, the amount, the destination and the fee snapshot". The limit
+for a claw-back, which has no such screen, is the one `OPR-35` gives.
+`BtcPolicy.Cursor.prefix_covered` carries the cumulative prefix under
+`affordableRungs quota inputs ≠ 0`, and `BtcPolicy.Cursor.stuck_forever` proves that a pass
+that releases nothing leaves the candidate unchanged on every later pass at the same quota and
+input count.
 Each authorized input of each rung MUST pass the identity and journal fence in `DUR-29` before
 the node queues it. The ancestry check at `DUR-21` applies to the selected rung. A resident base
 that passes fee and coverage remains in the unscheduled prefix even when the replacement's view
