@@ -76,4 +76,5 @@ import BtcPolicy.ReceiptLifecycle
 import BtcPolicy.LifecycleSilence
 import BtcPolicy.ReceiptQuota
 import BtcPolicy.ReceiptPossession
+import BtcPolicy.Lockdown
 import BtcPolicy.Exhibits

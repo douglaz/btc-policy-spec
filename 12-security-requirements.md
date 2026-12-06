@@ -258,9 +258,15 @@ kept or intercepted by whatever carried a configuration to a node host, which th
 specify (`F40` covers only the image). No theorem carries "Destruction cannot revoke a copy already taken". End-to-end timing has no hard gate (`SEC-47`). No theorem carries this.
 
 **SEC-11** **Unconditional Lockdown at `T`** (`DUR-7`), as a decision and never as a latency
-(`DUR-15`). `BtcPolicy.Progress.driver_decides` carries the decision, at a driver attempt that holds
-the lock with the comparison true; nothing carries a latency. Break it and duress becomes survivable
-for the attacker.
+(`DUR-15`). `BtcPolicy.Progress.driver_decides` states the decision by definition: at a driver attempt
+that holds the lock with the comparison true, its proof unfolds the driver. On the expiry-aware lifecycle
+run with the deadline driver as a step of each node, under the driver rule as it stands, every honest node
+starting unlatched, `BtcPolicy.Lockdown.latch_origin` carries that the latch is entered only by that node's
+attempt with the comparison true or by its fire or ladder pass under `DUR-9`'s poison rule, and
+`BtcPolicy.Lockdown.latch_of_service` with `BtcPolicy.Lockdown.latch_stays` that an attempt in the
+history with the comparison true at it, both premises and neither claimed, leaves the node latched for
+the rest of the run; `BtcPolicy.Lockdown.drive_decides` states the comparison, by definition. Nothing
+carries a latency. Break it and duress becomes survivable for the attacker.
 
 **SEC-12** **Determinism on equal applicable inputs** (`OVR-9`, `POL-1`, `DUR-30`).
 The definitions `BtcPolicy.Evaluate.evaluate` and `BtcPolicy.Policy.evaluateSpend` give the

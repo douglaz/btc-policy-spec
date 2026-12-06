@@ -188,6 +188,7 @@ row shares:
 | A compatible repeat leaves every record's registration-owned fields, latch, floor and the Held set as they were (`SPN-32`) | The kernel's acceptance, at any state | None | `Registration.preserve` | None | `Retained.repeat_keeps`, `Retained.repeat_held` | `Exhibits.Retained.repeat_on_run` | `Exhibits.Retained.fresh_resets`: a registration after pruning is a birth, not a repeat |
 | Every row of the partial inventory names an extracted signer, or an honest one that emitted it at a fire pass on the base or at a ladder pass for a listed rung, the base included (`DUR-21`, `DUR-27`) | Direct | None | Any `r` | None | `Retained.inventory_provenance` | `Exhibits.Lifecycle.lifecycle_run`: node 2's rung 1 partial from its ladder pass | `Exhibits.EarlierRelease.exposure_without_possession`: an exposed partial is not possession |
 | Exposure and submissions stay through chain moves, prunings and removals (`POL-18`, `SEC-54`) | Direct | None | Any `r` | None | `Lifecycle.history_kept` | `Exhibits.Lifecycle.resend_after_eviction`, `Exhibits.Lifecycle.prune_keeps_history` | `Exhibits.Lifecycle.lifecycle_run`: `t1`, submitted, is neither resident nor confirmed at the final truth |
+| An honest node's Lockdown latch is entered only by its own driver attempt with `DUR-7`'s comparison true or by its poisoned fire or ladder pass, never clears, and refuses every acceptance, staged refusal and claw-back, while nothing else reads it: the admission and the whole next state of every other step are the same with the latch flipped; an armed honest node queues, publishes and submits nothing hot; occurrence only under service and enabling (`DUR-7`, `DUR-8`, `DUR-9`, `DUR-11`, `DUR-15`) | Not this run: `Lockdown.Execution`, section 30's steps and each node's driver attempt (section 35); every section 30 run starting unlatched is one (`Lockdown.lift`) | None | Any `r`; the driver rule as it stands; the send results take `Kernel.Reauth.beforeSend`, the read form of occurrence `Kernel.ReadTime.ratchet` and `Kernel.ClampOn.priorArm` | Honest nodes start unlatched; service and enabling for occurrence; no death or restart step | `Lockdown.latch_origin`, `Lockdown.latch_stays`, `Lockdown.latched_refuses`, `Lockdown.admits_ignores_latch`, `Lockdown.step_ignores_latch`, `Lockdown.armed_freezes_hot`, `Lockdown.no_hot_release_layer`, `Lockdown.no_hot_kernel_submission`, `Lockdown.no_hot_rung_submission`, `Lockdown.latch_of_service` | `Exhibits.Lockdown.latched_refuses_spend`, `Exhibits.Lockdown.in_flight_after_latch` | `Exhibits.Lockdown.driver_waits`; `Progress.f13_starved`: an unserved driver never latches |
 | A settlement a node acts on was shown by its own observation; the history's reading at the truth is `Recovery.awaiting`'s (`SPN-33`, `SPN-39`) | `Settlement.Execution` through `Lifecycle.to_settlement`; the tie is a lemma about a supplied `Recovery.St`, not a projection | None | Any `r` | For the tie: a `Recovery.St` with no Recovery spend published whose sent list is the history's transactions; no projection supplies it | `Settlement.settlement_shown`, `Lifecycle.awaiting_tie` | `Exhibits.Lifecycle.lifecycle_settled` | `Exhibits.Lifecycle.reorg_resend`: a confirmation read and settled is undone by a reorganization, and the rung is sent again |
 
 Results stated over `Federation.Execution`, such as those of sections 1 and 2, apply here through
@@ -4139,6 +4140,75 @@ Historical `PreRelease`, `LadderRelease` and `RungAssembly` executions use their
 The full retained-store extension of `Silence.NodeInv`, `obsPair`, `silence` and
 `silence_initial` remains open, along with production visit order, write addresses, sizes,
 allocation, timing and the backend's implementation of coherence.
+
+## 35. Freeze and Lockdown on the expiry-aware lifecycle run
+
+Base `01431ce`. This section records the first formal work measured against a written system law. The law, in the
+wording accepted under the panel rule (two of three; its first proof target accepted with a correction, three of
+three):
+
+> Once an honest node arms — its own holder decision, taken when its holder set for a Carrier reaches `t` before `E`
+> and `D`, carries the pair duress bit — that node releases no new hot partial and authorizes no hot broadcast; its
+> Lockdown is decided by one comparison, `armed ∧ max(ratchet, effective) ≥ T`, reading no chain view, sweep outcome
+> or further authorization, with no bound on when the attempt runs; once entered, Lockdown blocks new signing but not
+> an in-flight Escape combine, is never reset while the process lives, and a node that dies or reboots never rejoins.
+
+It rests on `OVR-5`, `DUR-7`, `DUR-8`, `DUR-9`, `DUR-15` and `SEC-11`, with `SEC-48` and `F13` (no finite bound on
+the delay) and `F3`, `F4` (clock faults) as its stated limits.
+
+**What there was.** The freeze was proved at every honest node of every composed sweep run
+(`Sweep.armed_freezes_hot`, the invariant `Kernel.Inv`, through `Kernel.Reachable`). The latch was written into a
+node by the deadline driver only on the one-node progress run (`Progress.pRun`, section 8); on the federation, sweep,
+lifecycle and receipt-aware runs only the poison rule wrote it, and `Recovery`'s run keeps its latches in a list
+beside the node (section 10). `SEC-11` cited `Progress.driver_decides`, whose proof unfolds the driver.
+
+**The layer.** `BtcPolicy.Lockdown`, beside section 30's run: its steps are that run's steps with their labels, and
+each node's deadline-driver attempt at its own sample (`Lockdown.Step`), which writes `Progress.driverStep` into the
+node's own latch and nothing else (`Lockdown.drive_frame`). `Federation.Step`, `ReceiptLifecycle` and every earlier
+statement are unchanged. A step of the run is admitted as section 30 admits it, on the history of the run's own steps;
+a fire or ladder pass at a poisoned honest node under `Kernel.PoisonGate.asserted` is admitted beside that, since
+`DUR-9` says the latch is forced "through a path that takes no lock"; a driver attempt is admitted at any honest node,
+at any time, with any sample, and nothing forces one. Every honest node starts with its latch clear
+(`Lockdown.Fresh`); every run of section 30 that starts so is a run of this layer (`Lockdown.lift`), so its armed runs
+are runs here.
+
+**Why the latch is in the node.** The kernel's request transitions read the latch from the node (`Kernel.accept`,
+`Kernel.refuse`, `Kernel.clawback`), and so do the model's answers to a request (`Silence.respond`,
+`ClawbackIngress.register`): `DUR-7` has every subsequent spend, refresh and claw-back answer `lockdown`. A latch beside
+the node can refuse a request only at admission, as `Recovery.baseOk` does, where the request is not taken and gets no
+answer. Writing it into the node lets the kernel's refusals and `Progress.step_latW_request` apply unchanged; the
+existing model forced this. The `omitted` twin below, which writes no latch into the
+node, shows the acceptance that follows.
+
+| Part of the law | Theorem | Run and node | Premises | Exhibit | Control |
+| --- | --- | --- | --- | --- | --- |
+| Lockdown is entered only by the driver's comparison or by poison (`DUR-7`, `DUR-9`) | `Lockdown.latch_entry` (one step), `Lockdown.latch_origin` (a run: a latched node was entered at a step of its history that is one of the two) | Every state and step; every honest node of every run | Supplied: the driver rule as it stands. Derived: the latch at each state | `Exhibits.Lockdown.driver_waits`, `Exhibits.Lockdown.latch_survives_attempt` | `always`, `mirror` |
+| The decision is one comparison, reading no chain view, sweep outcome or further authorization (`DUR-7`, `SEC-11`) | `Lockdown.drive_decides`, `Lockdown.drive_reads`, `Lockdown.drive_frame`, each by definition: the proofs unfold the driver | Every state | Supplied: the driver's sample at `Kernel.ReadTime.ratchet` for `drive_decides`; the driver rule as it stands | `Exhibits.Lockdown.driver_latches_any_view`, `Exhibits.Lockdown.driver_reads_ratchet` | `chainGated`, `sweepGated`, `omitted`, `always` |
+| The poisoned path takes no lock and reads nothing (`DUR-9`) | `Lockdown.poison_entry`: admitted at every sample, latches, emits nothing | Every state, an honest poisoned node | Supplied: `Kernel.PoisonGate.asserted` | `Exhibits.ReleaseKernel.def4_refused_with_current` (the kernel's) | The kernel's poison-gate flip |
+| Lockdown blocks new signing (`DUR-7`) | `Lockdown.latched_refuses`: an acceptance, staged refusal or claw-back at a latched node leaves its world, the partial inventory and the submissions as they were | Every state | None | `Exhibits.Lockdown.latched_refuses_spend` | `omitted` |
+| … but not an in-flight Escape combine (`DUR-7`) | `Lockdown.admits_ignores_latch` (the admission of every step), `Lockdown.step_ignores_latch` (the whole next state of every step that is a request at no node, each world up to its latch bit: worlds, partial inventory, ledgers, kept records, envelopes, permits, assembled and sent rungs, submissions, observations) | Every state | None | `Exhibits.Lockdown.in_flight_after_latch` | `halt`; the kernel's send-reads-the-latch plant, red at `Kernel.lockdown_preserves_in_flight` |
+| Never reset while the process lives (`DUR-7`) | `Lockdown.latch_kept`, `Lockdown.latch_stays` | Every state and step; every node of every run | Supplied: the driver rule as it stands | `Exhibits.Lockdown.latch_survives_attempt` | `mirror` |
+| An armed node releases no new hot partial and authorizes no hot broadcast (`DUR-8`, `DUR-11`) | `Lockdown.armed_stays`, `Lockdown.armed_freezes_hot` (`Kernel.Inv`), `Lockdown.no_hot_partial` (no kernel event queues a hot partial), `Lockdown.no_hot_release_layer` (no hot row enters the partial inventory), `Lockdown.no_hot_broadcast`, `Lockdown.no_hot_kernel_submission`, `Lockdown.no_hot_rung_submission` (every submission is of a candidate recorded not hot) | Every honest node of every run, armed at the state | Supplied: the driver rule as it stands; `Kernel.Reauth.beforeSend` for the kernel send; for a rung send, `RungAssembly.sendOk`, which the step's admission requires. Derived: the arm bit and the freeze bits | `Exhibits.Lockdown.freeze_survives_latch` | `thaw`; the kernel's freeze controls |
+| No bound on when the attempt runs; occurrence only under premises (`DUR-15`, `SEC-48`, `F13`) | `Lockdown.latch_of_service`: an attempt in the history with the comparison true at it leaves the node latched for the rest of the run; `Lockdown.latch_of_read` with `Lockdown.read_stays`: once the ratchet has read `T`, every later attempt latches whatever the wall reads; `Lockdown.latch_origin`: with no such attempt and no poisoned pass, no latch | Every honest node of every run | Supplied: service (the attempt in the history) and enabling (the comparison at it, or the ratchet having read `T` with `Kernel.ReadTime.ratchet` and `Kernel.ClampOn.priorArm`); none is claimed | `Progress.f13_starved` and `Exhibits.Progress.f13_starved_run` on the one-node run | — |
+
+The controls are `tools/check_retained_controls.py`'s `lockdown-…` entries, run after `frozen-prune`: each flips
+`Lockdown.currentDriver` to one deliberately broken twin of `Lockdown.DriverRule` and requires exactly the exhibits
+listed there to be decided false. The twins are not historical values and not current behaviour. Every general
+theorem that depends on the rule takes it as a premise, so a flip reaches the exhibits alone.
+
+**Not carried.**
+- Occurrence without its premises, and any latency: `DUR-15` says "this set claims none". A slot here is a step, not a
+  second.
+- "A node that dies or reboots never rejoins": this layer has no death or restart step; a node that takes no further
+  step is here the same as one whose driver is starved, and nothing restarts a node. `Recovery` has a death step
+  (`Recovery.Step.die`) on its own run, which this layer does not compose.
+- Arming: the freeze results take the arm bit as it stands at the state; where it came from (the holder decision of
+  `DUR-5` at that node) is not traced here, and no node's arming is derived from another's.
+- Clock faults (`F3`, `F4`): every sample is arbitrary per step and per node, so a fault bears only on whether the
+  enabling premise holds.
+- SILENCE (`OVR-5`, `DUR-1`), the Hot ledger's own results, and every result of section 30: none is restated over this
+  layer.
+- `Recovery`'s side latch is unchanged; its run does not read this layer's.
 
 ## Counterexamples that must stay counterexamples
 

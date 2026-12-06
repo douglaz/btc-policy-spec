@@ -207,8 +207,13 @@ effects and the candidates it marks released, the package step's candidates and 
 are the same whether `node.lockedDown` is set or clear, with no reachability or unpoisoned-state
 premise. Its candidate-list conjunct equates the whole resulting list, including candidates the pass
 does not mark released. That is `DUR-7`'s "MUST NOT block the in-flight Escape combine" as carried
-by these projections; no theorem carries the rest through one `BtcPolicy.Kernel.receivePartial`, one
-`BtcPolicy.Kernel.step`, a composed `BtcPolicy.Ledger.sysStep` or a run;
+by these projections. `BtcPolicy.Progress.step_latW_other` carries it through one `BtcPolicy.Kernel.step` of every
+event but an acceptance, a staged refusal and a claw-back. On the expiry-aware lifecycle run with the deadline driver
+as a step of each node, `BtcPolicy.Lockdown.admits_ignores_latch` and `BtcPolicy.Lockdown.step_ignores_latch` carry it
+through the admission and the whole next state of every step that is none of those three at any node, each node's
+world up to its latch bit, and `BtcPolicy.Lockdown.latched_refuses` and `BtcPolicy.Lockdown.latch_origin` state the
+refusal of new signing and the entry into Lockdown there, with their premises in section 35 of
+`docs/research/proof-boundaries.md`;
 `BtcPolicy.Exhibits.ReleaseKernel.armed_escape_can_broadcast` shows the path is nonempty under
 `BtcPolicy.Kernel.current`, from `BtcPolicy.Exhibits.ReleaseKernel.w0` on
 `BtcPolicy.Exhibits.ReleaseKernel.armedEscapePrefix`, followed by its send at

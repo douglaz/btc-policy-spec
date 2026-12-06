@@ -133,7 +133,33 @@ CONTROLS = {
         "Feasibility", "currentParentRule", "ParentRule", "refusePresent", "ignore",
         ("f48_presence_refused_under_current",),
     ),
+    # The deadline driver's write on the Lockdown layer, and six deliberately broken twins of it.
+    "lockdown-omitted": (
+        "Lockdown", "currentDriver", "DriverRule", "latch", "omitted",
+        ("driver_latches_any_view", "driver_reads_ratchet", "latched_refuses_spend"),
+    ),
+    "lockdown-always": (
+        "Lockdown", "currentDriver", "DriverRule", "latch", "always",
+        ("driver_waits", "driver_reads_ratchet"),
+    ),
+    "lockdown-chain": (
+        "Lockdown", "currentDriver", "DriverRule", "latch", "chainGated", ("driver_latches_any_view",),
+    ),
+    "lockdown-sweep": (
+        "Lockdown", "currentDriver", "DriverRule", "latch", "sweepGated", ("driver_latches_any_view",),
+    ),
+    "lockdown-mirror": (
+        "Lockdown", "currentDriver", "DriverRule", "latch", "mirror", ("latch_survives_attempt",),
+    ),
+    "lockdown-thaw": (
+        "Lockdown", "currentDriver", "DriverRule", "latch", "thaw", ("freeze_survives_latch",),
+    ),
+    "lockdown-halt": (
+        "Lockdown", "currentDriver", "DriverRule", "latch", "halt", ("in_flight_after_latch",),
+    ),
 }
+LOCKDOWN = ("lockdown-omitted", "lockdown-always", "lockdown-chain", "lockdown-sweep", "lockdown-mirror",
+            "lockdown-thaw", "lockdown-halt")
 EXHIBIT = "BtcPolicy/Exhibits/EscapeAccounting.lean"
 DECLARATION = re.compile(
     r"^(?:(?:private|protected|noncomputable|unsafe|partial) )*"
@@ -172,6 +198,7 @@ def run_control(root, control):
         "ComposerView": "BtcPolicy/Exhibits/ComposerView.lean",
         "Coinbase": "BtcPolicy/Exhibits/Ladder.lean",
         "Feasibility": "BtcPolicy/Exhibits/Feasibility.lean",
+        "Lockdown": "BtcPolicy/Exhibits/Lockdown.lean",
     }.get(module, EXHIBIT)
     source = root / "BtcPolicy" / f"{module}.lean"
     original = source.read_bytes()
@@ -213,6 +240,9 @@ def main():
     run_control(root, control)
     if control == "history-capacity":
         run_control(root, "arm-binding")
+    if control == "frozen-prune":
+        for lockdown in LOCKDOWN:
+            run_control(root, lockdown)
     if control == "composer-view":
         run_control(root, "composer-one-parent")
         run_control(root, "composer-retry-leaf")
