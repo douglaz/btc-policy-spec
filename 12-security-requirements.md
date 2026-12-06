@@ -262,10 +262,11 @@ specify (`F40` covers only the image). No theorem carries "Destruction cannot re
 that holds the lock with the comparison true, its proof unfolds the driver. On the expiry-aware lifecycle
 run with the deadline driver as a step of each node, on every run from `BtcPolicy.Lockdown.Fresh` under
 the driver rule as it stands (`BtcPolicy.Lockdown.currentDriver`), `BtcPolicy.Lockdown.latch_origin`
-carries that an honest node's latch is entered only by that node's attempt with the comparison true or by
-its fire or ladder pass under `DUR-9`'s poison rule, and `BtcPolicy.Lockdown.latch_of_service` with
-`BtcPolicy.Lockdown.latch_stays` that an attempt in the history with the comparison true at it, both
-premises and neither claimed, leaves the node latched for the rest of the run.
+carries that an honest node's latch is entered only by that node's attempt with the comparison
+(`BtcPolicy.Progress.driverDue`, under every rule value) true or by its fire or ladder pass under
+`DUR-9`'s poison rule, and `BtcPolicy.Lockdown.latch_of_service` with `BtcPolicy.Lockdown.latch_stays`
+that an attempt in the history with `BtcPolicy.Progress.driverDue` true at it, both premises and neither
+claimed, leaves the node latched for the rest of the run.
 `BtcPolicy.Lockdown.drive_decides` states the comparison, by definition, under that driver rule and with
 the driver's sample read at the time ratchet (`BtcPolicy.Kernel.ReadTime.ratchet`). Nothing carries a
 latency. Break it and duress becomes survivable for the attacker.

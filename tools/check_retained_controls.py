@@ -157,9 +157,12 @@ CONTROLS = {
     "lockdown-halt": (
         "Lockdown", "currentDriver", "DriverRule", "latch", "halt", ("in_flight_after_latch",),
     ),
+    "lockdown-poison": (
+        "Lockdown", "currentPoisonAdmission", "PoisonAdmission", "bypass", "ordinary", ("poisoned_pass_admitted",),
+    ),
 }
 LOCKDOWN = ("lockdown-omitted", "lockdown-always", "lockdown-chain", "lockdown-sweep", "lockdown-mirror",
-            "lockdown-thaw", "lockdown-halt")
+            "lockdown-thaw", "lockdown-halt", "lockdown-poison")
 EXHIBIT = "BtcPolicy/Exhibits/EscapeAccounting.lean"
 DECLARATION = re.compile(
     r"^(?:(?:private|protected|noncomputable|unsafe|partial) )*"

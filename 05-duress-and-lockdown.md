@@ -217,9 +217,9 @@ equal and each node's world equal up to its latch bit; a driver attempt reads th
 node's world, the partial inventory and the submissions as they were; the reply's bytes and a Refresh, which has no
 kernel event, are outside. `BtcPolicy.Lockdown.latch_origin` has an honest node's latch, on a run from
 `BtcPolicy.Lockdown.Fresh` under the driver rule as it stands (`BtcPolicy.Lockdown.currentDriver`), entered only by
-that node's attempt with the comparison true or by its fire or ladder pass under `DUR-9`'s poison rule; that it is
-entered is `BtcPolicy.Lockdown.latch_of_service`, given an attempt in the history and the comparison true at it, both
-premises and neither claimed;
+that node's attempt with the comparison `BtcPolicy.Progress.driverDue` true or by its fire or ladder pass under
+`DUR-9`'s poison rule; that it is entered is `BtcPolicy.Lockdown.latch_of_service`, given an attempt in the history
+and `BtcPolicy.Progress.driverDue` true at it, both premises and neither claimed;
 `BtcPolicy.Exhibits.ReleaseKernel.armed_escape_can_broadcast` shows the path is nonempty under
 `BtcPolicy.Kernel.current`, from `BtcPolicy.Exhibits.ReleaseKernel.w0` on
 `BtcPolicy.Exhibits.ReleaseKernel.armedEscapePrefix`, followed by its send at

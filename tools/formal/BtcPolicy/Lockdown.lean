@@ -42,13 +42,16 @@ admission, where the request is not taken and so is not answered.
   rung send submit only candidates recorded not hot (`Lockdown.no_hot_broadcast`,
   `Lockdown.no_hot_kernel_submission`, `Lockdown.no_hot_rung_submission`).
 - Occurrence, never unconditional: a driver attempt in the history whose comparison held latches the node for the
-  rest of the run (`Lockdown.latch_of_service`); once the ratchet has read `T` the comparison holds at any sample
-  (`Lockdown.latch_of_read`) and stays read (`Lockdown.read_stays`). Without an attempt whose comparison held, and
-  without a poisoned pass, a node is never latched (`Lockdown.latch_origin`).
+  rest of the run (`Lockdown.latch_of_service`); once the ratchet has read `T` on an armed node
+  (`Progress.ReadPast`), with the driver's sample at `Kernel.ReadTime.ratchet`, the comparison holds at any sample
+  (`Lockdown.latch_of_read`), and under `Kernel.ClampOn.priorArm` it stays read (`Lockdown.read_stays`). Without an
+  attempt whose comparison held, and without a poisoned pass, an honest node of a run from `Lockdown.Fresh` is never
+  latched (`Lockdown.latch_origin`).
 
-**Premises.** `dr = .latch` is the driver rule as it stands (`Lockdown.currentDriver`); the other values of
-`Lockdown.DriverRule` are deliberately broken twins, not historical values and not current behaviour, each there so
-that a control fails when one claim is broken. The kernel send's results take `Kernel.Reauth.beforeSend`; the rung
+**Premises.** `dr = .latch` is the driver rule as it stands (`Lockdown.currentDriver`), and `Lockdown.poison_entry`
+takes the poisoned pass's admission as it stands (`Lockdown.currentPoisonAdmission`); the other values of
+`Lockdown.DriverRule` and `Lockdown.PoisonAdmission` are deliberately broken twins, not historical values and not
+current behaviour, each there so that a control fails when one claim is broken. The kernel send's results take `Kernel.Reauth.beforeSend`; the rung
 send's takes `RungAssembly.sendOk`, which the layer's admission of that step requires; the read form of
 occurrence takes `Kernel.ReadTime.ratchet` for the driver's sample and `Kernel.ClampOn.priorArm`. Every other rule value is arbitrary.
 
@@ -155,10 +158,21 @@ def apply (keys : List Nat) (g : Guards) (lcfg : Config) (r : Rules) (dr : Drive
   | .life s h => ReceiptLifecycle.apply keys g lcfg r st s h
   | .drive i env => setNode st i (driveNode dr r env (worldAt st i).node)
 
+/-- Whether the layer admits `DUR-9`'s poisoned pass beside the run's own admission. `bypass` is the layer as it
+stands; `ordinary` is a deliberately broken twin, kept so that a control fails when the poisoned pass is left to the
+run's admission, which reads the chain view and the observation. -/
+inductive PoisonAdmission
+  | bypass
+  | ordinary
+  deriving DecidableEq, Repr
+
+/-- The poisoned pass's admission as it stands. -/
+def currentPoisonAdmission : PoisonAdmission := .bypass
+
 /-- A fire or ladder pass at a poisoned honest node under the asserted poison gate, with no label. -/
 def poisonPass (r : Rules) (honest : List Nat) (st : State) : RungAssembly.Step → Option Nat → Bool
   | .base (.fed (.process i _ .firePass)), none | .base (.fed (.process i _ .ladderPass)), none =>
-    honest.contains i && r.poison == .asserted && (worldAt st i).node.poisoned
+    currentPoisonAdmission == .bypass && honest.contains i && r.poison == .asserted && (worldAt st i).node.poisoned
   | _, _ => false
 
 /-- Which steps may be taken: a step of the run as `ReceiptLifecycle.admits` admits it with an admissible label, on
@@ -167,8 +181,8 @@ takes no lock"; and a driver attempt at any honest node. -/
 @[req "DUR-9"]
 def admits (cfg : Cfg) (g : Guards) (lcfg : Config) (r : Rules) (honest : List Nat) (st : State) (T : Trace) :
     Step → Bool
-  | .life s h => (ReceiptLifecycle.admits cfg g lcfg r honest st (lifeTrace T) s && ReceiptLifecycle.labelOk st s h) ||
-      poisonPass r honest st s h
+  | .life s h => poisonPass r honest st s h ||
+      (ReceiptLifecycle.admits cfg g lcfg r honest st (lifeTrace T) s && ReceiptLifecycle.labelOk st s h)
   | .drive i _ => honest.contains i
 
 /-- `ReceiptLifecycle.Fresh`, with every honest node's latch clear. -/
@@ -1092,11 +1106,13 @@ theorem drive_reads (keys : List Nat) (g : Guards) (lcfg : Config) (r : Rules) {
   congr 1
   simp only [Progress.driverDue, Silence.preHorizon, Env.eff, hw, hh, ha, hr, hT]
 
-/-- **The poisoned pass.** At a poisoned honest node under the asserted poison gate, a fire or ladder pass is admitted
-at every sample, whatever the chain view, observation or check, latches the node and emits nothing. -/
+/-- **The poisoned pass.** At a poisoned honest node under the asserted poison gate, with the poisoned pass's admission
+as it stands, a fire or ladder pass is admitted at every sample, whatever the chain view, observation or check,
+latches the node and emits nothing. -/
 @[req "DUR-9"]
 theorem poison_entry (cfg : Cfg) (g : Guards) (lcfg : Config) (r : Rules) (dr : DriverRule) (honest : List Nat)
     (st : State) (T : Trace) {i : Nat} (env : Env) (e : Event) (he : e = .firePass ∨ e = .ladderPass)
+    (hpa : currentPoisonAdmission = .bypass)
     (hi : i ∈ honest) (hp : r.poison = .asserted) (hz : (worldAt st i).node.poisoned = true) :
     admits cfg g lcfg r honest st T (.life (.base (.fed (.process i env e))) none) = true ∧
       (worldAt (apply cfg.lc.pre.sweep.keys g lcfg r dr st (.life (.base (.fed (.process i env e))) none)) i).node.lockedDown
@@ -1110,7 +1126,7 @@ theorem poison_entry (cfg : Cfg) (g : Guards) (lcfg : Config) (r : Rules) (dr : 
         simp [ladderPass, hp, hz]
       simp [Kernel.step, hl]
   refine ⟨?_, ?_, hpass.2⟩
-  · rcases he with rfl | rfl <;> simp [admits, poisonPass, hi, hc, hp, hz]
+  · rcases he with rfl | rfl <;> simp [admits, poisonPass, hpa, hi, hc, hp, hz]
   · rw [world_life]
     simp only [lifeWorld, ↓reduceIte]
     rcases he with rfl | rfl <;> exact hpass.1
@@ -1416,9 +1432,9 @@ theorem lift {cfg : Cfg} {g : Guards} {lcfg : Config} {r : Rules} (dr : DriverRu
   | init st h => exact .init st ⟨h, hl⟩
   | @next T st s h ha hlab _ ih =>
     refine Execution.next (.life s h) ?_ (ih hl)
-    show (ReceiptLifecycle.admits cfg g lcfg r honest st (lifeTrace (liftTrace T)) s &&
-      ReceiptLifecycle.labelOk st s h || poisonPass r honest st s h) = true
+    show (poisonPass r honest st s h || (ReceiptLifecycle.admits cfg g lcfg r honest st (lifeTrace (liftTrace T)) s &&
+      ReceiptLifecycle.labelOk st s h)) = true
     rw [lifeTrace_lift, ha, hlab]
-    rfl
+    simp
 
 end BtcPolicy.Lockdown

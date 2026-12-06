@@ -104,4 +104,26 @@ theorem in_flight_after_latch :
         (.drive 1 (envAt 2000 2000)))) selectedEscape = true := by
   decide +kernel
 
+/-- A configuration of the run's admission, which the poisoned pass's admission must not need. -/
+def rcfgL : RungAssembly.Cfg := { lc := Exhibits.Ladder.lcfg 1 600, witnesses := fun _ => [], test := fun _ _ => [] }
+
+/-- The asserted poison gate, stated here so the exhibit reads it whatever the gate's value as it stands. -/
+def poisonRules : Rules := { Kernel.current with poison := .asserted }
+
+/-- Node 1 poisoned, not armed, unlatched, with no observation. -/
+def poisonedNode : Node := { armedNode with armed := false, poisoned := true }
+
+def poisonedAt (e : Event) : Lockdown.Step := .life (.base (.fed (.process 1 (envAt 2000 2000 [tx1]) e))) none
+
+/-- `DUR-9`'s poisoned pass is admitted at a node with no observation and a chain view showing a transaction, which
+the run's own admission refuses, as a fire pass and as a ladder pass, and the fire pass latches. Red under
+`ordinary`. -/
+@[req "DUR-9"]
+theorem poisoned_pass_admitted :
+    Lockdown.admits rcfgL Ledger.current lcfg poisonRules [1] (stateOf poisonedNode) [] (poisonedAt .firePass) = true ∧
+      Lockdown.admits rcfgL Ledger.current lcfg poisonRules [1] (stateOf poisonedNode) [] (poisonedAt .ladderPass) =
+        true ∧
+      (nodeOf (stepWith poisonRules (stateOf poisonedNode) (poisonedAt .firePass))).lockedDown = true := by
+  decide +kernel
+
 end BtcPolicy.Exhibits.Lockdown
