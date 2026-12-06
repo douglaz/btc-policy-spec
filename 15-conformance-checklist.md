@@ -477,11 +477,12 @@ before. They are pointers, not the requirement.
       rung 0 on a pass at which it is due; the second releases nothing on any pass, its cursor
       stays at 0 and no node sends a partial of it, since
       `affordable_rungs = rung_budget ÷ inputs_per_variant` is `0`.
-      At 2-of-3, give two armed nodes the same selected Escape over two inputs per variant, with
-      a ladder, every rung admissible and every other check passing, one node configured at
-      `per_peer_quota_per_min = 3` and the other at the default. On every pass at which the Escape
-      is due, the first releases no partial of any rung, its base included, and its cursor stays
-      at 0; the second releases rung 0 on such a pass.
+      At 2-of-3, give two armed nodes the same freshly registered selected Escape over two inputs
+      per variant, with a ladder, every rung admissible and every other check passing, one node
+      configured at `per_peer_quota_per_min = 3` and the other at the default, and run at each
+      node at least one fire pass at which the Escape is due under `SPN-38`. On every such pass
+      the first node releases no partial of any rung, its base included, and its cursor stays at
+      0; the second releases rung 0 on its first such pass.
       (`SPN-38`, `DUR-8`, `DUR-27`, `NCH-15`, `SPN-50`, `OPR-35`)
 - [ ] **CNF-38** Mempool settlement removes input-conflicting hot candidates from `/pending`
       but retains their reservations independently of candidate residency. Subsequent conflicting

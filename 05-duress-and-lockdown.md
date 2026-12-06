@@ -989,7 +989,7 @@ rung the node's own predicate refused MUST be released to nobody: a partial on a
 rung is finalizable authority in `t − 1` compromised hands. **Prefix** here is the CUMULATIVE
 release obligation across fire passes, not a retransmission of its beginning on every pass;
 `SPN-38` owns how the passes are batched and advances the cursor that makes them cumulative.
-That budget can afford no rung, and then this obligation is not met. `SPN-38` says "If
+That budget can afford no rung, and then no part of the prefix is ever released. `SPN-38` says "If
 `affordable_rungs = 0`, release nothing and advance no release bookkeeping on this pass"; the
 budget reads only this node's `per_peer_quota_per_min`, which `NCH-15` says "is per node, not
 sealed", and the candidate's inputs per variant. At `NCH-15`'s default quota of 600 that is every
@@ -1004,10 +1004,14 @@ says its screen of a Spend's input set at 598 inputs is "the most `SPN-38`'s rel
 per variant at `NCH-15`'s default quota of 600", and that "Selection uses only the bracket's checked
 chain evidence, the sealed manifest, the amount, the destination and the fee snapshot". The limit
 for a claw-back, which has no such screen, is the one `OPR-35` gives.
-`BtcPolicy.Cursor.prefix_covered` carries the cumulative prefix under
-`affordableRungs quota inputs ≠ 0`, and `BtcPolicy.Cursor.stuck_forever` proves that a pass
-that releases nothing leaves the candidate unchanged on every later pass at the same quota and
-input count.
+`BtcPolicy.Cursor.zero_rule_agrees` takes `affordableRungs quota inputs = 0` and proves the cap is
+`none` for every release floor, lowest admissible rung and last rung, so by its definition
+`BtcPolicy.Cursor.pass` releases nothing at that quota and input count whatever the latch.
+`BtcPolicy.Cursor.prefix_covered` takes `affordableRungs quota inputs ≠ 0` and a rung `r` with
+`max c.floor c.a ≤ r`, `r ≤ c.latch`, `r ≤ c.last` and
+`r < max c.floor c.a + k * affordableRungs quota inputs`, and proves `r` released within `k`
+passes from candidate `c` at a fixed latch; neither result models a pass that settles the
+candidate or raises its latch.
 Each authorized input of each rung MUST pass the identity and journal fence in `DUR-29` before
 the node queues it. The ancestry check at `DUR-21` applies to the selected rung. A resident base
 that passes fee and coverage remains in the unscheduled prefix even when the replacement's view
