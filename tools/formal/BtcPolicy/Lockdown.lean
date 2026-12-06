@@ -29,11 +29,12 @@ admission, where the request is not taken and so is not answered.
   sample read at `Kernel.ReadTime.ratchet` it is `armed ∧ max(ratchet, effective) ≥ T` (`Lockdown.drive_decides`, by
   definition). The poisoned pass is admitted and latches at every sample and emits nothing (`Lockdown.poison_entry`).
 - A latched node takes no request: an acceptance, a staged refusal or a claw-back at it leaves its world, the
-  partial inventory and the submissions as they were (`Lockdown.latched_refuses`). Nothing else reads the latch: the
-  layer's admission of every step (`Lockdown.admits_ignores_latch`) and the whole next state of every step of the run
-  that is a request at no node, each world up to its latch bit (`Lockdown.step_ignores_latch`), are what they would
-  be with any node's latch flipped. That covers the in-flight Escape: the fire and ladder passes, deliveries, the
-  package test, the kernel send, a rung's assembly and a rung's send.
+  partial inventory and the submissions as they were (`Lockdown.latched_refuses`). No step of the receipt-aware
+  lifecycle run reads the latch otherwise: the layer's admission of every step at a state, over the same history
+  (`Lockdown.admits_ignores_latch`), and the next state of every step of the run that is a request at no node, every
+  part equal and each world equal up to its latch bit (`Lockdown.step_ignores_latch`), are what they would be with
+  any node's latch flipped. That covers the in-flight Escape: the fire and ladder passes, deliveries, the package
+  test, the kernel send, a rung's assembly and a rung's send. A driver attempt reads the latch it keeps.
 - The latch never clears (`Lockdown.latch_kept`, `Lockdown.latch_stays`).
 - The armed freeze on this layer: the arm bit never clears (`Lockdown.armed_stays`), every honest node keeps
   `Kernel.Inv` (`Lockdown.armed_freezes_hot`), an armed honest node's kernel step queues no hot partial on any event
@@ -47,14 +48,16 @@ admission, where the request is not taken and so is not answered.
 
 **Premises.** `dr = .latch` is the driver rule as it stands (`Lockdown.currentDriver`); the other values of
 `Lockdown.DriverRule` are deliberately broken twins, not historical values and not current behaviour, each there so
-that a control fails when one claim is broken. The send results take `Kernel.Reauth.beforeSend`; the read form of
+that a control fails when one claim is broken. The kernel send's results take `Kernel.Reauth.beforeSend`; the rung
+send's takes `RungAssembly.sendOk`, which the layer's admission of that step requires; the read form of
 occurrence takes `Kernel.ReadTime.ratchet` for the driver's sample and `Kernel.ClampOn.priorArm`. Every other rule value is arbitrary.
 
 **Outside.** Any bound on when an attempt runs, or on how long after `T` the latch lands (`DUR-15`, `F13`); clock
 faults bear on the comparison's samples (`F3`, `F4`), which are arbitrary here. Process death, reboot and rejoining:
 this layer has no death or restart step (`Recovery.Step.die` is `Recovery`'s), and a node that takes no further step
 is indistinguishable here from one whose driver is starved. Arming across the federation, and where an arm bit comes
-from. Any SILENCE claim. The results of `ReceiptLifecycle` are not restated over this layer. -/
+from. The reply a latched node sends, which `Silence.respond` and `ClawbackIngress.register` own, and a Refresh, which
+has no kernel event. Any SILENCE claim. The results of `ReceiptLifecycle` are not restated over this layer. -/
 
 namespace BtcPolicy.Lockdown
 open BtcPolicy.Clocks BtcPolicy.Kernel BtcPolicy.Ledger
@@ -1273,49 +1276,46 @@ theorem send_hot {r : Rules} (hre : r.reauth = .beforeSend) {env : Env} {w : Wor
       simp [due, hh, hf] at hgo
   · exact absurd rfl hne
 
-/-- **What an armed honest node submits.** Every submission an armed honest node's kernel send adds to the
-submission history is of a resident candidate recorded not hot, under the send-time recheck as it stands. -/
+/-- **What an armed honest node submits.** The submissions an armed honest node's kernel send puts in front of the
+submission history, a repeat of an earlier one included, are each of a resident candidate recorded not hot, under the
+send-time recheck as it stands. -/
 @[req "DUR-11"]
 theorem no_hot_kernel_submission {cfg : Cfg} {g : Guards} {lcfg : Config} {r : Rules} {dr : DriverRule}
     {honest : List Nat} {T : Trace} {st : State} (hx : Execution cfg g lcfg r dr honest T st)
     (hdr : dr = .latch) (hre : r.reauth = .beforeSend) {i : Nat} (hi : i ∈ honest)
     (ha : (worldAt st i).node.armed = true) (env : Env) (cid : Nat) (h : Option Nat) :
-    ∀ p ∈ (apply cfg.lc.pre.sweep.keys g lcfg r dr st (.life (.base (.fed (.process i env (.send cid)))) h)).ls.subs,
-      p ∈ st.ls.subs ∨ ∃ c ∈ (worldAt st i).node.cands, c.hot = false ∧ p = (i, c.isEscape, c.tx) := by
+    ∃ L, (apply cfg.lc.pre.sweep.keys g lcfg r dr st (.life (.base (.fed (.process i env (.send cid)))) h)).ls.subs =
+        L ++ st.ls.subs ∧
+      ∀ p ∈ L, ∃ c ∈ (worldAt st i).node.cands, c.hot = false ∧ p = (i, c.isEscape, c.tx) := by
   have hinv := armed_freezes_hot hx hdr hi
+  refine ⟨Lifecycle.sentAt r st.ls.cs.sw (.fed (.process i env (.send cid))), rfl, ?_⟩
   intro p hp
-  have hsub : (apply cfg.lc.pre.sweep.keys g lcfg r dr st
-      (.life (.base (.fed (.process i env (.send cid)))) h)).ls.subs =
-      Lifecycle.sentAt r st.ls.cs.sw (.fed (.process i env (.send cid))) ++ st.ls.subs := rfl
-  rw [hsub, List.mem_append] at hp
-  rcases hp with hp | hp
-  · simp only [Lifecycle.sentAt, Recovery.sentBy, List.mem_map] at hp
-    obtain ⟨q, hq, rfl⟩ := hp
-    split at hq
-    · rename_i c x xs hc hsb
-      simp only [List.mem_singleton] at hq
-      subst hq
-      have hne : (Kernel.step r env (worldAt st i) (.send cid)).2 ≠ [] := by
-        intro h0
-        simp only [Sweep.submits] at hsb
-        have h0' : (Kernel.step r env (st.ls.cs.sw.fed.worlds i) (.send cid)).2 = [] := h0
-        rw [h0'] at hsb
-        simp at hsb
-      exact .inr ⟨c, List.mem_of_find?_eq_some hc, send_hot hre hinv ha hc hne, rfl⟩
-    · simp at hq
-  · exact .inl hp
+  simp only [Lifecycle.sentAt, Recovery.sentBy, List.mem_map] at hp
+  obtain ⟨q, hq, rfl⟩ := hp
+  split at hq
+  · rename_i c x xs hc hsb
+    simp only [List.mem_singleton] at hq
+    subst hq
+    have hne : (Kernel.step r env (worldAt st i) (.send cid)).2 ≠ [] := by
+      intro h0
+      simp only [Sweep.submits] at hsb
+      have h0' : (Kernel.step r env (st.ls.cs.sw.fed.worlds i) (.send cid)).2 = [] := h0
+      rw [h0'] at hsb
+      simp at hsb
+    exact ⟨c, List.mem_of_find?_eq_some hc, send_hot hre hinv ha hc hne, rfl⟩
+  · simp at hq
 
-/-- Every submission an armed honest node's rung send adds is of a rung of a resident candidate recorded not hot. The
+/-- The submission an armed honest node's rung send puts in front of the submission history is of a rung of a resident
+candidate recorded not hot. The
 rung send's re-authorization, `RungAssembly.sendOk`, is part of what the layer's admission requires of that step. -/
 @[req "DUR-11"]
 theorem no_hot_rung_submission {cfg : Cfg} {g : Guards} {lcfg : Config} {r : Rules} {dr : DriverRule}
     {honest : List Nat} {T : Trace} {st : State} (hx : Execution cfg g lcfg r dr honest T st)
     (hdr : dr = .latch) {i : Nat} (hi : i ∈ honest) (ha : (worldAt st i).node.armed = true)
     (env : Env) (cid m : Nat) (h : Option Nat) (hok : RungAssembly.sendOk r env st.ls.cs i cid m = true) :
-    ∀ p ∈ (apply cfg.lc.pre.sweep.keys g lcfg r dr st (.life (.send i env cid m) h)).ls.subs,
-      p ∈ st.ls.subs ∨ ∃ c ∈ (worldAt st i).node.cands, c.hot = false ∧ p.1 = i ∧ p.2.2 ∈ c.ladder.map (·.tx) := by
+    ∃ L, (apply cfg.lc.pre.sweep.keys g lcfg r dr st (.life (.send i env cid m) h)).ls.subs = L ++ st.ls.subs ∧
+      ∀ p ∈ L, ∃ c ∈ (worldAt st i).node.cands, c.hot = false ∧ p.1 = i ∧ p.2.2 ∈ c.ladder.map (·.tx) := by
   have hinv := armed_freezes_hot hx hdr hi
-  intro p hp
   obtain ⟨c, gr, hc, hg, -, hdue, -⟩ := RungAssembly.sendOk_iff.1 hok
   have hmem := (RungAssembly.escapeAt_some hc).1
   have hhot : c.hot = false := by
@@ -1330,10 +1330,11 @@ theorem no_hot_rung_submission {cfg : Cfg} {g : Guards} {lcfg : Config} {r : Rul
       (i, true, gr.tx) :: st.ls.subs := by
     show Lifecycle.subsAfter r st.ls (.send i env cid m) = _
     simp only [Lifecycle.subsAfter, hr]
-  rw [hsub] at hp
-  rcases List.mem_cons.1 hp with rfl | hp
-  · exact .inr ⟨c, hmem, hhot, rfl, List.mem_map.2 ⟨gr, List.mem_iff_getElem?.2 ⟨m, hg⟩, rfl⟩⟩
-  · exact .inl hp
+  refine ⟨[(i, true, gr.tx)], hsub, ?_⟩
+  intro p hp
+  rw [List.mem_singleton] at hp
+  subst hp
+  exact ⟨c, hmem, hhot, rfl, List.mem_map.2 ⟨gr, List.mem_iff_getElem?.2 ⟨m, hg⟩, rfl⟩⟩
 
 /-! ## Occurrence, under named premises -/
 

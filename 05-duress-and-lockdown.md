@@ -209,16 +209,22 @@ premise. Its candidate-list conjunct equates the whole resulting list, including
 does not mark released. That is `DUR-7`'s "MUST NOT block the in-flight Escape combine" as carried
 by these projections. `BtcPolicy.Progress.step_latW_other` carries it through one `BtcPolicy.Kernel.step` of every
 event but an acceptance, a staged refusal and a claw-back. On the expiry-aware lifecycle run with the deadline driver
-as a step of each node, `BtcPolicy.Lockdown.admits_ignores_latch` and `BtcPolicy.Lockdown.step_ignores_latch` carry it
-through the admission and the whole next state of every step that is none of those three at any node, each node's
-world up to its latch bit, and `BtcPolicy.Lockdown.latched_refuses` and `BtcPolicy.Lockdown.latch_origin` state the
-refusal of new signing and the entry into Lockdown there, with their premises in section 35 of
-`docs/research/proof-boundaries.md`;
+as a step of each node (`BtcPolicy.Lockdown.Execution`), at every state: `BtcPolicy.Lockdown.admits_ignores_latch`
+carries it through the admission of every step, over the same history, and `BtcPolicy.Lockdown.step_ignores_latch`
+through the next state of every step of the lifecycle run that is none of those three at any node, every part of it
+equal and each node's world equal up to its latch bit; a driver attempt reads the latch it keeps. On that run
+`BtcPolicy.Lockdown.latched_refuses` has an acceptance, a staged refusal or a claw-back at a latched node leave that
+node's world, the partial inventory and the submissions as they were; the reply's bytes and a Refresh, which has no
+kernel event, are outside. `BtcPolicy.Lockdown.latch_origin` has an honest node's latch, on a run from
+`BtcPolicy.Lockdown.Fresh` under the driver rule as it stands (`BtcPolicy.Lockdown.currentDriver`), entered only by
+that node's attempt with the comparison true or by its fire or ladder pass under `DUR-9`'s poison rule; that it is
+entered is `BtcPolicy.Lockdown.latch_of_service`, given an attempt in the history and the comparison true at it, both
+premises and neither claimed;
 `BtcPolicy.Exhibits.ReleaseKernel.armed_escape_can_broadcast` shows the path is nonempty under
 `BtcPolicy.Kernel.current`, from `BtcPolicy.Exhibits.ReleaseKernel.w0` on
 `BtcPolicy.Exhibits.ReleaseKernel.armedEscapePrefix`, followed by its send at
 `BtcPolicy.Exhibits.ReleaseKernel.envFire`; this kernel exhibit has no ledger configuration or
-enrolment table. The theorem proves neither the
+enrolment table. `BtcPolicy.Kernel.lockdown_preserves_in_flight` proves neither the
 refusal of new signing nor entry into Lockdown at `T`, and it leaves `DUR-9`'s "a poisoned node MUST
 release nothing" in force. It is not runtime conformance or a guarantee that a sweep succeeds or
 confirms (`ADR-0023`).
