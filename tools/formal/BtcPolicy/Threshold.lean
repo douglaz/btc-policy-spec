@@ -229,7 +229,7 @@ theorem due_unfrozen {r : Rules} {env : Env} {n : Node} {c : Cand} (h : due r en
 
 /-! ## The binding, the unclassed target and the signature count, over a checked federation execution -/
 
-/-- **A1, the binding.** `Federation.HotBinding` for the input-0 message of a well-formed member in scope, over a
+/-- **The binding.** `Federation.HotBinding` for the input-0 message of a well-formed member in scope, over a
 federation execution checked by `RungIngress.check`, with a collision-free transaction identity: no partial of a signer
 outside the extracted set, queued under a non-hot candidate, carries that message. A row on a candidate's base is a
 classed resident's, whose class is the target's (`Threshold.class_eq`), so escape-class only if the target is; a row
@@ -262,7 +262,7 @@ theorem binding {r : Rules} {honest : List Nat} {t : Federation.Trace} {f : Fed}
   · obtain ⟨m', hw', htx, hcl'⟩ := hrc g' hg'
     exact (notEscape ((same m' hw' (by rw [← htx]; exact hgmsg)).trans hcl')).elim
 
-/-- **A2, an unclassed target is never opened.** Over a checked federation execution with a collision-free transaction
+/-- **An unclassed target is never opened.** Over a checked federation execution with a collision-free transaction
 identity, no honest node's history holds a normal opening of an unclassed member's input-0 message: an opening reads a
 resident with that message, every honest resident at every state is classed (`RungIngress.resident_classed`), and one
 identity is one class. -/
@@ -282,7 +282,7 @@ theorem unclassed_unopened {r : Rules} {honest : List Nat} {t : Federation.Trace
   rw [hn, hcl] at this
   cases this
 
-/-- **A3, the signature-count half.** Over a checked federation execution, for a target in scope, with a
+/-- **The signature-count half.** Over a checked federation execution, for a target in scope, with a
 collision-free transaction identity, fewer than `n.t` distinct extracted keys and no honest node's normal opening of
 the target's message: no list of signatures drawn from the partial inventory (the partials honest nodes queued for
 transport and those made under extracted keys) has `n.t` distinct signers among any keys on every input of the
@@ -347,7 +347,7 @@ theorem opened_of_due {cfg : RungAssembly.Cfg} {r : Rules} (hr : r.refusedOpenin
   rw [Federation.node_id hfx hi, htx] at hp
   exact ⟨hclass, c.id, hp⟩
 
-/-- **B, the submission half.** On every run of the lifecycle layer whose federation steps are checked by
+/-- **The submission half.** On every run of the lifecycle layer whose federation steps are checked by
 `RungIngress.check`, with a collision-free transaction identity, every submission of a well-formed member's
 transaction in scope, by either path, is an honest node's, the member is hot-class, and that node's projected history
 holds a normal opening of the transaction's input-0 message, under some commitment. A kernel send is of a resident
@@ -397,12 +397,13 @@ theorem submitted_opened {cfg : RungAssembly.Cfg} {r : Rules} (hr : r.refusedOpe
       rw [hcl'] at this
       rcases hs with h | h <;> rw [h] at this <;> cases this
 
-/-- **C, the law.** On every run of the lifecycle layer whose federation steps are checked by `RungIngress.check`, under
+/-- **The law.** On every run of the lifecycle layer whose federation steps are checked by `RungIngress.check`, under
 the accepted-only opening rule and the send-time re-authorization, with a collision-free transaction identity, for a
 well-formed member whose transaction has a destination output outside the vault and escape descriptors (hot-class or
 unclassed), with fewer than `n.t` distinct extracted keys at the end of the run and, for a hot member, no honest node's
 normal opening of its message: no list of signatures drawn from the partial inventory has `n.t` distinct signers among
-any keys on every input of its transaction, and no node submits it. For an unclassed member the opening premise is
+any keys on every input of its transaction, and no honest node submits it (the run's submission history records the
+honest nodes' submissions; no other node's is modelled). For an unclassed member the opening premise is
 derived (`Threshold.unclassed_unopened`). -/
 @[req "DUR-8"]
 theorem law {cfg : RungAssembly.Cfg} {r : Rules} (hr : r.refusedOpening = .acceptedOnly)

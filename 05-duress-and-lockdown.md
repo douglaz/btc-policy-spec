@@ -278,7 +278,7 @@ checked by `BtcPolicy.RungIngress.CheckedTrace` with one check context, under `r
 transaction of a well-formed member with a destination output outside the vault and escape descriptors (hot-class or
 unclassed), given fewer than `t` distinct extracted keys and, for a hot member, no honest node's normal-PIN opening of
 its message under any commitment: no `t` distinct signers on every input among the partials honest nodes queued for
-transport and those made under extracted keys, and no submission by any node. There the message binding is derived,
+transport and those made under extracted keys, and no honest node submits it. There the message binding is derived,
 under the checked ingress and the collision-free identity (`BtcPolicy.Threshold.binding`), and an unclassed member is
 never opened (`BtcPolicy.Threshold.unclassed_unopened`); `BtcPolicy.Threshold.submitted_opened` has every submission
 of such a transaction made by an honest node with a normal opening of its message in that node's history. Possession
