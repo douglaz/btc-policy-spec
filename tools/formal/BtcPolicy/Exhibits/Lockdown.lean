@@ -1,12 +1,13 @@
 import BtcPolicy.Exhibits.Fixtures
 import BtcPolicy.Lockdown
-/-! The Lockdown layer's exhibits (`BtcPolicy.Lockdown`), over `Lockdown.currentDriver`. Node 1, 2-of-3, armed with
+/-! The Lockdown layer's exhibits (`BtcPolicy.Lockdown`), over `Lockdown.currentDriver` and
+`Lockdown.currentPoisonAdmission`. Node 1, 2-of-3, armed with
 `T = 1000` and nothing resident unless an exhibit says otherwise, in a hand-built state of the layer; each step is
 `Lockdown.apply`. The samples sit on both sides of `T` under either driver sample, the acceptance is not hot, so no
 budget check runs, and the release authorization holds whatever entry target, so no other guard value as it stands
 changes a verdict. The CI controls flip `Lockdown.currentDriver` to each deliberately broken twin of
-`Lockdown.DriverRule` and require exactly the exhibits named in `tools/check_retained_controls.py` to be decided
-false. That a node arms on a run of the layer is `Lockdown.lift` with the receipt-aware lifecycle run's own exhibits. -/
+`Lockdown.DriverRule`, and `Lockdown.currentPoisonAdmission` to its twin `ordinary`, and require exactly the exhibits
+named in `tools/check_retained_controls.py` to be decided false. That a node arms on a run of the layer is `Lockdown.lift` with the receipt-aware lifecycle run's own exhibits. -/
 
 namespace BtcPolicy.Exhibits.Lockdown
 open BtcPolicy.Clocks BtcPolicy.Kernel BtcPolicy.Lockdown
