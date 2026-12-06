@@ -30,6 +30,15 @@ another exhibit module uses lives in `Fixtures.lean`, unless a control's plant m
 failed module stops every module that imports it from being checked, so such a declaration stays in
 the module of the exhibits that use it. Never put a `CNF` identifier in `tools/formal/`.
 
+A change that adds or changes a theorem names, in its entry in the proof record
+(`docs/research/proof-boundaries.md`), which law of that record's *The system laws* its top theorem feeds
+and over which composed run, or says that it feeds none and why it is needed, and updates that law's
+status row in the same change. A theorem whose proof only unfolds a definition is marked "by
+definition" wherever a document cites it as carrying a claim; `ADR-0025` already says a model "pays
+nothing where the model only restates a definition". A new model layer either carries the law-level
+theorem onto itself or records that it does not. The premises beside each claim follow *Name the
+premises* below.
+
 Green is evidence only because the workflow breaks a document on every run and asserts the gates
 reject it — one negative-control step per gate that has one, and `.github/workflows/gates.yml`
 holds the list rather than this sentence. The reference implementation's launch gate once ran red
