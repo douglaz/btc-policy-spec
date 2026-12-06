@@ -280,8 +280,11 @@ unclassed), given fewer than `t` distinct extracted keys and, for a hot member, 
 its message under any commitment: no `t` distinct signers on every input among the partials honest nodes queued for
 transport and those made under extracted keys, and no honest node submits it. There the message binding is derived,
 under the checked ingress and the collision-free identity (`BtcPolicy.Threshold.binding`), and an unclassed member is
-never opened (`BtcPolicy.Threshold.unclassed_unopened`); `BtcPolicy.Threshold.submitted_opened` has every submission
-of such a transaction made by an honest node with a normal opening of its message in that node's history. Possession
+never opened (`BtcPolicy.Threshold.unclassed_unopened`). Without the bound on the extracted keys and without the
+opening premise, on the same runs under the same two rule values, checked ingress, identity and scope,
+`BtcPolicy.Threshold.submitted_opened` has every submission of such a transaction made by an honest node with a normal
+opening of its message in that node's history; the record named below gives each of these theorems its own premises.
+Possession
 at one node, signatures that never left a node, refresh ingress and the expiry-aware run off its quiet subdomain are
 outside; section 36 of the [proof-boundaries record](docs/research/proof-boundaries.md) lists what is not carried.
 
