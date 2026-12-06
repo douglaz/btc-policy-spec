@@ -185,7 +185,9 @@ row shares:
 - **Parameters.** `cfg : RungAssembly.Cfg` holds the ladder's `Ladder.Cfg` (its quota, cursor anchor, pre-release
   floor, and the sweep's threshold keys, book and coverage choices), the class check's witness weights and the
   backend's package verdict. `r : Rules` holds the guard values; no theorem outside `Exhibits` fixes them, and the
-  exhibits take `Kernel.current`. `honest`, the honest nodes, is fixed for the run.
+  exhibits take `Kernel.current`, except section 36's, which take the same values written out
+  (`Exhibits.Threshold.rT`) so that no flip of `Kernel.current` reaches them. `honest`, the honest nodes, is fixed for
+  the run.
 - **Environment.** The chain truth and its moves, each node's observations, the median feerates and the backend's
   verdict are inputs (`Sweep.Backend`). No theorem concludes that anything is included or confirmed, and nothing
   schedules a pass or a delivery.
@@ -223,6 +225,7 @@ row shares:
 | Every row of the partial inventory names an extracted signer, or an honest one that emitted it at a fire pass on the base or at a ladder pass for a listed rung, the base included (`DUR-21`, `DUR-27`) | Direct | None | Any `r` | None | `Retained.inventory_provenance` | `Exhibits.Lifecycle.lifecycle_run`: node 2's rung 1 partial from its ladder pass | `Exhibits.EarlierRelease.exposure_without_possession`: an exposed partial is not possession |
 | Exposure and submissions stay through chain moves, prunings and removals (`POL-18`, `SEC-54`) | Direct | None | Any `r` | None | `Lifecycle.history_kept` | `Exhibits.Lifecycle.resend_after_eviction`, `Exhibits.Lifecycle.prune_keeps_history` | `Exhibits.Lifecycle.lifecycle_run`: `t1`, submitted, is neither resident nor confirmed at the final truth |
 | An honest node's Lockdown latch is entered only by its own driver attempt with `DUR-7`'s comparison true or by its poisoned fire or ladder pass, never clears, and leaves an acceptance, staged refusal or claw-back at the node without effect on its world, the partial inventory or the submissions; with the latch flipped, the admission of every step at a state, over the same history, is the same, and so is the next state of every step of section 30's run that is none of those three at any node, each world up to its latch bit (a driver attempt reads the latch it keeps); an armed honest node queues, publishes and submits nothing hot; occurrence only under service and enabling (`DUR-7`, `DUR-8`, `DUR-9`, `DUR-11`, `DUR-15`) | Not this run: `Lockdown.Execution`, section 30's steps, each node's driver attempt and a poisoned pass admitted beside section 30's admission (section 35); every section 30 run starting unlatched is one (`Lockdown.lift`) | None | Any `r`; the driver rule as it stands; the kernel send's result takes `Kernel.Reauth.beforeSend`, the rung send's takes the rung send's re-authorization `RungAssembly.sendOk`; the read form of occurrence takes `Kernel.ReadTime.ratchet` and `Kernel.ClampOn.priorArm` | Runs from `Lockdown.Fresh`, honest nodes starting unlatched; service and enabling for occurrence; no death or restart step | `Lockdown.latch_origin`, `Lockdown.latch_stays`, `Lockdown.latched_refuses`, `Lockdown.admits_ignores_latch`, `Lockdown.step_ignores_latch`, `Lockdown.armed_freezes_hot`, `Lockdown.no_hot_release_layer`, `Lockdown.no_hot_kernel_submission`, `Lockdown.no_hot_rung_submission`, `Lockdown.latch_of_service` | `Exhibits.Lockdown.latched_refuses_spend`, `Exhibits.Lockdown.in_flight_after_latch` | `Exhibits.Lockdown.driver_waits`; on the one-node run, `Progress.f13_starved`: a stream of refused requests that never grants the driver keeps a node that starts armed and unlatched unlatched at every slot |
+| For a transaction with a destination output outside the vault and escape descriptors: no `t` distinct signers on every input among the partial inventory, and no submission, unless an honest node opened it normally; every submission of such a transaction is an honest node's, with that node's normal opening of its message in its history (`DUR-8`, `SPN-37`, `SPN-39`, `DUR-11`) | Direct; the binding, the unclassed result and the count over `Federation.Execution` through `Threshold.fed_exec` | `RungIngress.CheckedTrace` of the run's federation trace, one context | `Kernel.RefusedOpening.acceptedOnly`; `Kernel.Reauth.beforeSend` for the submission half and the law | An injective `ctx.txId`; the target `Ingress.tx ctx m`, `m.frame.WF`, hot-class or unclassed; `n.t` the vault's threshold and fewer than `n.t` distinct extracted keys; for a hot target, no honest node's normal opening (section 36) | `Threshold.law`, `Threshold.submitted_opened`, `Threshold.no_quorum`, `Threshold.binding`, `Threshold.unclassed_unopened` | `Exhibits.Threshold.law_on_run`, `Exhibits.Threshold.submission_opened_on_run`, `Exhibits.Threshold.unclassed_on_run` | `Exhibits.Threshold.exception_real`, `Exhibits.Threshold.bound_dropped`, `Exhibits.Threshold.escape_outside_scope`, `Exhibits.Threshold.unchecked_clawback`; `Exhibits.Threshold.copied_short_of_quorum`: a quorum in one node's possession is not one among the parts |
 | A settlement a node acts on was shown by its own observation; the history's reading at the truth is `Recovery.awaiting`'s (`SPN-33`, `SPN-39`) | `Settlement.Execution` through `Lifecycle.to_settlement`; the tie is a lemma about a supplied `Recovery.St`, not a projection | None | Any `r` | For the tie: a `Recovery.St` with no Recovery spend published whose sent list is the history's transactions; no projection supplies it | `Settlement.settlement_shown`, `Lifecycle.awaiting_tie` | `Exhibits.Lifecycle.lifecycle_settled` | `Exhibits.Lifecycle.reorg_resend`: a confirmation read and settled is undone by a reorganization, and the rung is sent again |
 
 Results stated over `Federation.Execution`, such as those of sections 1 and 2, apply here through
@@ -474,8 +477,8 @@ message (`ADR-0023` decision 12).
 | Premise | Class | Status |
 | --- | --- | --- |
 | `honestExposure`, for honest rows | Protocol | Derived over a composed execution by `Federation.honest_exposure_provenance`, with each signer's projection as its history and the extracted set as the compromised list; given otherwise |
-| `honestExposure`, no honest non-hot row shares the message | Bridge | A premise of the derivation too, as `Federation.HotBinding`. For the input-0 message of an admissible hot-class member, over `Ingress.CheckedTrace`, it is `Ingress.hot_binding`, which takes a collision-free transaction identity (Outside); `Ingress.no_exposed_quorum` takes those two premises in its place for a checked spend. Over `RungIngress.CheckedTrace`, whose checked ingress registers the Escape's rungs, it is `RungIngress.hot_binding`, rung rows included, with `RungIngress.no_exposed_quorum`; given otherwise |
-| `noNormal`, no honest normal decision ever on this message | Environment | Given; for one target, `Federation.cohort_no_exposed_quorum` replaces it, and `bound`, with a Hold-protected cohort of honest signers whose keys are not extracted |
+| `honestExposure`, no honest non-hot row shares the message | Bridge | A premise of the derivation too, as `Federation.HotBinding`. For the input-0 message of an admissible hot-class member, over `Ingress.CheckedTrace`, it is `Ingress.hot_binding`, which takes a collision-free transaction identity (Outside); `Ingress.no_exposed_quorum` takes those two premises in its place for a checked spend. Over `RungIngress.CheckedTrace`, whose checked ingress registers the Escape's rungs, it is `RungIngress.hot_binding`, rung rows included, with `RungIngress.no_exposed_quorum`; for a target with a destination output outside the vault and escape descriptors, hot-class or unclassed, it is `Threshold.binding` (section 36); given otherwise |
+| `noNormal`, no honest normal decision ever on this message | Environment | Given; for one target, `Federation.cohort_no_exposed_quorum` replaces it, and `bound`, with a Hold-protected cohort of honest signers whose keys are not extracted. Section 36 takes it at the honest nodes alone (`Threshold.NoOpen`) and derives it for every signer outside the extracted set (`Threshold.noNormal_of_noOpen`); for an unclassed target it is derived (`Threshold.unclassed_unopened`), for a hot one it stays given, the law's exception |
 | `bound`, fewer than `t` distinct compromised signers | Outside | Retained; `Federation.no_exposed_quorum` states it over the cumulative extracted-key set |
 | `w` as the exposure inventory of one federation | Bridge | The partial inventory, forged rows included, holds every honest node's rows (`Federation.node_matched`); `Exhibits.EarlierRelease.linked_preserves_prior_quorum` |
 
@@ -4248,6 +4251,106 @@ value as a premise, so a flip reaches the exhibits alone.
   layer.
 - `Recovery`'s side latch is unchanged; its run does not read this layer's.
 
+## 36. Threshold safety on the lifecycle run
+
+Base `e8122b2`. The second formal work measured against a written system law. The law, in the wording accepted under
+the panel rule (three of three; its first proof target accepted under the panel rule, two of three):
+
+> While fewer than `t` nodes have ever had their key copied or been compromised, no transaction with a destination
+> output outside the vault and escape descriptors has valid signatures from `t` distinct nodes on every input among the
+> partials honest nodes have let leave them and those made with copied keys, and no honest node submits it, unless
+> some honest node opened that transaction, under some commitment, by a normal-PIN holder decision on a request it
+> accepted or replayed as accepted.
+
+It rests on `OVR-1`, `SEC-2` row A5, `DUR-8`, `SEC-9`, `SPN-32`, `SPN-37`, `SPN-38`, `SPN-39`, `DUR-5`, `DUR-9` and
+`DUR-11`, with `SEC-2` row A6 (`t` node keys with the user key are theft by construction) and the earlier honest
+releases of `DUR-8` and `DUR-29` as its stated limits.
+
+**What there was.** The quorum half held over a composed federation execution with the message binding, the absence of
+honest normal decisions and the bound on the extracted set all supplied (`Federation.no_exposed_quorum`,
+`Federation.no_exposed_authorization`, section 2). Over checked ingress the binding was derived for a hot-class target
+only (`RungIngress.hot_binding`). On the lifecycle run every submission's origin was stated (`Lifecycle.submitted_origin`,
+`Lifecycle.base_origin`), and no theorem tied a submission to a normal opening.
+
+**The theorems.** `BtcPolicy.Threshold`, new declarations beside the existing ones; no definition or theorem statement
+changes. The target is `Ingress.tx ctx m`, the transaction of a member `m` whose frame is well formed, and its input-0
+message. The law's scope, a destination output outside the vault and escape descriptors, is `Threshold.InScope`:
+hot-class or unclassed. That correspondence is `Classification.classify`'s definition (refresh-class is vault change
+alone, escape-class is escape outputs alone), and no theorem restates it. The run is `Lifecycle.Execution` (section 23's
+layer) and the federation execution it derives (`Threshold.fed_exec`); the partials the law counts are its partial
+inventory `Fed.parts`: every partial an honest node queued for transport and every one made under an extracted key
+(`Federation.part_origin`).
+
+| Part of the law | Theorem | Run | Premises | Exhibit | Control |
+| --- | --- | --- | --- | --- | --- |
+| The message binding for a target in scope, widened from the hot class to the unclassed one | `Threshold.binding` | Every `Federation.Execution` checked by `RungIngress.CheckedTrace`, the lifecycle run's included | Supplied: checked ingress with one context, an injective `ctx.txId`, the frame's well-formedness, the scope | `Exhibits.Threshold.law_on_run`, through the law; `Exhibits.Ingress.checked_binding` | `Exhibits.Ingress.collision_breaks_binding` (the identity, on a federation run); `Exhibits.Threshold.unchecked_clawback` with `Exhibits.Threshold.clawback_not_checked` (checked ingress) |
+| An unclassed target is never opened, so its exception premise is derived | `Threshold.unclassed_unopened` | The same | The same, the class none | `Exhibits.Threshold.unclassed_on_run` | `Exhibits.Threshold.exception_real`: a classed target opened on the same run |
+| The signature-count half: no `t` distinct signers on every input among the partials that left honest nodes and those made with copied keys | `Threshold.no_quorum`; `Threshold.law`, first conjunct; `Threshold.counted_no_quorum` | The same; the count over any list drawn from `Fed.parts`, at any key list | Supplied: `Kernel.RefusedOpening.acceptedOnly`; the binding's premises; a node `n` whose `n.t` is the vault's threshold, and fewer than `n.t` distinct extracted keys; for a hot target, no honest node's normal opening of its message under any commitment (`Threshold.NoOpen`, the law's exception). Derived: the binding; `Kernel.NoHonestNormalDecision` for every signer outside the extracted set (`Threshold.noNormal_of_noOpen`); for an unclassed target, `Threshold.NoOpen` | `Exhibits.Threshold.premises_hold`, `Exhibits.Threshold.law_on_run`, `Exhibits.Threshold.copied_short_of_quorum` | `threshold-counted` (twin `possession`); `Exhibits.Threshold.bound_dropped`; `Exhibits.Threshold.exception_real`; `Exhibits.Threshold.escape_outside_scope` (`threshold-scope`, twin `withEscape`) |
+| The submission half: every submission of a target in scope, by either path, is an honest node's, the target hot-class, with a normal opening of its message, under some commitment, in that node's projected history | `Threshold.submitted_opened` | Every `Lifecycle.Execution` whose federation trace is checked | Supplied: `Kernel.RefusedOpening.acceptedOnly`, `Kernel.Reauth.beforeSend`, the binding's premises. Derived: the sender honest, the class, the opening | `Exhibits.Threshold.submission_opened_on_run`: node 1's submission on run E | `Exhibits.Threshold.exception_real` |
+| The law: both halves, for a target in scope, the opening premise taken for a hot target only | `Threshold.law` | The same | All of the above | `Exhibits.Threshold.law_on_run`, `Exhibits.Threshold.unclassed_on_run` | The controls above |
+
+How the submission half is proved, since it is new: a kernel send is of a resident due at the send
+(`Lifecycle.base_origin`), and a rung send of rung `k` of an Escape-role resident due at the send
+(`Lifecycle.submitted_origin`); a rung above the base is escape-class (`RungIngress.resident_classed`), outside the
+scope; rung 0 is the resident's own transaction. A due resident in scope is classed hot (`Threshold.class_eq`: one
+identity is one class), so not frozen (`Kernel.due`), so its node is unarmed (`Kernel.Inv`), and its normal opening is in
+the node's history (`Kernel.openProvenance_execution`). A hot resident may be Escape-role under
+`Kernel.Registration.rebirth`, so the theorem does not exclude a rung send.
+
+**Exhibits and controls.** `BtcPolicy.Exhibits.Threshold`, on lifecycle runs from `Lifecycle.Fresh` with honest nodes 1,
+2 and 3 at threshold 2 and the checked request `Exhibits.Ingress.req0`. Run P (`Exhibits.Threshold.premises_hold`):
+nodes 1 and 2 take the spend under the duress PIN and arm; signer 3's key is copied and its partial on the spend
+reaches node 1; every premise holds, decided, and `Exhibits.Threshold.law_on_run` applies the law. There node 1 holds
+two signatures on the spend, its own and the copied key's, with no opening (`Exhibits.Threshold.copied_short_of_quorum`):
+possession is not what the law counts. Run E (`Exhibits.Threshold.exception_real`): under the normal PIN nodes 1 and 2
+open the spend, release it, and node 1 submits it, with a quorum among the parts: the exception is real; the submission
+half applies there (`Exhibits.Threshold.submission_opened_on_run`), and on the same run an unclassed member is never
+opened, reaches no quorum among the parts and is not submitted (`Exhibits.Threshold.unclassed_on_run`). Runs P2, S and K each drop one premise
+and reach a quorum among the parts with no opening: a second copied key (`Exhibits.Threshold.bound_dropped`), the
+Escape, escape-class (`Exhibits.Threshold.escape_outside_scope`), and an unchecked claw-back over the spend's
+transaction, born open, which also breaks the binding (`Exhibits.Threshold.unchecked_clawback`,
+`Exhibits.Threshold.clawback_not_checked`).
+
+The controls `threshold-counted` and `threshold-scope` are `tools/check_retained_controls.py`'s, run after its Lockdown
+entries: each flips `Threshold.currentCounted` or `Threshold.currentScope` to its one deliberately broken twin, which is
+not a historical value and not current behaviour, and requires exactly `Exhibits.Threshold.copied_short_of_quorum` or
+`Exhibits.Threshold.escape_outside_scope` to be decided false. The general theorems read neither parameter. The two
+rule values the theorems take keep the controls of the layers that own them, which fail under the workflow's flips of
+`Kernel.current`: `Exhibits.Refusal.refused_decision_opens_nothing` and `Exhibits.Ingress.staged_duress_opens_nothing`
+for the accepted-only opening rule, `Exhibits.ReleaseKernel.no_hot_broadcast_while_armed_with_current` and
+`Exhibits.ReleaseKernel.race_refused_with_current` for the send-time re-authorization. No counterexample without the
+send-time re-authorization is stated: a kernel send under `Kernel.Reauth.beforeAssembly` stands on a package test that
+`Kernel.packageAccepted` set while the candidate was due, and no theorem here states what follows from that.
+
+**The exhibits' rule values.** The runs take `Exhibits.Threshold.rT`, the kernel's rule values as they stand written
+out, and a configuration whose coverage, ancestry and cursor choices are written out, not read from `Kernel.current`
+or the other `current` values. The workflow's controls flip those values and each requires an exact list of failures;
+an exhibit here that a flip reached would change that list. So a flip of `Kernel.current` does not reach these exhibits,
+and a later change to `Kernel.current` does not change their rule value. The configuration reads `Classification.current`
+only through `RungIngress.CheckedTrace`'s claw-back side, which is the empty list on the checked runs here.
+
+**Not carried.**
+- The receipt-time expiry layer off its quiet subdomain: `ReceiptLifecycle.to_lifecycle` gives a `Lifecycle.Execution`
+  on `ReceiptLifecycle.Quiet`, and the expiry-aware run outside that domain (an evicting delivery, a birth under a
+  resident id) is not covered.
+- Refresh ingress, which is not modelled: refresh-class transactions are outside the law's scope, and a run with refresh
+  ingress is not this run.
+- What is supplied and not derived: checked ingress with one context, the collision-free transaction identity, `n.t` as
+  the vault's threshold (each honest node assembles at its own), the frame's well-formedness. "Compromised" is modelled
+  as a copied key (`Federation.Step.extract`). The law is carried for `Ingress.tx ctx m` alone. Signatures are records
+  and the message is `(tx.id, k)` (`Kernel.sighash`); the binding of signature bytes and of the BIP143 message stays a
+  named assumption (`ADR-0025` point 3).
+- `Kernel.NormalOpening` also needs an unarmed node and a clear pair duress bit, so `Threshold.NoOpen` is weaker than
+  "no honest node took any normal-PIN decision on it", and it is not derived from the absence of a non-duress accepted
+  Carrier.
+- Signatures that never left an honest node are not counted, by the law's wording; run P shows such a quorum in one
+  node's possession.
+- An opening is tied to a resident by commitment id (`Kernel.NormalOpening`); without `Kernel.Registration.preserve` or a
+  collision-free commitment id, the opening `Threshold.submitted_opened` exhibits may come from a decision on a different
+  request that shares the id.
+- The corollary that every hot submission is a kernel send under `Kernel.Registration.preserve` is not stated.
+- The exhibits' rule value is written out, not `Kernel.current`; nothing checks that the two stay equal.
+
 ## Counterexamples that must stay counterexamples
 
 Later work adds beside these and changes no definition that would make one stop proving. A composed
@@ -4307,6 +4410,9 @@ model that cannot reproduce one records the obstruction beside it.
 | `Exhibits.ReleaseQuota.shared_peer` | That an account kept per candidate bounds the rows one pass sends to the same peers, `NCH-15`'s shared rate |
 | `Exhibits.ReceiptLifecycle.eviction_refuses_send` | That the lifecycle run, whose delivery never evicts, refuses a send on a permit from before an eviction, or stops counting the evicted candidate's partials toward its quorum: on the same steps it admits the send and counts the partial, where the layer with the expiry-aware receipt refuses the send and keeps no record at the node (section 30) |
 | `Exhibits.ReceiptPossession.layer_starved`, `Exhibits.ReceiptPossession.layer_expired_first`, `Exhibits.ReceiptPossession.layer_evicted_after`, `Exhibits.ReceiptPossession.layer_pruned_after`, `Exhibits.ReceiptPossession.layer_label_mismatch` | That on the expiry-aware layer a release reaches a receiver's possession without its delivery being served, after the candidate's expiry, or under another variant's label, or that possession outlives an eviction or a prune of the receiver's candidate; exposure is not possession (section 33) |
+| `Exhibits.Threshold.exception_real` | That the threshold-safety law holds without its exception: after an honest node's normal opening the target reaches a quorum among the parts and is submitted (section 36) |
+| `Exhibits.Threshold.bound_dropped`, `Exhibits.Threshold.escape_outside_scope`, `Exhibits.Threshold.unchecked_clawback` | That the law's count holds with `t` copied keys, for an escape-class transaction, or without checked ingress (section 36) |
+| `Exhibits.Threshold.copied_short_of_quorum` | That a quorum held in one honest node's possession, its own signature included, is a quorum among the partials that left nodes (section 36) |
 
 ## Proposed proofs and their non-vacuity examples
 

@@ -160,9 +160,17 @@ CONTROLS = {
     "lockdown-poison": (
         "Lockdown", "currentPoisonAdmission", "PoisonAdmission", "bypass", "ordinary", ("poisoned_pass_admitted",),
     ),
+    # The threshold-safety law's counted set and scope, each with one deliberately broken twin.
+    "threshold-counted": (
+        "Threshold", "currentCounted", "Counted", "released", "possession", ("copied_short_of_quorum",),
+    ),
+    "threshold-scope": (
+        "Threshold", "currentScope", "Scope", "outsideDescriptors", "withEscape", ("escape_outside_scope",),
+    ),
 }
 LOCKDOWN = ("lockdown-omitted", "lockdown-always", "lockdown-chain", "lockdown-sweep", "lockdown-mirror",
             "lockdown-thaw", "lockdown-halt", "lockdown-poison")
+THRESHOLD = ("threshold-counted", "threshold-scope")
 EXHIBIT = "BtcPolicy/Exhibits/EscapeAccounting.lean"
 DECLARATION = re.compile(
     r"^(?:(?:private|protected|noncomputable|unsafe|partial) )*"
@@ -202,6 +210,7 @@ def run_control(root, control):
         "Coinbase": "BtcPolicy/Exhibits/Ladder.lean",
         "Feasibility": "BtcPolicy/Exhibits/Feasibility.lean",
         "Lockdown": "BtcPolicy/Exhibits/Lockdown.lean",
+        "Threshold": "BtcPolicy/Exhibits/Threshold.lean",
     }.get(module, EXHIBIT)
     source = root / "BtcPolicy" / f"{module}.lean"
     original = source.read_bytes()
@@ -246,6 +255,8 @@ def main():
     if control == "frozen-prune":
         for lockdown in LOCKDOWN:
             run_control(root, lockdown)
+        for threshold in THRESHOLD:
+            run_control(root, threshold)
     if control == "composer-view":
         run_control(root, "composer-one-parent")
         run_control(root, "composer-retry-leaf")

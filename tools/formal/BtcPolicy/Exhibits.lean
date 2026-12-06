@@ -15,6 +15,7 @@ import BtcPolicy.Exhibits.ReceiptQuota
 import BtcPolicy.Exhibits.ReceiptPossession
 import BtcPolicy.Exhibits.EscapeAccounting
 import BtcPolicy.Exhibits.Lockdown
+import BtcPolicy.Exhibits.Threshold
 /-! Historical defects as executable exhibits (`ADR-0023` decision 6): every theorem over the
 `current` value of a guard parameter lives in the exhibit modules imported above, under
 `BtcPolicy/Exhibits/`, so flipping `current` in the module that owns it goes red THERE and nowhere

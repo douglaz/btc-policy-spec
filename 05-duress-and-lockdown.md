@@ -272,6 +272,19 @@ premise also assumes that no honest non-hot row shares the target message; this 
 outside the formal layer. The symbolic message is `(tx.id, i)`; this proves neither BIP143 binding
 nor full per-input or per-rung finalizability, and is not runtime conformance (`ADR-0023`).
 
+Lifecycle scope: on every run of the lifecycle layer (`BtcPolicy.Lifecycle.Execution`) whose federation steps are
+checked by `BtcPolicy.RungIngress.CheckedTrace` with one check context, under `r.refusedOpening = .acceptedOnly` and
+`r.reauth = .beforeSend`, with a collision-free transaction identity, `BtcPolicy.Threshold.law` proves, for the
+transaction of a well-formed member with a destination output outside the vault and escape descriptors (hot-class or
+unclassed), given fewer than `t` distinct extracted keys and, for a hot member, no honest node's normal-PIN opening of
+its message under any commitment: no `t` distinct signers on every input among the partials honest nodes queued for
+transport and those made under extracted keys, and no submission by any node. There the message binding is derived,
+under the checked ingress and the collision-free identity (`BtcPolicy.Threshold.binding`), and an unclassed member is
+never opened (`BtcPolicy.Threshold.unclassed_unopened`); `BtcPolicy.Threshold.submitted_opened` has every submission
+of such a transaction made by an honest node with a normal opening of its message in that node's history. Possession
+at one node, signatures that never left a node, refresh ingress and the expiry-aware run off its quiet subdomain are
+outside; section 36 of the [proof-boundaries record](docs/research/proof-boundaries.md) lists what is not carried.
+
 Research boundary: `BtcPolicy.Kernel.NoHonestNormalSince` weakens all-history absence to
 absence of normal openings at or after an effective-sample cutoff, across every commitment.
 `BtcPolicy.Kernel.no_normal_implies_no_normal_since` proves the implication, and
