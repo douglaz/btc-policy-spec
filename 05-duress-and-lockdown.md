@@ -1010,8 +1010,10 @@ for a claw-back, which has no such screen, is the one `OPR-35` gives.
 `BtcPolicy.Cursor.prefix_covered` takes `affordableRungs quota inputs ≠ 0` and a rung `r` with
 `max c.floor c.a ≤ r`, `r ≤ c.latch`, `r ≤ c.last` and
 `r < max c.floor c.a + k * affordableRungs quota inputs`, and proves `r` released within `k`
-passes from candidate `c` at a fixed latch; neither result models a pass that settles the
-candidate or raises its latch.
+passes from candidate `c` with the cap anchored on `F`, over passes that keep the quota, the input
+count, the latch, the lowest admissible rung and the last rung as they were and move only the
+release floor; neither result models a pass that settles the candidate, raises its latch or
+changes its lowest admissible rung.
 Each authorized input of each rung MUST pass the identity and journal fence in `DUR-29` before
 the node queues it. The ancestry check at `DUR-21` applies to the selected rung. A resident base
 that passes fee and coverage remains in the unscheduled prefix even when the replacement's view
