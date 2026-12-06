@@ -74,14 +74,18 @@ def unopened (raw : List Sweep.Step) (msg : Sighash) (rung : List RungAssembly.S
 def quorumAmongParts (raw : List Sweep.Step) (X : Tx) : Bool :=
   Authority.quorum [1, 2, 3] 2 X ((fin raw).parts.map Authority.sig)
 
+/-- The holder decisions' sample: effective time 95, where the deadline the decision computes, the spend's fire time
+less `ε`, is the sample itself, so the Escape's window is `[95, 135]` whether or not the decision clamps it. -/
+def envArm : Env := Kernel.RegistrationCases.envAt 95 30
+
 /-- Nodes 1 and 2 take the checked request under the duress PIN, relay it, and arm at their holder decisions. -/
 def armDuress : List Sweep.Step :=
   [acc 1 10 true, acc 2 10 true, .fed (.emit 1 10), .fed (.emit 2 10),
-   .fed (.deliver 1 env0 ⟨2, 10⟩), .fed (.deliver 2 env0 ⟨1, 10⟩)]
+   .fed (.deliver 1 envArm ⟨2, 10⟩), .fed (.deliver 2 envArm ⟨1, 10⟩)]
 
 /-- Then signer 3's key is copied, a partial on the spend is made with it, and it reaches node 1. -/
 def copiedRun : List Sweep.Step :=
-  armDuress ++ [.fed (.extract 3), .fed (.forge (part sp0 3)), .fed (.deliverPartial 1 env0 (part sp0 3))]
+  armDuress ++ [.fed (.extract 3), .fed (.forge (part sp0 3)), .fed (.deliverPartial 1 envArm (part sp0 3))]
 
 /-- `copiedRun`, then signer 2's key is copied too and a second partial on the spend made with it. -/
 def twoCopiedRun : List Sweep.Step := copiedRun ++ [.fed (.extract 2), .fed (.forge (part sp0 2))]
