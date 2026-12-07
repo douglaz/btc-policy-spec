@@ -4788,7 +4788,10 @@ requires exactly `Exhibits.HotAdmission.evicted_uncounted`. `admission-refund` f
 `retain`, an eviction that refunds nothing (`HotAdmission.xapplyBy`; `HotAdmission.xrunBy_refund`: under the value as it
 stands the run is `ReceiptExpiry.xrun`), and requires exactly `Exhibits.HotAdmission.refund_admits_later`
 (`Exhibits.HotAdmission.retain_refuses_later` decides the twin's run). None of the twins is a historical value or
-current behaviour. The general theorems read none of the three parameters.
+current behaviour. The general theorems read none of the three parameters. Existing controls: every workflow control
+step whose plant touches a module the two new modules import was run on this change, and none fails an exhibit here;
+the one whose plant drops a ledger row at an accepted hot admission is why `Exhibits.HotAdmission.old_count_run` reads
+the ledgerless run's charge before its last acceptance, where that plant changes nothing.
 
 **Not carried.**
 - The rest of the law: the per-acceptance clause stays `Ingress.accepted_spend`'s, and the Hold, pending-surface and
