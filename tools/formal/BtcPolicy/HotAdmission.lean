@@ -210,7 +210,7 @@ theorem liveSum_sysRecv_le (g : Guards) (cfg : Config) (env : Env) (sys : Sys) (
     (liveSum_checked_le _ _ _ _ _)
   simp only [sysRecv, liveSum_markExposed]
   split
-  · exact Nat.le_trans (by unfold refundAtPrune; exact liveSum_filter_le _ _) hb
+  · exact Nat.le_trans (liveSum_filter_le _ _) hb
   · exact hb
 
 /-- A row after `ReceiptExpiry.sysRecv` is a row before it, up to `Admission.Kin`: the receipt and its refund only
