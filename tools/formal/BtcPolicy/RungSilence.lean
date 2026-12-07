@@ -156,20 +156,52 @@ theorem selected_txs {na nb : Node} (h : SameReg na nb) :
 
 /-! ## The check's congruence -/
 
-/-- The rung txids a registry contributes to its node's authorized set (`Sweep.authorized`). -/
-def ladderIds (n : Node) : List Nat := n.cands.flatMap fun c => c.ladder.map (·.tx.id)
+/-- A registry holding nothing: the node `Sweep.authorized` reads the history part of a set at. -/
+def blankNode : Node :=
+  { id := 0, t := 0, armed := false, poisoned := false, lockedDown := false, carriers := [], cands := [],
+    T := Wall.sample 0, sweepActive := false, selected := [], duressDelay := 0, epsilon := 0, combineSlack := 0,
+    holdSecs := 0 }
 
-/-- The rung txids node `i`'s history contributes to its authorized set (`Sweep.authorized`). -/
-def histIds (i : Nat) (t : Federation.Trace) : List Nat :=
-  (Federation.project i t).flatMap fun a => ladderIds a.1.node
+/-- A record with every field but its `key` set to a fixed value. -/
+def canon (c : Cand) : Cand :=
+  { id := c.id, tx := c.tx, hot := false, quorum := false, frozen := false, terminal := false, settled := false,
+    broadcast := false, released := c.released, heldSigners := [], packageOk := false, fireAt := none,
+    windowClose := none, expiry := Wall.sample 0, pair := c.pair, above := c.above, track := c.track }
+
+theorem canon_key {c d : Cand} (h : key c = key d) : canon c = canon d := by
+  obtain ⟨hid, hp, htx, hab, htr, hrel⟩ := key_iff h
+  simp only [canon, hid, hp, htx, hab, htr, hrel]
+
+/-- The txids a registry contributes to its node's authorized set (`Sweep.authorized`). -/
+def nodeIds (n : Node) : List Nat := Sweep.authorized [] n
+
+/-- The txids node `i`'s history contributes to its authorized set (`Sweep.authorized`). -/
+def histIds (i : Nat) (t : Federation.Trace) : List Nat := Sweep.authorized (Federation.project i t) blankNode
+
+/-- The authorized set is its registry part and its history part. -/
+theorem authorized_split (h : History) (n : Node) :
+    Sweep.authorized h n = Sweep.authorized [] n ++ Sweep.authorized h blankNode := by
+  simp [Sweep.authorized, blankNode]
+
+theorem authorized_cons (x : World × Env × Event) (h : History) :
+    Sweep.authorized (x :: h) blankNode = Sweep.authorized [] x.1.node ++ Sweep.authorized h blankNode := by
+  simp [Sweep.authorized, blankNode]
+
+theorem flatMap_map' {α β γ : Type} (f : α → β) (g : β → List γ) :
+    ∀ l : List α, (l.map f).flatMap g = l.flatMap fun a => g (f a)
+  | [] => rfl
+  | a :: l => by rw [List.map_cons, List.flatMap_cons, List.flatMap_cons, flatMap_map' f g l]
+
+/-- The registry part reads each record only through its transaction and rungs, which `canon` keeps. -/
+theorem nodeIds_canon (n : Node) : nodeIds n = nodeIds { blankNode with cands := n.cands.map canon } := by
+  simp [nodeIds, Sweep.authorized, canon, Cand.ladder, Function.comp_def, flatMap_map']
 
 theorem authorizedAt_eq (st : Sweep.State) (T : Sweep.Trace) (i : Nat) :
-    Sweep.authorizedAt st T i = ladderIds (st.fed.worlds i).node ++ histIds i (Sweep.fedTrace T) := rfl
+    Sweep.authorizedAt st T i = nodeIds (st.fed.worlds i).node ++ histIds i (Sweep.fedTrace T) :=
+  authorized_split _ _
 
-theorem ladderIds_same {na nb : Node} (h : na.cands.map key = nb.cands.map key) : ladderIds na = ladderIds nb :=
-  flatMap_key (fun c d hcd => by
-    obtain ⟨-, -, htx, hab, -⟩ := key_iff hcd
-    simp only [Cand.ladder, List.map_cons, htx, hab]) h
+theorem nodeIds_same {na nb : Node} (h : na.cands.map key = nb.cands.map key) : nodeIds na = nodeIds nb := by
+  rw [nodeIds_canon na, nodeIds_canon nb, map_key (fun _ _ hcd => canon_key hcd) h]
 
 /-- Two states and histories the check reads alike at node `i`. -/
 structure Same (sa sb : Sweep.State) (Ta Tb : Sweep.Trace) (i : Nat) : Prop where
@@ -181,7 +213,7 @@ section congruence
 variable {sa sb : Sweep.State} {Ta Tb : Sweep.Trace} {i : Nat}
 
 theorem authorized_same (h : Same sa sb Ta Tb i) : Sweep.authorizedAt sa Ta i = Sweep.authorizedAt sb Tb i := by
-  rw [authorizedAt_eq, authorizedAt_eq, ladderIds_same h.reg.cands, h.hist]
+  rw [authorizedAt_eq, authorizedAt_eq, nodeIds_same h.reg.cands, h.hist]
 
 theorem rungsOf_same (h : Same sa sb Ta Tb i) :
     RungRelease.rungsOf (sa.fed.worlds i).node = RungRelease.rungsOf (sb.fed.worlds i).node := by
@@ -259,7 +291,7 @@ theorem starved_same (lc : Ladder.Cfg) (h : Same sa sb Ta Tb i) :
     LadderRelease.starvedAt lc sa Ta i = LadderRelease.starvedAt lc sb Tb i :=
   filter_map_key (fun c d hcd => by
       obtain ⟨-, -, htx, -, htr, hrel⟩ := key_iff hcd
-      rw [htx, htr, hrel])
+      first | rfl | simp only [htx, htr, hrel])
     (fun _ _ hcd => (key_iff hcd).1) h.reg.cands
 
 /-- **The ladder pass's computed release is the same.** -/
@@ -496,14 +528,16 @@ theorem robserve_coupled {r : Rules} {honest : List Nat} {A B : RFed} (hc : RCou
 
 theorem histIds_cons (j : Nat) (f : Federation.Fed) (s : Federation.Step) (t : Federation.Trace) :
     histIds j ((f, s) :: t) =
-      (if (Federation.actor s).map (·.1) = some j then ladderIds (f.worlds j).node else []) ++ histIds j t := by
-  unfold histIds
+      (if (Federation.actor s).map (·.1) = some j then nodeIds (f.worlds j).node else []) ++ histIds j t := by
+  unfold histIds nodeIds
   cases ha : Federation.actor s with
   | none => simp [Federation.project, ha]
   | some x =>
     obtain ⟨k, env, e⟩ := x
     by_cases hk : k = j
-    · subst hk; simp [Federation.project, ha]
+    · subst hk
+      simp only [Federation.project, ha, if_true, Option.map_some]
+      exact authorized_cons _ _
     · simp [Federation.project, ha, hk]
 
 theorem actor_kernelStep (g : Guards) (cfg : Config) (F : LFed) (s : Federation.Step) :
@@ -585,7 +619,7 @@ theorem rpstep_pub {mk : Marker} (hg : mk = .committed) {g : Guards} {cfg : Conf
   refine ⟨⟨h1, fun j hj => obs_step (assembly_pstep p tbls₀ tbls₁) (hc.obs j hj), fun j hj => ?_⟩, h2, h3, ?_⟩
   · simp only [rapply, histIds_cons, actor_kernelStep, actor_pstep p tbls₀ tbls₁, hc.hist j hj]
     split
-    · rw [ladderIds_same (sameReg_pub (VariantSilence.node_pub hc.vf.fed hj)).cands]
+    · rw [nodeIds_same (sameReg_pub (VariantSilence.node_pub hc.vf.fed hj)).cands]
     · rfl
   · simp only [robsBy, h4]
     exact congrArg (RObs.step _) (rungObs_pub lc hc p tbls₀ tbls₁ ha)
@@ -679,7 +713,8 @@ theorem rapply_u {keys : List Nat} {g : Guards} {cfg : Config} {r : Rules} {A A'
     exact obs_step rfl (congrFun ho j)
   · simp only [rapply, histIds_cons, actor_kernelStep, hh j]
     split
-    · rw [ladderIds, ladderIds, VariantSilence.cands_u hv.1 j]
+    · rw [nodeIds_same (na := (A.vf.lf.fed.worlds j).node) (nb := (A'.vf.lf.fed.worlds j).node)
+        (by rw [VariantSilence.cands_u hv.1 j])]
     · rfl
 
 theorem robserve_u {A A' : RFed} (h : RUEq A A') (i : Nat) (b : Backend) : RUEq (robserve A i b) (robserve A' i b) :=
