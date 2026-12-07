@@ -175,6 +175,15 @@ def pre : List RIn := sched.take 12
 def schedP : List RIn := pre ++ [pkgIn]
 def schedR : List RIn := pre ++ [sendIn]
 
+/-- Wall 80 with a chain view naming the hot spend's transaction, which node 1's reading of the vault does not show. -/
+def envV : Env := envAt 80 30 [sp0.tx]
+
+/-- Node 1's package step at that instant, attempted on the history's first 13 inputs, the delivery included; and the
+send taken on the same prefix instead. -/
+def pkgV : RIn := pass 1 envV (.packageAccepted xC.id)
+def schedV : List RIn := sched.take 13 ++ [pkgV]
+def schedVR : List RIn := sched.take 13 ++ [sendIn]
+
 /-- A schedule of one family as the layer's steps, the readings as observe steps. -/
 def layerOf (tbls : Nat → Enrolment) : List RIn → List (RungAssembly.Step × Option (Option Nat))
   | [] => []
@@ -419,6 +428,49 @@ theorem refused_send_walk : (walkA schedR).length = 13 ∧ (walkA schedR).all (f
 @[req "DUR-1"]
 theorem refused_send_alike : (obsPairs cfgA schedR).all (fun y => y.1 == y.2) = true :=
   obsPairs_alike refused_send_walk.2 refused_sends_nothing.2.2.1
+
+/-- **On the same prefix, a common refusal at the layer's admission** (`SPN-39`, `DUR-21`). On the history's first 13
+inputs, the delivery included, node 1's package step at an instant whose chain view names a transaction node 1's
+reading does not show (`Settlement.shows` false): the prefix is a run of the layer in both families, and the layer
+refuses the step in both, its chain-view read (`Settlement.readOk`) failing. Section 37's walk takes the 14 inputs with
+equal observations, and the two layer parts are one list, ending with the claw-back's assembly decided true and the
+step not admitted. The walk's observation at the attempted step is of a step the layer refuses. -/
+@[req "SPN-39"]
+theorem view_refused :
+    schedV.length = 14 ∧ Settlement.shows b0 sp0.tx = false ∧
+    [tblsD, tblsN].all (fun tbls => legalBy cfgA tbls (sched.take 13) && !legalBy cfgA tbls schedV) = true ∧
+    lobsFrom cfgA tblsD [] X0 schedV = lobsFrom cfgA tblsN [] X0 schedV ∧
+    (lobsFrom cfgA tblsD [] X0 schedV).drop 13 = [some (.package 1 xC.id [true] false)] := by
+  decide +kernel
+
+@[req "DUR-1"]
+theorem view_refused_walk : (walkA schedV).length = 14 ∧ (walkA schedV).all (fun y => y.1 == y.2) = true := by
+  decide +kernel
+
+/-- The refused package step on the same prefix, observed alike. -/
+@[req "DUR-1"]
+theorem view_refused_alike : (obsPairs cfgA schedV).all (fun y => y.1 == y.2) = true :=
+  obsPairs_alike view_refused_walk.2 view_refused.2.2.2.1
+
+/-- **The send on that prefix submits nothing** (`DUR-29`). The send taken on the same 13 inputs instead of the package
+step is admitted in both families, observed alike, and submits nothing: its submission entry and the submission history
+are empty in both. -/
+@[req "DUR-29"]
+theorem view_sends_nothing :
+    schedVR.length = 14 ∧
+    [tblsD, tblsN].all (fun tbls => legalBy cfgA tbls schedVR && (runL tbls schedVR).2.ls.subs.isEmpty) = true ∧
+    lobsFrom cfgA tblsD [] X0 schedVR = lobsFrom cfgA tblsN [] X0 schedVR ∧
+    (lobsFrom cfgA tblsD [] X0 schedVR).drop 13 = [some (.send 1 xC.id true [])] := by
+  decide +kernel
+
+@[req "DUR-1"]
+theorem view_send_walk : (walkA schedVR).length = 14 ∧ (walkA schedVR).all (fun y => y.1 == y.2) = true := by
+  decide +kernel
+
+/-- The send on the same prefix, observed alike. -/
+@[req "DUR-1"]
+theorem view_send_alike : (obsPairs cfgA schedVR).all (fun y => y.1 == y.2) = true :=
+  obsPairs_alike view_send_walk.2 view_sends_nothing.2.2.1
 
 /-- **Where the comparison stops** (`DUR-7`). The same history with the package step and the send at wall 95, the first
 family's `T`: the schedule is a run of the layer in both families, and section 37's walk takes 13 inputs and stops at

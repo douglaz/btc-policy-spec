@@ -579,7 +579,8 @@ counterexample, both required before admitting work on this tranche. Both are no
 as decided exhibits with no theorem behind them: the paired history
 `Exhibits.AssemblyPair.pair_observed_alike`, with `Exhibits.AssemblyPair.pair_on_layer`,
 `Exhibits.AssemblyPair.pair_walk` and `Exhibits.AssemblyPair.pair_outcome`, and the limiting
-case `Exhibits.AssemblyPair.package_refused_alike`, with `Exhibits.AssemblyPair.refused_send_alike`;
+case, a common refusal at the package step on the same prefix, `Exhibits.AssemblyPair.view_refused`,
+with `Exhibits.AssemblyPair.view_refused_alike` and `Exhibits.AssemblyPair.view_sends_nothing`;
 [the proof record, section 40](proof-boundaries.md#40-evidence-for-the-assembly-tranche-a-paired-history-and-a-limiting-case)
 says what each decides and what it does not. Admission itself is not decided here, and the
 other admission conditions above still stand. No wider theorem is asserted.
