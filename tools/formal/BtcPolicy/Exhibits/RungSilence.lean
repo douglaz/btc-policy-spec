@@ -17,7 +17,7 @@ the decision clamps it, as in `Exhibits.Threshold`.
 an ordinary PIN in the second (`Exhibits.LedgerSilence.tblsN`). Nodes 1 and 2 relay and decide, which arms both at
 `T = 95` in the first family and neither in the second; node 3 never decides and holds a duress Carrier in the first
 family only. A claw-back is registered at node 3, which then takes a fire pass and a ladder pass at wall 170; node 1
-takes a ladder pass at wall 100. Each pass carries the check computed at its own state in the first family (`fillR`).
+takes a ladder pass at wall 95, its `T`. Each pass carries the check computed at its own state in the first family (`fillR`).
 
 **Controls.** `tools/check_retained_controls.py` flips `RungSilence.currentRungRead` to its twin `duressRead` and
 requires exactly `rung_read_public` to be decided false. -/
@@ -68,11 +68,11 @@ def clw : Cand :=
     terminal := false, settled := false, broadcast := false, released := false, heldSigners := [],
     packageOk := false, fireAt := none, windowClose := none, expiry := Wall.sample 2000 }
 
-/-- Effective time 95, the holder decisions; wall 170, node 3's passes; wall 100, node 1's ladder pass, inside the
-Escape's window in the first family. -/
+/-- Effective time 95, the holder decisions; wall 170, node 3's passes; wall 95 again, node 1's ladder pass, exactly
+at the first family's `T` and inside the Escape's window there. -/
 def envArm : Env := envAt 95 30
 def envR : Env := envAt 170 165
-def envH : Env := envAt 100 35
+def envH : Env := envAt 95 35
 
 /-- Node `i` presents the request with PIN 1. -/
 def req (i : Nat) : PStep := .input i env0 (.request 10 1 (Wall.sample 200) sp0 esR)
@@ -133,7 +133,8 @@ def rowsUnder (tbls : Nat → Enrolment) (k cid : Nat) : Nat := ((runR tbls k).v
 
 /-- **The rung-release steps inside the walk, under both PINs** (`DUR-1`, `DUR-21`, `DUR-27`).
 `RungSilence.rfed_silence_fresh` at the values as they stand: the two families emit equal `RungSilence.RObs` at every
-step of the walk, 13 inputs, the readings included and node 1's ladder pass excluded. The hidden states differ: nodes 1
+step of the walk, 13 inputs, the readings included and node 1's ladder pass excluded, and the comparison computed on
+the walk agrees. The hidden states differ: nodes 1
 and 2 are armed in the first family and neither in the second, and node 3 holds a duress Carrier in the first family
 only. At node 3's fire pass and ladder pass the check is shown, the ladder release nonempty, and each step carries it
 and reads its chain view off the node's observation. The records and the Held projection are the same at every honest
@@ -141,7 +142,7 @@ node at the end. -/
 @[req "DUR-1"]
 theorem rung_silent :
     (∀ y ∈ walkR, y.1 = y.2) ∧
-    walkR.length = 13 ∧
+    walkR.all (fun y => y.1 == y.2) = true ∧ walkR.length = 13 ∧
     (nodeAt tblsD 10 1).armed = true ∧ (nodeAt tblsD 10 2).armed = true ∧
     (nodeAt tblsN 10 1).armed = false ∧ (nodeAt tblsN 10 2).armed = false ∧
     (nodeAt tblsD 10 3).carriers.any (·.duress) = true ∧ (nodeAt tblsN 10 3).carriers.any (·.duress) = false ∧
@@ -189,12 +190,12 @@ theorem rung_on_layer :
 /-! ## The horizon -/
 
 /-- **The horizon is `FedSilence.walk`'s, and the first rung release is at it** (`DUR-7`, `DUR-27`). The walk stops at
-node 1's ladder pass at wall 100, which is admitted, outside the first family's horizon (armed, `T = 95` reached) and
-inside the second's. There the first family's pass queues partials of the Escape's ladder, its window open, and the
-second's queues none, the Escape's selected entry carrying no duress bit. -/
+node 1's ladder pass, whose sample, wall 95, is exactly the first family's `T`: the step is admitted, outside the first
+family's horizon (armed, `T` reached) and inside the second's. There the first family's pass queues partials of the
+Escape's ladder, its window open, and the second's queues none, the Escape's selected entry carrying no duress bit. -/
 @[req "DUR-7"]
 theorem rung_horizon :
-    sched.length = 14 ∧ walkR.length = 13 ∧
+    sched.length = 14 ∧ walkR.length = 13 ∧ (nodeAt tblsD 13 1).T = Wall.sample 95 ∧ envH.wall = Wall.sample 95 ∧
     (match sched[13]? with
       | some (RIn.step p _) =>
         Federation.admits honest (runR tblsD 13).vf.lf.fed (p.step tblsD) &&
