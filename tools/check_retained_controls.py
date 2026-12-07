@@ -171,6 +171,14 @@ CONTROLS = {
     "silence-rung": (
         "RungSilence", "currentRungRead", "RungRead", "computed", "duressRead", ("rung_read_public",),
     ),
+    # The Escape destination law: gate 25's class test on the Escape, and the claw-back's no-change rule, each with one
+    # deliberately broken twin that lets a submitted transaction pay outside what the law permits.
+    "escape-dest-class": (
+        "EscapeDest", "currentGate", "Gate", "escapeClass", "withHot", ("third_descriptor_refused",),
+    ),
+    "escape-dest-change": (
+        "EscapeDest", "currentClaw", "ClawRule", "required", "keepChange", ("change_refused",),
+    ),
 }
 LOCKDOWN = ("lockdown-omitted", "lockdown-always", "lockdown-chain", "lockdown-sweep", "lockdown-mirror",
             "lockdown-thaw", "lockdown-halt", "lockdown-poison")
@@ -216,6 +224,7 @@ def run_control(root, control):
         "Lockdown": "BtcPolicy/Exhibits/Lockdown.lean",
         "Threshold": "BtcPolicy/Exhibits/Threshold.lean",
         "RungSilence": "BtcPolicy/Exhibits/RungSilence.lean",
+        "EscapeDest": "BtcPolicy/Exhibits/EscapeDest.lean",
     }.get(module, EXHIBIT)
     source = root / "BtcPolicy" / f"{module}.lean"
     original = source.read_bytes()
@@ -263,6 +272,8 @@ def main():
         for threshold in THRESHOLD:
             run_control(root, threshold)
         run_control(root, "silence-rung")
+        run_control(root, "escape-dest-class")
+        run_control(root, "escape-dest-change")
     if control == "composer-view":
         run_control(root, "composer-one-parent")
         run_control(root, "composer-retry-leaf")

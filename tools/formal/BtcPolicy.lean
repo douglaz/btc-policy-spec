@@ -79,4 +79,5 @@ import BtcPolicy.ReceiptPossession
 import BtcPolicy.Lockdown
 import BtcPolicy.Threshold
 import BtcPolicy.RungSilence
+import BtcPolicy.EscapeDest
 import BtcPolicy.Exhibits
