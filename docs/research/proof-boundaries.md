@@ -4705,11 +4705,11 @@ refundable "whether `SPN-41`'s prune pass collected it or `NCH-24`'s lookup evic
 and federation steps, `Admission.Counted` counts a reservation the run refunded at an eviction, and misses one the run
 admitted only because of that refund (`Exhibits.HotAdmission.ledgerless_counts_evicted`); and with it as the count the
 bound is false on a legal run of section 30's layer whose federation history is checked
-(`Exhibits.HotAdmission.old_count_breaks_bound`: a spend of 50 refunded at an eviction, then a spend of 55, cap 55; a
-third acceptance under a checked spend's commitment id with an outflow of 5 is refused by the run's budget, so the
+(`Exhibits.HotAdmission.old_count_breaks_bound`: a spend of 50 refunded at an eviction, then a spend of 55, cap 60; a
+third acceptance under a checked spend's commitment id with an outflow of 6 is refused by the run's budget, so the
 history stays checked, and admitted by `FedSilence.lrun`, which still holds the 50; both spends are then counted, and
-`1 × (50 + 55) ≤ 1 × 55` is false). So the bound on that run takes a new supplied per-node count beside the old one, accepted under the panel
-rule, two of two: `HotAdmission.Counted`, which is `Admission.Counted`'s terms read on `ReceiptExpiry.xrun` with the
+`1 × (50 + 55) ≤ 1 × 60` is false). So the bound on that run takes a new supplied per-node count beside the old one,
+accepted under the panel rule, two of two: `HotAdmission.Counted`, which is `Admission.Counted`'s terms read on `ReceiptExpiry.xrun` with the
 keep test `HotAdmission.Keeps` reading both points at which the refund runs there, a prune pass at the node and a
 delivery the node's lookup evicts on (`HotAdmission.refunds`). It is a premise, as `Admission.Counted` is in
 `fed_bridge`; nothing derives it, and nothing derives the cohort from completion. On every schedule no delivery of
@@ -4757,7 +4757,8 @@ length as `n − c` remain the identifications `POL-20` leaves to the caller. Th
 named above for the reading. None of these is derived here.
 
 **Exhibits.** `BtcPolicy.Exhibits.HotAdmission`, with the kernel's rule values and the Hot ledger's guard values as they
-stand written out (`Exhibits.HotAdmission.rA`, `Exhibits.HotAdmission.gA`), a cap of 55 and a window of 600, honest
+stand written out (`Exhibits.HotAdmission.rA`, `Exhibits.HotAdmission.gA`), a window cap of 60, the per-transaction
+cap of the check's configuration, which one spend of 55 fills, a window of 600, honest
 nodes 1, 2 and 3, and on section 30's layer a configuration whose coverage, ancestry and cursor choices are written out,
 so that no workflow flip of a `current` value reaches them. No node's HotClock runs backward on any run there.
 - `Exhibits.HotAdmission.rung_run`, `Exhibits.HotAdmission.rung_bound`: nodes 1, 2 and 3 take the pair of

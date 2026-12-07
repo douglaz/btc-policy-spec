@@ -3,7 +3,8 @@ import BtcPolicy.Exhibits.Fixtures
 /-! The exhibits of the law "Hot admission bound" (`BtcPolicy.HotAdmission`): its rung-bearing restatement on a
 ledgered federation run, and its restatement on runs of section 30's layer (`ReceiptLifecycle.Execution`) from
 `ReceiptLifecycle.Fresh` with empty ledgers, honest nodes 1, 2 and 3, the request `Exhibits.Ingress.req0` (its hot
-spend `sp0` of outflow 55, its Escape `es0`), a cap of 55 and a window of 600.
+spend `sp0` of outflow 55, its Escape `es0`), a window cap of 60, equal to the per-transaction cap of the check's
+configuration, so one spend of 55 fills it, and a window of 600.
 
 **Rule and configuration values.** The runs take `rA`, the kernel's rule values as they stand written out field by
 field, `gA`, the Hot ledger's guard values as they stand written out, and a lifecycle configuration whose coverage,
@@ -46,9 +47,10 @@ def rA : Rules :=
     closeTime := .ratchet, driverTime := .ratchet, clampOn := .priorArm, holdCheck := .hotClock,
     pendingSource := .record }
 
-/-- The Hot ledger's guard values as they stand, written out; a cap of one spend of 55. -/
+/-- The Hot ledger's guard values as they stand, written out; a window cap of 60, the check configuration's
+`hot_max_per_tx` (`POL-17`: "`hot_max_per_tx ≤ hot_max_per_window`"), which one spend of 55 fills. -/
 def gA : Ledger.Guards := { settlement := .retainOnMempool, release := .acceptedAdmission, refund := .onCollection }
-def lcfgA : Ledger.Config := { cap := 55, window := 600 }
+def lcfgA : Ledger.Config := { cap := 60, window := 600 }
 
 /-- A ledger's rows as commitment and amount. -/
 def rows (L : LFed) (i : Nat) : List (Nat × Nat) := (L.leds i).map fun row => (row.cid, row.amount)
@@ -293,7 +295,7 @@ theorem evicted_uncounted :
 
 /-- **The twin's count breaks the bound.** With the keep test reading prune passes alone, `sp0` and `spC` are both
 counted at node 1 on this run's checked trace, the ids differ, and with the cut list `[1]` and `q = 1`,
-`1 × (55 + 55) ≤ 1 × 55` is false. -/
+`1 × (55 + 55) ≤ 1 × 60` is false. -/
 @[req "POL-20"]
 theorem pruneOnly_breaks_bound :
     RungIngress.CheckedTrace ctx0 (HotAdmission.xtrace gA lcfgA rA [] X0.lf fs) ∧
@@ -341,12 +343,12 @@ def spB : Cand := Ingress.cand ctx0 reqB reqB.spend true reqB.fireAt
 def esB : Cand := Ingress.cand ctx0 reqB reqB.escape false none
 def spX : Cand := Ingress.cand ctx0 reqX reqX.spend true reqX.fireAt
 def esX : Cand := Ingress.cand ctx0 reqX reqX.escape false none
-/-- A spend under `spX`'s commitment id with an outflow of 5: no check produced it. -/
-def spU : Cand := { spX with tx := { spX.tx with outflow := 5 } }
+/-- A spend under `spX`'s commitment id with an outflow of 6: no check produced it. -/
+def spU : Cand := { spX with tx := { spX.tx with outflow := 6 } }
 
 /-- Node 1 takes the checked spend of 50; a partial made with a copied key reaches it at wall 201, past that spend's
 expiry, so its lookup evicts it and the ledger refunds it; node 1 takes the checked spend of 55, which fits only
-because of the refund; then it is handed `spU`, which the run's budget refuses (55 + 5 > 55). -/
+because of the refund; then it is handed `spU`, which the run's budget refuses (55 + 6 > 60). -/
 def fsK : List Federation.Step :=
   [.process 1 env0 (.accept 10 false (Wall.sample 200) spA esA),
    .extract 3, .forge (part spA 3), .deliverPartial 1 envLate (part spA 3),
@@ -359,7 +361,7 @@ def nowK : Mono := Mono.sample 142
 
 /-- The run, decided: legal, its fourth step evicts, its federation history checked by `RungIngress.check` on `reqA` or
 `reqB` with no claw-back, its federation steps `fsK`, node 1's HotClock not running backward; node 1 ends charging
-`spB`'s 55 alone, while `FedSilence.lrun` over the same steps ends charging 50 under `spA` and 5 under `spX`'s id. -/
+`spB`'s 55 alone, while `FedSilence.lrun` over the same steps ends charging 50 under `spA` and 6 under `spX`'s id. -/
 @[req "POL-20"]
 theorem old_count_run :
     ReceiptLifecycle.legal cfgA gA lcfgA rA honest [] X0 (schedK.map fun s => (s, none)) = true ∧
@@ -371,7 +373,7 @@ theorem old_count_run :
       ReceiptLifecycle.fedSteps runK.1 = fsK ∧
       ascending (Admission.nodeTrace 1 fsK) = true ∧
       rows { X0.lf with leds := runK.2.leds } 1 = [(spB.id, 55)] ∧
-      rows (lrun gA lcfgA rA X0.lf fsK) 1 = [(spA.id, 50), (spX.id, 5)] ∧
+      rows (lrun gA lcfgA rA X0.lf fsK) 1 = [(spA.id, 50), (spX.id, 6)] ∧
       Ingress.check ctx0 true reqA = .accepted spA esA ∧ spA.tx.outflow = 50 ∧
       Ingress.check ctx0 true reqX = .accepted spX esX ∧ spX.tx.outflow = 55 ∧ spU.id = spX.id ∧
       (∀ x ∈ Admission.nodeTrace 1 fsK, x.1.mono.notAfter nowK = true) := by
