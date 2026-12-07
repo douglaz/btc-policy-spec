@@ -179,6 +179,17 @@ CONTROLS = {
     "escape-dest-change": (
         "EscapeDest", "currentClaw", "ClawRule", "required", "keepChange", ("change_refused",),
     ),
+    # The Hot admission bound: the rung-bearing check's spend, the count's keep test on a run with eviction, and the
+    # eviction's refund, each with one deliberately broken twin.
+    "admission-rung": (
+        "HotAdmission", "currentSpend", "RungSpend", "stripped", "rungTx", ("rung_rows_checked",),
+    ),
+    "admission-count": (
+        "HotAdmission", "currentCount", "CountRule", "refundAware", "pruneOnly", ("evicted_uncounted",),
+    ),
+    "admission-refund": (
+        "HotAdmission", "currentEvict", "EvictRule", "refund", "retain", ("refund_admits_later",),
+    ),
 }
 LOCKDOWN = ("lockdown-omitted", "lockdown-always", "lockdown-chain", "lockdown-sweep", "lockdown-mirror",
             "lockdown-thaw", "lockdown-halt", "lockdown-poison")
@@ -225,6 +236,7 @@ def run_control(root, control):
         "Threshold": "BtcPolicy/Exhibits/Threshold.lean",
         "RungSilence": "BtcPolicy/Exhibits/RungSilence.lean",
         "EscapeDest": "BtcPolicy/Exhibits/EscapeDest.lean",
+        "HotAdmission": "BtcPolicy/Exhibits/HotAdmission.lean",
     }.get(module, EXHIBIT)
     source = root / "BtcPolicy" / f"{module}.lean"
     original = source.read_bytes()
@@ -274,6 +286,9 @@ def main():
         run_control(root, "silence-rung")
         run_control(root, "escape-dest-class")
         run_control(root, "escape-dest-change")
+        run_control(root, "admission-rung")
+        run_control(root, "admission-count")
+        run_control(root, "admission-refund")
     if control == "composer-view":
         run_control(root, "composer-one-parent")
         run_control(root, "composer-retry-leaf")
