@@ -167,6 +167,10 @@ CONTROLS = {
     "threshold-scope": (
         "Threshold", "currentScope", "Scope", "outsideDescriptors", "withEscape", ("escape_outside_scope",),
     ),
+    # SILENCE over the rung-release steps: the observation's read, and its twin that reads the hidden duress state.
+    "silence-rung": (
+        "RungSilence", "currentRungRead", "RungRead", "computed", "duressRead", ("rung_read_public",),
+    ),
 }
 LOCKDOWN = ("lockdown-omitted", "lockdown-always", "lockdown-chain", "lockdown-sweep", "lockdown-mirror",
             "lockdown-thaw", "lockdown-halt", "lockdown-poison")
@@ -211,6 +215,7 @@ def run_control(root, control):
         "Feasibility": "BtcPolicy/Exhibits/Feasibility.lean",
         "Lockdown": "BtcPolicy/Exhibits/Lockdown.lean",
         "Threshold": "BtcPolicy/Exhibits/Threshold.lean",
+        "RungSilence": "BtcPolicy/Exhibits/RungSilence.lean",
     }.get(module, EXHIBIT)
     source = root / "BtcPolicy" / f"{module}.lean"
     original = source.read_bytes()
@@ -257,6 +262,7 @@ def main():
             run_control(root, lockdown)
         for threshold in THRESHOLD:
             run_control(root, threshold)
+        run_control(root, "silence-rung")
     if control == "composer-view":
         run_control(root, "composer-one-parent")
         run_control(root, "composer-retry-leaf")

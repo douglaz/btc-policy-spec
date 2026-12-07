@@ -70,8 +70,11 @@ outside the current formal guarantee: [NCH-15](../../06-node-channel.md) says
 “The quota is per node, not sealed, and has no fairness”; NCH-8 says
 “an `UNKNOWN_CANDIDATE` reply or a transport error waits the next backoff step
 and advances it”. Receipt/release quota accounts do not establish that deployed
-shared behavior. Other lifecycle steps and passes are outside the current
-SILENCE guarantee. One precise missing relation maps paired
+shared behavior. The lifecycle layer's fire and ladder passes, with the
+pre-release check the run computes there, are inside a separate walk,
+`RungSilence.rfed_silence_adaptive_fresh` ([section 37](proof-boundaries.md#37-silence-over-the-rung-release-steps-on-one-domain)),
+with each node's backend readings supplied alike; its assembly, send and chain
+steps are outside the current SILENCE guarantee. One precise missing relation maps paired
 `ReceiptLifecycle.Execution` assembly transitions to equal public observations,
 preserving coupling and justifying common `Assembly.guard_pub` inputs;
 receipt-step equality supplies no such relation.
