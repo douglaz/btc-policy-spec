@@ -4804,6 +4804,72 @@ the ledgerless run's charge before its last acceptance, where that plant changes
 - The law's reading of the count under the withdrawn refund value `Ledger.Refund.atExpiry`.
 - The eviction lift of `Lifecycle.base_origin`, which section 38 names.
 
+## 40. Evidence for the assembly tranche: a paired history and a limiting case
+
+`BtcPolicy.Exhibits.AssemblyPair`, base `4c8ed59`. Exhibits only: no definition or theorem statement changes, no
+theorem carries a law, and no protocol, ADR decision, guard value or requirement changes. The change feeds no law of
+*The system laws*, and row 1 is unchanged. It is needed because `milestone-3-decision-register.md` (*Formal admission
+and separate next-tranche estimate*) held admission of the next tranche of `bps-8bbx.2`, SILENCE over the kernel's
+package step and send on section 30's run, on two named artifacts: "a paired assembly-transition history with a defined
+observer and concrete observable outcome, and a concrete assembly-level limiting counterexample". These are those two.
+
+**The run.** Section 30's layer, `ReceiptLifecycle.Execution` from `ReceiptLifecycle.Fresh`, with the kernel's rule
+values, the Hot ledger's guard values, the marker and a configuration whose coverage, ancestry, cursor and package
+verdict choices are written out field by field, so that the workflow's flips of the `current` values do not reach the
+exhibits. Two families: PIN 1 is the duress PIN in the first and an ordinary PIN in the second. One schedule
+(`Exhibits.AssemblyPair.sched`, section 37's inputs), each fire pass carrying its computed check and the delivery its
+label, modelled on `Exhibits.ClawSilence.clawback_inside_walk` (section 11): at wall 50 nodes 1 and 2 take the request
+`Exhibits.Ingress.req0` with PIN 1 and a claw-back paying the escape wallet only, the candidate `Ingress.checkClawback`
+builds under `CHN-35`'s rule as it stands (`Exhibits.AssemblyPair.xC_checked`), then relay and decide, which arms both
+at `T = 95` in the first family and neither in the second; both read the vault and fire at 70; node 2's partial reaches
+node 1 at 80; node 1 takes the kernel package step and the kernel send at 80. Unlike that run, the claw-back here is
+taken before the holder decisions, by nodes unarmed in both families, and its expiry is 300. Each node starts with `T`
+at 1000. Under the rules as they stand that value reaches nothing on this history: `Kernel.writtenDeadline` clamps
+against the old `T` only on a node armed before the decision, `DUR-14`'s shrink moves it only while armed and otherwise
+carries it to the windows of selected entries, of which there are none before a node's first holder decision, and
+`Silence.preHorizon` reads it only on an armed node. It is chosen so that these exhibits are not sensitive to the two
+`DUR-13` T-clamp plants, which clamp a first holder decision against the old `T`: from 1000 that clamp leaves `T` at
+95, from 0 it moves `T` to 50. Those plants still fail `Exhibits.ClawSilence.clawback_inside_walk`, which starts from 0.
+
+**The observer.** `Exhibits.AssemblyPair.obsPairs`, one pair per input section 37's walk takes: the walk's
+`RungSilence.RObs`, beside the layer's part (`Exhibits.AssemblyPair.LObs`): at a kernel package step, the assembly
+decision `ReceiptLifecycle.candOk` on each resident under the id and the step's admission `ReceiptLifecycle.admits`; at a
+kernel send, its admission and the submission entry `Lifecycle.sentAt`. Inputs past the walk's stop are not compared.
+The walk starts at the layer's start read as a walk state (`Exhibits.AssemblyPair.walk_start`, by definition), and its
+step and reading are the layer's read the same way (`RungSilence.rapply_layer`, `RungSilence.robserve_layer`, by
+definition); no theorem states their agreement over a schedule. The rung assembly and the rung send are outside the
+observer's domain: section 37's inputs do not express them.
+
+| Artifact | Exhibit | What it decides |
+| --- | --- | --- |
+| The paired history | `Exhibits.AssemblyPair.pair_on_layer`, `Exhibits.AssemblyPair.pair_runs` | The 15 inputs, inputs 13 and 14 node 1's kernel package step and kernel send of the claw-back (`Exhibits.AssemblyPair.kernel_steps`, by definition), are each admitted by `ReceiptLifecycle.admits` with an admissible label in both families, every step quiet; each family's run is a `ReceiptLifecycle.Execution` |
+| Inside the horizon | `Exhibits.AssemblyPair.pair_walk`, `Exhibits.AssemblyPair.pair_hidden` | Section 37's walk takes all 15 inputs (`Federation.admits` in the first family, the horizon in both) with its observations equal at each; nodes 1 and 2 are armed in the first family only, node 1's selected entry carries the duress bit there only, and at both steps node 1's driver's read is 80, below its `T` of 95 |
+| The outcome | `Exhibits.AssemblyPair.pair_layer`, `Exhibits.AssemblyPair.pair_observed_alike`, `Exhibits.AssemblyPair.pair_outcome` | The layer's parts are one list and the observations are equal at every input; the package step decides the claw-back's assembly true, is admitted and leaves its package accepted; the send is admitted and submits the claw-back's transaction, the only entry of the submission history, in both families |
+| The guard's inputs | `Exhibits.AssemblyPair.guard_inputs_alike` | At the package step the authorized set, the registered claw-backs, the possession and the observation, the inputs `Assembly.guard_pub` takes, are equal across the families, and so is node 1's `Silence.pubNode`, while the nodes differ |
+| The limiting case | `Exhibits.AssemblyPair.package_refused`, `Exhibits.AssemblyPair.package_refused_alike`, `Exhibits.AssemblyPair.refused_sends_nothing`, `Exhibits.AssemblyPair.refused_send_alike` | On the history's first 12 inputs, before node 2's partial is delivered, node 1 holds one signature on the claw-back, short of its threshold, in both families; the prefix is legal in both and the layer refuses the package step on it in both, the assembly decided false; the walk takes the attempted step, a step the layer refuses, with equal observations; the send taken on the prefix instead is admitted, observed alike, and submits nothing in either family |
+| Where the comparison stops | `Exhibits.AssemblyPair.assembly_horizon` | With the package step and the send at wall 95, the first family's `T`, the schedule is legal in both families and the walk stops at the package step: node 1 is armed with `T` reached in the first family and inside its horizon in the second |
+
+The limiting case is a common refusal, not a difference: equal observations at the package step and the send say that
+the families decide alike, not that a package is accepted or a transaction submitted. Its refusal comes from
+possession, not from the backend's package verdict: the workflow's `WTC-26` plant makes that verdict accept every
+package, which would fail an exhibit refused by it, and that control lists the exhibits it may fail. That the send then
+submits nothing does not depend on the refusal: with no package step the send has no accepted package to send. No
+history here shows the observations at a package step or a send differ; inside the horizon such a difference under the
+rules as they stand would contradict the law. Past `T` none was found on a schedule legal in both families, where the
+first difference found is at a pass; that is a search result, not a theorem.
+
+Existing controls: every workflow control step whose plant touches a module the new module imports (137 steps and the
+three `tools/control_*.sh` scripts) was run on this change, and none fails an exhibit here.
+
+**Not claimed.**
+- SILENCE over the package step or the send: no relation, coupling or adaptive observer is stated over them, and one
+  history decides that history only. `Exhibits.AssemblyPair.guard_inputs_alike` decides the guard's inputs equal on
+  this history; nothing derives them from coupled states.
+- The rung assembly and the rung send, which are outside the observer's domain, and the chain steps: the assembly
+  exercised is a claw-back's on the kernel path.
+- A control: the negative control the register names comes with the tranche.
+- Serialized bytes, the wire encoding and timing (`F22`); no bound in seconds (`F13`).
+
 ## Counterexamples that must stay counterexamples
 
 Later work adds beside these and changes no definition that would make one stop proving. A composed

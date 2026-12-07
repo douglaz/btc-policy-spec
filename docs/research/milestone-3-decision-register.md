@@ -572,11 +572,17 @@ Admission requires an explicit transition/observer domain, justified guard coupl
 `mk = .committed`, traversal `always`, dynamics `dynamic`, `Registration.preserve`, ratchet
 close/driver, `VCoupled`, both `FInv`, common parameters and the shared admitted schedule
 within its sticky horizon. The receipt examples `lifecycle_cases`, `lifecycle_horizon` and
-`expired_decisions_leak` are background only. Admission of the proposed assembly tranche is
+`expired_decisions_leak` are background only. Admission of the proposed assembly tranche was
 **blocked on named missing evidence**: a paired assembly-transition history with a defined
 observer and concrete observable outcome, and a concrete assembly-level limiting
-counterexample. Both artifacts are required before admitting work on this tranche.
-No wider theorem is asserted.
+counterexample, both required before admitting work on this tranche. Both are now recorded,
+as decided exhibits with no theorem behind them: the paired history
+`Exhibits.AssemblyPair.pair_observed_alike`, with `Exhibits.AssemblyPair.pair_on_layer`,
+`Exhibits.AssemblyPair.pair_walk` and `Exhibits.AssemblyPair.pair_outcome`, and the limiting
+case `Exhibits.AssemblyPair.package_refused_alike`, with `Exhibits.AssemblyPair.refused_send_alike`;
+[the proof record, section 40](proof-boundaries.md#40-evidence-for-the-assembly-tranche-a-paired-history-and-a-limiting-case)
+says what each decides and what it does not. Admission itself is not decided here, and the
+other admission conditions above still stand. No wider theorem is asserted.
 
 Estimate this future tranche separately at **2–4 working days**, conditional on those
 inputs and later authorization for proof/check work. Completion means the scoped relation,
