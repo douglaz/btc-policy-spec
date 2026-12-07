@@ -361,7 +361,8 @@ def nowK : Mono := Mono.sample 142
 
 /-- The run, decided: legal, its fourth step evicts, its federation history checked by `RungIngress.check` on `reqA` or
 `reqB` with no claw-back, its federation steps `fsK`, node 1's HotClock not running backward; node 1 ends charging
-`spB`'s 55 alone, while `FedSilence.lrun` over the same steps ends charging 50 under `spA` and 6 under `spX`'s id. -/
+`spB`'s 55 alone, while `FedSilence.lrun` over the same steps still charges 50 under `spA` before the last
+acceptance, which it admits (`old_count_breaks_bound`). -/
 @[req "POL-20"]
 theorem old_count_run :
     ReceiptLifecycle.legal cfgA gA lcfgA rA honest [] X0 (schedK.map fun s => (s, none)) = true ∧
@@ -373,7 +374,7 @@ theorem old_count_run :
       ReceiptLifecycle.fedSteps runK.1 = fsK ∧
       ascending (Admission.nodeTrace 1 fsK) = true ∧
       rows { X0.lf with leds := runK.2.leds } 1 = [(spB.id, 55)] ∧
-      rows (lrun gA lcfgA rA X0.lf fsK) 1 = [(spA.id, 50), (spX.id, 6)] ∧
+      rows (lrun gA lcfgA rA X0.lf (fsK.take 5)) 1 = [(spA.id, 50)] ∧
       Ingress.check ctx0 true reqA = .accepted spA esA ∧ spA.tx.outflow = 50 ∧
       Ingress.check ctx0 true reqX = .accepted spX esX ∧ spX.tx.outflow = 55 ∧ spU.id = spX.id ∧
       (∀ x ∈ Admission.nodeTrace 1 fsK, x.1.mono.notAfter nowK = true) := by
