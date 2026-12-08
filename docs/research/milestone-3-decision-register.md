@@ -578,9 +578,19 @@ observer and concrete observable outcome, and a concrete assembly-level limiting
 counterexample, both required before admitting work on this tranche. Both are now recorded,
 as decided exhibits with no theorem behind them: the paired history
 `Exhibits.AssemblyPair.pair_observed_alike`, with `Exhibits.AssemblyPair.pair_on_layer`,
-`Exhibits.AssemblyPair.pair_walk` and `Exhibits.AssemblyPair.pair_outcome`, and the limiting
-case, a common refusal at the package step on the same prefix, `Exhibits.AssemblyPair.view_refused`,
-with `Exhibits.AssemblyPair.view_refused_alike` and `Exhibits.AssemblyPair.view_sends_nothing`;
+`Exhibits.AssemblyPair.pair_walk` and `Exhibits.AssemblyPair.pair_outcome`; and the limiting
+counterexample, three decided cases together: a common refusal of the package step on the same
+prefix, through the layer's chain-view read and not a package verdict, after which the send
+submits nothing (`Exhibits.AssemblyPair.view_refused`, with `Exhibits.AssemblyPair.view_refused_alike`
+and `Exhibits.AssemblyPair.view_sends_nothing`); a common refusal one input earlier, for
+possession below the threshold (`Exhibits.AssemblyPair.package_refused`, with
+`Exhibits.AssemblyPair.package_refused_alike` and `Exhibits.AssemblyPair.refused_sends_nothing`);
+and the comparison stopping at the horizon (`Exhibits.AssemblyPair.assembly_horizon`). A refusal
+by a package verdict is not exhibited: the backend's verdict is the subject of an existing planted
+control that expects a fixed list of failing exhibits, and on that prefix the ancestry verdict
+admits the claw-back under every setting. The three cases were accepted, through the repository's
+owner decision process, as meeting this requirement of a concrete assembly-level limiting
+counterexample;
 [the proof record, section 40](proof-boundaries.md#40-evidence-for-the-assembly-tranche-a-paired-history-and-a-limiting-case)
 says what each decides and what it does not. Admission itself is not decided here, and the
 other admission conditions above still stand. No wider theorem is asserted.

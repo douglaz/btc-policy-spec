@@ -4850,18 +4850,30 @@ observer's domain: section 37's inputs do not express them.
 | The limiting case, one input earlier | `Exhibits.AssemblyPair.package_refused`, `Exhibits.AssemblyPair.package_refused_alike`, `Exhibits.AssemblyPair.refused_sends_nothing`, `Exhibits.AssemblyPair.refused_send_alike` | On the history's first 12 inputs, before node 2's partial is delivered, node 1's possession of the claw-back is below its threshold in both families (`Sweep.possessed` false, true after the delivery); the layer refuses the package step on that prefix in both, the assembly decided false, observed alike; the send taken on the prefix instead is admitted, observed alike, and submits nothing in either family |
 | Where the comparison stops | `Exhibits.AssemblyPair.assembly_horizon` | With the package step and the send at wall 95, the first family's `T`, the schedule is legal in both families and the walk stops at the package step: node 1 is armed with `T` reached in the first family and inside its horizon in the second |
 
-The limiting case is a common refusal, not a difference: equal observations at the package step and the send say that
-the families decide alike, not that a package is accepted or a transaction submitted. Neither refusal comes from the
-backend's package verdict: the workflow's `WTC-26` plant makes that verdict accept every package, which would fail an
-exhibit refused by it, and that control lists the exhibits it may fail. On the same prefix the refusal is the layer's
-chain-view read, a conjunct of its admission; one input earlier it is the assembly decision itself. That the send then
-submits nothing does not depend on the refusal: with no package step the send has no accepted package to send. No
-history here shows the observations at a package step or a send differ; inside the horizon such a difference under the
-rules as they stand would contradict the law. Past `T` none was found on a schedule legal in both families, where the
-first difference found is at a pass; that is a search result, not a theorem.
+**The limiting counterexample.** The three decided cases above, the common refusal on the same prefix, the common
+refusal one input earlier and the horizon stop at wall 95, are the limiting counterexample together. That reading was
+accepted, through the repository's owner decision process, as meeting the register's requirement of a concrete
+assembly-level limiting counterexample.
 
-Existing controls: every workflow control step whose plant touches a module the new module imports (137 steps and the
-three `tools/control_*.sh` scripts) was run on this change, and none fails an exhibit here.
+Each refusal is common to both families, not a difference: equal observations at the package step and the send say
+that the families decide alike, not that a package is accepted or a transaction submitted. On the same prefix the
+refusal comes from the layer's admission, its chain-view read (`Settlement.readOk`), and not from a verdict on the
+transaction: there every verdict on the claw-back accepts, and the assembly decision is true. One input earlier the
+assembly decision itself refuses, for possession below the threshold. No case is refused by a package verdict, for two
+reasons. The backend's package verdict is the subject of an existing planted control (`WTC-26`), whose plant makes it
+accept every package and which expects a fixed list of failing exhibits, so an exhibit refused by that verdict would fail
+outside the list. And on the same prefix the ancestry verdict (`Package.validate`, read by `Assembly.ancestry`) admits
+the claw-back under every setting it reads: node 1's reading there is `Exhibits.AssemblyPair.b0`, whose mempool is
+empty, so the claw-back has no replacement target and no unconfirmed ancestor whatever the replacement-ancestry value
+and the creator map; that follows from the definitions and no exhibit here decides it. That the send then submits
+nothing does not depend on the refusal: with no package step the send has no accepted package to send. No history here
+shows the observations at a package step or a send differ; inside the horizon such a difference under the rules as
+they stand would contradict the law. Past `T` none was found on a schedule legal in both families, where the first
+difference found is at a pass; that is a search result, not a theorem.
+
+Existing controls: every workflow control step whose plant touches a module the new module imports (137 steps), and the
+two `DUR-13` T-clamp scripts, were run against the module as committed in `caa856a`, which no later commit of this
+change alters, and none fails an exhibit here.
 
 **Not claimed.**
 - SILENCE over the package step or the send: no relation, coupling or adaptive observer is stated over them, and one
