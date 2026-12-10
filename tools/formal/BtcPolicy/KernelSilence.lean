@@ -16,8 +16,8 @@ admission reads `Lifecycle.kernelSendOk` and the chain-view read, and which adds
 **The observer.** `KernelSilence.KO`: section 37's `RungSilence.RObs` unchanged, and at a package step or a send the
 kernel part (`KernelSilence.KObs`): at a package step, for each resident under the id its role, its
 `ReceiptLifecycle.candOk` decision and, for an Escape-role resident, its `Sweep.check` decision, and the admission
-conjuncts beyond `Federation.admits`; at a send, those conjuncts and the submission entry. The conjuncts are read on the
-offered step, before any filtering by admission: the walk's stop is section 37's, so a step the layer refuses is still
+conjuncts beyond `Federation.admits`; at a send, those conjuncts and the submission entry the admitted send makes, none
+where they refuse it. The conjuncts are read on the offered step, before any filtering by admission: the walk's stop is section 37's, so a step the layer refuses is still
 compared.
 
 **What is derived.** From two coupled walk states (`KernelSilence.KCoupled`: section 37's coupling, the history part of
@@ -34,8 +34,10 @@ broadcast is the kernel's effect, which `FedSilence.advance_pub` derives inside 
 it is that walk with no kernel part (`KernelSilence.kwalk_nokernel`). At a layer state with its history the observed
 conjuncts are the layer's (`KernelSilence.admits_kernel`) and the observed decisions are the layer's
 (`KernelSilence.checks_layer`); every state pair the walk reaches is the families' runs of a prefix of the schedule
-(`KernelSilence.rreach_runIn`), which from a layer state is the layer's run of it (`KernelSilence.runIn_layer`). The walk
-does not stop at a step the layer refuses: past one, its states are those of a run that took the step.
+(`KernelSilence.rreach_runIn`), which from a layer state is the layer's run of it (`KernelSilence.runIn_layer`), and from
+an execution, with the configuration's keys and the schedule legal there, an execution's (`KernelSilence.runIn_execution`).
+The walk does not stop at a step the layer refuses: past one, its states are those of a run that took the step. At a
+send the conjuncts refuse, no submission entry is shown.
 
 **Outside.** The rung assembly and the rung send, permits, `used` and `assembled`; the chain-move and chain-observation
 steps; serialized bytes and timing (`F22`). -/
@@ -410,7 +412,8 @@ def residentChecks (kc : RungAssembly.Cfg) (R : RFed) (i cid : Nat) : List (Bool
     else none
 
 /-- What a kernel step shows: at a package step, the node, the id, each resident's decisions and the admission
-conjuncts; at a send, the node, the id, the admission conjuncts and the submission entry (`Lifecycle.sentAt`). -/
+conjuncts; at a send, the node, the id, the admission conjuncts and the submission entry the admitted send makes
+(`Lifecycle.sentAt`), none where the conjuncts refuse the send. -/
 inductive KObs
   | package (i cid : Nat) (checks : List (Bool × Bool × Option Bool)) (admitted : Bool)
   | send (i cid : Nat) (admitted : Bool) (sub : List (Nat × Bool × Tx))
@@ -422,7 +425,8 @@ def kobsBy (kr : KernelRead) (kc : RungAssembly.Cfg) (r : Rules) (R : RFed) : Fe
     some (.package i cid (residentChecks kc R i cid) (conjBy kr kc R (.process i env (.packageAccepted cid))))
   | .process i env (.send cid) =>
     some (.send i cid (conjBy kr kc R (.process i env (.send cid)))
-      (Lifecycle.sentAt r R.sw (.fed (.process i env (.send cid)))))
+      (if conjBy kr kc R (.process i env (.send cid)) then Lifecycle.sentAt r R.sw (.fed (.process i env (.send cid)))
+       else []))
   | _ => none
 
 /-- A kernel step's observation as it stands. -/
@@ -1263,11 +1267,12 @@ def layerIn (tbls : Nat → Enrolment) : List RIn → List (RungAssembly.Step ×
 
 /-- **Along a schedule, the walk's states in a family are the layer's run of it.** From a layer state with its history,
 running a schedule through the walk's step and reading leaves the layer's state and history after the same schedule
-(`ReceiptLifecycle.record`), read as a walk state. Where the schedule is legal on the layer from there
-(`ReceiptLifecycle.legal`), that run is a `ReceiptLifecycle.Execution` (`ReceiptLifecycle.execution_of_legal`), so
-each kernel part the walk shows on it is the layer's admission, decisions and submission entry at the layer's state
-(`KernelSilence.admits_kernel`, `KernelSilence.checks_layer`, `KernelSilence.sentAt_layer`). Past a step the layer
-refuses, the walk's states are those of a run that took the step, not of an execution. -/
+(`ReceiptLifecycle.record`), read as a walk state, with the walk's receivers' keys. From an execution of the layer,
+with the configuration's keys, where the schedule is legal from there, that run is an execution
+(`KernelSilence.runIn_execution`), so each kernel part the walk shows on it is the layer's admission conjuncts beyond
+`Federation.admits`, its decisions and its submission entry at the layer's state (`KernelSilence.admits_kernel`,
+`KernelSilence.checks_layer`, `KernelSilence.sentAt_layer`). Past a step the layer refuses, the walk's states are those
+of a run that took the step, not of an execution. -/
 theorem runIn_layer (keys : List Nat) (g : Guards) (lcfg : Config) (r : Rules) (tbls : Nat → Enrolment) :
     ∀ (sched : List RIn) (st : ReceiptLifecycle.State) (T : ReceiptLifecycle.Trace),
       runIn keys g lcfg r tbls (ofLayer g lcfg st T) sched =
@@ -1287,6 +1292,18 @@ theorem runIn_layer (keys : List Nat) (g : Guards) (lcfg : Config) (r : Rules) (
       simp only [runIn, layerIn, ReceiptLifecycle.record, ReceiptLifecycle.labelOf]
       rw [RungSilence.rapply_layer keys g lcfg r st T (p.step tbls) h]
       exact ih _ _
+
+/-- **From an execution of the layer, along a schedule legal there, the walk's states are an execution's.** With the
+configuration's keys as the walk's receivers' keys, running a schedule through the walk's step and reading from a
+reachable layer state, its history and its state read as a walk state, leaves the state of a `ReceiptLifecycle.Execution`
+read the same way, wherever the schedule is legal on the layer from there. -/
+theorem runIn_execution {kc : RungAssembly.Cfg} {g : Guards} {lcfg : Config} {r : Rules} {honest : List Nat}
+    {T : ReceiptLifecycle.Trace} {st : ReceiptLifecycle.State} (hx : ReceiptLifecycle.Execution kc g lcfg r honest T st)
+    (tbls : Nat → Enrolment) (sched : List RIn)
+    (hl : ReceiptLifecycle.legal kc g lcfg r honest T st (layerIn tbls sched) = true) :
+    ∃ T' st', ReceiptLifecycle.Execution kc g lcfg r honest T' st' ∧
+      runIn kc.lc.pre.sweep.keys g lcfg r tbls (ofLayer g lcfg st T) sched = ofLayer g lcfg st' T' :=
+  ⟨_, _, ReceiptLifecycle.execution_of_legal hx hl, runIn_layer kc.lc.pre.sweep.keys g lcfg r tbls sched st T⟩
 
 /-- **Every state pair the walk reaches is the two families' runs of one prefix of the schedule.** No rule premise is
 taken. -/

@@ -4823,7 +4823,6 @@ theorem carries a law, and no protocol, ADR decision, guard value or requirement
 and separate next-tranche estimate*) held admission of the next tranche of `bps-8bbx.2`, SILENCE over the kernel's
 package step and send on section 30's run, on two named artifacts: "a paired assembly-transition history with a defined
 observer and concrete observable outcome, and a concrete assembly-level limiting counterexample". These are those two.
-SILENCE over those two steps is section 41's, whose paired exhibit takes this history again under its theorem.
 
 **The run.** Section 30's layer, `ReceiptLifecycle.Execution` from `ReceiptLifecycle.Fresh`, with the kernel's rule
 values, the Hot ledger's guard values, the marker and a configuration whose coverage, ancestry, cursor and package
@@ -4849,7 +4848,8 @@ decision `ReceiptLifecycle.candOk` on each resident under the id and the step's 
 kernel send, its admission and the submission entry `Lifecycle.sentAt`. Inputs past the walk's stop are not compared.
 The walk starts at the layer's start read as a walk state (`Exhibits.AssemblyPair.walk_start`, by definition), and its
 step and reading are the layer's read the same way (`RungSilence.rapply_layer`, `RungSilence.robserve_layer`, by
-definition); no theorem states their agreement over a schedule. The rung assembly and the rung send are outside the
+definition); section 41 states their agreement over a schedule (`KernelSilence.runIn_layer`) and carries SILENCE over
+the two steps, its paired exhibit taking this history again. The rung assembly and the rung send are outside the
 observer's domain: section 37's inputs do not express them.
 
 | Artifact | Exhibit | What it decides |
@@ -4935,7 +4935,8 @@ so the decisions the walk shows are the layer's own definitions applied there (`
 kernel part (`KernelSilence.KObs`). At a package step of node `i` under `cid`: each resident under `cid`, in registry
 order, with its role, the layer's decision on it and, for an Escape-role resident, the sweep's check
 (`KernelSilence.residentChecks`), and the admission conjuncts beyond `Federation.admits` (`KernelSilence.conjBy`). At a
-send: those conjuncts and the submission entry. At every other step and at a reading, none. The conjuncts are read on
+send: those conjuncts and the submission entry the admitted send makes (`Lifecycle.sentAt`), none where they refuse it.
+At every other step and at a reading, none. The conjuncts are read on
 the offered step: the walk does not filter by them, so a step the layer refuses is still compared.
 
 **The entry invariant.** `KernelSilence.KCoupled`: section 37's `RungSilence.RCoupled`, the same history part of the
@@ -4980,12 +4981,13 @@ counterpart, with the entry coupling widened as above.
 (`KernelSilence.admits_kernel`); each resident's decisions are the layer's `ReceiptLifecycle.candOk` and `Sweep.check`
 there (`KernelSilence.checks_layer`); the submission entry is the layer's (`KernelSilence.sentAt_layer`, by
 definition). Every state pair the walk reaches is the two families' runs of one prefix of the schedule through the
-walk's step and reading (`KernelSilence.rreach_runIn`), and from a layer state such a run is the layer's run of that
-prefix read as a walk state (`KernelSilence.runIn_layer`), an execution where the prefix is legal on the layer
-(`ReceiptLifecycle.execution_of_legal`). So on a schedule legal on the layer in a family, the kernel parts that family
-shows are the layer's admission, decisions and submission entries. The walk does not stop at a step the layer refuses,
-which it compares; past one, its states are those of a run that took that step, and a submission entry it shows there
-is not one the layer's execution makes.
+walk's step and reading (`KernelSilence.rreach_runIn`); from a layer state such a run is the layer's run of that prefix
+read as a walk state, with the walk's receivers' keys (`KernelSilence.runIn_layer`), and from a reachable state of the
+layer, with the configuration's keys and the prefix legal there, it is an execution's state
+(`KernelSilence.runIn_execution`). So on such a schedule the kernel parts a family shows are the layer's admission
+conjuncts beyond `Federation.admits`, its decisions and its submission entries. The walk does not stop at a step the
+layer refuses, which it compares; past one, its states are those of a run that took that step, and a submission entry
+it shows there is not one the layer's execution makes. At a send the conjuncts refuse, no entry is shown.
 
 **Assumption ledger.**
 
@@ -5024,8 +5026,9 @@ and the kernel send (input 14) of the claw-back at wall 80.
 - `Exhibits.KernelSilence.kernel_hidden`: nodes 1 and 2 armed in the first family only, node 1's selected entry carrying
   the duress bit there only, `T = 95`, and node 1's driver's read 80 at both steps.
 - `Exhibits.KernelSilence.kernel_on_layer`, `Exhibits.KernelSilence.walk_is_layer`: in each family the schedule, its
-  readings as observe steps, is legal and quiet on section 30's layer from its start, and the walk's state after each
-  prefix is the layer's state there, so at inputs 13 and 14 the kernel parts shown are the layer's.
+  readings as observe steps, is legal and quiet on section 30's layer from its fresh start, and so are its prefixes up
+  to the package step and up to the send; after a legal prefix the walk's state is the state of an execution, so at
+  inputs 13 and 14 the kernel parts shown are the layer's.
 - `Exhibits.KernelSilence.kernel_horizon`: with both steps at wall 95 the schedule is legal in both families and the walk
   stops at the package step, which is admitted, outside the first family's horizon and inside the second's.
 - `Exhibits.KernelSilence.armed_package_leaks`, `Exhibits.KernelSilence.armed_send_leaks`: under each twin read below the

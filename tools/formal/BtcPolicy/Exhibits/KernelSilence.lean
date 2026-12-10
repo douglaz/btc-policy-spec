@@ -212,25 +212,29 @@ theorem kernel_hidden :
 
 /-- **The history is a run of section 30's layer in each family** (`DUR-29`). From the layer's fresh start, every input,
 the readings as observe steps, the pass checks and the delivery's label included, is admitted by
-`ReceiptLifecycle.admits` with an admissible label, under both PINs, every step quiet. -/
+`ReceiptLifecycle.admits` with an admissible label, under both PINs, every step quiet; so are its prefixes of 13 and 14
+inputs, before the package step and before the send. -/
 @[req "DUR-29"]
 theorem kernel_on_layer :
     sched.length = 15 ∧
-    [tblsD, tblsN].all (fun tbls => legalOn tbls sched && ReceiptLifecycle.quietRun gK lcfgK rK (runL tbls sched).1) =
-      true := by
+    [tblsD, tblsN].all (fun tbls => legalOn tbls sched && ReceiptLifecycle.quietRun gK lcfgK rK (runL tbls sched).1 &&
+      legalOn tbls (sched.take 13) && legalOn tbls (sched.take 14)) = true := by
   decide +kernel
 
 /-- The walk's start is the layer's start read as a walk state, by definition. -/
 theorem walk_start : R0 = ofLayer gK lcfgK X0 [] := rfl
 
-/-- **The walk's states are the layer's run** (`DUR-29`). In each family, the walk state after the history's first `k`
-inputs is the layer's state and history after them, read as a walk state (`KernelSilence.runIn_layer`); with
-`kernel_on_layer` that run is a `ReceiptLifecycle.Execution`, so at inputs 13 and 14 the kernel parts
-`kernel_silent` decides are the layer's admission, decisions and submission entry there (`KernelSilence.admits_kernel`,
-`KernelSilence.checks_layer`, `KernelSilence.sentAt_layer`). -/
+/-- **The walk's states are the layer's execution** (`DUR-29`). In each family, wherever the history's first `k` inputs
+are legal on the layer from its fresh start, the layer's run of them is a `ReceiptLifecycle.Execution` and the walk
+state after them is its state and history read as a walk state (`KernelSilence.runIn_layer`); `kernel_on_layer`
+decides that legality for the prefixes before and after the package step and the send, so at inputs 13 and 14 the
+kernel parts `kernel_silent` decides are the layer's admission conjuncts beyond `Federation.admits`, its decisions and
+its submission entry there (`KernelSilence.admits_kernel`, `KernelSilence.checks_layer`, `KernelSilence.sentAt_layer`). -/
 @[req "DUR-29"]
-theorem walk_is_layer (tbls : Nat → Enrolment) (k : Nat) :
-    runK tbls sched k = ofLayer gK lcfgK (runL tbls (sched.take k)).2 (runL tbls (sched.take k)).1 := by
+theorem walk_is_layer (tbls : Nat → Enrolment) (k : Nat) (hl : legalOn tbls (sched.take k) = true) :
+    ReceiptLifecycle.Execution cfgK gK lcfgK rK honest (runL tbls (sched.take k)).1 (runL tbls (sched.take k)).2 ∧
+      runK tbls sched k = ofLayer gK lcfgK (runL tbls (sched.take k)).2 (runL tbls (sched.take k)).1 := by
+  refine ⟨ReceiptLifecycle.execution_of_legal (.init X0 X0_fresh) hl, ?_⟩
   rw [runK, walk_start]
   exact runIn_layer keys gK lcfgK rK tbls (sched.take k) X0 []
 
