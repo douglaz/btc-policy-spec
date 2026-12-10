@@ -5044,7 +5044,8 @@ the kernel send, and requires exactly `Exhibits.KernelSilence.send_read_public` 
 historical value or current behaviour. The send's plant is an arm-dependent `Lifecycle.kernelSendOk`, not a suppressed
 kernel broadcast: a suppressed broadcast changes the node's effects, which section 31's observation already carries
 (`FedSilence.FObs`), so the new fields would not be what detects it; an arm-dependent `Lifecycle.kernelSendOk` changes
-only the layer's admission at the send, which only the send's admitted bit shows. The general theorems are stated over
+only the layer's admission at the send, which only the send's new fields show: its admitted bit and, with it, the
+submission entry, shown only where the conjuncts admit the send. The general theorems are stated over
 the read as it stands (`KernelSilence.kwalk`); the parameter is read only by `KernelSilence.kwalkBy`, which the
 controls' exhibits take, so a flip reaches those exhibits alone.
 
