@@ -105,9 +105,16 @@ pass are observed alike under the normal and the duress PIN inside the existing 
 observation (`RungSilence.rfed_silence`, `RungSilence.rfed_silence_adaptive_fresh`, `RungSilence.rfed_coupled`). They
 are derived from the coupled states; the common schedule and the backend readings are the environmental premise.
 
-The remaining gap on this domain, a task of `bps-8bbx`: SILENCE over the lifecycle run's assembly, send and chain
-steps with the assembly public inputs, whose concealment proofs are not carried over this run (`bps-8bbx.2`, sections
-24, 31 and 37).
+SILENCE is carried to the same layer's kernel package step and kernel send too (a further tranche of `bps-8bbx.2`,
+section 41). Under the same schedule, each resident's assembly decisions at the package step, the run's admission
+conjuncts beyond `Federation.admits` at both steps and the submission entry at the send are observed alike, beside
+section 37's observation (`KernelSilence.kfed_silence`, `KernelSilence.kfed_silence_adaptive_fresh`,
+`KernelSilence.kfed_coupled`). They are derived from the coupled states, the inputs `Assembly.guard_pub` takes at the
+package step included.
+
+The remaining gap on this domain, a task of `bps-8bbx`: SILENCE over the lifecycle run's rung assembly, rung send and
+chain steps with the rung assembly's public inputs, whose concealment proofs are not carried over this run
+(`bps-8bbx.2`, sections 24, 31, 37 and 41).
 
 The base's release under the quota, classified by the 2026-11-13 next-steps plan's review as a gap in the model and
 not an unreachable case, is repaired (`bps-xmq1.2`, section 26) under the owner's direction, "the base obeys the
@@ -159,7 +166,7 @@ row (`AGENTS.md`, *Gates*).
 
 | Law | Wording | Rests on | Status at this commit | More in this record |
 | --- | --- | --- | --- | --- |
-| 1. Silence (accepted two of three) | Before an armed node's own deadline `T` is reached, every observable a node emits — response bytes, timing class, every read surface and peer effects — is identical under the normal and the duress PIN, against an adversary that holds the coordinator from the wrench and the physical scene but no node, holds no copy of either PIN digest and no record of either PIN from any source, where neither PIN is enrolled in another vault and no node has run a compromised release while the current PINs were in use. | `OVR-5`, `DUR-1`, `SEC-10`, `OVR-13` | Carried in part, under supplied premises. On the ledgered federation run, from every `Federation.Fresh` start with the sweep flags clear, two runs that differ only in their enrolment tables, driven by one schedule fixed in advance or picked step by step by an observer that reads only its own run's observations, emit equal observer projections (`FedSilence.FObs`) at every step until the first step that is not admitted, whose acting node in either run is outside its concealment horizon (armed, at or past its own `T`), or whose request shape the walk does not admit (`FedSilence.fed_silence_adaptive_fresh`); so too with the claw-back handler (`ClawHandler.hfed_silence_adaptive_fresh`) and over the receipt steps (`ExpirySilence.xfed_silence_adaptive_fresh`, `VariantSilence.vfed_silence_adaptive_fresh`, `LifecycleSilence.xvfed_silence_adaptive_fresh`), and over the lifecycle layer's rung-release steps, its fire and ladder passes, where the observation also carries the pre-release check the run computes at each pass, the withheld and starved ids, the computed ladder release and the run's admission conjuncts beyond `Federation.admits` (`RungSilence.rfed_silence_adaptive_fresh`, section 37). Supplied: the six rule and marker values, the common schedule, and each node's backend readings, the same in both runs. Not carried: the lifecycle run's assembly, send and chain steps; bytes and timing, since the observations are shapes (`F22`); the observables the projections omit, which the docstring of `BtcPolicy.Silence` names, among them allocation and lock counts and `/events`, which that docstring argues for and no theorem carries; a Refresh, which has no event on these runs; the claw-back handler's checks before its lookup and the other stages section 4 lists outside its relation; `SEC-10`'s release-history and digest premises and `DUR-1`'s "no record of either PIN from any source", which stay outside the proof | Sections 4, 28, 29 and 31; *The current composed domain* |
+| 1. Silence (accepted two of three) | Before an armed node's own deadline `T` is reached, every observable a node emits — response bytes, timing class, every read surface and peer effects — is identical under the normal and the duress PIN, against an adversary that holds the coordinator from the wrench and the physical scene but no node, holds no copy of either PIN digest and no record of either PIN from any source, where neither PIN is enrolled in another vault and no node has run a compromised release while the current PINs were in use. | `OVR-5`, `DUR-1`, `SEC-10`, `OVR-13` | Carried in part, under supplied premises. On the ledgered federation run, from every `Federation.Fresh` start with the sweep flags clear, two runs that differ only in their enrolment tables, driven by one schedule fixed in advance or picked step by step by an observer that reads only its own run's observations, emit equal observer projections (`FedSilence.FObs`) at every step until the first step that is not admitted, whose acting node in either run is outside its concealment horizon (armed, at or past its own `T`), or whose request shape the walk does not admit (`FedSilence.fed_silence_adaptive_fresh`); so too with the claw-back handler (`ClawHandler.hfed_silence_adaptive_fresh`) and over the receipt steps (`ExpirySilence.xfed_silence_adaptive_fresh`, `VariantSilence.vfed_silence_adaptive_fresh`, `LifecycleSilence.xvfed_silence_adaptive_fresh`), and over the lifecycle layer's rung-release steps, its fire and ladder passes, where the observation also carries the pre-release check the run computes at each pass, the withheld and starved ids, the computed ladder release and the run's admission conjuncts beyond `Federation.admits` (`RungSilence.rfed_silence_adaptive_fresh`, section 37), and over the layer's kernel package step and kernel send, where the observation also carries each resident's assembly decisions at the package step, the run's admission conjuncts beyond `Federation.admits` at both and the submission entry at the send (`KernelSilence.kfed_silence_adaptive_fresh`, section 41). Supplied: the six rule and marker values, the common schedule, and each node's backend readings, the same in both runs. Not carried: the lifecycle run's rung assembly, rung send and chain steps; bytes and timing, since the observations are shapes (`F22`); the observables the projections omit, which the docstring of `BtcPolicy.Silence` names, among them allocation and lock counts and `/events`, which that docstring argues for and no theorem carries; a Refresh, which has no event on these runs; the claw-back handler's checks before its lookup and the other stages section 4 lists outside its relation; `SEC-10`'s release-history and digest premises and `DUR-1`'s "no record of either PIN from any source", which stay outside the proof | Sections 4, 28, 29 and 31; *The current composed domain* |
 | 2. Freeze and Lockdown (accepted two of three) | Once an honest node arms — its own holder decision, taken when its holder set for a Carrier reaches `t` before `E` and `D`, carries the pair duress bit — that node releases no new hot partial and authorizes no hot broadcast; its Lockdown is decided by one comparison, `armed ∧ max(ratchet, effective) ≥ T`, reading no chain view, sweep outcome or further authorization, with no bound on when the attempt runs; once entered, Lockdown blocks new signing but not an in-flight Escape combine, is never reset while the process lives, and a node that dies or reboots never rejoins. | `OVR-5`, `DUR-7`, `DUR-8`, `DUR-9`, `DUR-15`, `SEC-11`; limits `SEC-48`, `F13`, `F3`, `F4` | Carried in part, under supplied premises, on the Lockdown layer beside section 30's run (`Lockdown.Execution`). Section 35's table gives each part's theorem, run and premises, with its decision theorems marked by definition. The comparison decides the driver's entry only: under `Kernel.PoisonGate.asserted` and the poisoned pass's admission as it stands (`Lockdown.currentPoisonAdmission`), a poisoned honest node's fire or ladder pass is admitted and latches the node without it (`DUR-9`, `Lockdown.poison_entry`), and, under the driver rule as it stands, every latch of an honest node on a run of the layer from a start in `Lockdown.Fresh` (every honest node unlatched) has one of those two origins (`Lockdown.latch_origin`). Not carried: occurrence without its service and enabling premises, and any latency; that a node that dies or reboots never rejoins, since the layer has no death or restart step; where an arming came from; that Lockdown blocks new signing for a Refresh, which has no kernel event on this run; section 35, *Not carried*, lists each | Section 35 |
 | 3. Threshold safety (accepted three of three) | While fewer than `t` nodes have ever had their key copied or been compromised, no transaction with a destination output outside the vault and escape descriptors has valid signatures from `t` distinct nodes on every input among the partials honest nodes have let leave them and those made with copied keys, and no honest node submits it, unless some honest node opened that transaction, under some commitment, by a normal-PIN holder decision on a request it accepted or replayed as accepted. | `DUR-8`, `DUR-5`, `SEC-9`, `SEC-2` (row A5), `CHN-30` | Carried in part, under supplied premises. On the lifecycle run (`Lifecycle.Execution`) whose federation trace is checked by `RungIngress.CheckedTrace` with one check context, for the transaction `Ingress.tx ctx m` of a well-formed member with a destination output outside the vault and escape descriptors (hot-class or unclassed, `Threshold.InScope`): no list of signatures drawn from the partial inventory, which holds every partial an honest node queued for transport and every partial forged under an extracted key, has `n.t` distinct signers on every input of it, and no honest node submits it (`Threshold.law`). Supplied: `r.refusedOpening = .acceptedOnly` and `r.reauth = .beforeSend`; the checked ingress; a collision-free transaction identity; the frame's well-formedness and the scope; a node `n` whose `n.t` is taken as the vault's threshold, and fewer than `n.t` distinct signers in the cumulative extracted set at the end of the run; for a hot-class target, no honest node's normal opening of its input-0 message under any commitment (`Threshold.NoOpen`, the law's own exception). Derived there: the message binding (`Threshold.binding`); from the opening premise, no normal opening of the target's input-0 message under any commitment at any signer outside the extracted set (`Threshold.noNormal_of_noOpen`); for an unclassed target, no opening (`Threshold.unclassed_unopened`); and every submission of such a transaction is an honest node's, the target hot-class, with that node's normal opening of its message in its history (`Threshold.submitted_opened`, which takes neither the bound nor the opening premise). Over every checked `Federation.Execution` the count alone is `Threshold.no_quorum`, under the same premises less the send-time re-authorization, with the bound read on that execution's extracted set and the opening premise supplied for every target in scope. Not carried: the expiry-aware run off its quiet subdomain; refresh ingress, which is not modelled; signatures that never left an honest node, by the law's wording; deriving the opening premise from Carriers; tying an opening to its request beyond the commitment id; the binding of signature bytes and of the BIP143 message, a named assumption (`ADR-0025` point 3); possession and finalization; section 36, *Not carried*, lists each | Sections 1, 2 and 36 |
 | 4. Escape destination (accepted three of three) | Every automatic Escape an honest node submits spends only vault outputs, is an escape-class transaction that node assembled itself from `t` distinct eligible signers on every input and re-authorized immediately before the send, and pays nothing but the escape descriptor and the vault-derived change `CHN-30` permits; every claw-back an honest node submits is escape-class and pays every output to the escape descriptor, with no vault-derived output. | `CHN-14`, `DUR-28`, `DUR-29`, `CHN-30`, `CHN-32`, `CHN-35` | Carried in part, under supplied premises. Over every run of the composed domain (`Lifecycle.Execution`), any rule values, with no further premise: every Escape submission is a rung's send by an honest node, at a state where its Escape-role resident under the id is due and release-authorized, on a live permit from that node's admitted assembly of the same rung in the same lifetime (`Lifecycle.submitted_origin`), and no kernel send submits an Escape (`Lifecycle.sentAt_not_escape`); each admitted assembly has `t` distinct signers among the sweep's threshold keys on every input of the rung in the node's variant-bound possession (`ClassAssembly.assemble_sound`). On section 30's layer the origin holds with evicting deliveries (`ReceiptLifecycle.submitted_origin`). The destination, on section 30's run (`ReceiptLifecycle.Execution`) with its federation steps checked by `RungIngress.CheckedTrace` with one check context (section 38): at every honest node, every resident that is not hot, and every rung a resident retains, is the transaction of a member gate 25 or `SPN-50` checked, escape-class with `Evaluate.evaluate = none` and `CHN-30`'s count of vault-derived outputs, across evicting deliveries and re-registrations (`EscapeDest.layer_strong`); every Escape submission is a rung's send of an Escape-role resident that is not hot, and its transaction is such a member's: escape-class, every input carrying a `witness_utxo` whose script is the vault's (`Evaluate.Consistent`, `Evaluate.Owned`), and no more vault-derived outputs than inputs (`EscapeDest.escape_submitted`). Supplied there: `r.registration = .preserve`, the registration rule as it stands (accepted under the panel rule, two of two); under `Kernel.Registration.rebirth`, with one commitment id shared by a spend and its Escape, a checked run submits a hot-class transaction as an Escape (`Exhibits.EscapeDest.rebirth_sends_hot`). Every claw-back submission on the lifecycle run is a kernel send of a claw-back record whose transaction is such a member's with, under `Classification.current = .required` (the rule as it stands, supplied), no vault-derived output (`EscapeDest.clawback_submitted`, under `Lifecycle.base_origin`'s premise `Kernel.Reauth.beforeSend`), and so on section 30's run on its quiet subdomain, where no delivery evicts and no step births under a resident id (`EscapeDest.clawback_submitted_quiet`). That an escape-class transaction pays nothing but the escape descriptor and vault change, and a claw-back with no vault-derived output every output to the escape descriptor, is `Classification.classify`'s definition, read by definition. Not carried: claw-backs sent after an evicting delivery or any other step off the quiet subdomain, since `Lifecycle.base_origin` is not lifted onto section 30's run (section 36 names the same gap); the Escape half under `Kernel.Registration.rebirth`; ownership and value of the inputs beyond `POL-9`'s script equality on each `witness_utxo`, with the user signatures and prevout comparison the supplied upstream verdict; section 38, *Not carried*, lists each | Sections 23 and 30; *The current composed domain* |
@@ -222,6 +229,7 @@ row shares:
 | On the lifecycle's steps with the expiry-aware receipt: a delivery evicting an expired candidate ends no permit, yet no send under the evicted id is admitted until a birth ends the old permits; every Escape submission is a rung's send on a live permit from an earlier admitted assembly over the layer's possession by the same honest node, with no birth under the id at the node between and the Escape-role record resident at the send; a kept record came through a live receipt whose store test passed, with no birth under its id since; exposure, the inventory and the submissions stay (`NCH-24`, `NCH-25`, `DUR-28`, `DUR-29`, `DUR-31`, `POL-18`) | Not this run: `ReceiptLifecycle.Execution`, the lifecycle's steps over the receipt step `ReceiptLifecycle.xvapply`. On its quiet subdomain (no evicting delivery, no birth under a resident id: `ReceiptLifecycle.Quiet`) it forgets to a `Lifecycle.Execution` (`ReceiptLifecycle.to_lifecycle`); its federation and ledger part is `ReceiptExpiry.xrun` with every step admitted (`ReceiptLifecycle.to_xrun`) | None | Any `r` and guard values; the no-send result takes `Registration.preserve`; the ledger results are `ReceiptExpiry`'s, with their premises | The no-send result: the receiver honest and no birth under the id at the node since the eviction. The re-registration bound (`ReceiptLifecycle.reregister_refused`): one request signing the evicted record's expiry at an effective time no earlier; a claw-back is outside. Wallet, sender and sighash type inside `Federation.admits`'s boundary. No converse beyond the lifted histories; SILENCE over its receipt step is the next row, not over the run | `ReceiptLifecycle.no_send_until_birth`, `ReceiptLifecycle.deliver_keeps_permits`, `ReceiptLifecycle.born_ends_permits`, `ReceiptLifecycle.submitted_origin`, `ReceiptLifecycle.permit_origin`, `ReceiptLifecycle.kept_origin`, `ReceiptLifecycle.history_kept`, `ReceiptLifecycle.to_lifecycle`, `ReceiptLifecycle.to_xrun` | `Exhibits.ReceiptLifecycle.lifecycle_lifted`: `Exhibits.Lifecycle.lifecycle_run` is a run of the layer; `Exhibits.ReceiptLifecycle.reregistration_resets`: after an eviction and a re-registration at a stated earlier sample, the old permit and records count for nothing | `Exhibits.ReceiptLifecycle.eviction_refuses_send`: on the same steps the lifecycle run admits the send on the old permit and still counts the partial toward the quorum, while the layer refuses the send and keeps no record after the eviction |
 | Under one labelled schedule, two coupled labelled ledgered federation states, one enrolling the request's PIN as the duress PIN and one as an ordinary PIN, emit equal `LifecycleSilence.XVObs` at every step of section 30's receipt step up to the first one outside either run's concealment horizon: the answer to each delivered partial, an evicting delivery and its refund, and the store's decisions on a live lookup included; at every reached pair the records kept, after every eviction and birth, and the Held projection are the same at every honest node (`DUR-1`, `NCH-24`, `NCH-25`, `DUR-28`, `SPN-41`, `POL-18`) | Not this run: the federation steps of `ReceiptLifecycle.Execution`, `ReceiptLifecycle.xvapply` walked by `LifecycleSilence.xvwalk`, whose stop is `FedSilence.walk`'s; its `FObs` part with the answers is `ExpirySilence.xwalk` (`LifecycleSilence.xvwalk_xwalk`), and on the quiet subdomain from resident states it is `VariantSilence.vwalk` joined with the answers and read back (`LifecycleSilence.xvwalk_vwalk`, `LifecycleSilence.xvwalk_split`) | None | The six rule and marker values of `FedSilence.fed_silence` | `VariantSilence.VCoupled` and `FedSilence.FInv` at the start, discharged at `Federation.Fresh` with the sweep flags clear (`LifecycleSilence.xvfed_silence_fresh`); one schedule for both runs, labels and receipt samples included, fixed in advance or picked by a `LifecycleSilence.XVObserver` from its own run's `XVObs` history. Decisions shown on a live lookup only, as the contract fixes. The rung, assembly, send and chain steps are outside. Shapes, not bytes or timing (`F22`) | `LifecycleSilence.xvfed_silence`, `LifecycleSilence.xvfed_silence_fresh`, `LifecycleSilence.xvfed_silence_adaptive`, `LifecycleSilence.xvfed_silence_adaptive_fresh`, `LifecycleSilence.xvfed_coupled` | `Exhibits.LifecycleSilence.lifecycle_silent`, `Exhibits.LifecycleSilence.lifecycle_cases`, `Exhibits.LifecycleSilence.lifecycle_rebirth`: a kept delivery, a missing candidate, an evicting delivery, a re-registration birth and the new lifetime's first record, alike while nodes 1 and 2 are armed in one family; `Exhibits.LifecycleSilence.lifecycle_exemption`: the delayed slot under both PINs | `Exhibits.LifecycleSilence.expired_decisions_leak`: decisions shown on an expired lookup at a receiver without a duress Carrier differ; `Exhibits.LifecycleSilence.lifecycle_horizon`: the walk stops at the first step past `T` and a later backward sample does not restart it |
 | Under one labelled schedule with each node's backend readings, two coupled walk states, one enrolling the request's PIN as the duress PIN and one as an ordinary PIN, emit equal `RungSilence.RObs` at every step up to the first one outside either run's concealment horizon: section 31's `LifecycleSilence.XVObs`, and at a fire or ladder pass the check the layer's admission computes there, the withheld and starved ids or the computed ladder release, the distinctness of the Escape-role ids, and the release conjunct with the chain-view read; at every reached pair section 31's coupling, the observations and the history part of each honest node's authorized set are the same (`DUR-1`, `DUR-21`, `DUR-27`, `SPN-38`) | Not this run: the federation and rung-release steps of `ReceiptLifecycle.Execution` and its observe steps as readings, walked by `RungSilence.rwalk`, whose stop is `LifecycleSilence.xvwalk`'s; each step from a layer state is the layer's (`RungSilence.rapply_layer`, `RungSilence.robserve_layer`), the check read is the layer's (`RungSilence.releaseOk_layer`), and at a pass the layer's admission is `Federation.admits` with the bit shown (`RungSilence.admits_rung`); its receipt part is `xvwalk` on every schedule (`RungSilence.rwalk_xvwalk`) | None | The six rule and marker values of `FedSilence.fed_silence` | `RungSilence.RCoupled` and `FedSilence.FInv` at the start, discharged at `Federation.Fresh` with the sweep flags clear, no history and the same readings in both runs (`RungSilence.rfed_silence_fresh`); one schedule for both runs, labels and backend readings included, fixed in advance or picked by a `RungSilence.RObserver` from its own run's `RObs` history. On the exhibits' runs no pass releases an Escape partial inside the horizon (section 37 says why); a fire pass there releases a claw-back's base. The assembly, send and chain steps are outside. Shapes, not bytes or timing (`F22`) | `RungSilence.rfed_silence`, `RungSilence.rfed_silence_fresh`, `RungSilence.rfed_silence_adaptive`, `RungSilence.rfed_silence_adaptive_fresh`, `RungSilence.rfed_coupled` | `Exhibits.RungSilence.rung_silent`, `Exhibits.RungSilence.rung_releases`, `Exhibits.RungSilence.rung_on_layer`: with nodes 1 and 2 armed in one family and node 3 holding a duress Carrier there, node 3's fire pass releases a claw-back's base and its ladder pass shows a nonempty computed release, alike, each a step of the layer in both families | `Exhibits.RungSilence.duress_read_leaks`: a release read off the hidden duress state differs; `Exhibits.RungSilence.rung_horizon`: the walk stops at node 1's ladder pass sampled at `T`, where the first family's pass releases the Escape's rung partials |
+| Under one labelled schedule with each node's backend readings, two coupled walk states, one enrolling the request's PIN as the duress PIN and one as an ordinary PIN, emit equal `KernelSilence.KO` at every step up to the first one outside either run's concealment horizon: section 37's `RungSilence.RObs`, and at a kernel package step each resident's role, the layer's decision on it (`ReceiptLifecycle.candOk`) and, for an Escape-role resident, the sweep's check (`Sweep.check`), with the admission conjuncts beyond `Federation.admits`, and at a kernel send those conjuncts and the submission entry (`Lifecycle.sentAt`); at every reached pair the coupling, and at every honest node the authorized set, the registered claw-backs, both possessions, the observation and each resident's package bit, are the same (`DUR-1`, `SPN-39`, `DUR-29`, `DUR-31`) | Not this run: the federation, rung-release, kernel package and kernel send steps of `ReceiptLifecycle.Execution` and its observe steps as readings, walked by `KernelSilence.kwalk`, whose stop is `RungSilence.rwalk`'s; at a kernel step from a layer state the conjuncts shown are the layer's admission beyond `Federation.admits` (`KernelSilence.admits_kernel`) and the decisions shown are the layer's (`KernelSilence.checks_layer`); its `RObs` part is `rwalk` on every schedule (`KernelSilence.kwalk_rwalk`) | None | The six rule and marker values of `FedSilence.fed_silence` | `KernelSilence.KCoupled` and `FedSilence.FInv` at the start, discharged at `Federation.Fresh` with the sweep flags clear, no history and the same readings in both runs (`KernelSilence.kfed_silence_fresh`); one schedule for both runs, labels and backend readings included, fixed in advance or picked by a `KernelSilence.KObserver` from its own run's `KO` history; the class check's witness weights and package verdict as common parameters. The rung assembly, the rung send and the chain steps are outside. Shapes, not bytes or timing (`F22`) | `KernelSilence.kfed_silence`, `KernelSilence.kfed_silence_fresh`, `KernelSilence.kfed_silence_adaptive`, `KernelSilence.kfed_silence_adaptive_fresh`, `KernelSilence.kfed_coupled` | `Exhibits.KernelSilence.kernel_silent`, `Exhibits.KernelSilence.kernel_on_layer`: on section 40's history, with nodes 1 and 2 armed in one family, node 1's package step decides the claw-back's assembly true and is admitted, and its send submits the claw-back, alike, each a step of the layer in both families | `Exhibits.KernelSilence.armed_package_leaks`, `Exhibits.KernelSilence.armed_send_leaks`: an arm-dependent package or send guard is a difference the comparison sees; `Exhibits.KernelSilence.kernel_horizon`: the walk stops at node 1's package step sampled at `T` |
 | Every acceptance carries `CHN-16`'s relations between the decoded rungs (`SPN-27`) | None: a predicate on the federation trace | `LadderShape.CheckedTrace` | The check's context and the template's `t` of `n` | Prevout data and decoding supplied; the base's own lock time unchecked | `LadderShape.accepted_valid`, `LadderShape.check_accepted_iff`, `LadderShape.to_rung` | `Exhibits.Lifecycle.lifecycle_checked`: fees 200, 500 and 683 | `Exhibits.LadderShape.increment_boundary`: a rise one below the rung's maximum vsize, accepted by `RungIngress.check` and refused here; the runs on `Exhibits.RungIngress.lreq` are not checked runs |
 | Each id in an honest node's vault-authorized set, which a replacement reads, is a base or rung txid the node accepted (`SPN-33`, `WTC-24`) | `Federation.Execution` through `Lifecycle.to_ladder`, `LadderRelease.to_sweep` and `Sweep.fed_execution` | None | Any `r` | The node's own registrations only; the `DUR-22` effect of section 22 | `AcceptedSet.authorized_origin` | `Exhibits.Lifecycle.lifecycle_run`: rung 2 replaces the resident rung 1 | `Exhibits.AcceptedSet.replacement_refused`: a resident the node never registered, or reordered inputs (`WTC-25`) |
 | Each resident of an honest node keeps its latch on its ladder; over a stretch with no birth under its id at that node, the latch and the release floor do not fall (`DUR-27`) | Direct; `LadderRelease.Execution` through `Lifecycle.to_ladder` | None | Any `r` | The node is in `honest`; no birth under the id in the stretch (`Lifecycle.births`) | `Retained.life_latch_on_ladder`, `Retained.lifetime_mono` | `Exhibits.Retained.lifetime_on_run` | `Exhibits.Retained.fresh_resets`: a fresh registration after pruning starts at zero. No `SPN-38` quota conformance follows from this row; the next row states the per-pass accounting |
@@ -243,8 +251,9 @@ layer, which carries the ledgers this run lacks), and section 8's progress goals
 `Progress.pRun`. Possession under service is a row above (section 27), and so is its port to section 30's layer
 (section 33). SILENCE over the expiry-aware receipt and over
 the variant-aware receipt are rows above too, each on the ledgered federation run and not on this one (sections 28
-and 29), and so is SILENCE over the two on one domain, section 30's receipt step (section 31), and over that layer's
-rung-release steps (section 37), neither of which is carried to the lifecycle run's assembly, send and chain steps.
+and 29), and so is SILENCE over the two on one domain, section 30's receipt step (section 31), over that layer's
+rung-release steps (section 37) and over its kernel package step and kernel send (section 41), none of which is carried
+to the lifecycle run's rung assembly, rung send and chain steps.
 
 ### The first milestone's review
 
@@ -398,8 +407,9 @@ histories is one the contract allows; the per-request re-registration bound was 
   section 30's receipt step (section 31), and not the layer's rung, assembly, send and chain steps, its passes or the
   possession its deliveries lead to; the pre-release and assembly public inputs (`PreRelease.failingAt_pub`,
   `Assembly.guard_pub`) and the claw-back log's expiry and retry stay open (`bps-8bbx.2`). Since this review the
-  rung-release steps, the fire and ladder passes with their pre-release check, are carried (section 37); the rest of
-  this item stands.
+  rung-release steps, the fire and ladder passes with their pre-release check, are carried (section 37), and so are
+  the kernel's package step and send, with the inputs `Assembly.guard_pub` takes at the package step (section 41); the
+  rest of this item stands.
 - **User-signature hash sources and Refresh ingress.** Unchanged: the hash is compared on Escape-role candidates only,
   and Refresh ingress is outside (sections 19, 20 and 29).
 - **The execution and checked ingress.** Neither `Lifecycle.Execution` nor `ReceiptLifecycle.Execution` carries
@@ -3557,7 +3567,8 @@ the earlier layers' results, apply there; the layer's own results above hold on 
 - Possession under service (section 27) and release accounting (`SPN-38`, section 26) on this layer: not here;
   sections 33 and 32 carry them to it (`bps-xmq1.5`).
 - SILENCE over the layer's steps other than its receipt step (`bps-8bbx.2`): the assembly, send and chain steps.
-  Over the receipt step it is section 31's, and over the rung-release steps section 37's.
+  Over the receipt step it is section 31's, over the rung-release steps section 37's, and over the kernel's package
+  step and send section 41's.
 - Wallet equality, signer equals sender, the sighash type and signature verification, inside `Federation.admits`'s
   boundary; the answer's bytes, timing and the store lock (`F22`); no bound in seconds (`F13`).
 
@@ -3739,8 +3750,8 @@ No control fails `Exhibits.LifecycleSilence.expired_decisions_leak`: its planted
 - The lifecycle run's other steps: the rung, assembly, send and chain steps of `ReceiptLifecycle.Execution`, its
   permits, and the public inputs the pre-release check and the assembly read in both families
   (`PreRelease.failingAt_pub`, `Assembly.guard_pub`), which stay premises of their sections. SILENCE over them is the
-  rest of `bps-8bbx.2`; section 37 carries it over the rung-release steps and their pre-release check, beside this
-  walk.
+  rest of `bps-8bbx.2`; section 37 carries it over the rung-release steps and their pre-release check, and section 41
+  over the kernel's package step and send, beside this walk.
 - The claw-back log's expiry and retry lifecycle.
 - `Registration.rebirth`, under which a birth under a resident id drops kept records: every result here takes
   `Registration.preserve`.
@@ -4812,6 +4823,7 @@ theorem carries a law, and no protocol, ADR decision, guard value or requirement
 and separate next-tranche estimate*) held admission of the next tranche of `bps-8bbx.2`, SILENCE over the kernel's
 package step and send on section 30's run, on two named artifacts: "a paired assembly-transition history with a defined
 observer and concrete observable outcome, and a concrete assembly-level limiting counterexample". These are those two.
+SILENCE over those two steps is section 41's, whose paired exhibit takes this history again under its theorem.
 
 **The run.** Section 30's layer, `ReceiptLifecycle.Execution` from `ReceiptLifecycle.Fresh`, with the kernel's rule
 values, the Hot ledger's guard values, the marker and a configuration whose coverage, ancestry, cursor and package
@@ -4883,6 +4895,168 @@ change alters, and none fails an exhibit here.
   exercised is a claw-back's on the kernel path.
 - A control: the negative control the register names comes with the tranche.
 - Serialized bytes, the wire encoding and timing (`F22`); no bound in seconds (`F13`).
+
+## 41. SILENCE over the kernel's package step and send on one domain
+
+`BtcPolicy.KernelSilence` and `BtcPolicy.Exhibits.KernelSilence`, the kernel package-step and send tranche of task
+`bps-8bbx.2`, chosen under the panel rule (two of two, after one further round) and scheduled on 2026-12-10 as one named
+tranche, base `b756f0f`. It extends section 37's walk over two more step constructors of section 30's run. A layer
+beside the existing definitions: no definition changes, no theorem statement changes, no kernel event is added, and no
+protocol, ADR decision or guard value changes. Requirements read: `DUR-1`, `SPN-39`, `DUR-29`, `DUR-31`, `SEC-10`,
+`OVR-5` and `OVR-13`.
+
+Its top theorem, `KernelSilence.kfed_silence_adaptive_fresh`, feeds law 1 of *The system laws*, Silence, over the
+federation, rung-release, kernel package and kernel send steps of section 30's run (`ReceiptLifecycle.Execution`), with
+that run's observe steps as readings; that law's status row says what it carries.
+
+**The operation.** Beyond `Federation.admits`, `ReceiptLifecycle.admits` reads, on the mapped step:
+- at the kernel's package step (`.base (.fed (.process i env (.packageAccepted cid)))`): `Sweep.assemblyOk`
+  (`Sweep.check` on each Escape-role resident under the id: coverage, ancestry and possession over the legacy possession
+  `Federation.held`); the layer's guard `ReceiptLifecycle.guard`, which needs `ReceiptLifecycle.candOk` on each resident
+  under the id (for an Escape-role resident the finalization of rung 0 over the layer's possession and rung 0's
+  `Assembly.rungCheck` at the node's read; for every other resident its class's `Assembly.checkAt`, which for a claw-back
+  reads the registered claw-backs `Assembly.clawTxsAt`); and the chain-view read `Settlement.readOk`. The release
+  conjunct and `Lifecycle.kernelSendOk` pass there;
+- at the kernel's send (`.base (.fed (.process i env (.send cid)))`): the chain-view read and `Lifecycle.kernelSendOk`
+  (no Escape-role resident under the id). The other conjuncts pass. The kernel's send submits the first resident under
+  the id when its package bit is set and the send's own state re-authorizes it (`Kernel.send`), and the layer records the
+  submission as `Lifecycle.sentAt`.
+
+Section 37's walk takes both steps with `Federation.admits` and the horizon only, and observes none of this. This
+section's walk observes it. The rung assembly and the rung send, with their permits, `used` and `assembled`, and the
+chain-move and chain-observation steps are not covered.
+
+**The state.** Section 37's `RungSilence.RFed`, unchanged. A walk state is read as a state of section 30's layer and its
+history as the layer's classed history (`KernelSilence.layerOf`, `KernelSilence.histL`, `KernelSilence.sweepT_histL`),
+so the decisions the walk shows are the layer's own definitions applied there (`KernelSilence.candOkAt`,
+`KernelSilence.sweepCheckAt`).
+
+**The observer.** `KernelSilence.KO`, compared whole at each input: section 37's `RungSilence.RObs`, unchanged, and a
+kernel part (`KernelSilence.KObs`). At a package step of node `i` under `cid`: each resident under `cid`, in registry
+order, with its role, the layer's decision on it and, for an Escape-role resident, the sweep's check
+(`KernelSilence.residentChecks`), and the admission conjuncts beyond `Federation.admits` (`KernelSilence.conjBy`). At a
+send: those conjuncts and the submission entry. At every other step and at a reading, none. The conjuncts are read on
+the offered step: the walk does not filter by them, so a step the layer refuses is still compared.
+
+**The entry invariant.** `KernelSilence.KCoupled`: section 37's `RungSilence.RCoupled`, the same history part of the
+registered claw-backs (`KernelSilence.clawHist`, the part of `Assembly.clawTxs` the node's projected history
+contributes) and the same records the legacy possession keeps (`KernelSilence.keptAt`, `Federation.kept` over the node's
+projected history) at every honest node. At a `Federation.Fresh` start with no history all hold. These are an entry
+invariant, as section 37's coupling is; at each step they are derived (`KernelSilence.kpstep_pub`).
+
+**The horizon.** `KernelSilence.kwalk`'s stop is `RungSilence.rwalk`'s word for word, so `FedSilence.walk`'s, read at
+each step's own sample, and it is sticky. On every schedule the walk's `RObs` part is section 37's walk
+(`KernelSilence.kwalk_rwalk`); with no kernel package step and no kernel send it is section 37's walk with no kernel
+part (`KernelSilence.kwalk_nokernel`).
+
+**Newly discharged assumptions.** From two coupled states before a kernel step, the proofs derive:
+
+| The step reads | How it is the same in both runs |
+| --- | --- |
+| The authorized set and the read (`RungRelease.readAt`) | Section 37's (`RungSilence.authorized_same`, `RungSilence.readAt_same`) |
+| The registered claw-backs (`Assembly.clawTxsAt`) | The registry part through the projection `Silence.pubCand`, which keeps a record's role, pair, hot bit and transaction (`KernelSilence.clawReg_same`); the history part from the coupling, which each step extends by the acting node's registry (`KernelSilence.clawHist_cons`, `KernelSilence.clawTxsAt_same`) |
+| The layer's possession (`ReceiptLifecycle.heldAt`) | Its own signatures through the projection and its kept records from section 31's coupling (`KernelSilence.vheld_same`) |
+| The legacy possession (`Federation.held`) | Its own signatures through the projection (`KernelSilence.ownSigs_same`) and its kept records from the coupling (`KernelSilence.held_eq`, `KernelSilence.heldF_same`); each step's arrival reads the step's kernel event and the node's records through the projection (`KernelSilence.arrival_kstep`, `KernelSilence.keptAt_rapply`) |
+| Each resident's decisions | `KernelSilence.candOk_same`, both branches, and `KernelSilence.sweepCheck_same`; each reads a resident only through what the projection keeps (`KernelSilence.candOkAt_pub`, `KernelSilence.sweepCheckAt_pub`) |
+| The admission conjuncts | The chain-view read from the observation; the two guards over the residents as above; `Lifecycle.kernelSendOk` through the projection |
+| The send's submission entry | The first resident under the id, its role and its transaction through the projection; whether the send broadcasts is the kernel's effect, which carries the send's re-authorization and is the same in both runs inside the horizon (`FedSilence.advance_pub`; `KernelSilence.sentAt_congr`) |
+| The coupling after the step, each resident's package bit included | `KernelSilence.kpstep_pub`, `KernelSilence.kfed_coupled` |
+
+`KernelSilence.kobs_same` puts these together at one node, and `KernelSilence.kobs_pub` over a schedule step: no
+equality of executions, Held sets, authorization sets or decisions is assumed. The inputs `Assembly.guard_pub` lists as
+not derived, the authorized set, the registered claw-backs, the possession and the instant, are derived at every reached
+pair (`KernelSilence.guardInputs`, `KernelSilence.kfed_coupled`), and the Escape-role branch of the layer's guard, which
+`Assembly.guard_pub` does not state, is covered by `KernelSilence.candOk_same`.
+
+**Results.** `KernelSilence.kfed_silence` (one fixed schedule, any coupled pair carrying `FedSilence.FInv`),
+`KernelSilence.kfed_silence_fresh`, and `KernelSilence.kfed_silence_adaptive` and
+`KernelSilence.kfed_silence_adaptive_fresh` (a `KernelSilence.KObserver` picks each input from its own run's `KO`
+history alone). `KernelSilence.kfed_coupled`: every state pair the walk reaches is `KernelSilence.KCoupled`, with the
+inputs above and each resident's package bit the same at every honest node. Each takes the premises of its section 37
+counterpart, with the entry coupling widened as above.
+
+**The run.** At a layer state with its history, at a kernel package step or send, `ReceiptLifecycle.admits` is
+`Federation.admits` with the conjuncts the walk shows at `RungSilence.ofLayer` of that state
+(`KernelSilence.admits_kernel`); each resident's decisions are the layer's `ReceiptLifecycle.candOk` and `Sweep.check`
+there (`KernelSilence.checks_layer`); the submission entry is the layer's (`KernelSilence.sentAt_layer`, by
+definition). Every state pair the walk reaches is the two families' runs of one prefix of the schedule through the
+walk's step and reading (`KernelSilence.rreach_runIn`), and from a layer state such a run is the layer's run of that
+prefix read as a walk state (`KernelSilence.runIn_layer`), an execution where the prefix is legal on the layer
+(`ReceiptLifecycle.execution_of_legal`). So on a schedule legal on the layer in a family, the kernel parts that family
+shows are the layer's admission, decisions and submission entries. The walk does not stop at a step the layer refuses,
+which it compares; past one, its states are those of a run that took that step, and a submission entry it shows there
+is not one the layer's execution makes.
+
+**Assumption ledger.**
+
+| Premise | Theorems | Class | Handling |
+| --- | --- | --- | --- |
+| `mk = .committed` and the five rule values (`DUR-20` traversal `always`, dynamics `dynamic`, `Registration.preserve`, close time and deadline driver on the ratchet) | `kfed_silence` and its siblings, `kobs_pub`, `kpstep_pub`, `kfed_coupled` (rule values only) | Protocol | As in section 37; discharged at the values as they stand, written out, in `Exhibits.KernelSilence.kernel_silent` |
+| `KernelSilence.KCoupled` at the start | `kfed_silence`, `kfed_silence_adaptive`, `kfed_coupled` | Protocol | An entry invariant; discharged at a fresh start by the `_fresh` forms; given otherwise |
+| `FedSilence.FInv` in both runs at the start | Same | Protocol | Discharged at a fresh start (`VariantSilence.initU_inv`); given otherwise |
+| `Federation.Fresh` with the sweep flags clear, no history | The `_fresh` forms | Environment | The run's start |
+| One schedule for both runs: labelled steps, their samples and labels, and each node's backend readings | All | Environment | Fixed in advance, or picked by a `KernelSilence.KObserver` from its own run's `KO` history, a function of that history alone by its type |
+| `RungAssembly.Cfg` (the ladder's configuration, the class check's witness weights and the backend's package verdict), the receivers' keys, the Hot guards and the receipt's cap and window | All | Environment | Parameters, any value, the same in both runs |
+| Serialized bytes, timing and the store lock | None | Outside | Not modelled (`F22`) |
+
+**Relation to the old abstractions.** Every earlier statement and its domain is unchanged, and none is restated.
+- `KernelSilence.kwalk_rwalk`: on every schedule and under every read, the walk's `RObs` part is `RungSilence.rwalk`:
+  the same stop and the same observations. So no field section 37 compares is dropped, and through
+  `RungSilence.rwalk_xvwalk` neither is one of section 31.
+- `KernelSilence.kwalk_nokernel`: on a schedule with no kernel package step and no kernel send, the walk is section 37's
+  walk with no kernel part.
+- Section 40's exhibits stand as they were; its paired history is the one `Exhibits.KernelSilence.kernel_silent` takes.
+
+**Exhibits.** Section 40's history, written out again in the exhibit module, since exhibit modules do not import one
+another: the same rule, guard, marker and configuration values written out field by field, the same start (each node's
+`T` at 1000, section 40 says why) and the same 15 inputs, PIN 1 the duress PIN in the first family and an ordinary PIN in
+the second. Nodes 1 and 2 are armed at `T = 95` in the first family only; node 1 takes the kernel package step (input 13)
+and the kernel send (input 14) of the claw-back at wall 80.
+
+| Case | Input | Both families |
+| --- | --- | --- |
+| The package step | 13: node 1 at wall 80, armed in the first family | The claw-back, the one resident under its id and not Escape-role, decided true; the conjuncts hold |
+| The send | 14: node 1 at wall 80 | The conjuncts hold; the submission entry is node 1's, the claw-back's transaction, not an Escape |
+| The horizon | 13, with both steps at wall 95, the first family's `T` | Outside the first family's horizon, inside the second's; not compared |
+
+- `Exhibits.KernelSilence.kernel_silent`: `KernelSilence.kfed_silence_fresh` at the values written out, over the 15
+  inputs, all taken by the walk; the comparison computed on the walk; the kernel parts at inputs 13 and 14 as above.
+- `Exhibits.KernelSilence.kernel_hidden`: nodes 1 and 2 armed in the first family only, node 1's selected entry carrying
+  the duress bit there only, `T = 95`, and node 1's driver's read 80 at both steps.
+- `Exhibits.KernelSilence.kernel_on_layer`, `Exhibits.KernelSilence.walk_is_layer`: in each family the schedule, its
+  readings as observe steps, is legal and quiet on section 30's layer from its start, and the walk's state after each
+  prefix is the layer's state there, so at inputs 13 and 14 the kernel parts shown are the layer's.
+- `Exhibits.KernelSilence.kernel_horizon`: with both steps at wall 95 the schedule is legal in both families and the walk
+  stops at the package step, which is admitted, outside the first family's horizon and inside the second's.
+- `Exhibits.KernelSilence.armed_package_leaks`, `Exhibits.KernelSilence.armed_send_leaks`: under each twin read below the
+  walk takes all 15 inputs, section 37's parts stay equal, and the kernel parts at the package step, or at the send,
+  differ.
+
+**Controls.** Two new, in `tools/check_retained_controls.py`, run after `silence-rung`. `silence-kernel-package` flips
+`KernelSilence.currentKernelRead` to its deliberately broken twin `armedPackage`, which refuses a package step at a node
+that is armed or holds a duress Carrier (`RungSilence.hiddenAt`), and requires exactly
+`Exhibits.KernelSilence.package_read_public` to be decided false: under the twin, at node 1's package step, the first
+family shows the step refused and the second admitted. `silence-kernel-send` flips it to `armedSend`, the same refusal at
+the kernel send, and requires exactly `Exhibits.KernelSilence.send_read_public` to be decided false. Neither twin is a
+historical value or current behaviour. The send's plant is an arm-dependent `Lifecycle.kernelSendOk`, not a suppressed
+kernel broadcast: a suppressed broadcast changes the node's effects, which section 31's observation already carries
+(`FedSilence.FObs`), so the new fields would not be what detects it; an arm-dependent `Lifecycle.kernelSendOk` changes
+only the layer's admission at the send, which only the send's admitted bit shows. The general theorems are stated over
+the read as it stands (`KernelSilence.kwalk`); the parameter is read only by `KernelSilence.kwalkBy`, which the
+controls' exhibits take, so a flip reaches those exhibits alone.
+
+**Not claimed.**
+- The rung assembly and the rung send, their permits, `used` and `assembled`; and SILENCE over the chain-move and
+  chain-observation steps themselves: a reading is an input the environment supplies, and no reading is checked against
+  the truth.
+- The claw-back log's expiry and retry lifecycle, and `Registration.rebirth`: every result here takes
+  `Registration.preserve`.
+- Escape release provenance, and a theorem that no pass releases an Escape partial inside the horizon (section 37).
+- That the backend accepts, includes or confirms anything: the package verdict is a supplied parameter, the same in both
+  runs.
+- Serialized bytes, the wire encoding of a partial or a submission, and timing (`F22`); no bound in seconds (`F13`).
+- `SEC-10`'s release-history and digest premises and `DUR-1`'s "no record of either PIN from any source", which stay
+  outside the proof.
 
 ## Counterexamples that must stay counterexamples
 

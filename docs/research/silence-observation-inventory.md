@@ -73,11 +73,15 @@ and advances it”. Receipt/release quota accounts do not establish that deploye
 shared behavior. The lifecycle layer's fire and ladder passes, with the
 pre-release check the run computes there, are inside a separate walk,
 `RungSilence.rfed_silence_adaptive_fresh` ([section 37](proof-boundaries.md#37-silence-over-the-rung-release-steps-on-one-domain)),
-with each node's backend readings supplied alike; its assembly, send and chain
-steps are outside the current SILENCE guarantee. One precise missing relation maps paired
-`ReceiptLifecycle.Execution` assembly transitions to equal public observations,
-preserving coupling and justifying common `Assembly.guard_pub` inputs;
-receipt-step equality supplies no such relation.
+with each node's backend readings supplied alike. Its kernel package step and
+kernel send, with each resident's assembly decisions, the run's admission
+conjuncts and the submission entry, are inside a further walk,
+`KernelSilence.kfed_silence_adaptive_fresh` ([section 41](proof-boundaries.md#41-silence-over-the-kernels-package-step-and-send-on-one-domain)),
+which derives the inputs `Assembly.guard_pub` takes at the package step from
+the coupled states. Its rung assembly, rung send and chain steps are outside the
+current SILENCE guarantee: no relation maps paired `ReceiptLifecycle.Execution`
+rung assembly transitions to equal public observations, and receipt-step
+equality supplies none.
 
 ## Possession and human boundaries
 

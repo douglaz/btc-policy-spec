@@ -171,6 +171,14 @@ CONTROLS = {
     "silence-rung": (
         "RungSilence", "currentRungRead", "RungRead", "computed", "duressRead", ("rung_read_public",),
     ),
+    # SILENCE over the kernel's package step and send: the observation's read, and two twins that refuse the step at a
+    # node that is armed or holds a duress Carrier, one at the package step and one at the send.
+    "silence-kernel-package": (
+        "KernelSilence", "currentKernelRead", "KernelRead", "computed", "armedPackage", ("package_read_public",),
+    ),
+    "silence-kernel-send": (
+        "KernelSilence", "currentKernelRead", "KernelRead", "computed", "armedSend", ("send_read_public",),
+    ),
     # The Escape destination law: gate 25's class test on the Escape, and the claw-back's no-change rule, each with one
     # deliberately broken twin that lets a submitted transaction pay outside what the law permits.
     "escape-dest-class": (
@@ -235,6 +243,7 @@ def run_control(root, control):
         "Lockdown": "BtcPolicy/Exhibits/Lockdown.lean",
         "Threshold": "BtcPolicy/Exhibits/Threshold.lean",
         "RungSilence": "BtcPolicy/Exhibits/RungSilence.lean",
+        "KernelSilence": "BtcPolicy/Exhibits/KernelSilence.lean",
         "EscapeDest": "BtcPolicy/Exhibits/EscapeDest.lean",
         "HotAdmission": "BtcPolicy/Exhibits/HotAdmission.lean",
     }.get(module, EXHIBIT)
@@ -284,6 +293,8 @@ def main():
         for threshold in THRESHOLD:
             run_control(root, threshold)
         run_control(root, "silence-rung")
+        run_control(root, "silence-kernel-package")
+        run_control(root, "silence-kernel-send")
         run_control(root, "escape-dest-class")
         run_control(root, "escape-dest-change")
         run_control(root, "admission-rung")

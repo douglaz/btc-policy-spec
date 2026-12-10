@@ -81,4 +81,5 @@ import BtcPolicy.Threshold
 import BtcPolicy.RungSilence
 import BtcPolicy.EscapeDest
 import BtcPolicy.HotAdmission
+import BtcPolicy.KernelSilence
 import BtcPolicy.Exhibits
