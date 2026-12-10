@@ -314,10 +314,10 @@ def base (raw : List Sweep.Step) : List RungAssembly.Step := sched rE raw raw.le
 def evictedClaw : List RungAssembly.Step := base (toRebirth ++ [assemble 1 xC.id envAfter, send 1 xC.id envAfter])
 
 set_option maxRecDepth 20000 in
-/-- **A claw-back sent after an eviction.** The run is legal on section 30's layer from its fresh start and checked; its
-eleventh step, and no other, is an evicting delivery: before it node 1 holds the claw-back with its package test
-standing, after it no record, and node 1 has submitted nothing. Registered again, the claw-back has no package test until it is
-assembled again, and node 1's one submission is its send after that. Some step is not quiet, so
+/-- **A claw-back sent after an eviction.** The run is legal on section 30's layer from its fresh start and checked;
+its eleventh step, and no other, is an evicting delivery: before it node 1 holds the claw-back with its package test
+standing, after it no record, and node 1 has submitted nothing. Registered again, the claw-back has no package test
+until it is assembled again, and node 1's one submission is its send after that. Some step is not quiet, so
 `EscapeDest.clawback_submitted_quiet` does not reach the run, and no quiet prefix of it holds the send. -/
 @[req "CHN-35"]
 theorem clawback_run_evicts :

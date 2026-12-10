@@ -3,18 +3,18 @@ import BtcPolicy.EscapeDest
 deliveries and births after one included, and the claw-back half of the law "Escape destination" over that run.
 `Lifecycle.base_origin` states the origin over `Lifecycle.Execution`, which that run gives only where no delivery
 evicts and no step births under a resident id (`ReceiptLifecycle.to_lifecycle`), so
-`EscapeDest.clawback_submitted_quiet` does not reach a claw-back sent after an eviction. New declarations beside the existing ones: no definition or theorem
-statement changes and no kernel event is added. `docs/research/proof-boundaries.md` section 42 says what is carried and
-what is not.
+`EscapeDest.clawback_submitted_quiet` does not reach a claw-back sent after an eviction. New declarations beside the
+existing ones: no definition or theorem statement changes and no kernel event is added.
+`docs/research/proof-boundaries.md` section 42 says what is carried and what is not.
 
 **The lift.** `EvictionOrigin.base_origin`: `Lifecycle.base_origin`'s conclusion on every run of the layer, under its
-one premise `Kernel.Reauth.beforeSend`: a submission that is not an Escape is an honest node's kernel send, at an earlier
-state of the run, of the resident the send selects, not Escape-role, its package test standing, due and
+one premise `Kernel.Reauth.beforeSend`: a submission that is not an Escape is an honest node's kernel send, at an
+earlier state of the run, of the resident the send selects, not Escape-role, its package test standing, due and
 release-authorized at that state. The package test was earned at an earlier assembly the layer admitted
 (`EvictionOrigin.Assembled`): `ClassAssembly.Assembled`'s facts with the class check read over the layer's possession
-(`ReceiptLifecycle.candOk`), as `ReceiptLifecycle.admits` reads it, and with one fact that run had no need to state: at
-every state since that assembly, the node held a record with the same id, transaction and pair whose package test stood
-(`EvictionOrigin.Standing`).
+(`ReceiptLifecycle.candOk`), as `ReceiptLifecycle.admits` reads it, and with one fact that run had no need to state:
+at every state since that assembly, the node held a record with the same id, transaction and pair whose package test
+stood (`EvictionOrigin.Standing`).
 
 **An eviction and a birth after it.** An eviction removes records and changes none of the others
 (`EvictionOrigin.deliver_package`), and a birth starts with no package test (`Kernel.born`), so neither gives a record a
@@ -127,9 +127,10 @@ theorem standing_step (keys : List Nat) (g : Guards) (lcfg : Config) (r : Rules)
 /-! ## The origin of a standing package test -/
 
 /-- Node `i` assembled candidate `c` earlier in `T` on the base path, and a record of it has stood since: an assembly
-step for its id, taken in a state where a resident with the same id, transaction and pair passed `ReceiptLifecycle.candOk`
-over the layer's possession and the kernel's own package test, `T₁` the history before that step; and at every state
-after it, in `T₂`, node `i` held a record with that id, transaction and pair whose package test stood. -/
+step for its id, taken in a state where a resident with the same id, transaction and pair passed
+`ReceiptLifecycle.candOk` over the layer's possession and the kernel's own package test, `T₁` the history before that
+step; and at every state after it, in `T₂`, node `i` held a record with that id, transaction and pair whose package
+test stood. -/
 def Assembled (cfg : Cfg) (g : Guards) (lcfg : Config) (r : Rules) (T : Trace) (i : Nat) (c : Cand) : Prop :=
   ∃ T₁ T₂ st env h d, T = T₂ ++ (st, .base (.fed (.process i env (.packageAccepted c.id))), h) :: T₁ ∧
     d ∈ (st.ls.cs.sw.fed.worlds i).node.cands ∧ d.id = c.id ∧ d.tx = c.tx ∧ d.pair = c.pair ∧
@@ -150,8 +151,9 @@ theorem Assembled.cons {cfg : Cfg} {g : Guards} {lcfg : Config} {r : Rules} {T :
     exact ⟨z, hz, z1.trans h1, z2.trans h2, z3.trans h3, z4⟩
 
 /-- **A standing package test was earned on the layer, and a record of the candidate has stood since.** On every run,
-evicting deliveries and births included, a resident of an honest node whose package test stands was assembled earlier on that
-run (`EvictionOrigin.Assembled`). `ClassAssembly.assembled_of_packageOk`'s induction over the layer's own steps. -/
+evicting deliveries and births included, a resident of an honest node whose package test stands was assembled earlier
+on that run (`EvictionOrigin.Assembled`). `ClassAssembly.assembled_of_packageOk`'s induction over the layer's own
+steps. -/
 @[req "SPN-39"]
 theorem assembled_of_packageOk {cfg : Cfg} {g : Guards} {lcfg : Config} {r : Rules} {honest : List Nat} {T : Trace}
     {st : State} (hx : Execution cfg g lcfg r honest T st) {i : Nat} (hi : i ∈ honest) :
