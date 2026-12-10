@@ -1,4 +1,5 @@
 import BtcPolicy.EscapeDest
+import BtcPolicy.EvictionOrigin
 import BtcPolicy.Exhibits.Fixtures
 /-! The exhibits of the law "Escape destination" (`BtcPolicy.EscapeDest`), on runs of section 30's layer
 (`ReceiptLifecycle.Execution`) from `ReceiptLifecycle.Fresh`: honest nodes 1, 2 and 3 of `Exhibits.EndToEnd`, each at
@@ -24,7 +25,13 @@ rule as it stands the same schedule is not legal.
 **Controls.** `tools/check_retained_controls.py` flips `EscapeDest.currentGate` to its twin `withHot` and
 `EscapeDest.currentClaw` to its twin `keepChange`, and requires exactly `third_descriptor_refused` and `change_refused`
 to be decided false. `withHot_submits` and `keepChange_submits` decide the twins' runs, which submit an Escape paying a
-hot descriptor and a claw-back keeping vault change. -/
+hot descriptor and a claw-back keeping vault change.
+
+**After an eviction** (`BtcPolicy.EvictionOrigin`). `clawback_run_evicts`: a run whose claw-back is evicted at node 1,
+re-registered there under the same id, assembled again and sent, which `EscapeDest.clawback_submitted_quiet` does not
+reach; `clawback_after_eviction` applies `EvictionOrigin.clawback_submitted` there. `reregistered_unassembled`: the same
+run without the second assembly submits nothing. The control flips `EvictionOrigin.currentEvict` to its twin `keeps` and
+requires exactly `evicted_unsent` to be decided false; `keeps_submits` decides the twin's run. -/
 
 namespace BtcPolicy.Exhibits.EscapeDest
 open BtcPolicy.Clocks BtcPolicy.Kernel
@@ -279,6 +286,78 @@ theorem eviction_keeps :
     exact RungIngress.checkedTrace_of ctx0 _ _ [] h.2.2.1.1 (by rw [h.2.2.2.2]; rfl)
   exact EscapeDest.layer_strong (execution_of h.1) hc (by decide)
 
+/-! ## A claw-back sent after an eviction -/
+
+def envPast : Env := envAt 301 240
+/-- An earlier wall than `envPast`'s, the one the run began at, with the HotClock not running back. -/
+def envAfter : Env := envAt 120 241
+/-- Nodes 1 and 2 take the checked claw-back `xC`, read the vault and fire; node 2's partial reaches node 1, which
+assembles the claw-back; signer 3's key is copied and a partial made with it reaches node 1 at wall 301, past the
+claw-back's signed expiry of 300, so node 1's lookup evicts the claw-back it assembled. -/
+def toEviction : List Sweep.Step :=
+  [.fed (.process 1 envFire (.clawback xC)), .fed (.process 2 envFire (.clawback xC)),
+   .observe 1 b0, .observe 2 b0, fire 1 envFire, fire 2 envFire,
+   .fed (.deliverPartial 1 envFire (part xC 2)), assemble 1 xC.id envFire,
+   .fed (.extract 3), .fed (.forge (part xC 3)), .fed (.deliverPartial 1 envPast (part xC 3))]
+/-- Then node 1, at the earlier wall of `envAfter`, takes the same claw-back, which births a new record under the same
+id, reads the vault and fires, and node 2's partial reaches it again. -/
+def toRebirth : List Sweep.Step :=
+  toEviction ++ [.fed (.process 1 envAfter (.clawback xC)), .observe 1 b0, fire 1 envAfter,
+    .fed (.deliverPartial 1 envAfter (part xC 2))]
+/-- Node 1's records after a schedule of sweep steps: the id, the transaction, the class and the package test of each. -/
+def records (raw : List Sweep.Step) : List (Nat × Tx × Assembly.Cls × Bool) :=
+  ((run rE (sched rE raw raw.length [])).2.ls.cs.sw.fed.worlds 1).node.cands.map fun c =>
+    (c.id, c.tx, Assembly.classOf c, c.packageOk)
+/-- A schedule of sweep steps alone, its fire passes filled. -/
+def base (raw : List Sweep.Step) : List RungAssembly.Step := sched rE raw raw.length []
+/-- Then node 1 assembles the new record and sends it. -/
+def evictedClaw : List RungAssembly.Step := base (toRebirth ++ [assemble 1 xC.id envAfter, send 1 xC.id envAfter])
+
+set_option maxRecDepth 20000 in
+/-- **A claw-back sent after an eviction.** The run is legal on section 30's layer from its fresh start and checked; its
+eleventh step, and no other, is an evicting delivery: before it node 1 holds the claw-back with its package test standing,
+after it no record, and node 1 has submitted nothing. Registered again, the claw-back has no package test until it is
+assembled again, and node 1's one submission is its send after that. Some step is not quiet, so
+`EscapeDest.clawback_submitted_quiet` does not reach the run, and no quiet prefix of it holds the send. -/
+@[req "CHN-35"]
+theorem clawback_run_evicts :
+    legal rE evictedClaw = true ∧
+      ((run rE evictedClaw).1.map fun a => ReceiptLifecycle.evictsStep a.1 a.2.1) =
+        List.replicate 6 false ++ [true] ++ List.replicate 10 false ∧
+      ((run rE evictedClaw).1.all fun a => ReceiptLifecycle.Quiet gE lcfgE rE a.1 a.2.1) = false ∧
+      checkedB ctx0 [] (fedT rE evictedClaw) = true ∧
+      records (toEviction.take 10) = [(xC.id, clawTx, .clawback, true)] ∧ records toEviction = [] ∧
+      (run rE (base toEviction)).2.ls.subs = [] ∧
+      records toRebirth = [(xC.id, clawTx, .clawback, false)] ∧
+      records (toRebirth ++ [assemble 1 xC.id envAfter]) = [(xC.id, clawTx, .clawback, true)] ∧
+      (run rE evictedClaw).2.ls.subs = [(1, false, clawTx)] := by
+  decide +kernel
+
+/-- **The claw-back half of the law on that run** (`EvictionOrigin.clawback_submitted`): node 1's submission after the
+eviction is a kernel send of a resident that is not Escape-role, a hot spend or a claw-back record, a claw-back's
+transaction a checked member's with the no-change verdict under the rule as it stands. The one resident before that send
+is the claw-back record (`clawback_run_evicts`). -/
+@[req "CHN-35"]
+theorem clawback_after_eviction :
+    1 ∈ honest ∧ ∃ T₁ T₂ st₀ env cid lab,
+      (run rE evictedClaw).1 = T₂ ++ (st₀, .base (.fed (.process 1 env (.send cid))), lab) :: T₁ ∧
+      ∃ c ∈ (st₀.ls.cs.sw.fed.worlds 1).node.cands, c.id = cid ∧ c.tx = clawTx ∧ c.isEscape = false ∧
+        ((Assembly.classOf c = .spend ∧ c.hot = true) ∨
+          (Assembly.classOf c = .clawback ∧ ∃ m, clawTx = Ingress.tx ctx0 m ∧ EscapeDest.Checked ctx0 m ∧
+            (Classification.current = .required → EscapeDest.NoChange ctx0 m))) := by
+  have h := clawback_run_evicts
+  exact EvictionOrigin.clawback_submitted (r := rE) rfl (execution_of h.1)
+    (checked_of h.2.2.2.1 (checkClawback_of_required _ useful_run.2.2.2.1)) (by rw [h.2.2.2.2.2.2.2.2.2]; simp)
+
+set_option maxRecDepth 20000 in
+/-- **The assembly before the eviction does not count** (`EvictionOrigin.reassembled_after_eviction`). The same run
+without its second assembly is legal, and node 1's send of the re-registered claw-back submits nothing. -/
+@[req "DUR-29"]
+theorem reregistered_unassembled :
+    legal rE (base (toRebirth ++ [send 1 xC.id envAfter])) = true ∧
+      (run rE (base (toRebirth ++ [send 1 xC.id envAfter]))).2.ls.subs = [] := by
+  decide +kernel
+
 /-! ## The withdrawn registration rule -/
 
 /-- A request at another expiry, and a check context whose commitment id is 8 on that request's Escape commitment and 7
@@ -396,6 +475,32 @@ theorem keepChange_submits :
     legal rE (burnSched .keepChange) = true ∧ (run rE (burnSched .keepChange)).2.ls.subs = [(1, false, burnTx)] ∧
       (Ingress.outputs ctx0 burnM).any Classification.inVault = true ∧
       Ingress.checkClawback ctx0 .required qB = none := by
+  decide +kernel
+
+/-- A send under the evicted id, with no registration since the eviction. -/
+def evictedSend : List RungAssembly.Step := base (toEviction ++ [send 1 xC.id envAfter])
+/-- The state after a schedule, with evicting deliveries under each value of `EvictionOrigin.Evict`. -/
+def runEvict (ev : EvictionOrigin.Evict) (ss : List RungAssembly.Step) : ReceiptLifecycle.State :=
+  EvictionOrigin.runBy ev cfgE.lc.pre.sweep.keys gE lcfgE rE X0 (ss.map fun s => (s, none))
+
+set_option maxRecDepth 20000 in
+/-- **No claw-back leaves an eviction alive** (the control `eviction-origin`). On the run whose evicting delivery is the
+layer's (`EvictionOrigin.currentEvict`), which is legal, node 1's send after the eviction of the claw-back it assembled
+before it submits nothing. Red under `keeps`. -/
+@[req "DUR-29"]
+theorem evicted_unsent :
+    legal rE evictedSend = true ∧
+      (runEvict EvictionOrigin.currentEvict evictedSend).ls.subs.all (fun x => x.2.2 != clawTx) = true := by
+  decide +kernel
+
+/-- Under the layer's value that run is the layer's own. -/
+theorem runEvict_removes (ss : List RungAssembly.Step) : runEvict .removes ss = (run rE ss).2 :=
+  EvictionOrigin.runBy_removes ..
+
+/-- The twin's run: an evicting delivery that removes nothing leaves the assembled claw-back resident, and node 1's
+send submits it. -/
+@[req "DUR-29"]
+theorem keeps_submits : (runEvict .keeps evictedSend).ls.subs = [(1, false, clawTx)] := by
   decide +kernel
 
 end BtcPolicy.Exhibits.EscapeDest

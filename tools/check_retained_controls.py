@@ -187,6 +187,11 @@ CONTROLS = {
     "escape-dest-change": (
         "EscapeDest", "currentClaw", "ClawRule", "required", "keepChange", ("change_refused",),
     ),
+    # A base-path submission's origin across an eviction: an evicting delivery, and a deliberately broken twin that
+    # removes nothing, so that a claw-back is sent from a record the eviction removes.
+    "eviction-origin": (
+        "EvictionOrigin", "currentEvict", "Evict", "removes", "keeps", ("evicted_unsent",),
+    ),
     # The Hot admission bound: the rung-bearing check's spend, the count's keep test on a run with eviction, and the
     # eviction's refund, each with one deliberately broken twin.
     "admission-rung": (
@@ -245,6 +250,7 @@ def run_control(root, control):
         "RungSilence": "BtcPolicy/Exhibits/RungSilence.lean",
         "KernelSilence": "BtcPolicy/Exhibits/KernelSilence.lean",
         "EscapeDest": "BtcPolicy/Exhibits/EscapeDest.lean",
+        "EvictionOrigin": "BtcPolicy/Exhibits/EscapeDest.lean",
         "HotAdmission": "BtcPolicy/Exhibits/HotAdmission.lean",
     }.get(module, EXHIBIT)
     source = root / "BtcPolicy" / f"{module}.lean"
@@ -297,6 +303,7 @@ def main():
         run_control(root, "silence-kernel-send")
         run_control(root, "escape-dest-class")
         run_control(root, "escape-dest-change")
+        run_control(root, "eviction-origin")
         run_control(root, "admission-rung")
         run_control(root, "admission-count")
         run_control(root, "admission-refund")
