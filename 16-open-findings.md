@@ -238,7 +238,8 @@ endpoints stay manifest-pinned and endorsed, and clearnet dynamic-IP topologies 
 Nobody has chosen, and the selection is currently homeless between the runtime work and the
 hardening it excludes. The owner decided on 2026-12-13 not to choose yet: a node run before the
 choice uses only the loopback endpoints `MAN-4` already requires, and nothing is claimed about
-authentication or confidentiality on a real link (`OPS-50`, `OPS-51`). The mechanism is chosen, with
+authentication or confidentiality on a real link: `OPS-50` and `OPS-51` are unsupported on such a
+run. The mechanism is chosen, with
 its own record, before any run on more than one machine.
 
 **F38. OPEN — the read-surface perimeter on real links.** (`OPS-51`, `SEC-20`.) For each of
@@ -246,9 +247,10 @@ its own record, before any run on more than one machine.
 recorded at stage 2 before the nodes are reachable. `/pending` is a spend-activity timing oracle
 for any peer holding no keys, ranked when nodes were unreachable on loopback. "Firewalled to
 the coordinator" and `OPS-2`'s poll-every-node are compatible only if the ingress reaches all
-`n`. The owner decided on 2026-12-13 that, until that choice is recorded, nothing is reachable from
-outside the machine: the routes stay on loopback (`API-1`), and the choice for each route is recorded
-before rollout stage 2, as `OPS-51` requires before the nodes are reachable. The admitted residual:
+`n`. The owner decided on 2026-12-13 that nothing a node built under this decision serves is
+reachable from outside the machine, whatever has been recorded: its routes stay on loopback
+(`API-1`). The choice for each route is recorded before rollout stage 2; `OPS-51` on its own requires
+it before the nodes are reachable. The admitted residual:
 `SEC-20`'s spend-activity timing channel stays open to whoever can reach `/pending`, which on
 loopback is the local machine only.
 
@@ -258,9 +260,10 @@ is live attack surface. Re-accept with a written argument, add a mechanism, or c
 release-gate analysis; none is preferred in the record. The owner decided on 2026-12-13 to keep
 the acceptance for links on one machine, where `DUR-35` places such an adversary out of model, and
 to redo the analysis before real links, as `OPS-51` requires; the choice among the three courses
-above is made then. The admitted residual: if the attack happened on one machine, a hot spend already
-pending whose partial an unarmed node releases could finalize, bounded at admission by the Hot budget
-and not as a total (`DUR-34`); `BtcPolicy.Exhibits.Cohort.undelivered_cohort_releases` shows such a
+above is made then. The admitted residual: if the attack happened on one machine, any pending spend,
+admitted before or after the duress entry, whose partial an unarmed node releases before a holder
+decision arms it could finalize; each was metered by the Hot budget when admitted, which does not
+bound the total that finalizes this way (`DUR-34`); `BtcPolicy.Exhibits.Cohort.undelivered_cohort_releases` shows such a
 release in the formal model. Real links stay unsupported until that re-analysis is done.
 
 **F40. OPEN — how a sealed image reaches a host that has no SSH, and its format.**
