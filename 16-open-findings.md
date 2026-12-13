@@ -133,7 +133,10 @@ need `NCH-34`'s bounds on `E` and `D` and `NCH-36`'s coordinator-nonce premise. 
 exception counts no holder; only its `RATE_LIMITED` answers keep an exact resident Carrier's
 sender retrying (`NCH-37`). No
 admission mechanism is chosen, and the finding stays open for an excursion that keeps the premise
-false until `E` or `D` ends.
+false until `E` or `D` ends. The owner decided on 2026-12-13 to keep the forward-only freshness
+high-water, accept the outage it allows, and adopt neither direction. The admitted residual is as in
+`NCH-38`: `E`, `D`, capacity, the Hot budget and Recovery bound the retained state and the loss
+consequence, not the outage duration. Either direction comes back only with the proofs named above.
 
 **F4. OPEN — an unrelated Refresh can advance the coordinator-nonce high-water past a live
 Carrier.** (`btc-policy-i3p`.) The nonce log shares one non-decreasing high-water across Spend
@@ -155,12 +158,19 @@ for a Carrier whose `E` an accept has latched the high-water past.
 **F8. OPEN — the node lifecycle decision waits on stage-4 attrition data.** (`btc-policy-nju`.)
 `OPS-62` is the procedure: one ADR choosing immutable one-shot nodes — the specified default —
 or recoverable hardware-backed nodes, from stage-4 measurements alone, superseding every
-document it contradicts.
+document it contradicts. The owner decided on 2026-12-13 that a node built before that ADR is the
+specified one-shot node, which starts exactly once (`STO-1`–`STO-4`). That decision is not the ADR,
+which still takes the stage-4 measurements and nothing else, so the finding stays open until they
+exist. It admits no residual beyond what `STO-1` already accepts: a dead node never rejoins, and
+restoring capacity means rotating to a successor vault.
 
 **F9. CONTINGENT — five RAM-only security states would need durability before restart.**
 (`btc-policy-juq`.) If `F8` resolves to recoverable nodes, the states of `STO-2` plus watchtower
 catch-up must become durable, monotonic and rollback-resistant before restart is supported;
-each alone reopens a theft or brute-force path if missed.
+each alone reopens a theft or brute-force path if missed. Under the owner's 2026-12-13 decision on
+`F8`, a node built before the lifecycle ADR is one-shot, so this requirement does not arise for it.
+The finding stays contingent: `OPS-62` records it as not applicable only if that ADR chooses
+one-shot nodes.
 
 **F13. OPEN — the delay before Lockdown at `T` has no finite bound.** (`btc-policy-1y2`,
 `btc-policy-wqd`; `SEC-11`, `DUR-15`.) The transition is unconditional as a decision, but it
@@ -177,6 +187,12 @@ comparing at the ratchet (`BtcPolicy.Progress.latch_within_of_read`), the latch 
 `t0 + B + 1`. In this finding's own trace the service premise is false: the schedule grants a
 post-wrench coordinator's requests ahead of the driver at every slot. A wall stepped back below
 `T` before either enabling form holds is outside the premise. No scheduler mechanism and no change to the ratchet's updates is chosen.
+The owner decided on 2026-12-13 to keep the current rule: no bound on the delay is claimed, the
+deadline driver keeps its own operating-system thread (`STO-13`), which gives isolation and not
+latency, and lock contention measured in runtime tests is recorded as a measurement, never as a
+bound. The admitted residual is `DUR-15` in full: unconditional Lockdown at `T` is a statement about
+the decision, never about its latency. A flooding coordinator can hold Lockdown off; meanwhile the
+armed node releases no new hot partial (`DUR-8`), and authority released before the arm stands.
 
 **F14. OPEN — per-rule authority is a mechanism nobody has yet seen fail.** (`btc-policy-0ip`.)
 The reference project counted twelve "same claim, two places, one updated" defects across
@@ -220,19 +236,32 @@ nobody can check is decoration."
 `NCH-2`.) Onion addresses derived deterministically from node key material, or mTLS; either way
 endpoints stay manifest-pinned and endorsed, and clearnet dynamic-IP topologies are unsupported.
 Nobody has chosen, and the selection is currently homeless between the runtime work and the
-hardening it excludes.
+hardening it excludes. The owner decided on 2026-12-13 not to choose yet: a node run before the
+choice uses only the loopback endpoints `MAN-4` already requires, and nothing is claimed about
+authentication or confidentiality on a real link (`OPS-50`, `OPS-51`). The mechanism is chosen, with
+its own record, before any run on more than one machine.
 
 **F38. OPEN — the read-surface perimeter on real links.** (`OPS-51`, `SEC-20`.) For each of
 `/pending`, `/healthz` and `/events`: public, firewalled to the coordinator, or authenticated;
 recorded at stage 2 before the nodes are reachable. `/pending` is a spend-activity timing oracle
 for any peer holding no keys, ranked when nodes were unreachable on loopback. "Firewalled to
 the coordinator" and `OPS-2`'s poll-every-node are compatible only if the ingress reaches all
-`n`.
+`n`. The owner decided on 2026-12-13 that, until that choice is recorded, nothing is reachable from
+outside the machine: the routes stay on loopback (`API-1`), and the choice for each route is recorded
+before rollout stage 2, as `OPS-51` requires before the nodes are reachable. The admitted residual:
+`SEC-20`'s spend-activity timing channel stays open to whoever can reach `/pending`, which on
+loopback is the local machine only.
 
 **F39. OPEN — the per-link partition attack on real links.** (`DUR-15`, `OPS-51`.) Arming one
 node while an unfrozen quorum remains was accepted with every link on one box; on real links it
 is live attack surface. Re-accept with a written argument, add a mechanism, or change the
-release-gate analysis; none is preferred in the record.
+release-gate analysis; none is preferred in the record. The owner decided on 2026-12-13 to keep
+the acceptance for links on one machine, where `DUR-35` places such an adversary out of model, and
+to redo the analysis before real links, as `OPS-51` requires; the choice among the three courses
+above is made then. The admitted residual: if the attack happened on one machine, a hot spend already
+pending whose partial an unarmed node releases could finalize, bounded at admission by the Hot budget
+and not as a total (`DUR-34`); `BtcPolicy.Exhibits.Cohort.undelivered_cohort_releases` shows such a
+release in the formal model. Real links stay unsupported until that re-analysis is done.
 
 **F40. OPEN — how a sealed image reaches a host that has no SSH, and its format.**
 (`btc-policy-nwd`; `OPS-53`.) The image's contents and prohibitions are specified; the delivery
@@ -264,7 +293,14 @@ when its notification channel is down must be stated.
 **F47. OPEN — the Lockdown latch write on a runtime worker.** (`btc-policy-wqd`; `STO-9`,
 `STO-4`.) The extended-attribute write plus sync on the post-await poison path runs on a runtime
 worker: blocking I/O, not a lock, on the poison path only. Accept explicitly as a documented
-exception, or move it with the rest.
+exception, or move it with the rest. The owner decided on 2026-12-13 that a node built under this
+decision runs every path that forces the latch on a thread that is not a shared runtime worker:
+inside the dedicated blocking sections rule (2) of `STO-9` already requires, or on the deadline
+driver's own thread (`STO-13`). Such a node meets `STO-9` as written and needs no exception, so no
+text changes, and the finding stays open for a design that runs the write on a runtime worker; if
+some path cannot be arranged that way, the question returns for it. The admitted residual: the
+write blocks the thread that performs it for the length of the sync, and a failed write leaves only
+the in-memory latch, which `STO-4` already accepts.
 
 **F49. OPEN — how a finalize retry proves a stale staging directory is orphaned.**
 (`btc-policy-sq7`; `MAN-32`, `OPR-80`.) A process id in the name is not proof, because ids are
