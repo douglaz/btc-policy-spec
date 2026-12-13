@@ -7,12 +7,16 @@ implementation in any language can be checked against it without reading that on
 
 ## Gates
 
-`nix develop --command bash tools/check-all.sh`, before you start and again before you report
-done. In the Reviewer role, run it only in your own clone, never in the checkout under review.
-Run it unpiped — a pipe reports the pipeline's status, not the gate's, which is why
-`check-all.sh` captures each exit code directly. The shell is required: the formal gate needs
-Lean, the vector gate needs two Python libraries, and a missing toolchain is a red gate, not a
-skipped one.
+Before you start and again before you report done, run the blocking tier for your change.
+Once a full run has cached the formal outputs, `nix develop --command bash tools/check-all.sh --quick`
+blocks changes that leave the formal inputs alone. Changes to the formal inputs require
+`nix develop --command bash tools/check-all.sh`. Run the full gate detached on the exact candidate
+before landing. A failed detached run holds the next landing. In the Reviewer role, run gates
+only in your own clone.
+
+Run each command unpiped so its exit status belongs to the gate. The pinned shell is required
+for Lean and the vector gate's two Python libraries. A missing toolchain is a red gate. See the
+README's *Gates* section for the formal inputs, cache and planted control.
 
 A formalized clause's home is its Lean declaration in `tools/formal/`, tagged `@[req "SPN-38"]`
 (`ADR-0023`). Change the declaration and the Markdown together; a theorem that stops proving is

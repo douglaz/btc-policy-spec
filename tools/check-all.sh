@@ -10,17 +10,38 @@
 # through a pipe, which would report the status of the last command in the
 # pipeline rather than the gate's own.
 #
-# Exit status 0 = every gate passed.
+# Exit 0 means every selected stage passed. Exit 1 means a gate or cache write
+# failed, exit 2 means an invocation or setup error, and exit 3 means quick mode
+# requires a full run.
 
 set -uo pipefail
+
+start=$SECONDS
+quick=false
+base=HEAD
+usage() {
+  echo "usage: check-all.sh [--quick [--base <commit>]]" >&2
+  exit 2
+}
+
+case $# in
+  0) ;;
+  1) [[ $1 == --quick ]] || usage; quick=true ;;
+  3) [[ $1 == --quick && $2 == --base && -n $3 ]] || usage; quick=true; base=$3 ;;
+  *) usage ;;
+esac
 
 cd "$(dirname "$0")/.." || exit 2
 
 # One run per folder at a time: the gates write into the tree they check. The lock is on this
-# folder itself, so a second run here waits for the first, and a run in another clone never waits.
+# folder itself. Full mode waits for it and quick mode reports contention immediately.
 exec 9<. || exit 2
 flock -n 9; lock_rc=$?
 if [ "$lock_rc" -eq 1 ]; then
+  if "$quick"; then
+    echo "check-all.sh: another run holds this folder; retry quick mode after it finishes" >&2
+    exit 2
+  fi
   echo "check-all.sh: another run holds this folder; waiting for it to finish"
   flock 9; lock_rc=$?
 fi
@@ -29,6 +50,7 @@ fi
 declare -a NAMES=()
 declare -a CODES=()
 overall=0
+TIMEFORMAT='  Stage wall time: %3Rs'
 
 run() {
   local name="$1"; shift
@@ -36,7 +58,7 @@ run() {
   echo "=============================================================="
   echo "  $name"
   echo "=============================================================="
-  "$@"
+  time "$@"
   local rc=$?
   NAMES+=("$name")
   CODES+=("$rc")
@@ -44,10 +66,18 @@ run() {
   return 0
 }
 
-# The formal gate runs first: the identifier, copies and regions gates read the index,
-# values and regions it writes, the citation gate the declaration list, and a stale file
-# is a gate reading last week's truth.
-run "formal       (Lean build, axiom policy, kernel replay, @[req] index, regions, values)" bash tools/check_formal.sh
+if "$quick"; then
+  python3 -B tools/quick_cache.py restore "$base" || exit "$?"
+else
+  # Source exports, including the flake check, have no Git index to key a cache.
+  formal_state=
+  if [[ -e .git ]]; then
+    formal_state=$(python3 -B tools/quick_cache.py inputs) || overall=1
+  fi
+  # The document stages below read the four outputs of this stage.
+  run "formal       (Lean build, axiom policy, kernel replay, @[req] index, regions, values)" bash tools/check_formal.sh
+fi
+
 run "identifiers  (append-only, dangling, gaps, ADR refs, @[req] tags)" python3 tools/check_ids.py
 run "fixtures     (WIR-1 JSON profile, hex ids, mermaid)"   python3 tools/check_fixtures.py
 run "obligations  (a duty assigned to another requirement)" python3 tools/check_obligations.py
@@ -57,6 +87,10 @@ run "vectors      (every published digest recomputed)"     python3 tools/check_v
 run "copies       (every inline figure is what its declaration emits)" python3 tools/check_copies.py
 run "regions      (a marked region is what its declaration emits)" python3 tools/check_regions.py
 
+if ! "$quick" && [[ -n $formal_state && ${CODES[0]} -eq 0 ]]; then
+  python3 -B tools/quick_cache.py store "$formal_state" || overall=1
+fi
+
 echo
 echo "=============================================================="
 echo "  SUMMARY"
@@ -65,6 +99,7 @@ for i in "${!NAMES[@]}"; do
   if [ "${CODES[$i]}" -eq 0 ]; then status="PASS"; else status="FAIL"; fi
   printf '  %-4s  %s\n' "$status" "${NAMES[$i]}"
 done
+printf '  Total wall time: %ss\n' "$((SECONDS - start))"
 echo
 
 if [ "$overall" -eq 0 ]; then

@@ -14,15 +14,42 @@ of them is wrong, and `16-open-findings.md` is where an unresolved design questi
 
 ## Gates
 
-`flake.nix` pins the toolchain the gates need — Lean 4.30.0 for the formal layer and the Python
-with the vector gate's two libraries — so the one command is:
+Run the gates unpiped in the pinned shell. `flake.nix` supplies Lean for the formal layer and
+Python with the vector gate's two libraries. A missing toolchain fails the gate.
 
 ```sh
 nix develop --command bash tools/check-all.sh
 ```
 
-It runs the gates listed below, and CI runs the same script on every push. A missing toolchain is
-a red gate, not a skipped one.
+The full gate runs all stages below and caches the formal outputs after a successful formal
+stage in a Git checkout. Changes to the formal inputs require the full gate. Run it detached on
+the exact candidate before landing. A failed detached run holds the next landing. CI runs the
+full gate.
+
+For changes that leave the formal inputs alone, the quick tier blocks once a full run has
+cached those outputs.
+
+```sh
+nix develop --command bash tools/check-all.sh --quick
+```
+
+The formal inputs are `flake.nix`, `flake.lock` and the tracked or non-ignored untracked files
+under `tools/formal/` outside `.lake`. The cache key is SHA-256 over the bytewise path-sorted
+pairs of repository-relative path and Git blob ID, with a NUL after each field. The working
+tree's blob IDs come from its raw bytes. The comparison commits supply their blob IDs from Git.
+Quick mode always requires the working tree to match the formal inputs at `HEAD`. Append
+`--base <commit>` to require a match with that commit as well.
+
+Quick mode verifies and restores the cached formal outputs, then runs the document stages
+below. Changed formal inputs or a missing or mismatched cache entry cause exit 3 and require
+a full run. An invalid base commit or a busy checkout causes exit 2.
+
+After a full run has cached the inputs at `HEAD`, run the quick gate's planted control in the
+pinned shell. It uses disposable copies of the checkout.
+
+```sh
+nix develop --command python3 tools/control_quick.py
+```
 
 | Gate | What it refuses |
 |---|---|
