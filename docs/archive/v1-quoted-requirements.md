@@ -18,6 +18,26 @@ release or the actual rung. Policy evaluation remains pure (`POL-1`). The fee-bu
 consensus-derived (`DUR-30`), distinct from a rung chosen using local latch and witness state.
 Peer assertions cannot authorize signing (`NCH-3`).
 
+## From `01-domain-model.md`
+
+**DOM-24** Three clocks exist and MUST NOT be confused:
+
+- **wall time** — unix seconds from the host clock; the authority for signed expiries and for
+  every deadline compared against a coordinator-signed instant;
+- **effective time** — `max(nonce-log high-water, wall)`; the rollback-guarded lower bound every
+  freshness decision uses (`SPN-13`);
+- **monotonic time** — elapsed seconds since the channel was constructed, the **HotClock**; the
+  authority for the Hot-budget window and for Carrier residency (`POL-22`, `NCH-33`).
+
+A wall reading may refuse an attempt; only monotonic time may retire Carrier state
+(`NCH-35`). Monotonic time is also the authority for a hot spend's Hold beside its wall-domain
+`fire_at`: `SPN-38` says "A hot candidate is due only when, also, its Hold has matured on the
+HotClock". The time ratchet records effective-time readings and is not a fourth clock; `DUR-7`
+says its driver compares "`armed ∧ max(ratchet, effective) ≥ T`", `SPN-38` says a hot
+candidate's close is read "at `max(ratchet, effective)`, the time ratchet of `DUR-7`", and
+`DUR-13` says a holder decision's start is "the seed `max(ratchet, now)`, read at `DUR-7`'s time
+ratchet".
+
 ## From `02-onchain-contract.md`
 
 **CHN-15** Every Escape MUST set every input's `nSequence` to `0xfffffffd`, on the base and
