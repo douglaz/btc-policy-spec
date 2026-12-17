@@ -3,6 +3,9 @@
 *.db-journal
 *.db-shm
 *.db-wal
+*.db-fsqlite-*
+*.db-wal-cert*
+*.db.fsqlite-*
 
 # Lock files
 .write.lock
