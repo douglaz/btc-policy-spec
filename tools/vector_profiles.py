@@ -5,17 +5,22 @@ only the wpkh public-key expressions used by the published MAN-39 fixtures.
 Cryptographic operations use the independent libraries flake.nix pins (argon2-cffi, cryptography).
 """
 
+import base64
 import hashlib
+import json
 from pathlib import Path
 import re
 import struct
 
 from argon2.low_level import Type, hash_secret_raw
 from argon2.exceptions import HashingError
-from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.exceptions import InvalidSignature
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec, utils
 from cryptography.hazmat.primitives.serialization import Encoding, PublicFormat
 
 ORDER = 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141
+REVISION = 5
 INPUT_CHARSET = "0123456789()[],'/*abcdefgh@:$%{}IJKLMNOPQRSTUVWXYZ&+-.;<=>?!^_|~ijklmnopqrstuvwxyzABCDEFGH`#\"\\ "
 CHECKSUM_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 
@@ -170,8 +175,8 @@ def manifest_preimage(fields, hot, escape):
     for field in ("max_msg_bytes", "hot_max_per_tx", "hot_max_per_window", "hot_window_secs"):
         raw += struct.pack("<Q", fields[field])
     raw += strings(sorted(set(hot) - {escape})) + var(escape)
-    raw += struct.pack("<IQBBB", fields["max_derivation_index"], fields["escape_feerate_floor"],
-                       fields["escape_coverage_pct"], fields["escape_bump_max_fee_pct"], fields["network"])
+    raw += struct.pack("<IQBB", fields["max_derivation_index"], fields["escape_feerate_floor"],
+                       fields["escape_coverage_pct"], fields["network"])
     raw += struct.pack("<I", fields["policy_version"])
     raw += struct.pack("<QQ", fields["refresh_min_interval_secs"], fields["refresh_max_feerate"])
     raw += struct.pack("<I", len(fields["nodes"]))
@@ -182,7 +187,20 @@ def manifest_preimage(fields, hot, escape):
     return raw
 
 
+MANIFEST_FIELDS = {
+    "vault_descriptor", "wallet_id", "protocol_version", "coordinator_auth_pubkey", "max_msg_bytes",
+    "hot_max_per_tx", "hot_max_per_window", "hot_window_secs", "max_derivation_index",
+    "escape_feerate_floor", "escape_coverage_pct", "network", "policy_version",
+    "refresh_min_interval_secs", "refresh_max_feerate", "nodes",
+}
+
+
 def check_descriptor_manifest(vector):
+    if set(vector["manifest"]) != MANIFEST_FIELDS:
+        raise ValueError(f"manifest fields differ from revision {REVISION}: "
+                         f"{sorted(set(vector['manifest']) ^ MANIFEST_FIELDS)}")
+    if vector["manifest"]["protocol_version"] != REVISION:
+        raise ValueError(f"manifest vector is not revision {REVISION}")
     vault = vector["manifest"]["vault_descriptor"]
     body, marker, supplied = vault.partition("#")
     if not marker or supplied != checksum(body):
@@ -219,6 +237,11 @@ class Reader:
     def number(self, size=4):
         return int.from_bytes(self.take(size), "little")
 
+    def revision(self):
+        value = self.number()
+        if value != REVISION:
+            raise ValueError(f"preimage carries revision {value}, the wire contract is {REVISION}")
+
     def variable(self):
         return self.take(self.number())
 
@@ -238,30 +261,34 @@ def validate_preimage(tag, data):
         reader.take(32)
     elif tag == "btc-policy/coord-request/v0":
         reader.take(32)
+        reader.revision()
         kind = reader.number(1)
         reader.variable()
         if kind == 1:
             reader.variable()
-            reader.strings()
             reader.variable()
-        elif kind not in (2, 3):
+        elif kind != 2:
             raise ValueError("invalid coordinator request tag")
         reader.variable()
         reader.take(8 + 4)
     elif tag == "btc-policy/manifest/v0":
-        reader.take(32 + 4 + 33 + 8 * 4)
+        reader.take(32)
+        reader.revision()
+        reader.take(33 + 8 * 4)
         reader.strings()
         reader.variable()
-        reader.take(4 + 8 + 1 + 1 + 1 + 4 + 8 + 8)
+        reader.take(4 + 8 + 1 + 1 + 4 + 8 + 8)
         for _ in range(reader.number()):
             reader.take(2 + 33 + 33)
             reader.strings()
     elif tag == "btc-policy/channel-endorsement/v0":
-        reader.take(32 + 32 + 2 + 33 + 4)
+        reader.take(32 + 32 + 2 + 33)
+        reader.revision()
         reader.strings()
     elif tag == "btc-policy/channel-envelope/v0":
         reader.variable()
-        reader.take(4 + 32 + 32 + 2 + 2)
+        reader.revision()
+        reader.take(32 + 32 + 2 + 2)
         reader.variable()
         if len(reader.variable()) != 16:
             raise ValueError("envelope nonce must decode to 16 bytes")
@@ -348,6 +375,30 @@ def _push(payload):
     return bytes([len(payload)]) + payload
 
 
+def canonical_lock(value):
+    """CHN-4: the BIP68 time flag, a non-zero 16-bit unit count, and no other bit."""
+    return value >> 16 == 0x40 and value & 0xFFFF != 0
+
+
+def check_recovery_locks(vector):
+    """Parse CHN-1's template under each published lock; a refusal must be CHN-4's."""
+    if not vector["accepted"] or not vector["refused"]:
+        raise ValueError("recovery-lock vector needs accepted and refused cases")
+    template = vector["template"]
+    if template.count("{lock}") != 1:
+        raise ValueError("recovery-lock template carries no single lock position")
+    for lock in vector["accepted"]:
+        vault_witness_script(template.replace("{lock}", str(lock)))
+    for lock in vector["refused"]:
+        try:
+            vault_witness_script(template.replace("{lock}", str(lock)))
+        except ValueError as error:
+            if "CHN-4" not in str(error):
+                raise
+        else:
+            raise ValueError(f"CHN-4 refuses lock {lock}, the template parser accepts it")
+
+
 def vault_witness_script(descriptor):
     """Serialize CHN-1's template from its own keys; never a length formula."""
     body = descriptor.split("#")[0]
@@ -359,8 +410,8 @@ def vault_witness_script(descriptor):
     user, threshold, nodes, timelock, recovery = shape.groups()
     nodes, recovery = nodes.split(","), recovery.split(",")
     threshold = int(threshold)
-    if not (1 << 22) <= int(timelock) <= 0x40FFFF:
-        raise ValueError("CHN-4 timelock is not a time-based BIP68 lock within the 65535-unit field")
+    if not canonical_lock(int(timelock)):
+        raise ValueError("CHN-4 timelock is not `0x00400000 | units` with 1 <= units <= 65535")
     if len(set([user] + nodes + recovery)) != 1 + len(nodes) + 3:
         raise ValueError("CHN-5 requires globally distinct keys")
     raw = b"\x63" + _push(bytes.fromhex(user)) + b"\xad"
@@ -439,6 +490,141 @@ def check_witness_weight(vector):
         if (measured_script != s_n * row["n"] + s_c
                 or measured_witness != w_t * row["t"] + w_n * row["n"] + w_c):
             raise ValueError(f"shape table row t={row['t']} differs from CHN-34's formula")
+
+
+def requirement(document, identifier):
+    prefix = identifier.split("-")[0]
+    text = (Path(__file__).resolve().parent.parent / document).read_text()
+    match = re.search(rf"^\*\*{identifier}\*\*(.*?)(?=^\*\*{prefix}-\d+\*\*|\Z)", text, re.M | re.S)
+    if not match:
+        raise ValueError(f"{identifier}: missing owner in {document}")
+    return " ".join(match[1].split())
+
+
+def wire_profile():
+    """Read NCH-43's own sizes, refusing wording the serializer below does not implement."""
+    text = requirement("06-node-channel.md", "NCH-43")
+    number = r"([\d][\d \u202f,]*\d|\d+)"
+
+    def figure(pattern, name):
+        match = re.search(pattern.replace("NUM", number), text)
+        if not match:
+            raise ValueError(f"NCH-43: cannot read {name}")
+        return int(re.sub(r"\D", "", match[1]))
+
+    return {
+        "spend_pad": figure(r"`P = S \+ NUM`", "the Spend pad"),
+        "refresh_pad": figure(r"`P = S \+ \d+`.*?`P = S \+ NUM`", "the Refresh pad"),
+        "partial": figure(r"Partial payload is NUM bytes", "the Partial payload"),
+        "envelope": figure(r"padded to NUM bytes", "the envelope's non-payload part"),
+        "partial_wire": figure(r"Partial envelope NUM bytes", "the Partial envelope"),
+        "default_bytes": figure(r"default `B = NUM`", "the default message bound"),
+        "max_payload": figure(r"admits NUM\b", "the largest padded payload"),
+    }
+
+
+def canonical_json(value):
+    """Compact JSON in field order: raw UTF-8, `\\u00xx` for every control character (WIR-12)."""
+    text = json.dumps(value, separators=(",", ":"), ensure_ascii=False)
+    for short, code in (("\\b", 8), ("\\t", 9), ("\\n", 10), ("\\f", 12), ("\\r", 13)):
+        text = re.sub(r"(?<!\\)((?:\\\\)*)" + re.escape(short), rf"\g<1>\\u{code:04x}", text)
+    return text.encode("utf-8")
+
+
+def verify_low_s(pubkey, digest, signature):
+    der = bytes.fromhex(signature)
+    r, s = utils.decode_dss_signature(der)
+    if s > ORDER // 2 or utils.encode_dss_signature(r, s) != der:
+        raise ValueError("signature is not low-S strict DER")
+    point = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256K1(), bytes.fromhex(pubkey))
+    try:
+        point.verify(der, digest, ec.ECDSA(utils.Prehashed(hashes.SHA256())))
+    except InvalidSignature as error:
+        raise ValueError("signature does not verify over the recomputed digest") from error
+
+
+def request_preimage(wallet_id, kind, fields):
+    raw = bytes.fromhex(wallet_id) + struct.pack("<I", REVISION)
+    if kind == "spend":
+        raw += b"\x01" + var(fields["spend"]) + var(fields["escape"]) + var(fields["pin"])
+    else:
+        raw += b"\x02" + var(fields["refresh"])
+    return raw + var(fields["nonce"]) + struct.pack("<QI", fields["expiry"], fields["policy_version"])
+
+
+REQUEST_ORDER = {
+    "spend": ["spend", "escape", "pin", "nonce", "expiry", "policy_version", "coord_sig"],
+    "refresh": ["refresh", "nonce", "expiry", "policy_version", "coord_sig"],
+}
+PARTIAL_ORDER = ["commitment_id", "wallet_id", "txid", "input", "signer_node_id", "sighash_type",
+                 "spend_purpose", "user_sig_hash", "partial_sig"]
+
+
+def check_wire(vector):
+    """Serialize, authenticate, pad and size one message of each class from its fields."""
+    sizes = wire_profile()
+    capacity = 3 * ((sizes["default_bytes"] - sizes["envelope"]) // 4)
+    if capacity != sizes["max_payload"]:
+        raise ValueError(f"NCH-43: default bound admits {capacity}, published {sizes['max_payload']}")
+    if sizes["envelope"] + 4 * -(-sizes["partial"] // 3) != sizes["partial_wire"]:
+        raise ValueError("NCH-43: Partial envelope differs from its own formula")
+    payloads = {}
+    if [case["kind"] for case in vector["requests"]] != ["spend", "refresh"]:
+        raise ValueError("wire vector must publish one Spend and one Refresh")
+    for case in vector["requests"]:
+        kind, fields = case["kind"], case["fields"]
+        if list(fields) != REQUEST_ORDER[kind]:
+            raise ValueError(f"{kind}: fields are not in the canonical order")
+        preimage = request_preimage(vector["wallet_id"], kind, fields)
+        validate_preimage("btc-policy/coord-request/v0", preimage)
+        digest = tagged_hash("btc-policy/coord-request/v0", preimage)
+        if digest.hex() != case["digest"]:
+            raise ValueError(f"{kind}: computed request digest {digest.hex()}, published {case['digest']}")
+        verify_low_s(vector["coordinator_auth_pubkey"], digest, fields["coord_sig"])
+        raw = canonical_json({kind: fields})
+        if raw.decode("utf-8") != case["canonical"]:
+            raise ValueError(f"{kind}: canonical JSON differs from the published text")
+        blank = {k: "" if k in ("pin", "nonce", "coord_sig") else v for k, v in fields.items()}
+        shape = len(canonical_json({kind: blank}))
+        padded = shape + sizes[kind + "_pad"]
+        if len(raw) > padded:
+            raise ValueError(f"{kind}: canonical JSON exceeds its padded size")
+        emitted = sizes["envelope"] + 4 * -(-padded // 3)
+        if (shape, padded, emitted) != (case["unpadded_bytes"], case["padded_bytes"], case["emitted_bytes"]):
+            raise ValueError(f"{kind}: computed sizes {(shape, padded, emitted)} differ from the published")
+        payloads[kind] = raw.ljust(padded, b" ")
+    partial = vector["partial"]
+    if list(partial) != PARTIAL_ORDER:
+        raise ValueError("partial: fields are not in NCH-23's order")
+    payloads["partial"] = canonical_json(partial).ljust(sizes["partial"], b" ")
+    if len(payloads["partial"]) != sizes["partial"]:
+        raise ValueError("partial: canonical JSON exceeds its padded size")
+    envelope = vector["envelope"]
+    if [case["payload"] for case in envelope["cases"]] != ["spend", "refresh", "partial"]:
+        raise ValueError("wire vector must publish one envelope per payload class")
+    for case in envelope["cases"]:
+        payload = base64.b64encode(payloads[case["payload"]]).decode("ascii")
+        kind = "partial" if case["payload"] == "partial" else "request"
+        outer = {"msg_type": kind, "protocol_version": REVISION, "wallet_id": vector["wallet_id"],
+                 "manifest_hash": envelope["manifest_hash"], "sender_node_id": envelope["sender_node_id"],
+                 "recipient_node_id": envelope["recipient_node_id"], "payload_b64": payload,
+                 "nonce": envelope["nonce"], "timestamp": envelope["timestamp"],
+                 "channel_sig": case["channel_sig"]}
+        preimage = (var(kind) + struct.pack("<I", REVISION)
+                    + bytes.fromhex(outer["wallet_id"] + outer["manifest_hash"])
+                    + struct.pack("<HH", outer["sender_node_id"], outer["recipient_node_id"])
+                    + var(payload) + var(bytes.fromhex(outer["nonce"])) + struct.pack("<Q", outer["timestamp"]))
+        validate_preimage("btc-policy/channel-envelope/v0", preimage)
+        verify_low_s(envelope["channel_pubkey"], tagged_hash("btc-policy/channel-envelope/v0", preimage),
+                     case["channel_sig"])
+        raw = canonical_json(outer)
+        width = sizes["envelope"] + len(payload)
+        if len(raw) > width:
+            raise ValueError(f"{case['payload']}: envelope exceeds NCH-43's non-payload bound")
+        wire = raw.ljust(width, b" ")
+        if (len(wire), hashlib.sha256(wire).hexdigest()) != (case["wire_bytes"], case["wire_sha256"]):
+            raise ValueError(f"{case['payload']}: emitted envelope is {len(wire)} bytes with sha256 "
+                             f"{hashlib.sha256(wire).hexdigest()}, published otherwise")
 
 
 def check_commitment(vector):

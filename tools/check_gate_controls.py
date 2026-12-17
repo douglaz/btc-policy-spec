@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
-"""Run document mutations against a gate in disposable copies.
+"""Break what each gate guards, in disposable copies, and check that the gate refuses it.
 
-A clean positive control must pass first. Each negative control must exit 1 and
-name its intended failure; a crash or an unrelated failure is not evidence.
+`check_gate_controls.py [GROUP...]` runs the groups named, or every group when none is named. A
+document group runs its gate on the clean copy first, which must pass, then on one mutation at a
+time: each must exit 1 and name its intended failure, since a crash or an unrelated failure is not
+evidence. `formal` does the same to `check_formal.sh` and the axiom gate, and `consumer` builds a
+project that requires `tools/formal`. The last three groups are programs of their own.
+
+Run `check_formal.sh` first, under `nix develop`: the copies read what it wrote.
 """
 
-import argparse
 import base64
+from contextlib import contextmanager
 import json
 from pathlib import Path
 import re
@@ -14,6 +19,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -97,74 +103,35 @@ def remove_fenced_vectors(root):
         raise ValueError("control needs published fenced vectors to remove")
 
 
-COPIES = [
-    ("registration expiry refusal", text_control("04-spend-lifecycle.md",
-        "\nRegistration MUST re-decide gate 27 on the registry it registers against, in its own atomic step\n"
-        "and before its identity checks, refusing `EXPIRY_TOO_SHORT` / `commitment_expiry` as a registration refusal.",
-        "\nRegistration MUST re-decide gate 27 on the registry it registers against, in its own atomic step\n"
-        "and before its identity checks, refusing `PSBT_INCONSISTENT` / `candidate_identity` as a registration refusal."),
-        "SPN-30 missing the text BtcPolicy.Kernel.retestSentence"),
-    # Each is an edit to an OWNING sentence or one of its copies; the copies gate reads the
-    # figure back and compares it to what the declaration emits (ADR-0023 decision 5).
-    ("release quota rule", text_control("04-spend-lifecycle.md", "saturating_sub(per_peer_quota_per_min, 2)", "saturating_sub(per_peer_quota_per_min, 3)"), "SPN-38 publishes 3 where BtcPolicy.Cursor.reserve emits 2"),
-    # The cursor-anchored cap livelocks a candidate whose lowest admissible rung is above it (F51).
-    ("cursor-anchored cap", text_control("04-spend-lifecycle.md", "`quota_rung_cap = min(last_rung_index, F + affordable_rungs − 1)`", "`quota_rung_cap = min(last_rung_index, release_floor + affordable_rungs − 1)`"), "SPN-38 missing the text BtcPolicy.Cursor.capFormula"),
-    ("timelock value", text_control("02-onchain-contract.md", "MUST be `older(4224679)`", "MUST be `older(4224680)`"), "CHN-4 publishes 4224680 where BtcPolicy.Timelock.defaultNSequence emits 4224679"),
-    ("timelock copy in CHN-8", text_control("02-onchain-contract.md", "an `older` other than `4224679`", "an `older` other than `4224678`"), "CHN-8 publishes 4224678"),
-    ("timelock days", text_control("02-onchain-contract.md", "that is 180 days", "that is 181 days"), "CHN-4 publishes 181 where BtcPolicy.Timelock.defaultDays emits 180"),
-    ("missing owner", text_control("02-onchain-contract.md", "**CHN-4**", "**CHN-404**"), "missing CHN-4"),
-    ("unrecognised owner wording", text_control("02-onchain-contract.md", "that is 180 days", "that is six months"), "CHN-4: cannot parse"),
-    ("federation shape", text_control("02-onchain-contract.md", "up to 8-of-15", "up to 8-of-14"), "CHN-2 publishes 14 where BtcPolicy.Shapes.maxN emits 15"),
-    ("shape formula", text_control("02-onchain-contract.md", "`t ≥ 2` and exactly `n = 2t − 1`", "`t ≥ 2` and exactly `n = 3t − 1`"), "CHN-2 publishes 3 where BtcPolicy.Shapes.coefficient emits 2"),
-    ("shape formula copy in CHN-34", text_control("02-onchain-contract.md", "production shape `n = 2t − 1` (`CHN-2`)", "production shape `n = 2t − 2` (`CHN-2`)"), "CHN-34 publishes 2 where BtcPolicy.Shapes.offset emits 1"),
-    ("admission coefficient", text_control("03-policy-checks.md", "`(2 − 1/t)`", "`(3 − 1/t)`"), "POL-20 missing the text BtcPolicy.Budget.c0Formula"),
-    ("quantisation multiplier", text_control("05-duress-and-lockdown.md", "`target = ⌊median / 5⌋ × 5`", "`target = ⌊median / 5⌋ × 6`"), "DUR-30 publishes 6 where BtcPolicy.BumpTarget.quantum emits 5"),
-    ("freshness width", text_control("06-node-channel.md", "`timestamp ∈ [now − 300, now + 60]`", "`timestamp ∈ [now − 301, now + 60]`"), "NCH-12 publishes 301 where BtcPolicy.Freshness.past emits 300"),
-    ("freshness copy in WIR-16", text_control("08-wire-contract.md", "| freshness window | `[now − 300, now + 60]` seconds |", "| freshness window | `[now − 300, now + 61]` seconds |"), "WIR-16 publishes 61 where BtcPolicy.Freshness.future emits 60"),
-    ("entropy", text_control("09-manifest-config-ceremony.md", "pinned — 62 bits of entropy", "pinned — 61 bits of entropy"), "MAN-16 publishes 61 where BtcPolicy.Preimage.publishedEntropy emits 62"),
-    ("delayed-holder parameter", text_control("docs/adr/0014-hot-spend-bound.md", "`hold_secs = 20`", "`hold_secs = 21`"), "0014-hot-spend-bound.md publishes 21 where BtcPolicy.Budget.params.hold emits 20"),
-    ("settled depth copy in ADR-0024", text_control("docs/adr/0024-the-wallet-import-settles-ten-blocks-below-the-scan.md", "The settled depth is 10 blocks", "The settled depth is 11 blocks"), "0024-the-wallet-import-settles-ten-blocks-below-the-scan.md publishes 11 where BtcPolicy.VaultUnspent.settledDepth emits 10"),
-    ("delta window copy in ADR-0024", text_control("docs/adr/0024-the-wallet-import-settles-ten-blocks-below-the-scan.md", "carry the cache 32 blocks further", "carry the cache 33 blocks further"), "0024-the-wallet-import-settles-ten-blocks-below-the-scan.md publishes 33 where BtcPolicy.VaultUnspent.deltaWindow emits 32"),
-]
-COPIES += [
-    # Restatements away from the owner, caught by the corpus-wide scan.
-    ("shape formula copy in DOM-8", text_control("01-domain-model.md", "exactly `n = 2t − 1` members", "exactly `n = 2t − 2` members"), "01-domain-model.md publishes 2 where Shapes.offset emits [1]"),
-    ("timelock figures copy in CNF-6", text_control("15-conformance-checklist.md", "`4224679 = 30375 | (1 << 22)`", "`4224679 = 30376 | (1 << 22)`"), "15-conformance-checklist.md publishes 30376 where Timelock.defaultUnits emits [30375]"),
-    ("freshness copy in CNF-61", text_control("15-conformance-checklist.md", "An envelope one second outside `[now − 300, now + 60]`", "An envelope one second outside `[now − 300, now + 61]`"), "15-conformance-checklist.md publishes 61 where Freshness.future emits [60]"),
-]
+def appended(file, text):
+    def mutate(root):
+        path = root / file
+        path.write_text(path.read_text() + text)
+    return mutate
 
 
-COPIES += [
-    ("c0 figure copy in README", text_control("README.md", "`POL-20`'s `(2 − 1/t)`", "`POL-20`'s `(3 − 1/t)`"), "README.md publishes 3 where Budget.upperMultiple emits [2]"),
-    ("default timelock example turned into the trap", text_control("08-wire-contract.md", "older(4224679)", "older(30375)"), "08-wire-contract.md publishes 30375 where Timelock.defaultNSequence emits [4224679]"),
-]
+def vector_control(edit):
+    """Edit the published vectors through their parsed form."""
+    def mutate(root):
+        path = root / "tools/protocol-vectors.json"
+        doc = json.loads(path.read_text())
+        edit(doc)
+        path.write_text(json.dumps(doc, indent=2) + "\n")
+    return mutate
 
 
-COPIES += [
-    ("encoded value in CNF-6's equation", text_control("15-conformance-checklist.md", "`4224679 = 30375 | (1 << 22)`", "`4224680 = 30375 | (1 << 22)`"), "15-conformance-checklist.md publishes 4224680 where Timelock.defaultNSequence emits [4224679]"),
-    ("inequality-form shape copy in MAN-9", text_control("09-manifest-config-ceremony.md", "n ≠ 2t − 1", "n ≠ 2t − 2"), "09-manifest-config-ceremony.md publishes 2 where Shapes.offset emits [1]"),
-]
-def dedent_both_markers(root):
-    path = root / "docs/adr/0014-hot-spend-bound.md"
+def index_row(decl, req):
+    """A tagged declaration the documents do not know; the formal group plants a real one."""
+    return appended("tools/formal/.lake/index.jsonl",
+                    json.dumps({"req": req, "decl": decl, "kind": "def", "axioms": []}) + "\n")
+
+
+def renumber(root):
+    """Delete one requirement and leave no trace of it: a gap in its namespace."""
+    path = root / "00-overview.md"
     text = path.read_text()
-    old_b, old_e = "  <!-- formal: BtcPolicy.Render.adr0014Timeline -->", "  <!-- /formal -->"
-    if text.count(old_b) != 1 or text.count(old_e) != 1:
-        raise ValueError("control needs exactly one indented ADR-0014 region")
-    path.write_text(text.replace(old_b, old_b.strip()).replace(old_e, old_e.strip()))
-
-
-REGIONS_EXTRA = [
-    ("one dedented marker around the ADR-0014 table", text_control("docs/adr/0014-hot-spend-bound.md", "  <!-- formal: BtcPolicy.Render.adr0014Timeline -->", "<!-- formal: BtcPolicy.Render.adr0014Timeline -->"), "is not indented like its opening marker"),
-    ("both markers dedented around the ADR-0014 table", dedent_both_markers, "markers are indented '' but its declaration emits '  '"),
-]
-
-
-COPIES += [
-    ("node limit copy in CNF-79", text_control("15-conformance-checklist.md", "`t ≥ 2, n = 2t − 1, n ≤ 15`", "`t ≥ 2, n = 2t − 1, n ≤ 16`"), "15-conformance-checklist.md publishes 16 where Shapes.nodeLimit emits [15]"),
-    ("a copy with a wrong operand", text_control("README.md", "`POL-20`'s `(2 − 1/t)`", "`POL-20`'s `(2 − 2/t)`"), "README.md publishes 2 where Budget.c0Numerator emits [1]"),
-    ("a copy that stops matching", text_control("README.md", "`POL-20`'s `(2 − 1/t)`", "`POL-20`'s `(2 − one/t)`"), "stopped matching: {'README.md': (1, 0)}"),
-    ("a malformed new copy", text_control("00-overview.md", "**OVR-11** Covenants are out of scope.", "**OVR-11** Covenants are out of scope; the coefficient is `(2 − 2/t)`."), "00-overview.md publishes 2 where Budget.c0Numerator emits [1]"),
-]
+    last = max(int(n) for n in re.findall(r"^\*\*OVR-(\d+)\*\*", text, re.M))
+    path.write_text(text + f"\n**OVR-{last + 2}** A requirement that skips a number.\n")
 
 
 def swap_copy(root):
@@ -175,54 +142,11 @@ def swap_copy(root):
     path.write_text(path.read_text() + "\nThe coefficient is `(2 − 1/t)`.\n")
 
 
-COPIES += [
-    ("a malformed copy swapped for a valid one in the same file", swap_copy, "README.md carries '(3 − one/t)', shaped like \\((\\d+) − (\\d+)/t\\) but not matching it"),
-]
-
-
-COPIES += [
-    ("a new copy without the baseline", text_control("00-overview.md", "**OVR-11** Covenants are out of scope.", "**OVR-11** Covenants are out of scope; the federation is `n = 2t − 1`."), "new copies found, not recorded"),
-]
-
-
-COPIES += [
-    ("equality turned into a refusal in DOM-8", text_control("01-domain-model.md", "exactly `n = 2t − 1` members", "exactly `n ≠ 2t − 1` members"), "copies of n = (\\d+)t − (\\d+) stopped matching"),
-]
-
-
-COPIES += [
-    ("days copy in CNF-6", text_control("15-conformance-checklist.md", "is a time-based relative lock of 180\n      days;", "is a time-based relative lock of 181\n      days;"), "15-conformance-checklist.md publishes 181 where Timelock.defaultDays emits [180]"),
-]
-
-
 def untagged_value(root):
     path = root / "tools/formal/.lake/values.jsonl"
     path.write_text(path.read_text() + json.dumps(
-        {"decl": "BtcPolicy.Nowhere.stray", "req": "CHN-4", "part": "", "value": "1"}) + "\n")
+        {"decl": "S25.Nowhere.stray", "req": "CHN-4", "part": "", "value": "1"}) + "\n")
 
-
-COPIES.append(("emitted value with no tagged declaration", untagged_value,
-               "emitted value BtcPolicy.Nowhere.stray is not a tagged declaration"))
-
-REGIONS = [
-    # Each is a hand edit inside or around a rendered region; the regions gate diffs it against
-    # the declaration. The three table controls the arithmetic gate carried live here, plus more.
-    ("release quota boundary", text_control("04-spend-lifecycle.md", "| 3 | 2 | 0 | 0 | 3 | none | none |", "| 3 | 2 | 0 | 0 | 3 | 0 | none |"), "BtcPolicy.Render.spn38Table drifted"),
-    ("dropped a>0 boundary rows", text_control("04-spend-lifecycle.md", "| 3 | 1 | 0 | 1 | 3 | 1 | 0 |\n| 3 | 1 | 0 | 3 | 3 | 3 | 0 |\n| 600 | 1 | 0 | 2 | 3 | 3 | 3 |", "| 3 | 1 | 0 | 0 | 3 | 0 | 0 |"), "BtcPolicy.Render.spn38Table drifted"),
-    ("delayed-holder completion", text_control("docs/adr/0014-hot-spend-bound.md", "| 141 | Second `fire_at` reached", "| 142 | Second `fire_at` reached"), "BtcPolicy.Render.adr0014Timeline drifted"),
-]
-REGIONS += REGIONS_EXTRA
-REGIONS += [
-    ("a heading between SPN-38 and its table", text_control("04-spend-lifecycle.md", "\n<!-- formal: BtcPolicy.Render.spn38Table -->", "\n## An unrelated section\n\n<!-- formal: BtcPolicy.Render.spn38Table -->"), "is tagged SPN-38 but sits in None"),
-    # SPN-5's three decided columns are a `match` region: a staging cell flipped in the document
-    # (gate 13, body row 15 counting the marker rows) is red against Gates.rows.
-    ("gate 13 no longer staging", text_control("04-spend-lifecycle.md", "| `consumed` | `yes` | `yes` |\n| 14 |", "| `consumed` | `yes` | `no` |\n| 14 |"), "spn5Gates: row 15, column 6: declaration says ['`yes`'], document says ['`no`']"),
-    # The key column is the plain gate number: a renumbered row is red too.
-    ("gate 14 renumbered", text_control("04-spend-lifecycle.md", "| 14 | PIN attempt budget", "| 41 | PIN attempt budget"), "spn5Gates: row 16, key column: expected ['14'] in order, document has ['41']"),
-    # ADR-0023's published trace is a rendered region: one hex digit of the preimage flipped in the
-    # document is drift against BtcPolicy.Trace.encode of the published trace.
-    ("trace preimage digit", text_control("docs/adr/0023-a-formalized-clause-lives-in-lean-and-the-markdown-renders-it.md", "0000050000000264000000", "0000050000000264000001"), "BtcPolicy.Render.traceVector drifted"),
-]
 
 def corrupt_witness_weight(field):
     def mutate(root):
@@ -238,6 +162,102 @@ def corrupt_witness_weight(field):
             doc["witness_weight"][field] -= 1
         path.write_text(json.dumps(doc, indent=2) + "\n")
     return mutate
+
+
+IDS = [
+    ("a dangling citation", appended("00-overview.md", "\nA citation to `DOM-9999`, which does not exist.\n"),
+     "DANGLING: ['DOM-9999']"),
+    ("a duplicate identifier", appended("00-overview.md", "\n**OVR-1** A second definition.\n"), "DUPES: [('OVR-1', '00-overview.md', '00-overview.md')]"),
+    ("a skipped number", renumber, "NUMBER GAPS: {'OVR': ["),
+    ("an ADR that does not exist", appended("00-overview.md", "\nSee `ADR-9999`.\n"), "BAD ADR REFS: ['9999'"),
+    ("a withdrawn id cited as current", appended("05-duress-and-lockdown.md", "\nThe rung is chosen by `DUR-26`.\n"),
+     "WITHDRAWN IDS CITED AS CURRENT: [('05-duress-and-lockdown.md', 'DUR-26'"),
+    ("a withdrawn id defined again", appended("05-duress-and-lockdown.md", "\n**DUR-26** A reused number.\n"),
+     "WITHDRAWN IDS DEFINED AGAIN: ['DUR-26'"),
+    ("a tag naming an undefined id", index_row("S25.bogus", "CHN-9999"),
+     "TAGS NAMING UNDEFINED IDS: [('S25.bogus', 'CHN-9999')]"),
+    ("a tag naming a withdrawn id", index_row("S25.ladder", "CHN-16"),
+     "TAGS NAMING UNDEFINED IDS: [('S25.ladder', 'CHN-16')]"),
+    ("an undefined id in the proof record", appended("docs/research/proof-boundaries.md", "\nSee `DOM-9999`.\n"),
+     "DANGLING: ['DOM-9999']"),
+]
+
+
+OBLIGATIONS = [
+    ("a duty its target never mentions", appended("00-overview.md",
+        "\n**OVR-9998** The node `DOM-1` MUST record `a_column_dom1_never_mentions`.\n"),
+     "orphaned obligation(s)"),
+]
+
+
+COVERAGE = [
+    ("a requirement no item exercises", appended("00-overview.md", "\n**OVR-9998** A requirement with no item.\n"),
+     "exceeds baseline"),
+]
+
+
+# Each is an edit to an OWNING sentence or one of its copies; the copies gate reads the figure back
+# and compares it to what the declaration emits (ADR-0023 decision 5).
+COPIES = [
+    ("registration expiry refusal", text_control("04-spend-lifecycle.md",
+        "refusing `EXPIRY_TOO_SHORT` / `commitment_expiry` as a registration refusal",
+        "refusing `PSBT_INCONSISTENT` / `candidate_identity` as a registration refusal"),
+     "SPN-30 missing the text S25.Render.retestSentence"),
+    ("timelock value", text_control("02-onchain-contract.md", "MUST be `older(4224679)`", "MUST be `older(4224680)`"), "CHN-4 publishes 4224680 where S25.Figures.defaultNSequence emits 4224679"),
+    ("timelock copy in CHN-8", text_control("02-onchain-contract.md", "an `older` other than `4224679`", "an `older` other than `4224678`"), "CHN-8 publishes 4224678"),
+    ("timelock days", text_control("02-onchain-contract.md", "that is 180 days", "that is 181 days"), "CHN-4 publishes 181 where S25.Figures.defaultDays emits 180"),
+    ("a zero-unit recovery lock", text_control("02-onchain-contract.md", "1 ≤ units ≤ 65535", "0 ≤ units ≤ 65535"), "CHN-4 publishes 0 where S25.Figures.minUnits emits 1"),
+    ("missing owner", text_control("02-onchain-contract.md", "**CHN-4**", "**CHN-404**"), "missing CHN-4"),
+    ("unrecognised owner wording", text_control("02-onchain-contract.md", "that is 180 days", "that is six months"), "CHN-4: cannot parse"),
+    ("federation shape", text_control("02-onchain-contract.md", "up to 8-of-15", "up to 8-of-14"), "CHN-2 publishes 14 where S25.Figures.maxN emits 15"),
+    ("shape formula", text_control("02-onchain-contract.md", "`t ≥ 2` and exactly `n = 2t − 1`", "`t ≥ 2` and exactly `n = 3t − 1`"), "CHN-2 publishes 3 where S25.Figures.coefficient emits 2"),
+    ("shape formula copy in CHN-34", text_control("02-onchain-contract.md", "production shape `n = 2t − 1` (`CHN-2`)", "production shape `n = 2t − 2` (`CHN-2`)"), "CHN-34 publishes 2 where S25.Figures.offset emits 1"),
+    ("admission coefficient", text_control("03-policy-checks.md", "`(2 − 1/t)`", "`(3 − 1/t)`"), "03-policy-checks.md publishes 3 where Figures.upperMultiple emits [2]"),
+    ("freshness width", text_control("06-node-channel.md", "`timestamp ∈ [now − 300, now + 60]`", "`timestamp ∈ [now − 301, now + 60]`"), "NCH-12 publishes 301 where S25.Figures.past emits 300"),
+    ("freshness copy in WIR-16", text_control("08-wire-contract.md", "| freshness window | `[now − 300, now + 60]` seconds |", "| freshness window | `[now − 300, now + 61]` seconds |"), "WIR-16 publishes 61 where S25.Figures.future emits 60"),
+    ("Spend padding", text_control("06-node-channel.md", "`}` to `S + 912` for", "`}` to `S + 911` for"), "NCH-21 publishes 911 where S25.Figures.spendPad emits 912"),
+    ("effect queue bound", text_control("11-state-and-persistence.md", "bounded at 64 MiB", "bounded at 65 MiB"), "STO-16 publishes 65 where S25.Limits.outboxMiB emits 64"),
+    ("lineage edges", text_control("11-state-and-persistence.md", "ancestor transactions and 16,384 edges", "ancestor transactions and 16,385 edges"), "STO-7 publishes 16385 where S25.Figures.maxEdges emits 16384"),
+    ("entropy", text_control("09-manifest-config-ceremony.md", "pinned — 62 bits of entropy", "pinned — 61 bits of entropy"), "MAN-16 publishes 61 where S25.Figures.preimageEntropy emits 62"),
+    ("settled depth copy in ADR-0024", text_control("docs/adr/0024-the-wallet-import-settles-ten-blocks-below-the-scan.md", "The settled depth is 10 blocks", "The settled depth is 11 blocks"), "0024-the-wallet-import-settles-ten-blocks-below-the-scan.md publishes 11 where S25.Figures.settledDepth emits 10"),
+    ("delta window copy in ADR-0024", text_control("docs/adr/0024-the-wallet-import-settles-ten-blocks-below-the-scan.md", "carry the cache 32 blocks further", "carry the cache 33 blocks further"), "0024-the-wallet-import-settles-ten-blocks-below-the-scan.md publishes 33 where S25.Figures.deltaWindow emits 32"),
+    # Restatements away from the owner, caught by the corpus-wide scan.
+    ("shape formula copy in DOM-8", text_control("01-domain-model.md", "exactly `n = 2t − 1` members", "exactly `n = 2t − 2` members"), "01-domain-model.md publishes 2 where Figures.offset emits [1]"),
+    ("timelock figures copy in CNF-6", text_control("15-conformance-checklist.md", "`4224679 = 30375 | (1 << 22)`", "`4224679 = 30376 | (1 << 22)`"), "15-conformance-checklist.md publishes 30376 where Figures.defaultUnits emits [30375]"),
+    ("encoded value in CNF-6's equation", text_control("15-conformance-checklist.md", "`4224679 = 30375 | (1 << 22)`", "`4224680 = 30375 | (1 << 22)`"), "15-conformance-checklist.md publishes 4224680 where Figures.defaultNSequence emits [4224679]"),
+    ("days copy in CNF-6", text_control("15-conformance-checklist.md", "is a time-based relative lock of 180\n      days;", "is a time-based relative lock of 181\n      days;"), "15-conformance-checklist.md publishes 181 where Figures.defaultDays emits [180]"),
+    ("freshness copy in CNF-61", text_control("15-conformance-checklist.md", "An envelope one second outside `[now − 300, now + 60]`", "An envelope one second outside `[now − 300, now + 61]`"), "15-conformance-checklist.md publishes 61 where Figures.future emits [60]"),
+    ("inequality-form shape copy in MAN-9", text_control("09-manifest-config-ceremony.md", "n ≠ 2t − 1", "n ≠ 2t − 2"), "09-manifest-config-ceremony.md publishes 2 where Figures.offset emits [1]"),
+    ("node limit copy in CNF-79", text_control("15-conformance-checklist.md", "`t ≥ 2, n = 2t − 1, n ≤ 15`", "`t ≥ 2, n = 2t − 1, n ≤ 16`"), "15-conformance-checklist.md publishes 16 where Figures.nodeLimit emits [15]"),
+    ("coefficient copy in README", text_control("README.md", "`POL-20`'s `(2 − 1/t)`", "`POL-20`'s `(3 − 1/t)`"), "README.md publishes 3 where Figures.upperMultiple emits [2]"),
+    ("a copy with a wrong operand", text_control("README.md", "`POL-20`'s `(2 − 1/t)`", "`POL-20`'s `(2 − 2/t)`"), "README.md publishes 2 where Figures.c0Numerator emits [1]"),
+    ("a copy that stops matching", text_control("README.md", "`POL-20`'s `(2 − 1/t)`", "`POL-20`'s `(2 − one/t)`"), "stopped matching: {'README.md': (1, 0)}"),
+    ("a malformed copy swapped for a valid one in the same file", swap_copy, "README.md carries '(3 − one/t)', shaped like \\((\\d+) − (\\d+)/t\\) but not matching it"),
+    ("a malformed new copy", text_control("00-overview.md", "**OVR-11** Covenants are out of scope.", "**OVR-11** Covenants are out of scope; the coefficient is `(2 − 2/t)`."), "00-overview.md publishes 2 where Figures.c0Numerator emits [1]"),
+    ("a new copy without the baseline", text_control("00-overview.md", "**OVR-11** Covenants are out of scope.", "**OVR-11** Covenants are out of scope; the federation is `n = 2t − 1`."), "new copies found, not recorded"),
+    ("equality turned into a refusal in DOM-8", text_control("01-domain-model.md", "exactly `n = 2t − 1` members", "exactly `n ≠ 2t − 1` members"), "copies of n = (\\d+)t − (\\d+) stopped matching"),
+    ("an example lock without its type flag", text_control("08-wire-contract.md", "older(4224679)", "older(30375)"), "08-wire-contract.md publishes 30375 where Figures.defaultNSequence emits [4224679]"),
+    ("emitted value with no tagged declaration", untagged_value, "emitted value S25.Nowhere.stray is not a tagged declaration"),
+]
+
+
+GATES = "<!-- formal: S25.Render.spn5Gates -->"
+CHECKS = "<!-- formal: S25.Render.api14Checks -->"
+TIMELINE = "docs/adr/0014-hot-spend-bound.md"
+TRACE = "docs/adr/0023-a-formalized-clause-lives-in-lean-and-the-markdown-renders-it.md"
+# Each is a hand edit inside or around a rendered region; the regions gate diffs it against the
+# declaration. SPN-5's decided columns are a `match` region, so a flipped cell names its column.
+REGIONS = [
+    ("a check string changed in API-14", text_control("07-node-api.md", "| `EXPIRY_TOO_SHORT` | `delivery_horizon` |", "| `EXPIRY_TOO_SHORT` | `expiry_horizon` |"), "S25.Render.api14Checks drifted"),
+    ("a row dropped from API-14", text_control("07-node-api.md", "| `REFRESH_FEE_EXCEEDS_CAP` | `refresh_fee_cap` |\n", ""), "S25.Render.api14Checks drifted"),
+    ("a heading between API-14 and its table", text_control("07-node-api.md", "\n" + CHECKS, "\n## An unrelated section\n\n" + CHECKS), "is tagged API-14 but sits in None"),
+    ("gate 13 no longer staging", text_control("04-spend-lifecycle.md", "| `consumed` | `yes` | `yes` |\n| 14 |", "| `consumed` | `yes` | `no` |\n| 14 |"), "spn5Gates: row 15, column 6: declaration says ['`yes`'], document says ['`no`']"),
+    ("gate 14 renumbered", text_control("04-spend-lifecycle.md", "| 14 | PIN attempt budget", "| 41 | PIN attempt budget"), "spn5Gates: row 16, key column: expected ['14'] in order, document has ['41']"),
+    ("an unknown declaration", text_control("04-spend-lifecycle.md", GATES, GATES.replace("Gates", "Gate")), "which the declarations do not emit"),
+    # Records written before Protocol v2 keep the regions v1 rendered, by digest.
+    ("the frozen ADR-0014 timeline", text_control(TIMELINE, "| 141 | Second `fire_at` reached", "| 142 | Second `fire_at` reached"), "differs from its recorded text"),
+    ("the frozen ADR-0023 trace", text_control(TRACE, "0000050000000264000000", "0000050000000264000001"), "differs from its recorded text"),
+]
 
 
 FIXTURES = [
@@ -259,6 +279,12 @@ FIXTURES = [
     # WIR-13/WIR-14 once carried an extended key that decoded to 63 bytes (F50).
     ("truncated extended key", text_control("08-wire-contract.md", "tpubD9B2uSXfMA5WjnUHQ12QD8joJPQYmnZBULNcx7KD8gSDGhQiGJyvvAYLUKkMz2ZiB61EmvWfrdZntfTAyxFkFtphnf9sEAeLtLerypGCvte/*)\", \"master_fingerprint", "tpubD9B2uSXfMA5WjnUHQ12QD8joJPQYmnZBULNcx7KD8gSDGhQiGJyvvAYLUKkMz2ZiB61EmvWfrdZntfTAyxFkFtphnf9sEAeLtLerypGCvt/*)\", \"master_fingerprint"), "Base58Check"),
 ]
+FIXTURES += [
+    ("a ladder member in a Spend", text_control("08-wire-contract.md", '{"spend": {"spend": ', '{"spend": {"escape_bumps": [], "spend": '), "member 'escape_bumps' is not in the revision 5 schema"),
+    ("an envelope at revision 4", text_control("08-wire-contract.md", '{"msg_type": "partial", "protocol_version": 5', '{"msg_type": "partial", "protocol_version": 4'), "protocol_version 4 is not the current revision 5"),
+]
+
+
 VECTORS = [
     ("node-key derivation result", corrupt_node_key, "node-key signing_secret"),
     ("canonical descriptor result", corrupt_descriptor, "canonical descriptor"),
@@ -283,48 +309,240 @@ VECTORS = [
     # branch must go red when one digit of the published digest is flipped.
     ("trace digest digit", text_control("docs/adr/0023-a-formalized-clause-lives-in-lean-and-the-markdown-renders-it.md", "sha256 = 044512aa477ac903226ee0c1fc346101d8d95f20dbd7c1e24238c037c8b79fe1", "sha256 = 144512aa477ac903226ee0c1fc346101d8d95f20dbd7c1e24238c037c8b79fe1"), "document says"),
 ]
+VECTORS += [
+    ("a Spend pad the wire vector does not have", text_control("06-node-channel.md", "`P = S + 912`", "`P = S + 913`"), "spend: computed sizes"),
+    ("a Spend request digest", vector_control(lambda d: d["wire"]["requests"][0].update(digest="00" * 32)), "spend: computed request digest"),
+    ("a Spend signed for another expiry", vector_control(lambda d: d["wire"]["requests"][0]["fields"].update(expiry=1)), "spend: computed request digest"),
+    ("a swapped channel signature", vector_control(lambda d: d["wire"]["envelope"]["cases"][0].update(
+        channel_sig=d["wire"]["envelope"]["cases"][1]["channel_sig"])), "signature does not verify"),
+    ("an emitted envelope's digest", vector_control(lambda d: d["wire"]["envelope"]["cases"][2].update(wire_sha256="00" * 32)), "partial: emitted envelope is"),
+    ("a zero-unit lock listed as accepted", vector_control(lambda d: d["recovery_locks"]["accepted"].append(4194304)), "CHN-4"),
+    ("the default lock listed as refused", vector_control(lambda d: d["recovery_locks"]["refused"].append(4224679)), "CHN-4 refuses lock 4224679, the template parser accepts it"),
+    ("a revision 4 manifest", vector_control(lambda d: d["descriptor_manifest"]["manifest"].update(protocol_version=4)), "manifest vector is not revision 5"),
+    ("the sealed ladder ceiling restored", vector_control(lambda d: d["descriptor_manifest"]["manifest"].update(escape_bump_max_fee_pct=0)), "manifest fields differ from revision 5"),
+]
+
+
+SHARDS = [
+    ("a control step on every shard", text_control(".github/workflows/gates.yml",
+        "      - name: Prove the document gates can fail\n        if: matrix.shard == 1\n",
+        "      - name: Prove the document gates can fail\n"),
+     "FAIL: step 'Prove the document gates can fail' has if: None, not 'matrix.shard == N' with N in the shard list"),
+    ("a step on a shard that does not exist", text_control(".github/workflows/gates.yml",
+        "      - name: Prove the document gates can fail\n        if: matrix.shard == 1\n",
+        "      - name: Prove the document gates can fail\n        if: matrix.shard == 99\n"),
+     "has if: 'matrix.shard == 99'"),
+]
+
+
+DOCUMENT_GATES = {"ids": IDS, "obligations": OBLIGATIONS, "coverage": COVERAGE, "copies": COPIES,
+                  "regions": REGIONS, "fixtures": FIXTURES, "vectors": VECTORS, "shards": SHARDS}
 
 
 def skip_build(directory, names):
-    """The Python gates read only the three .jsonl files under tools/formal/.lake; the
-    441 MB build tree beside them is never opened, so it is not copied 22 times per run."""
-    skip = {".git", "__pycache__", ".venv"}
+    """The document gates read only the files the formal gate writes beside its build tree."""
+    skip = {".git", ".beads", "__pycache__"}
     if Path(directory).name == ".lake":
-        skip.add("build")
+        skip |= {n for n in names if not n.endswith((".jsonl", ".txt"))}
     return [n for n in names if n in skip]
 
 
-def run_gate(root, gate):
-    return subprocess.run([sys.executable, str(root / "tools" / f"check_{gate}.py")],
-                          cwd=root, text=True, capture_output=True)
-
-
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("gate", choices=("copies", "regions", "fixtures", "vectors"))
-    gate = parser.parse_args().gate
-    controls = {"copies": COPIES, "regions": REGIONS, "fixtures": FIXTURES, "vectors": VECTORS}[gate]
+def document_controls(gate):
+    def run(root):
+        return subprocess.run([sys.executable, str(root / "tools" / f"check_{gate}.py")],
+                              cwd=root, text=True, capture_output=True)
     with tempfile.TemporaryDirectory(prefix=f"btc-spec-{gate}-controls-") as directory:
         pristine = Path(directory) / "pristine"
         shutil.copytree(ROOT, pristine, ignore=skip_build)
-        positive = run_gate(pristine, gate)
+        positive = run(pristine)
         if positive.returncode != 0:
             raise ValueError(f"positive control failed:\n{positive.stdout}{positive.stderr}")
-        for name, mutate, expected in controls:
+        if gate == "regions":
+            # An edit one line outside a region is not drift, or every prose edit near a table is red.
+            replace_once(pristine / "07-node-api.md", CHECKS, "An edit just above the table.\n\n" + CHECKS)
+            if run(pristine).returncode != 0:
+                raise ValueError("the regions gate refused an edit outside every region")
+            print("OK regions passes an edit outside every region")
+        for name, mutate, expected in DOCUMENT_GATES[gate]:
             scratch = Path(directory) / "mutant"
             shutil.copytree(pristine, scratch)
             mutate(scratch)
-            result = run_gate(scratch, gate)
+            result = run(scratch)
             shutil.rmtree(scratch)
-            if result.returncode != 1 or "FAIL" not in result.stdout or expected not in result.stdout:
+            if result.returncode != 1 or expected not in result.stdout:
                 raise ValueError(f"{name}: expected named refusal {expected!r}; exit={result.returncode}\n{result.stdout}{result.stderr}")
-            print(f"OK {gate} rejects {name}")
+            print(f"OK {gate} rejects {name}", flush=True)
+
+
+# Content the formal gate refuses from the source, before any build: (name, {file: appended text}, refusal).
+# The text goes at the end of the file; a file that does not exist is created.
+ROOT_MODULE = "S25Exhibits.lean"
+SOURCE_REFUSALS = [
+    ("content in an emitter's root", {"Values.lean": "\n/-- a leak -/ @[simp] axiom leak : (1 : Nat) = 1\n"},
+     "Values.lean is not the one-line executable root"),
+    ("content in the gate's own root", {"Gate.lean": '\n@[req "CHN-4"] theorem leak : False := by sorry\n'},
+     "Gate.lean is not the one-line executable root"),
+    ("a Lean file outside the libraries", {"Scratch/Proof.lean": "axiom stray : False\n"},
+     "Scratch/Proof.lean is a Lean file outside the four libraries"),
+    # Lean accepts a bracket split over lines; a per-line or exact-spacing grep would not see it.
+    ("implemented_by written over several lines", {ROOT_MODULE:
+        "\ndef fastN := S25.Figures.nOf\nattribute [\n  implemented_by fastN\n] S25.Figures.nOf\n"},
+     "implemented_by / extern / csimp in tools/formal/"),
+    ("a declaration tagged twice", {ROOT_MODULE: '\n@[req "CHN-4", req "CHN-2"] def S25.twice : Nat := 1\n'},
+     "tagged @[req] twice"),
+    ("a declaration tagged twice over several lines", {ROOT_MODULE:
+        '\n@[req\n  "CHN-4", req\n  "CHN-2"] def S25.twice : Nat := 1\n'}, "tagged @[req] twice"),
+    ("a tag applied after the declaration", {ROOT_MODULE: '\nattribute [\n  req "CHN-4"\n] S25.Figures.nOf\n'},
+     "attribute [req …] applied after the declaration"),
+    ("a conformance item named in the tree", {ROOT_MODULE: "\n-- exercised by CNF-47\n"},
+     "a CNF identifier in tools/formal/"),
+    # Reachability is read through Lean, so a commented-out import does not count.
+    ("a module reachable only through a comment", {
+        "S25Core/Orphan.lean": "prelude\nimport S25Core.Req\ndef S25.unread : Nat := 1\n",
+        "S25Core.lean": "\n-- import S25Core.Orphan\n"}, "nothing imports S25Core.Orphan"),
+]
+# Content Lean builds and the axiom gate refuses, whatever its spelling. Each plant has its own names,
+# so one build holds them all and each refusal still belongs to one plant.
+AXIOM_REFUSALS = [
+    ("a proof by sorry", "theorem S25.bySorry : (1 : Nat) = 1 := sorry", "S25.bySorry depends on [sorryAx]"),
+    ("native_decide", "theorem S25.byNative : (1 : Nat) = 1 := by native_decide",
+     "S25.byNative depends on [S25.byNative._native.native_decide"),
+    ("a project axiom", "axiom S25.assumed : (1 : Nat) = 1", "S25.assumed is an axiom; the project declares none"),
+    ("a project axiom outside the namespace", "axiom rootLeak : (1 : Nat) = 1", "rootLeak is an axiom"),
+    ("an attributed axiom named like a minted one",
+     "/-- looks minted -/ @[simp] axiom S25.foo._native.native_decide.ax_1_1 : (1 : Nat) = 1",
+     "S25.foo._native.native_decide.ax_1_1 is an axiom"),
+    # The source scan reads text; the gate reads the tag and the attribute as Lean did.
+    ("an escaped conformance tag", '@[req "CNF-\\x337"] def S25.escaped : Nat := 1',
+     'S25.escaped is tagged @[req "CNF-37"], a conformance item'),
+    ("an implemented_by a macro expands to",
+     "def S25.slow : Nat := 1\ndef S25.fast : Nat := 2\nopen Lean in\nsyntax \"impl_via\" : attr\n"
+     "macro_rules | `(attr| impl_via) => `(attr| implemented_by S25.fast)\nattribute [impl_via] S25.slow",
+     "S25.slow has an implemented_by attribute"),
+    ("an untagged csimp lemma proved by sorry",
+     "def S25.plain (n : Nat) : Nat := n\ndef S25.quick (_ : Nat) : Nat := 99\n"
+     "syntax \"fast_via\" : attr\nmacro_rules | `(attr| fast_via) => `(attr| csimp)\n"
+     "@[fast_via] theorem S25.plain_quick : @S25.plain = @S25.quick := sorry",
+     "S25.plain_quick depends on [sorryAx]"),
+]
+
+
+@contextmanager
+def planted(formal, files):
+    """Append to files under tools/formal and put back what was there."""
+    before = {}
+    try:
+        for name, text in files.items():
+            path = formal / name
+            before[path] = path.read_bytes() if path.exists() else None
+            path.parent.mkdir(exist_ok=True)
+            path.write_bytes((before[path] or b"") + text.encode())
+        yield
+    finally:
+        for path, content in before.items():
+            if content is None:
+                path.unlink(missing_ok=True)
+                if not any(path.parent.iterdir()):
+                    path.parent.rmdir()
+            else:
+                path.write_bytes(content)
+
+
+def formal_controls():
+    def run(*command, cwd):
+        return subprocess.run(command, cwd=cwd, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    with tempfile.TemporaryDirectory(prefix="btc-spec-formal-controls-") as directory:
+        repo = Path(directory) / "repo"
+        subprocess.run(["bash", "tools/scratch_copy.sh", str(repo)], cwd=ROOT, check=True)
+        formal = repo / "tools/formal"
+        for name, files, expected in SOURCE_REFUSALS:
+            with planted(formal, files):
+                result = run("bash", "tools/check_formal.sh", "--no-replay", cwd=repo)
+            if result.returncode != 1 or expected not in result.stdout:
+                raise ValueError(f"{name}: expected {expected!r}; exit={result.returncode}\n{result.stdout}")
+            print(f"OK formal rejects {name}", flush=True)
+        with planted(formal, {ROOT_MODULE: "".join(f"\n{text}\n" for _, text, _ in AXIOM_REFUSALS)}):
+            built = run("lake", "build", "S25Gate", "gate", cwd=formal)
+            if built.returncode != 0:
+                raise ValueError(f"the plants must build, or the gate is not what refuses them\n{built.stdout}")
+            result = run("lake", "exe", "gate", cwd=formal)
+        for name, _, expected in AXIOM_REFUSALS:
+            if result.returncode != 1 or expected not in result.stdout:
+                raise ValueError(f"{name}: expected {expected!r}; exit={result.returncode}\n"
+                                 + "\n".join(line for line in result.stdout.splitlines() if "FAIL" in line))
+            print(f"OK axiom gate rejects {name}", flush=True)
+        # A node limit the shapes do not reach breaks a proof, not a text check.
+        figures = formal / "S25Core/Figures.lean"
+        source = figures.read_text()
+        replace_once(figures, "abbrev nodeLimit : Nat := 15", "abbrev nodeLimit : Nat := 17")
+        result = run("lake", "build", "S25Core.Figures", cwd=formal)
+        figures.write_text(source)
+        if result.returncode == 0 or not re.search(r"error: S25Core/Figures\.lean:.*decide", result.stdout):
+            raise ValueError(f"a node limit the shapes do not reach: {result.stdout}")
+        print("OK the build rejects a node limit the shapes do not reach", flush=True)
+        # End to end: a real tag on a withdrawn id, through the index the formal gate writes.
+        with planted(formal, {ROOT_MODULE: '\n@[req "CHN-16"] def S25.onWithdrawn : Nat := 1\n'}):
+            indexed = run("bash", "tools/check_formal.sh", "--no-replay", cwd=repo)
+        result = run(sys.executable, "tools/check_ids.py", cwd=repo)
+        if (indexed.returncode != 0 or result.returncode != 1
+                or "TAGS NAMING UNDEFINED IDS: [('S25.onWithdrawn', 'CHN-16')]" not in result.stdout):
+            raise ValueError(f"a tag on a withdrawn id:\n{indexed.stdout}\n{result.stdout}")
+        print("OK ids rejects a real tag naming a withdrawn id", flush=True)
+
+
+def consumer_control():
+    """The formal layer builds as a lake git dependency from its subdirectory at HEAD."""
+    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, text=True,
+                         capture_output=True).stdout.strip()
+    with tempfile.TemporaryDirectory(prefix="btc-spec-consumer-") as directory:
+        consumer = Path(directory)
+        shutil.copy2(ROOT / "tools/formal/lean-toolchain", consumer)
+        (consumer / "lakefile.toml").write_text(
+            'name = "consumer"\ndefaultTargets = ["Consumer"]\n\n[[lean_lib]]\nname = "Consumer"\n\n'
+            f'[[require]]\nname = "btc-policy-formal"\ngit = "file://{ROOT}"\nrev = "{sha}"\n'
+            'subDir = "tools/formal"\n')
+        (consumer / "Consumer.lean").write_text(
+            "import S25Proofs\n"
+            "theorem consumer_sees_the_laws (cfg : S25.Config) : S25.Law2 cfg := S25.law2 cfg\n"
+            "theorem consumer_sees_the_shape : S25.Figures.nOf 3 = 5 := by decide\n")
+        result = subprocess.run(["lake", "build"], cwd=consumer, text=True,
+                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+        if result.returncode != 0:
+            raise ValueError(f"consumer build failed\n{result.stdout}")
+        package = json.loads((consumer / "lake-manifest.json").read_text())["packages"][0]
+        if (package["subDir"], package["rev"]) != ("tools/formal", sha):
+            raise ValueError(f"the consumer resolved {package}")
+        print(f"OK a consumer project builds against tools/formal at {sha}")
+
+
+def program(name):
+    return lambda: subprocess.run([sys.executable, str(ROOT / "tools" / name)], cwd=ROOT, check=True)
+
+
+GROUPS = {gate: (lambda gate=gate: document_controls(gate)) for gate in DOCUMENT_GATES} | {
+    "formal": formal_controls,
+    "consumer": consumer_control,
+    "citations": program("control_citations.py"),
+    "plants": program("check_formal_controls.py"),
+    "quick": program("control_quick.py"),
+}
+
+
+def main():
+    names = sys.argv[1:] or list(GROUPS)
+    if set(names) - set(GROUPS):
+        raise ValueError(f"no groups {sorted(set(names) - set(GROUPS))}; groups: {list(GROUPS)}")
+    for name in names:
+        start = time.monotonic()
+        print(f"== {name}", flush=True)
+        GROUPS[name]()
+        print(f"== {name}: {time.monotonic() - start:.1f}s", flush=True)
     return 0
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (ValueError, OSError) as error:
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
         print(f"FAIL: {error}")
         sys.exit(1)

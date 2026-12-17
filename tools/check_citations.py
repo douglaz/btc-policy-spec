@@ -173,9 +173,8 @@ and, if that text is in the owner's body, fails the chunk as a quotation cut by
 nested straight quotes -- a match proves the spans were one quotation nesting
 straight quotes. The declared limit: a nested quote whose outer-to-outer text
 does NOT match the body is still checked by nothing. Either way the fix is to
-write the inner quotes curly, as the `DUR-30` quotation in `Cursor.lean` and the
-`OPR-49` one in `Delivery.lean` do: norm() folds curly to straight, so the
-quotation is one span and matches a body that nests straight quotes.
+write the inner quotes curly: norm() folds curly to straight, so the quotation is
+one span and matches a body that nests straight quotes.
 
 An otherwise genuine `says`, `said`, `states`, `stated` or noun-form quotation
 over EARLIER_MAX_QUOTE_CHARS characters, alone in its chunk, is unread by the
@@ -262,18 +261,23 @@ A docstring nesting a
 Lean's lexer, so it would end the docstring at the inner `-/` and never see a
 quote after it.
 
-NAMES. In the same texts a backticked `BtcPolicy.*` name cites a Lean declaration,
-and so does a short form: a backticked dotted name whose first component is a
-module the build imports, read as `BtcPolicy.` plus the name, so `Kernel.prune`
-cites `BtcPolicy.Kernel.prune` (`Kernel.lean` is a file, not a citation). Only
-that exact prefix is tried, never a suffix. Each must resolve against the
-declaration list `lake exe gate` writes (ADR-0023 decision 1 states what it
-holds), a namespace or module holding one, or
-`BtcPolicy.Explore`, the namespace that may hold untagged scratch. A renamed
-declaration leaves a dangling citation, and this is where it goes red.
-The AGENTS.md example's teaching exemption skips quotes, never a name. Not caught:
-a name with a character outside letters, digits, `_` and `.`, such as a `?` or
-a `'`, which neither pattern reads.
+NAMES. In the same texts a backticked `S25.*` name cites a Lean declaration. Each must resolve
+against the declaration list `lake exe gate` writes (ADR-0023 decision 1 states what it
+holds) or a namespace holding one; a backticked `S25Core`, `S25Proofs`, `S25Exhibits` or
+`S25Gate` name must be a module file. A renamed declaration leaves a dangling citation, and
+this is where it goes red. The AGENTS.md example's teaching exemption skips quotes, never a
+name. Not caught: a name with a character outside letters, digits, `_` and `.`, such as a `?`
+or a `'`, which neither pattern reads.
+
+FROZEN RECORDS. An ADR decided before Protocol v2 (number at or below LAST_V1_ADR) and a
+`docs/research/` evidence file other than LIVE_RESEARCH record what was true when they were
+written, and later amendments do not rewrite them. They cite the revision-4 formal layer
+and quote revision-4 requirement text. In those files only, a `BtcPolicy.*` name, or its
+short form such as `Kernel.prune`, must be in V1_NAMES, the list of revision-4 names those
+files cite; and a quote may match either the owner's current body or the body V1_REQUIREMENTS
+archives for it. Both files are copied from the archived commit that
+`docs/archive/v1-protocol-rev4.md` names. Anywhere else a `BtcPolicy.*` name or a quote that
+only the archive supports is red.
 
 Exit 0 = clean, 1 = an unverifiable quote, a colon or direct-possessive quotation
 with no closing mark in its chunk, a quotation cut by nested straight
@@ -374,16 +378,25 @@ CLOSED_QUOTE = re.compile(r'“[^”]*”|"(?:[^"\n]|\n(?!\s*\n))*"')
 # reports every one that does and main() refuses it: a quote past that point is unread.
 DOCSTRING = re.compile(r"/-[-!](.*?)-/", re.S)
 DOC = re.compile(r"`(\d\d-[a-z-]+\.md|README\.md|CONTEXT\.md|AGENTS\.md|executive-summary\.md)`")
-# A backticked `BtcPolicy.*` name, in a document or a docstring, is a citation of a Lean
-# declaration and must resolve against the declaration list `lake exe gate` writes (ADR-0023
-# decision 1 states what it holds): a name in it; a namespace or module
-# holding one; or `BtcPolicy.Explore`, the namespace that may hold untagged scratch. A short
-# form, `Kernel.prune`, is one too: citations() builds its pattern from the modules. A renamed
-# declaration leaves a dangling citation, and this is where it goes red.
-LEAN = re.compile(r"`(BtcPolicy\.[A-Za-z0-9_.]+)`(?<!\.lean`)")  # `BtcPolicy.lean` is a file
-INDEX = os.path.join(ROOT, "tools", "formal", ".lake", "index.jsonl")
-DECLARATIONS = os.path.join(ROOT, "tools", "formal", ".lake", "declarations.txt")
-MODULES = os.path.join(ROOT, "tools", "formal", "BtcPolicy.lean")
+# A backticked Lean name, in a document or a docstring, is a citation and must resolve: an
+# `S25.*` name against the declaration list `lake exe gate` writes, a module name against its
+# file, and a frozen record's `BtcPolicy.*` name against V1_NAMES.
+LEAN = re.compile(r"`((?:S25|S25(?:Core|Proofs|Exhibits|Gate)|BtcPolicy)\.[A-Za-z0-9_.]+)`(?<!\.lean`)")
+FORMAL = os.path.join(ROOT, "tools", "formal")
+INDEX = os.path.join(FORMAL, ".lake", "index.jsonl")
+DECLARATIONS = os.path.join(FORMAL, ".lake", "declarations.txt")
+LAST_V1_ADR = 29
+LIVE_RESEARCH = "docs/research/proof-boundaries.md"
+V1_NAMES = "docs/archive/v1-cited-declarations.txt"
+V1_REQUIREMENTS = "docs/archive/v1-quoted-requirements.md"
+ARCHIVED = "v1:"
+
+
+def frozen(f):
+    """Whether f is a record written before Protocol v2 (FROZEN RECORDS, above)."""
+    adr = re.match(r"docs/adr/(\d{4})-", f)
+    return (int(adr.group(1)) <= LAST_V1_ADR if adr
+            else f.startswith("docs/research/") and f != LIVE_RESEARCH)
 
 # Keep the AGENTS.md example under "Quote the sentence" able to show the mistake
 # it forbids. Match its complete chunk, including whitespace, and file name;
@@ -413,7 +426,7 @@ def sources(rev=None):
                                   capture_output=True, text=True).stdout
         return open(f).read()
     paths = (glob.glob("*.md") + glob.glob("docs/adr/*.md") + glob.glob("docs/research/*.md")
-             + glob.glob("tools/formal/**/*.lean", recursive=True))
+             + glob.glob("tools/formal/**/*.lean", recursive=True) + [V1_REQUIREMENTS])
     return {f: read(f) for f in paths}
 
 
@@ -427,6 +440,8 @@ def load(rev=None, files=None):
     for f, t in docs.items():
         for k, v in bodies(t).items():
             reqs.setdefault(k, (f, v))
+    reqs.update({ARCHIVED + k: (V1_REQUIREMENTS, v)
+                 for k, v in bodies(files[V1_REQUIREMENTS]).items()})
     docs.update(group(lambda f: os.path.dirname(f) == "docs/adr" and f.endswith(".md")))
     docs.update(group(lambda f: os.path.dirname(f) == "docs/research" and f.endswith(".md")))
     lean, nested = {}, []
@@ -438,6 +453,12 @@ def load(rev=None, files=None):
         nested += [(f, src.count("\n", 0, m.start()) + 1)
                    for m in found if "/-" in m.group(1) + "-/"]
     return docs, reqs, lean, nested
+
+
+def owned(reqs, f, owner):
+    """The texts a quote f attributes to owner may come from, normalised."""
+    keys = [owner] + ([ARCHIVED + owner] if frozen(f) else [])
+    return [norm(reqs[k][1]) for k in keys if k in reqs]
 
 
 def scan_chunk(docs, reqs, f, sent, earlier_pairing=False, unread=()):
@@ -533,8 +554,7 @@ def scan_chunk(docs, reqs, f, sent, earlier_pairing=False, unread=()):
                 unquoted.append((f, owner, " ".join(sent.split())[:100]))
             continue
         checked.append(f)
-        pool = [norm(reqs[owner][1])] if owner in reqs else []
-        pool += docpool
+        pool = owned(reqs, f, owner) + docpool
         def quoted(q):
             frags = [x for x in
                      (p.strip() for p in re.split(r"\.\.\.|…", norm(q))) if x]
@@ -567,7 +587,7 @@ def scan_suffix_chunk(docs, reqs, f, sent):
         if len(norm(q).split()) < MIN_WORDS:
             continue
         owner = suffix.group(1)
-        pool = ([norm(reqs[owner][1])] if owner in reqs else []) + docpool
+        pool = owned(reqs, f, owner) + docpool
         frags = [x for x in (p.strip() for p in re.split(r"\.\.\.|…", norm(q))) if x]
         checked.append(f)
         if not frags or not any(all(fr in body for fr in frags) for body in pool):
@@ -619,47 +639,49 @@ def read_index():
     return {r["decl"]: r["req"] for r in rows}
 
 
-def modules():
-    """The modules the build imports, as `BtcPolicy.lean` lists them."""
-    return [line.split()[1] for line in open(MODULES) if line.startswith("import ")]
-
-
 def lean_names():
-    """Every name a document or docstring may cite: each name in the declaration list
-    (ADR-0023 decision 1 states what it holds) and its namespaces; the modules the build imports;
-    and `BtcPolicy.Explore`, which holds untagged scratch. Not caught: a declaration
-    renamed and a new one declared under the old name. Missing = exit 2, never a skip."""
+    """Every name a live document or docstring may cite: each name in the declaration list
+    (ADR-0023 decision 1 states what it holds), its namespaces, and the module files. Not
+    caught: a declaration renamed and a new one declared under the old name. Missing = exit 2,
+    never a skip."""
     if not os.path.exists(DECLARATIONS):
         print(f"FAIL: {DECLARATIONS} missing -- run tools/check_formal.sh first "
               "(check-all.sh orders it before this gate)")
         sys.exit(2)
-    names = {"BtcPolicy.Explore", *modules()}
+    names = {os.path.relpath(f, FORMAL)[:-len(".lean")].replace(os.sep, ".")
+             for f in glob.glob(os.path.join(FORMAL, "S25*", "**", "*.lean"), recursive=True)}
     for decl in open(DECLARATIONS).read().split():
         parts = decl.split(".")
         names.update(".".join(parts[:k]) for k in range(1, len(parts) + 1))
     return names
 
 
-def citations(docs, mods=None):
-    """Every name each text cites, as (file, as written, as resolved): a `BtcPolicy.*`
-    name as it stands, a short form with `BtcPolicy.` in front. A short form starts at the
-    backtick with a module's name and a dot, so `Node.lockedDown` is no citation. mods is
-    modules(), read here when not given."""
-    mods = modules() if mods is None else mods
-    short = re.compile(r"`((?:%s)\.[A-Za-z0-9_.]+)`(?<!\.lean`)" % "|".join(
-        re.escape(m.removeprefix("BtcPolicy.")) for m in mods if m.startswith("BtcPolicy.")))
+def v1_names():
+    """The revision-4 names a frozen record may cite."""
+    return set(open(os.path.join(ROOT, V1_NAMES)).read().split())
+
+
+def citations(docs, archive):
+    """Every name each text cites, as (file, as written, as resolved). A frozen record may
+    also use a short form: a dotted name whose first component is a module in archive, read
+    as `BtcPolicy.` plus the name. It starts at the backtick, so `Node.lockedDown` in a
+    record whose archive has no module `Node` is no citation."""
+    heads = sorted({n.split(".")[1] for n in archive if n.count(".")})
+    short = re.compile(r"`((?:%s)\.[A-Za-z0-9_.]+)`(?<!\.lean`)" % "|".join(map(re.escape, heads)))
     return ([(f, n, n) for f, t in docs.items() for n in LEAN.findall(t)]
-            + [(f, n, "BtcPolicy." + n) for f, t in docs.items() for n in short.findall(t)])
+            + [(f, n, "BtcPolicy." + n) for f, t in docs.items() if frozen(f)
+               for n in short.findall(t)])
 
 
-def unresolved(cited, names=None):
-    names = lean_names() if names is None else names
-    return [c for c in cited if c[2] not in names]
+def unresolved(cited, names, archive):
+    """Citations that resolve nowhere: `BtcPolicy` names only in a frozen record's archive."""
+    return [c for c in cited
+            if c[2] not in (archive if frozen(c[0]) and c[2].startswith("BtcPolicy.") else names)]
 
 
-def report(docs, reqs, lean, nested, found=None, names=None, mods=None):
+def report(docs, reqs, lean, nested, found=None, names=None, archive=None):
     """Print the gate's findings on load()'s result and return the exit status. found is
-    find()'s result over {**docs, **lean}, names lean_names() and mods modules(); each is
+    find()'s result over {**docs, **lean}, names lean_names() and archive v1_names(); each is
     computed here, in main()'s order, when not given."""
     for f, line in nested:
         print(f"  {f}:{line}: a docstring nests a /- -/ block comment, which the "
@@ -709,18 +731,21 @@ def report(docs, reqs, lean, nested, found=None, names=None, mods=None):
           "in Lean docstrings: clean")
 
     # A docstring's citation dangles the same way a document's does.
-    cited = citations({**docs, **lean}, mods)
-    dangling = unresolved(cited, names)
+    names = lean_names() if names is None else names
+    archive = v1_names() if archive is None else archive
+    cited = citations({**docs, **lean}, archive)
+    dangling = unresolved(cited, names, archive)
     for f, n, full in dangling:
         read_as = "" if n == full else f" (read as `{full}`)"
-        print(f"  {f} cites `{n}`{read_as}, which the declaration list does not carry")
+        where = "archived name" if frozen(f) and full.startswith("BtcPolicy.") else "declaration"
+        print(f"  {f} cites `{n}`{read_as}, which the {where} list does not carry")
     if dangling:
-        print(f"\nFAIL: {len(dangling)} BtcPolicy name(s) do not resolve against "
+        print(f"\nFAIL: {len(dangling)} Lean name(s) do not resolve against "
               "tools/formal/.lake/declarations.txt. Cite the declaration by its current name.")
         return 1
-    short = sum(n != full for _, n, full in cited)
+    old = sum(full.startswith("BtcPolicy.") for _, _, full in cited)
     in_lean = sum(f.endswith(".lean") for f, _, _ in cited)
-    print(f"BtcPolicy names resolved: {len(cited)}, {short} of them short forms, "
+    print(f"Lean names resolved: {len(cited)}, {old} of them archived names in frozen records, "
           f"{in_lean} in Lean docstrings")
 
     sigs = sorted({f"{f}:{rid}" for f, rid, _ in unquoted})
@@ -744,14 +769,14 @@ def main():
 
 def reader():
     """The gate in process, for a control that runs many cases on one tree. The tree's texts,
-    the declaration list and the module list are read here, before any case; run(changes)
+    the declaration list and the archived names are read here, before any case; run(changes)
     returns the exit status and output main() gives on those texts with changes ({path: text})
     applied. Each call starts from the texts read here, so no case sees another's changes. A
     file's findings depend only on its own text, the requirement bodies and the documents DOC can
     name, so run() reuses the findings read here for a file when all three are unchanged, and
     reads the file again otherwise."""
     files = sources()
-    names, mods = lean_names(), modules()
+    names, archive = lean_names(), v1_names()
     docs, reqs, lean, _ = load(files=files)
     pool = {**docs, **lean}
     def citable(texts):
@@ -766,7 +791,7 @@ def reader():
         found = tuple([x for part in parts for x in part[i]] for i in range(5))
         out = io.StringIO()
         with contextlib.redirect_stdout(out):
-            rc = report(docs2, reqs2, lean2, nested2, found, names, mods)
+            rc = report(docs2, reqs2, lean2, nested2, found, names, archive)
         return rc, out.getvalue()
     return run
 

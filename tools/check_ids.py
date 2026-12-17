@@ -43,6 +43,7 @@ DEF_RE = re.compile(
     re.M,
 )
 CITE_RE = re.compile(r"`((?:%s)-\d+[a-z]?)`" % NS)
+STALE_RE = re.compile(r"(withdrawn\s+(?:with\s+)?)?`((?:%s)-\d+[a-z]?)`(\s+once\s+said|'s\s+withdrawn)?" % NS)
 ADR_RE = re.compile(r"`?ADR-(\d{4})`?")
 WITHDRAWN_RE = re.compile(r"^\|\s*`?((?:%s)-\d+[a-z]?)`?\s*\|" % NS, re.M)
 
@@ -94,6 +95,15 @@ def main():
 
     dangling = sorted(c for c in cited if c not in defined and c not in withdrawn)
 
+    # The numbered documents, the vocabulary and the summary state current rules, and a
+    # withdrawn requirement is none. README's index, ADRs and research records may name one.
+    # README's *Quoting withdrawn wording* forms, and "withdrawn [with] `X`", say what it is.
+    stale = sorted({(f, m.group(2)) for f in root_md if f != "README.md"
+                    for m in STALE_RE.finditer(open(f).read())
+                    if not m.group(1) and not m.group(3)
+                    and m.group(2) in withdrawn and m.group(2) not in defined})
+    revived = sorted(withdrawn & set(defined))
+
     # A single mistyped identifier (**API-9999**) would otherwise make every
     # integer below it "missing" and bury the real finding under 20KB of noise.
     # An id far above its neighbours is itself the anomaly, so report it as one
@@ -141,12 +151,14 @@ def main():
     print(f"withdrawn ids indexed: {len(withdrawn)}")
     print("DUPES:", dupes or "none")
     print("DANGLING:", dangling or "none")
+    print("WITHDRAWN IDS CITED AS CURRENT:", stale or "none")
+    print("WITHDRAWN IDS DEFINED AGAIN:", revived or "none")
     print("NUMBER GAPS:", gaps or "none")
     print("OUTLIER IDS:", outliers or "none")
     print("BAD ADR REFS:", sorted(bad_adrs) or "none")
     print("TAGS NAMING UNDEFINED IDS:", bad_tags or "none")
 
-    return 1 if (markers or dupes or dangling or gaps or outliers or bad_adrs or bad_tags) else 0
+    return 1 if (markers or dupes or dangling or stale or revived or gaps or outliers or bad_adrs or bad_tags) else 0
 
 
 if __name__ == "__main__":

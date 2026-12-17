@@ -9,8 +9,8 @@ a red gate.
 A region is the lines between two markers, each on a line of its own (indented
 alike when the region sits inside a list item; the declaration then emits the indent):
 
-    <!-- formal: BtcPolicy.Render.spn38Table -->
-    | peer quota | ... |
+    <!-- formal: S25.Render.spn5Gates -->
+    | gate | ... |
     <!-- /formal -->
 
 The name is a declaration `lake exe gate` indexed (so it is tagged with the
@@ -46,6 +46,7 @@ refusal, 2 = the formal build's output is missing.
 
 import difflib
 import glob
+import hashlib
 import json
 import os
 import re
@@ -58,9 +59,17 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from check_ids import DEF_RE  # noqa: E402  -- one requirement-head regex, not two
 from check_citations import read_index  # noqa: E402  -- one index reader, not one per gate
 
-BEGIN = re.compile(r"^(\s*)<!-- formal: (BtcPolicy\.[A-Za-z0-9_.]+) -->\s*$")
+BEGIN = re.compile(r"^(\s*)<!-- formal: ((?:S25|BtcPolicy)\.[A-Za-z0-9_.]+) -->\s*$")
 END = "<!-- /formal -->"
 TOKEN = re.compile(r"`[^`\n]+`|\*\*[^*\n]+\*\*")
+# A table an ADR decided before Protocol v2 rendered from the revision-4 formal layer, which
+# `docs/archive/v1-protocol-rev4.md` archives. Nothing emits it any more, so its recorded text is
+# held by digest: the ADR is a frozen record and the table in it must not move.
+FROZEN = {
+    "docs/adr/0014-hot-spend-bound.md": {"BtcPolicy.Render.adr0014Timeline": "de86a7a2ed61bca13595ad43002470086dc86f5cd45d7a4f8901492b5d31a981"},
+    "docs/adr/0023-a-formalized-clause-lives-in-lean-and-the-markdown-renders-it.md":
+        {"BtcPolicy.Render.traceVector": "948905fe58aef0da60d237d826069f36b8ca23de86006163e69d3ef363d7160b"},
+}
 ADR_FILE = re.compile(r"^docs/adr/(\d{4})-.*\.md$")
 
 
@@ -197,7 +206,7 @@ def main(write=False):
     self_check()
     os.chdir(ROOT)
     index, regions = load_formal()
-    seen, failures = {}, 0
+    seen, frozen_seen, failures = {}, [], 0
     for f in sorted(glob.glob("*.md")) + sorted(glob.glob("docs/adr/*.md")):
         lines = open(f).read().split("\n")
         try:
@@ -210,6 +219,13 @@ def main(write=False):
         for decl, b, e, indent in reversed(found):  # reversed: rewriting keeps earlier offsets valid
             body = lines[b + 1:e]
             where = f"{f}:{b + 1}"
+            if decl in FROZEN.get(f, {}):
+                frozen_seen.append((f, decl))
+                got = hashlib.sha256("\n".join(body).encode()).hexdigest()
+                if got != FROZEN[f][decl]:
+                    print(f"  {where}: frozen region {decl} differs from its recorded text (sha256 {got})")
+                    failures += 1
+                continue
             if decl not in regions:
                 print(f"  {where}: region names {decl}, which the declarations do not emit")
                 failures += 1
@@ -254,6 +270,10 @@ def main(write=False):
                 failures += 1
         if rewritten:
             open(f, "w").write("\n".join(lines))
+    for f, decl in sorted((f, d) for f, ds in FROZEN.items() for d in ds):
+        if frozen_seen.count((f, decl)) != 1:
+            print(f"  {f}: frozen region {decl} appears {frozen_seen.count((f, decl))} times, not once")
+            failures += 1
     for decl in sorted(set(regions) - set(seen)):
         print(f"  {decl} is emitted but no document renders it")
         failures += 1
@@ -261,7 +281,8 @@ def main(write=False):
         print(f"\nFAIL: {failures} rendering failure(s). A marked region is what its declaration "
               f"emits; change the declaration, then `--write` the render regions.")
         return 1
-    print(f"rendered regions: {len(seen)}, each what its declaration emits")
+    print(f"rendered regions: {len(seen)}, each what its declaration emits; "
+          f"frozen: {len(frozen_seen)}, each as recorded")
     return 0
 
 

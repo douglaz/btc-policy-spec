@@ -1,23 +1,50 @@
-#!/usr/bin/env bash
-# The body of one gates workflow step, moved here unchanged: GitHub rejects a workflow file
-# larger than 512,000 bytes. The step runs this file with `bash -e`, the shell of an inline body.
-set -euo pipefail
-tmp="$(mktemp -d)"; trap 'rm -rf "$tmp"' EXIT
-bash tools/scratch_copy.sh "$tmp/repo"
-cd "$tmp/repo"
-$SHELL_CMD python3 - <<'EOF'
+#!/usr/bin/env python3
+"""Negative and positive controls for tools/check_citations.py.
+
+Runs on a scratch copy of the tree. The grammar cases run in process
+(check_citations.reader): the tree is read once, each case adds one probe text in a root
+document, a Lean docstring and an ADR, and the exit status and the one diagnostic must be the
+named ones. On the clean copy the in-process result must equal the entry point's. The other
+cases run the entry point: suffix quotations, text only another ADR carries, names, frozen
+records, nested block comments and a missing declaration list. A red for another reason is not
+evidence, so every red case names its diagnostic.
+"""
+
+import contextlib
+import os
 import pathlib
 import re
+import shutil
 import subprocess
 import sys
+import tempfile
 
-assert pathlib.Path("tools/formal/.lake/declarations.txt").is_file()
+sys.dont_write_bytecode = True
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+assert (ROOT / "tools/formal/.lake/declarations.txt").is_file(), "run tools/check_formal.sh first"
+
+
+def ignored(directory, names):
+    skip = {".git", "__pycache__", ".beads"}
+    return [n for n in names if n in skip or (n == "build" and pathlib.Path(directory).name == ".lake")]
+
+
+scratch = tempfile.TemporaryDirectory(prefix="citation-controls-")
+os.chdir(shutil.copytree(ROOT, pathlib.Path(scratch.name) / "repo", ignore=ignored))
 
 def gate():
+    """The gate's entry point, on the scratch copy."""
     result = subprocess.run([sys.executable, "tools/check_citations.py"],
                             capture_output=True, text=True)
-    assert not pathlib.Path("tools/citation-baseline.json").exists()
     return result.returncode, result.stdout + result.stderr
+
+
+def requirement(text, identifier):
+    """A requirement's body, for a case that must quote its current words."""
+    found = re.search(rf"^\*\*{identifier}\*\*(.*?)(?=^\*\*[A-Z]+-\d+\*\*|^#|\Z)", text, re.M | re.S)
+    assert found, f"{identifier} has no body; re-point this control"
+    return " ".join(found[1].split())
+
 
 def count(output):
     match = re.search(r"quoted attributions verified: (\d+), (\d+) of them", output)
@@ -59,19 +86,7 @@ def verify(label, source, rc, output, owner=None, kind="attributes", delta=0):
         assert diagnostics == [expected], (label, expected, output)
     print(f"PASS {source}: {label} (gate exit {rc})", flush=True)
 
-# The reported SPN-29/Ledger reproduction, changing only the quotation in its header.
-ledger = pathlib.Path("tools/formal/BtcPolicy/Ledger.lean")
-original = ledger.read_text()
-anchor = ('`SPN-29`\'s "If registration\nrefuses, only a reservation placed by this '
-          'request MUST be unwound in the same step"')
-assert original.count(anchor) == 1, "SPN-29 header quote drifted; re-quote its owner"
 false = "the moon is made of green cheese and nothing else"
-try:
-    ledger.write_text(original.replace(anchor, f'`SPN-29`\'s "{false}"'))
-    verify("SPN-29 header reproduction", str(ledger), *gate(), owner="SPN-29")
-finally:
-    ledger.write_text(original)
-
 good = "No signature path MAY bypass the policy checks"
 inner = ('`DUR-5`\'s “A refused Carrier MUST NOT open any candidate” '
          'preserves the existing opening bits')
@@ -88,12 +103,13 @@ man_inner = ('Unsealed they were not adjustable either — `OPS-1` states '
 long_false = false + " filler" * 70
 far_prose = "ordinary prose " * 35
 assert len(long_false) > 400 and len(far_prose) > 400
-watchtower = pathlib.Path("tools/formal/BtcPolicy/Watchtower.lean").read_text()
-long_match = re.search(r'`WTC-14`: "([^"]+)"', watchtower)
-assert long_match, "WTC-14 header quotation drifted"
-long_good = long_match.group(1)
+long_match = re.search(r"A pass whose tip is below [^\"“”]{400,900}?(?=[.;])",
+                       requirement(pathlib.Path("10-watchtower-and-chain.md").read_text(), "WTC-14"))
+assert long_match, "WTC-14 no longer carries the long sentence this control quotes"
+long_good = re.sub(r"[.!?](?= )", " …", long_match.group())
 assert len(long_good) > 400
-partials = ('The store holds at most one partial per `(rung, input, signer)`. '
+long_tail = long_good[:400] + long_good[400:].replace(" ", " umbrella ", 1)
+partials = ('The store holds at most one partial per `(candidate, input, signer)`. '
             'A duplicate is an idempotent `ACCEPTED` and never displaces the first')
 joined = partials.replace('. ', ' … ')
 cases = [
@@ -160,6 +176,10 @@ cases = [
     ("later verb owns its quote after stray",
      f'`OVR-1` says "{good}"; a " mark, and `DOM-1` says "{false}"',
      "DOM-1", "attributes", 0),
+    ("changed word beyond the earlier bound", f'`WTC-14`: "{long_tail}"',
+     "WTC-14", "attributes", 0),
+    ("changed word beyond the earlier bound, curly", f'`WTC-14`: “{long_tail}”',
+     "WTC-14", "attributes", 0),
     ("genuine long reads", f'`WTC-14` reads "{long_good}"',
      None, "attributes", 1),
     ("long straight quotation followed by another quotation",
@@ -220,7 +240,7 @@ cases = [
      None, "attributes", 1),
     ("stray straight quote before colon", f'Field is 6" wide and `OVR-1`: "{false}"',
      "OVR-1", "attributes", 0),
-    ("stray straight quote before short quotation", 'Field is 6" wide and `MAN-3`\'s "currently `4`"',
+    ("stray straight quote before short quotation", 'Field is 6" wide and `MAN-3`\'s "currently `5`"',
      None, "attributes", 0),
     ("stray straight quote before split quotation", 'Field is 6" wide and `OVR-1`\'s "The rule ends. The next sentence starts"',
      "OVR-1", "refused", 0),
@@ -236,9 +256,9 @@ cases = [
      "DOM-1", "attributes", 0),
     ("later false after consultative prefix", f'Field is 6" wide; `DOM-1` reads the record and `OVR-1`\'s "{false}"',
      "OVR-1", "attributes", 0),
-    ("later false after short straight quote", f'`MAN-3`\'s "currently `4`"; field is 6" wide and `DOM-1`\'s "{false}"',
+    ("later false after short straight quote", f'`MAN-3`\'s "currently `5`"; field is 6" wide and `DOM-1`\'s "{false}"',
      "DOM-1", "attributes", 0),
-    ("later false after short curly quote", f'`MAN-3`\'s “currently `4`”; field is 6" wide and `DOM-1`\'s "{false}"',
+    ("later false after short curly quote", f'`MAN-3`\'s “currently `5`”; field is 6" wide and `DOM-1`\'s "{false}"',
      "DOM-1", "attributes", 0),
     ("later valid after possessive", f'`OVR-1`\'s "{good}"; field is 6" wide and `OVR-1`\'s "{good}"',
      None, "attributes", 2),
@@ -246,9 +266,9 @@ cases = [
      None, "attributes", 2),
     ("later valid after consultative prefix", f'Field is 6" wide; `DOM-1` reads the record and `OVR-1`\'s "{good}"',
      None, "attributes", 1),
-    ("later valid after short quote", f'`MAN-3`\'s "currently `4`"; field is 6" wide and `OVR-1`\'s "{good}"',
+    ("later valid after short quote", f'`MAN-3`\'s "currently `5`"; field is 6" wide and `OVR-1`\'s "{good}"',
      None, "attributes", 1),
-    ("later short quote stays skipped", f'`OVR-1`\'s "{good}"; field is 6" wide and `MAN-3`\'s "currently `4`"',
+    ("later short quote stays skipped", f'`OVR-1`\'s "{good}"; field is 6" wide and `MAN-3`\'s "currently `5`"',
      None, "attributes", 1),
     ("later historical word inside", f'`OVR-1`\'s "{good}"; field is 6" wide and `DOM-1`\'s "the original {false}"',
      "DOM-1", "attributes", 0),
@@ -270,7 +290,7 @@ cases = [
     ("historical prose does not exempt nested straight quotes",
      'Previously, `OPR-49`\'s "' + delivery.replace('“', '"').replace('”', '"') + '"',
      "OPR-49", "cut", 0),
-    ("short quotation stays skipped", '`MAN-3`\'s "currently `4`"', None, "attributes", 0),
+    ("short quotation stays skipped", '`MAN-3`\'s "currently `5`"', None, "attributes", 0),
     ("unquoted attribution fails", '`OVR-1` says this rule applies', "OVR-1", "unquoted", 0),
     # History markers do not exempt unquoted attributions or false quotes.
     ("historical prose keeps unquoted counted", 'Previously, `OVR-1` says this rule applies',
@@ -395,7 +415,7 @@ cases += [
      f'`OVR-1`\'s "{good}"; field is 6" wide "previously unused"; `DOM-1`\'s "{false}"',
      "DOM-1", "attributes", 0),
 ]
-for source in ["citation-probe.md", "tools/formal/BtcPolicy/CitationProbe.lean",
+for source in ["citation-probe.md", "tools/formal/S25Core/CitationProbe.lean",
                "docs/adr/citation-probe.md"]:
     path = pathlib.Path(source)
     assert not path.exists(), f"scratch probe path already exists: {source}"
@@ -468,4 +488,101 @@ finally:
     agents.write_bytes(original)
 assert agents.read_bytes() == original, "AGENTS.md bytes were not restored"
 verify("restored tree", "", *gate())
-EOF
+
+@contextlib.contextmanager
+def planted(changes):
+    """Write texts into the copy and put back what was there; None removes a file."""
+    before = {p: p.read_bytes() if p.exists() else None for p in map(pathlib.Path, changes)}
+    try:
+        for path, text in changes.items():
+            if text is None:
+                pathlib.Path(path).unlink()
+            else:
+                pathlib.Path(path).write_text(text)
+        yield
+    finally:
+        for path, content in before.items():
+            if content is None:
+                path.unlink(missing_ok=True)
+            else:
+                path.write_bytes(content)
+
+
+def entry(label, changes, code, *expected, absent=()):
+    """Run the entry point on planted texts: the exit status, and lines it must and must not print."""
+    with planted(changes):
+        rc, output = gate()
+    lines = output.splitlines()
+    assert rc == code, (label, rc, output)
+    for line in expected:
+        assert any(found.startswith(line) for found in lines), (label, line, output)
+    for text in absent:
+        assert text not in output, (label, text, output)
+    print(f"PASS {label} (gate exit {rc})", flush=True)
+
+
+def appended(path, text):
+    original = pathlib.Path(path).read_text()
+    return {path: f"{original}\n/-- {text} -/\n" if path.endswith(".lean") else f"{original}\n\n{text}\n"}
+
+
+ADR_V1 = "docs/adr/0001-vault-nodes-are-the-watchtower.md"
+LEAN = "tools/formal/S25Core/Figures.lean"
+PROOFS = "docs/research/proof-boundaries.md"
+OVERVIEW = "00-overview.md"
+
+# A quotation followed at once by one parenthesized id is checked against that id.
+for file in [OVERVIEW, ADR_V1, LEAN]:
+    for left, right in [('"', '"'), ("“", "”")]:
+        entry(f"suffix quotation in {file}", appended(
+            file, f"An example {left}carries the plaintext PIN{right} (`OPS-50`)."), 0)
+        entry(f"false suffix quotation in {file}", appended(
+            file, f"An example {left}carries the encrypted PIN{right} (`OPS-50`)."), 1,
+            f"  {file} attributes to OPS-50 a phrase OPS-50 does not contain")
+
+# Text found only in another ADR owns nothing, whatever it claims to define.
+poison = "docs/adr/citation-unrelated.md"
+for text in ["", f"**CHN-15** {false}.\n"]:
+    entry("text only another ADR carries", {poison: text, "citation-probe.md": f'`CHN-15` says "{false}".\n'}, 1,
+          "  citation-probe.md attributes to CHN-15 a phrase CHN-15 does not contain")
+
+# A docstring nesting a block comment is refused, in both shapes the detector reads.
+nested = pathlib.Path(LEAN).read_text()
+for comment in ["/-/ remark -/", "/- remark -/"]:
+    nested += f'\n/-! Intro {comment} `OVR-1` says "{false}". -/\n'
+entry("block comments nested in docstrings", {LEAN: nested}, 1,
+      "FAIL: 2 Lean docstring(s) nest a block comment")
+
+# Names. A live text cites the current layer only; a frozen record may cite the archived names.
+archived = next(n for n in pathlib.Path("docs/archive/v1-cited-declarations.txt").read_text().split()
+                if n.count(".") == 2)
+short = archived.removeprefix("BtcPolicy.")
+for file in [OVERVIEW, PROOFS, LEAN]:
+    for name in ["S25.neverDeclared", "S25Core.NoSuchModule", archived]:
+        entry(f"{name} in {file}", appended(file, f"See `{name}`."), 1,
+              f"  {file} cites `{name}`, which the declaration list does not carry")
+entry("current names", appended(OVERVIEW, "See `S25.Node.step`, `S25.Law1`, `S25Core.Node` and `S25Core.lean`."), 0)
+entry("archived names in a frozen record", appended(ADR_V1, f"See `{archived}` and `{short}`."), 0)
+entry("a made-up archived name in a frozen record", appended(ADR_V1, "See `BtcPolicy.neverDeclared`."), 1,
+      f"  {ADR_V1} cites `BtcPolicy.neverDeclared`, which the archived name list does not carry")
+entry("a made-up short form in a frozen record", appended(ADR_V1, f"See `{short}Never`."), 1,
+      f"  {ADR_V1} cites `{short}Never` (read as `{archived}Never`)")
+
+# Quotes. The archived body supports a quotation in a frozen record and nowhere else.
+from check_obligations import bodies  # noqa: E402
+old = bodies(pathlib.Path("docs/archive/v1-quoted-requirements.md").read_text())
+rid, words = next(
+    (rid, sentence) for rid, body in sorted(old.items())
+    for sentence in re.findall(r"(?<=[.;] )[A-Z][A-Za-z ,]{40,90}", " ".join(body.split()))
+    if check_citations.norm(sentence) not in check_citations.norm(
+        " ".join(p.read_text() for p in pathlib.Path(".").glob("*.md"))))
+entry("an archived quotation in a frozen record", appended(ADR_V1, f'`{rid}` says "{words}".'), 0)
+for file in [OVERVIEW, PROOFS]:
+    entry(f"an archived quotation in {file}", appended(file, f'`{rid}` says "{words}".'), 1,
+          f"  {file} attributes to {rid} a phrase {rid} does not contain")
+entry("a false quotation in a frozen record", appended(ADR_V1, f'`{rid}` says "{false}".'), 1,
+      f"  {ADR_V1} attributes to {rid} a phrase {rid} does not contain")
+
+# The declaration list is required, never skipped.
+entry("no declaration list", {"tools/formal/.lake/declarations.txt": None}, 2, "FAIL: ")
+verify("restored copy", "", *gate())

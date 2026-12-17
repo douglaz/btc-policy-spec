@@ -20,7 +20,7 @@
       "09-manifest-config-ceremony.md": 1,
       "15-conformance-checklist.md": 1
     },
-    "older\\((\\d+)\\)(?!` (?:would be|by name))": {
+    "older\\((\\d+)\\)(?!` (?:would be|by name|carries no))": {
       "02-onchain-contract.md": 1,
       "08-wire-contract.md": 1,
       "README.md": 1
@@ -30,7 +30,7 @@
       "15-conformance-checklist.md": 1
     },
     "\\((\\d+) − (\\d+)/t\\)": {
-      "03-policy-checks.md": 1,
+      "03-policy-checks.md": 2,
       "README.md": 1,
       "docs/adr/0023-a-formalized-clause-lives-in-lean-and-the-markdown-renders-it.md": 1
     },
@@ -53,7 +53,7 @@
       "13-operations-and-rollout.md": 1,
       "15-conformance-checklist.md": 1,
       "16-open-findings.md": 1,
-      "17-operator-program.md": 1,
+      "17-operator-program.md": 2,
       "docs/adr/0005-nodes-are-sealed-after-setup.md": 1,
       "docs/adr/0016-the-escape-fee-ladder-is-sealed-and-opt-in.md": 1
     },

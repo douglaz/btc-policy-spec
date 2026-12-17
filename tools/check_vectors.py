@@ -20,7 +20,8 @@ carry `sha256 = <hex>` (plain single-SHA256 of the preimage, no tag) for the
 one encoding that is not a tagged hash, the commitment id (CHN-26).
 
 Framing is checked separately from hashing. tools/protocol-vectors.json adds
-field-to-preimage, descriptor-normalization and independently derived key vectors.
+field-to-preimage, descriptor-normalization, canonical wire and padding, recovery-lock and
+independently derived key vectors. Framing also requires the wire contract's schema revision.
 Run under `nix develop` (flake.nix provides argon2-cffi and cryptography) before running this gate.
 
 Exit 0 = every vector reproduces, 1 = a mismatch or a malformed block.
@@ -35,7 +36,8 @@ import sys
 
 try:
     from vector_profiles import (check_commitment, check_descriptor_manifest, check_node_key,
-                                 check_witness_weight, validate_preimage)
+                                 check_recovery_locks, check_wire, check_witness_weight,
+                                 validate_preimage)
 except ImportError as error:
     sys.exit(f"FAIL: vector dependencies unavailable ({error}); run under nix develop (flake.nix)")
 
@@ -128,7 +130,9 @@ def main():
         for name, validator in (("node_key", check_node_key),
                                 ("descriptor_manifest", check_descriptor_manifest),
                                 ("commitment", check_commitment),
-                                ("witness_weight", check_witness_weight)):
+                                ("witness_weight", check_witness_weight),
+                                ("wire", check_wire),
+                                ("recovery_locks", check_recovery_locks)):
             validator(profiles[name])
             checked += 1
     except (ValueError, KeyError, TypeError, OSError) as error:

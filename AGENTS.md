@@ -24,15 +24,12 @@ the gate telling you the amendment contradicts a property the set claims — rea
 before weakening it, since weakening a statement to make a proof pass is a semantic change like
 any other. A figure inline in a sentence is held to the value its declaration emits by
 `check_copies.py`; a table between `<!-- formal: … -->` markers is rewritten from its declaration
-by `check_regions.py --write`. Every semantic choice a dated amendment changed is a guard
-parameter with a `current` value; the module that owns the parameter holds the trace under each
-value, and the exhibit modules under `BtcPolicy/Exhibits/` hold every theorem over `current`, so a
-flip goes red there and nowhere else. A planted mutation's control asserts errors in the exhibit
-modules it names only, stubbing any owning proof the plant breaks first. The exhibit modules import
-`Exhibits/Fixtures.lean` and not each other, so the build checks them in parallel; a declaration
-another exhibit module uses lives in `Fixtures.lean`, unless a control's plant makes it fail: a
-failed module stops every module that imports it from being checked, so such a declaration stays in
-the module of the exhibits that use it. Never put a `CNF` identifier in `tools/formal/`.
+by `check_regions.py --write`. The rules are the definitions in `S25Core/`, `S25Proofs/` proves the
+system laws about them, and `S25Exhibits/` executes named cases through the same functions. A change
+to a rule that a case depends on carries a plant in `tools/check_formal_controls.py`: the plant
+breaks the rule in a scratch copy and names the exhibit that must fail, and no other exhibit may
+fail unless the plant lists it.
+Never put a `CNF` identifier in `tools/formal/`.
 
 A change that adds or changes a theorem names, in its entry in the proof record
 (`docs/research/proof-boundaries.md`), which law of that record's *The system laws* its top theorem feeds
@@ -44,8 +41,8 @@ theorem onto itself or records that it does not. The premises beside each claim 
 premises* below.
 
 Green is evidence only because the workflow breaks a document on every run and asserts the gates
-reject it — one negative-control step per gate that has one, and `.github/workflows/gates.yml`
-holds the list rather than this sentence. The reference implementation's launch gate once ran red
+reject it. `tools/check_gate_controls.py` holds the list of controls rather than this sentence, and
+`.github/workflows/gates.yml` runs every group of it. The reference implementation's launch gate once ran red
 for dozens of consecutive runs without anyone noticing, which is why.
 
 Two gates are executable specification rather than text checks: `check_vectors.py` recomputes

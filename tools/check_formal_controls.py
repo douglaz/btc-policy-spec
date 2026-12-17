@@ -1,0 +1,347 @@
+#!/usr/bin/env python3
+"""Planted controls for the formal layer (ADR-0030).
+
+Each plant breaks one rule of the state machine in `S25Core` and must make exactly the exhibits
+it names fail, and no other. A plant that fails nothing is an exhibit that protects nothing; a
+plant that fails more than it names is a rule this file misdescribes. Both are red.
+
+Every plant compiles the mutated core and the exhibits in a package of its own under
+`tools/formal/.lake/`. It reads no proof: a mutated core breaks its proofs too, and those are
+checked by `check_formal.sh`.
+
+`check_formal_controls.py [--shard I/N] [LAW...]` runs the plants of one shard, or of the laws
+named. With neither, every plant runs. Run under `nix develop`.
+
+Exit 0 = every plant was caught as named, 1 = one was not.
+"""
+
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+from tempfile import TemporaryDirectory, mkdtemp
+
+
+ROOT = Path(__file__).resolve().parent / "formal"
+
+
+@dataclass(frozen=True)
+class Plant:
+    law: str
+    rule: str
+    module: str
+    original: str
+    mutation: str
+    assertion: str
+    premises: tuple[str, ...] = ()
+    # Existing end-to-end assertions can exercise the same guard independently.
+    related: tuple[str, ...] = ()
+
+
+PLANTS = (
+    Plant("L1", "STO-6 expiry removes the replay index", "Lifecycle",
+          "s.replayKeys.filter (·.live env.nowEff)", "s.replayKeys", "replayIndexExpiry"),
+    Plant("L1", "STO-7 exact replay and retained history bytes", "Ingress",
+          "f.bytes ≤ limits.historyBytes", "true", "historyReservation"),
+    Plant("L1", "SPN-34 registration clock and ingress first-seen", "Ingress",
+          "else env.nowEff + cfg.policy.hold",
+          "else i.firstSeen + cfg.policy.hold",
+          "registrationClock"),
+    Plant("L1", "DUR-1 pending projection", "Node",
+          ".pending (pendingCommitments s.pendingLog",
+          "if s.armed then .pending [s.ratchet] else .pending (pendingCommitments s.pendingLog",
+          "silentPrefix"),
+    Plant("L1", "DUR-13 terminal unbroadcast Hot cap", "Lifecycle",
+          "if c.inHotDomain cfg now then min deadline",
+          "if c.inHotDomain cfg now && !c.terminal then min deadline",
+          "settledStillCaps"),
+    Plant("L1", "SPN-41 ordinary expiry on armed nodes", "Lifecycle",
+          "(env.nowEff ≤ c.checked.expiry || s.delayedKeep c env.nowEff)",
+          "(s.armed || env.nowEff ≤ c.checked.expiry || s.delayedKeep c env.nowEff)",
+          "expiredRefreshCapacity", related=("frozenRefreshBlindPasses",)),
+    Plant("L1", "SPN-45 PIN-blind Refresh", "State",
+          "|| !s.inFlightTokens.isEmpty",
+          "|| !s.inFlightTokens.isEmpty || s.armed",
+          "frozenRefreshBlind", related=("expiredRefreshCapacityPasses",)),
+    Plant("L2", "DUR-11 handoff arm fence", "Release",
+          "!s.lockedDown && !s.armed && !c.terminal",
+          "!s.lockedDown && !c.terminal",
+          "hotArmRace"),
+    Plant("L2", "DUR-7 deadline independent of backend", "Node",
+          "s.lockedDown || s.cutoff env.nowEff",
+          "s.lockedDown || (s.cutoff env.nowEff && env.preflight.fresh)",
+          "tickWithoutBackend", related=(
+              "standaloneEscapePasses", "stickyLockdownPasses",
+              "retirementAndFaultPasses",
+          )),
+    Plant("L2", "DUR-7 Lockdown monotonic latch", "Node",
+          "s.lockedDown || s.cutoff env.nowEff",
+          "s.cutoff env.nowEff",
+          "stickyLockdown"),
+    Plant("L2", "DUR-7 arm required at cutoff", "Node",
+          "s.lockedDown || s.cutoff env.nowEff",
+          "s.lockedDown || max s.ratchet env.nowEff ≥ s.overlayDeadline",
+          "unarmedTickSafe"),
+    Plant("L3", "SPN-37 Hot opening", "Release",
+          "c.opened && !s.poisoned",
+          "(c.opened || c.role == .hot) && !s.poisoned",
+          "closedQuorumDenied", ("closedQuorumPremises",)),
+    Plant("L3", "DUR-5 refused Carrier cannot open", "Lifecycle",
+          "i.localAccepted && (s.pair hot escape).isSome",
+          "(s.pair hot escape).isSome",
+          "refusedNeverOpens", ("refusedPairPremises",)),
+    Plant("L3", "SPN-25 checked input grounding", "Transaction",
+          "unconfirmed.contains f.point",
+          "true",
+          "uncheckedGroundingDenied", related=("missingPrevoutRefusedPasses",)),
+    Plant("L4", "CHN-30 Escape class gate", "Transaction",
+          "if !(decide (p.classify m.tx = some role)) then throw .txClass",
+          "if role != .escape && !(decide (p.classify m.tx = some role)) then throw .txClass",
+          "otherDestinationDenied"),
+    Plant("L4", "SPN-39 per-input witness quorum", "Release",
+          "if eligible.length ≥ cfg.policy.threshold then some",
+          "if true then some",
+          "insufficientQuorumDenied"),
+    Plant("L4", "DUR-24 protected value denominator", "Escape",
+          "let total := inputValue restored + inputValue live",
+          "let total := inputValue c.inputFacts",
+          "restoredValueDenied", related=("protectedValueBoundaryPasses", "exactAncestryCoveragePasses",
+                                         "lineageWorkBoundPasses")),
+    Plant("L4", "DUR-22 incomplete lineage supplies no exclusion", "Escape",
+          "if lc.complete && lf.complete && cost ≤ budget && envelopesConflict c f lc lf then",
+          "if cost ≤ budget && envelopesConflict c f lc lf then",
+          "lineageWorkBound"),
+    Plant("L4", "STO-7 256 proper ancestors per lineage proof", "Escape",
+          "if found.ancestors.length ≥ bounds.ancestors || edges > bounds.edges then",
+          "if edges > bounds.edges then",
+          "lineageWorkBound"),
+    Plant("L4", "STO-7 sweep comparison ceiling", "Escape",
+          "lc.complete && lf.complete && cost ≤ budget &&",
+          "lc.complete && lf.complete &&",
+          "lineageWorkBound"),
+    Plant("L4", "DUR-37 export needs current pre-witness evidence", "Release",
+          "          v.preWitness == some ⟨c.gen, c.checked, v.stamp⟩ && c.checked.preWitnessFee cfg v &&\n",
+          "",
+          "cpfpExport"),
+    Plant("L4", "DUR-38 export strictly past the local horizon", "Release",
+          "env.nowEff > s.overlayDeadline + cfg.policy.deliveryHorizon",
+          "env.nowEff ≥ s.overlayDeadline + cfg.policy.deliveryHorizon",
+          "cpfpExport"),
+    Plant("L4", "DUR-38 authenticated escape-operator session", "Release",
+          "session.wallet == cfg.policy.wallet && session.authenticated && session.authorized",
+          "session.authorized",
+          "cpfpExport"),
+    Plant("L5", "SPN-39 only a successful broadcast marks the member broadcast", "Release",
+          "c.role != .escape && result == .broadcast && c.gen == proposal.gen",
+          "c.role != .escape && c.gen == proposal.gen",
+          "separateBackendResult"),
+    Plant("L3", "SPN-33 terminal ordinary candidates stay terminal", "Lifecycle",
+          "then { c with terminal := true } else c)",
+          "then { c with terminal := true } else { c with terminal := false })",
+          "terminalSurvivesLaterSettlement"),
+    Plant("L5", "DUR-31 answered proposals leave the journal", "Release",
+          "let live := j.proposals.filter (j.awaitingAnswer s.candidates)",
+          "let live := j.proposals",
+          "retriesStayBounded"),
+    Plant("L5", "POL-18 raw wall refund", "Lifecycle",
+          ".refund env.rawWall",
+          ".refund env.nowEff",
+          "rawClockRefund", ("rollbackRefundPremises",)),
+    Plant("L5", "POL-18 remote-only Hot exposure", "Release",
+          "let s := if c.role == .hot then s.markExposed c.id else s\n"
+          "  let s := if c.role != .escape && result == .broadcast then",
+          "let s := if c.role == .hot && !c.withheldShare.isEmpty &&\n"
+          "      j.rows.any (fun row => row.gen == c.gen) then s.markExposed c.id else s\n"
+          "  let s := if c.role != .escape && result == .broadcast then",
+          "remoteOnlySubmission"),
+    Plant("L5", "SPN-39 HotClock Hold at handoff", "Release",
+          "|| !c.eligible cfg s env then",
+          "|| !c.eligible cfg s env (checkHold := false) then",
+          "handoffChecksHold", ("localHoldPremises",)),
+    Plant("L6", "CHN-12 ordered checked user witnesses", "Transaction",
+          "if !m.userSigOk cfg then throw .userSignature",
+          "if false then throw .userSignature",
+          "badUserWitnessDenied", related=("exactDecodedReplayPasses",)),
+    Plant("L6", "DUR-29 finalized user witness identity", "Release",
+          "return ⟨c.checked, c.checked.userSigs, rows⟩",
+          "return ⟨c.checked, [], rows⟩",
+          "finalizedWitnessIdentity", related=(
+              "normalHotPasses", "checkedSettlementRefreshPasses",
+              "standaloneEscapePasses", "cpfpExportPasses",
+              "hotArmRacePasses", "remoteOnlySubmissionPasses",
+              "localHoldPremisesPasses", "handoffChecksHoldPasses",
+              "separateBackendResultPasses", "retriesStayBoundedPasses",
+          )),
+    Plant("L1", "NCH-40 ruling owner stops at the monotonic deadline", "Ingress",
+          "(env.registrationSample s).nowMono ≥ i.deadlineMono",
+          "(env.registrationSample s).nowMono > i.deadlineMono",
+          "rulingOwnerHandoff"),
+    Plant("L3", "NCH-39 ordinary alternate signature resolves the Carrier", "Carrier",
+          "if cfg.crypto.carrierHash work.request == i.carrierHash then Alternate.resolved",
+          "if claim.outerStale && cfg.crypto.carrierHash work.request == i.carrierHash then Alternate.resolved",
+          "alternateDecision"),
+    Plant("L1", "NCH-39 one active, zero queued derivations", "Carrier",
+          "if s.alternateWork.isSome then return ⟨s, .rateLimited 1, []⟩",
+          "if false then return ⟨s, .rateLimited 1, []⟩",
+          "alternateCapacity"),
+    Plant("L1", "NCH-37 outer-stale coordinator high-water equality", "Carrier",
+          "outerStale && s.coordHighWater ≥ receipt.expiry",
+          "outerStale && s.coordHighWater > receipt.expiry",
+          "outerStaleReceipt"),
+    Plant("L1", "NCH-42 exact pending claim ownership", "Carrier",
+          "if work.claim != claim then",
+          "if work.claim.key != claim.key then",
+          "outerPendingClaim"),
+    Plant("L1", "API-25 fault prefix truncation", "Public",
+          "return some ⟨tx, entries.reverse, true⟩",
+          "return some ⟨tx, entries.reverse, false⟩",
+          "refusalFaultPrefix"),
+    Plant("L1", "API-14 outbox refusal detail", "Public",
+          '(.HISTORY_CAPACITY, "relay_outbox_capacity")',
+          '(.HISTORY_CAPACITY, "retained_history_capacity")',
+          "refusalCapacityDetails"),
+    Plant("L1", "NCH-18 revision rejection precedes signature verification", "Node",
+          "else if h.revision != 5 then some .protocolVersion",
+          "else if h.revision != 5 && h.authOk then some .protocolVersion",
+          "channelRefusalDetails"),
+    Plant("L1", "SPN-5 gate 23 refuses locally", "Ingress",
+          "    return s.publishSpend cfg req i (.refused reason) false false\n  | .ok hot",
+          "    return s.publishSpend cfg req i (.refused reason) true true\n  | .ok hot",
+          "gateColumns"),
+    Plant("L1", "SPN-5 gate 10 relays without staging", "Ingress",
+          "    if req.auth.expiry < env.nowEff + cfg.policy.deliveryHorizon then\n"
+          "      return admitted.relay cfg request (.refused .horizon)",
+          "    if req.auth.expiry < env.nowEff + cfg.policy.deliveryHorizon then\n"
+          "      return .refuse admitted .horizon",
+          "gateColumns"),
+    Plant("L1", "SPN-8 canonical envelope fit", "Ingress",
+          "r.padLength ≤ Figures.maxPayload cfg.policy.maxMessage",
+          "r.padLength ≤ cfg.policy.maxMessage",
+          "gateColumns"),
+    Plant("L2", "DUR-9 the poison latch is sticky and stops effects", "Node",
+          "  let poisoned := match action with\n    | .poisonLatch => true",
+          "  let poisoned := match action with\n    | .poisonLatch => false",
+          "hotArmRace", related=("channelHeaderPrecedencePasses",)),
+    Plant("L3", "DUR-5 holder quorum", "Lifecycle",
+          "if holders.length ≥ cfg.policy.threshold then some",
+          "if holders.length + 1 ≥ cfg.policy.threshold then some",
+          "alternateDecision"),
+)
+
+
+LAKEFILE = """name = "s25-plants"
+
+[[lean_lib]]
+name = "S25Core"
+
+[[lean_lib]]
+name = "S25Exhibits"
+
+[[lean_lib]]
+name = "S25Plant"
+"""
+
+
+def build(work, target):
+    return subprocess.run(
+        ("lake", "--rehash", "build", target),
+        cwd=work, env=os.environ | {"LEAN_NUM_THREADS": "2"},
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, timeout=90,
+    )
+
+
+def exhibit_cases():
+    source = (ROOT / "S25Exhibits/Assertions.lean").read_text(encoding="utf-8")
+    imports = re.findall(r"^import \S+$", source, re.M)
+    assertions = re.findall(r"^theorem (\w+) : (\w+) = true :=", source, re.M)
+    if not assertions or len(assertions) != len(re.findall(r"^theorem ", source, re.M)):
+        raise ValueError("exhibit inventory is incomplete")
+    header = "prelude\n" + "\n".join(imports) + "\n\nnamespace S25.Exhibits\n"
+    cases = {case for _, case in assertions}
+    if len(cases) != len(assertions):
+        raise ValueError("exhibit assertions reuse a case")
+    rows = ",\n  ".join(f'("{name}", {case})' for name, case in assertions)
+    evaluation = (f"#eval ([{rows}] : List (String × Bool)).filterMap "
+                  "(fun (name, passes) => if passes then none else some name)\n")
+    return header, evaluation, {case: name for name, case in assertions}
+
+
+def check_plant(seed, folder, plant, exhibits):
+    header, evaluation, assertions = exhibits
+    # Several plants can share one assertion.
+    work = Path(mkdtemp(prefix=f"{plant.assertion}-", dir=folder))
+    shutil.copytree(seed, work, dirs_exist_ok=True)
+    source = work / "S25Core" / f"{plant.module}.lean"
+    original = source.read_text(encoding="utf-8")
+    if original.count(plant.original) != 1:
+        raise ValueError(f"{plant.rule}: expected exactly one source match")
+    premises = "".join(f"example : {name} = true := by decide +kernel\n" for name in plant.premises)
+    assertion = f"theorem {plant.assertion}Plant : {plant.assertion} = true := by decide +kernel\n"
+    driver = header + evaluation + premises + assertion + "\nend S25.Exhibits\n"
+    (work / "S25Plant.lean").write_text(driver, encoding="utf-8")
+    source.write_text(original.replace(plant.original, plant.mutation), encoding="utf-8")
+    failed = build(work, "S25Plant")
+    errors = re.findall(r"^error: (.*?\.lean:\d+:\d+:.*)$", failed.stdout, re.M)
+    missing = f"{plant.assertion} = true" not in failed.stdout
+    observed = re.findall(r"^info: S25Plant\.lean:\d+:\d+: (\[[^\]]*\])$", failed.stdout, re.M)
+    if failed.returncode != 1 or len(errors) != 1 or not errors[0].startswith("S25Plant.lean:") or missing:
+        raise ValueError(f"{plant.law} {plant.rule}: expected only {plant.assertion}Plant\n{failed.stdout}")
+    expected = {assertions[plant.assertion], *plant.related}
+    if len(observed) != 1 or sorted(json.loads(observed[0])) != sorted(expected):
+        raise ValueError(f"{plant.rule}: exhibit failure inventory differs: {observed}\n{failed.stdout}")
+    inventory = (f"{len(plant.related)} known related exhibit failures"
+                 if plant.related else "all other exhibits passed")
+    print(f"OK {plant.law} {plant.rule}: {plant.assertion}Plant failed, {inventory}", flush=True)
+
+
+def controls(plants):
+    exhibits = exhibit_cases()
+    with TemporaryDirectory(prefix="s25-plants-", dir=ROOT / ".lake") as directory:
+        folder = Path(directory)
+        seed = folder / "seed"
+        seed.mkdir()
+        for library in ("S25Core", "S25Exhibits"):
+            shutil.copytree(ROOT / library, seed / library)
+        shutil.copy2(ROOT / "S25Core.lean", seed)
+        shutil.copy2(ROOT / "lean-toolchain", seed)
+        (seed / "lakefile.toml").write_text(LAKEFILE, encoding="utf-8")
+        (seed / "S25Exhibits.lean").write_text("prelude\nimport S25Exhibits.Assertions\n", encoding="utf-8")
+        ready = build(seed, "S25Exhibits")
+        if ready.returncode:
+            raise ValueError(f"could not compile unmodified fixtures\n{ready.stdout}")
+        with ThreadPoolExecutor(max_workers=4) as pool:
+            results = [pool.submit(check_plant, seed, folder, plant, exhibits) for plant in plants]
+            failures = []
+            for result in results:
+                try:
+                    result.result()
+                except (ValueError, subprocess.TimeoutExpired) as error:
+                    failures.append(str(error))
+            if failures:
+                raise ValueError("\n".join(failures))
+    print(f"formal controls: {len(plants)} planted failure(s) caught", flush=True)
+
+
+def select(args):
+    plants = PLANTS
+    if args[:1] == ["--shard"]:
+        index, total = map(int, args[1].split("/"))
+        if not 1 <= index <= total:
+            raise ValueError(f"no shard {args[1]}")
+        return plants[index - 1::total]
+    laws = {plant.law for plant in plants}
+    if set(args) - laws:
+        raise ValueError(f"no plants for {sorted(set(args) - laws)}; laws: {sorted(laws)}")
+    return tuple(plant for plant in plants if not args or plant.law in args)
+
+
+if __name__ == "__main__":
+    try:
+        controls(select(sys.argv[1:]))
+    except (ValueError, OSError, subprocess.SubprocessError) as error:
+        sys.exit(f"FAIL: {error}")

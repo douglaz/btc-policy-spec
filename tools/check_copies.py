@@ -4,7 +4,7 @@ declaration emits.
 
 The formal layer proves the rules; this gate keeps the DOCUMENT bound to them. A
 theorem over Lean-side constants reads nothing of the Markdown, so without this
-gate `CHN-4` could say `older(4224680)` while `bip68Time 30375 = 4224679` stayed
+gate `CHN-4` could say `older(4224680)` while `defaultNSequence = 4224679` stayed
 green. It reads every operand and stated result from the owning requirement --
 and from every copy of it in another requirement -- with the regexes
 `check_arithmetic.py` used until 2026-09-16, and compares what it reads to the
@@ -36,99 +36,94 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 VALUES = ROOT / "tools" / "formal" / ".lake" / "values.jsonl"
 
-V = "BtcPolicy."
+V = "S25."
+F = V + "Figures."
+L = V + "Limits."
 
 ADR_0024 = "docs/adr/0024-the-wallet-import-settles-ten-blocks-below-the-scan.md"
 
 # (file, requirement or None for a whole ADR, regex, emitted value names for the groups[, the
 # owner this entry copies -- absent when the requirement IS the owner])
 NUMBERS = [
-    ("02-onchain-contract.md", "CHN-4", r"MUST be `older\((\d+)\)`", [V + "Timelock.defaultNSequence"]),
+    ("02-onchain-contract.md", "CHN-4", r"MUST be `older\((\d+)\)`", [F + "defaultNSequence"]),
     ("02-onchain-contract.md", "CHN-4", r"lock of `(\d+)` units of (\d+) seconds",
-     [V + "Timelock.defaultUnits", V + "Timelock.secondsPerUnit"]),
-    ("02-onchain-contract.md", "CHN-4", r"type-flag bit (\d+) set", [V + "Timelock.typeFlagBit"]),
-    ("02-onchain-contract.md", "CHN-4", r"that is (\d+) days", [V + "Timelock.defaultDays"]),
+     [F + "defaultUnits", F + "secondsPerUnit"]),
+    ("02-onchain-contract.md", "CHN-4", r"type-flag bit (\d+) set", [F + "typeFlagBit"]),
+    ("02-onchain-contract.md", "CHN-4", r"that is (\d+) days", [F + "defaultDays"]),
     ("02-onchain-contract.md", "CHN-4", r"`(\d+) \| \(1 << (\d+)\)`",
-     [V + "Timelock.defaultUnits", V + "Timelock.typeFlagBit"]),
+     [F + "defaultUnits", F + "typeFlagBit"]),
+    ("02-onchain-contract.md", "CHN-4", r"`(\d+) ≤ units ≤ (\d+)`", [F + "minUnits", F + "maxUnits"]),
     # The default's copies: CHN-1's rendering, CHN-8's refusal, CHN-10's recovery spend. A copy
     # entry's fifth element names the owner whose declaration it reads.
-    ("02-onchain-contract.md", "CHN-1", r"`RECOVERY_TIMELOCK` renders as `(\d+)`", [V + "Timelock.defaultNSequence"], "CHN-4"),
-    ("02-onchain-contract.md", "CHN-8", r"an `older` other than `(\d+)`", [V + "Timelock.defaultNSequence"], "CHN-4"),
-    ("02-onchain-contract.md", "CHN-10", r"`nSequence` to `(\d+)` exactly", [V + "Timelock.defaultNSequence"], "CHN-4"),
-    ("02-onchain-contract.md", "CHN-2", r"MUST have `t ≥ (\d+)`", [V + "Shapes.minT"]),
+    ("02-onchain-contract.md", "CHN-1", r"`RECOVERY_TIMELOCK` renders as `(\d+)`", [F + "defaultNSequence"], "CHN-4"),
+    ("02-onchain-contract.md", "CHN-8", r"an `older` other than `(\d+)`", [F + "defaultNSequence"], "CHN-4"),
+    ("02-onchain-contract.md", "CHN-10", r"`nSequence` to `(\d+)` exactly", [F + "defaultNSequence"], "CHN-4"),
+    ("02-onchain-contract.md", "CHN-2", r"MUST have `t ≥ (\d+)`", [F + "minT"]),
     # Every occurrence of the shape formula in CHN-2, not only the first: both figures.
-    ("02-onchain-contract.md", "CHN-2", r"`n = (\d+)t − (\d+)`", [V + "Shapes.coefficient", V + "Shapes.offset"]),
-    ("02-onchain-contract.md", "CHN-34", r"`n = (\d+)t − (\d+)`", [V + "Shapes.coefficient", V + "Shapes.offset"], "CHN-2"),
-    ("02-onchain-contract.md", "CHN-2", r"up to (\d+)-of-(\d+)", [V + "Shapes.maxT", V + "Shapes.maxN"]),
-    ("02-onchain-contract.md", "CHN-2", r"`n ≤ (\d+)`", [V + "Shapes.nodeLimit"]),
-    ("03-policy-checks.md", "POL-20", r"`(\d+) × cap`", [V + "Budget.upperMultiple"]),
-    ("05-duress-and-lockdown.md", "DUR-30", r"anchor = tip − \(tip mod (\d+)\)", [V + "BumpTarget.anchorStep"]),
-    ("05-duress-and-lockdown.md", "DUR-30", r"target = ⌊median / (\d+)⌋ × (\d+)",
-     [V + "BumpTarget.quantum", V + "BumpTarget.quantum"]),
-    ("06-node-channel.md", "NCH-12", r"\[now − (\d+), now \+ (\d+)\]", [V + "Freshness.past", V + "Freshness.future"]),
-    ("08-wire-contract.md", "WIR-16", r"\[now − (\d+), now \+ (\d+)\]", [V + "Freshness.past", V + "Freshness.future"], "NCH-12"),
-    ("06-node-channel.md", "NCH-13", r"below `now − (\d+)`", [V + "Freshness.pruneOffset"]),
+    ("02-onchain-contract.md", "CHN-2", r"`n = (\d+)t − (\d+)`", [F + "coefficient", F + "offset"]),
+    ("02-onchain-contract.md", "CHN-34", r"`n = (\d+)t − (\d+)`", [F + "coefficient", F + "offset"], "CHN-2"),
+    ("02-onchain-contract.md", "CHN-2", r"up to (\d+)-of-(\d+)", [F + "maxT", F + "maxN"]),
+    ("02-onchain-contract.md", "CHN-2", r"`n ≤ (\d+)`", [F + "nodeLimit"]),
+    ("06-node-channel.md", "NCH-12", r"\[now − (\d+), now \+ (\d+)\]", [F + "past", F + "future"]),
+    ("08-wire-contract.md", "WIR-16", r"\[now − (\d+), now \+ (\d+)\]", [F + "past", F + "future"], "NCH-12"),
+    ("06-node-channel.md", "NCH-13", r"below `now − (\d+)`", [F + "pruneOffset"]),
+    ("06-node-channel.md", "NCH-21", r"`S \+ (\d+)` for a Spend", [F + "spendPad"]),
+    ("06-node-channel.md", "NCH-21", r"`S \+ (\d+)` for a Refresh", [F + "refreshPad"]),
+    ("06-node-channel.md", "NCH-43", r"`P = S \+ (\d+)` for a Spend", [F + "spendPad"], "NCH-21"),
+    ("06-node-channel.md", "NCH-43", r"`P = S \+ (\d+)` for a Refresh", [F + "refreshPad"], "NCH-21"),
+    ("06-node-channel.md", "NCH-43", r"Partial payload is (\d+) bytes", [F + "partialPayload"]),
+    ("06-node-channel.md", "NCH-43", r"padded to (\d+) bytes", [F + "envelopeBytes"]),
+    ("06-node-channel.md", "NCH-43", r"`(\d+) \+ 4 × ⌈P / 3⌉`", [F + "envelopeBytes"]),
+    ("06-node-channel.md", "NCH-43", r"`P ≤ 3 × ⌊\(B − (\d+)\) / 4⌋`", [F + "envelopeBytes"]),
+    ("06-node-channel.md", "NCH-43", r"Partial envelope (\d+) bytes", [F + "partialWire"]),
+    ("06-node-channel.md", "NCH-43", r"default `B = (\d+)` admits (\d+)",
+     [F + "defaultMaxMessage", F + "maxPayload"]),
     ("09-manifest-config-ceremony.md", "MAN-16",
      r"(\d+)-bit-wide value whose top bit is pinned — (\d+) bits of entropy",
-     [V + "Preimage.width", V + "Preimage.publishedEntropy"]),
-    ("09-manifest-config-ceremony.md", "MAN-16", r"a 2(\d+) search space", [V + "Preimage.publishedEntropy"]),
+     [F + "preimageWidth", F + "preimageEntropy"]),
+    ("09-manifest-config-ceremony.md", "MAN-16", r"a 2(\d+) search space", [F + "preimageEntropy"]),
     ("09-manifest-config-ceremony.md", "MAN-16", r"exactly (\d+) hex characters \((\d+) bytes\)",
-     [V + "Preimage.publishedHex", V + "Preimage.publishedBytes"]),
+     [F + "preimageHex", F + "preimageBytes"]),
     ("09-manifest-config-ceremony.md", "MAN-9", r"`escape_coverage_pct` outside `(\d+)\.\.=(\d+)`",
-     [V + "Coverage.floorPct", V + "Coverage.ceilingPct"]),
-    ("04-spend-lifecycle.md", "SPN-38",
-     r"rung_budget = max\(saturating_sub\(per_peer_quota_per_min, (\d+)\), (\d+)\)",
-     [V + "Cursor.reserve", V + "Cursor.minimum"]),
-    ("10-watchtower-and-chain.md", "WTC-6", r"delta walk of at most (\d+) blocks",
-     [V + "VaultUnspent.deltaWindow"]),
-    ("10-watchtower-and-chain.md", "WTC-6", r"and (\d+) blocks above that anchor",
-     [V + "VaultUnspent.deltaWindow"]),
-    ("10-watchtower-and-chain.md", "WTC-7", r"\*\*settled depth\*\* — (\d+) blocks",
-     [V + "VaultUnspent.settledDepth"]),
+     [F + "coverageFloor", F + "coverageCeiling"]),
+    ("11-state-and-persistence.md", "STO-7", r"(\d+) candidates", [L + "candidates"]),
+    ("11-state-and-persistence.md", "STO-7", r"candidates and (\d+) MiB", [L + "candidateMiB"]),
+    ("11-state-and-persistence.md", "STO-7", r"coordinator nonces, with their intents and tombstones \| (\d+)", [L + "nonceSlots"]),
+    ("11-state-and-persistence.md", "STO-7", r"Hot reservations \| (\d+)", [L + "ledgerSlots"]),
+    ("11-state-and-persistence.md", "STO-7", r"pending entries \| (\d+)", [L + "pendingSlots"]),
+    ("11-state-and-persistence.md", "STO-7", r"alerts \| (\d+)", [L + "alerts"]),
+    ("11-state-and-persistence.md", "STO-7", r"(\d+) proper ancestor transactions", [F + "maxAncestors"]),
+    ("11-state-and-persistence.md", "STO-7", r"ancestor transactions and (\d+) edges", [F + "maxEdges"]),
+    ("11-state-and-persistence.md", "STO-7", r"each sweep attempt at (\d+) edge", [F + "maxComparisons"]),
+    ("11-state-and-persistence.md", "STO-16", r"bounded at (\d+) MiB", [L + "outboxMiB"], "STO-7"),
+    ("10-watchtower-and-chain.md", "WTC-6", r"delta walk of at most (\d+) blocks", [F + "deltaWindow"]),
+    ("10-watchtower-and-chain.md", "WTC-6", r"and (\d+) blocks above that anchor", [F + "deltaWindow"]),
+    ("10-watchtower-and-chain.md", "WTC-7", r"\*\*settled depth\*\* — (\d+) blocks", [F + "settledDepth"]),
     # The immature coinbase's maturity (OPR-33), and its copies in OPR-38's report and WTC-28's inventory.
-    ("17-operator-program.md", "OPR-33", r"fewer than (\d+) confirmations", [V + "Coinbase.maturity"]),
+    ("17-operator-program.md", "OPR-33", r"fewer than (\d+) confirmations", [F + "coinbaseMaturity"]),
     ("17-operator-program.md", "OPR-33", r"has (\d+) at tip height `h \+ (\d+)`",
-     [V + "Coinbase.maturity", V + "Coinbase.clearOffset"]),
+     [F + "coinbaseMaturity", F + "clearOffset"]),
     ("17-operator-program.md", "OPR-38", r"every coin counted in `I` has (\d+) confirmations, `h \+ (\d+)`",
-     [V + "Coinbase.maturity", V + "Coinbase.clearOffset"], "OPR-33"),
+     [F + "coinbaseMaturity", F + "clearOffset"], "OPR-33"),
     ("10-watchtower-and-chain.md", "WTC-28", r"at least (\d+) confirmations for a coinbase",
-     [V + "Coinbase.maturity"], "OPR-33"),
-    # ADR-0024's copies of the two figures. An ADR entry is checked against ADR_OWNERS' one
-    # requirement; this ADR restates two requirements' figures, so each entry names its owner.
-    (ADR_0024, None, r"The settled depth is (\d+) blocks", [V + "VaultUnspent.settledDepth"], "WTC-7"),
-    (ADR_0024, None, r"the block (\d+) below it", [V + "VaultUnspent.settledDepth"], "WTC-7"),
-    (ADR_0024, None, r"A reorg no deeper than (\d+) leaves", [V + "VaultUnspent.settledDepth"], "WTC-7"),
-    (ADR_0024, None, r"and (\d+) blocks above its anchor", [V + "VaultUnspent.deltaWindow"], "WTC-6"),
-    (ADR_0024, None, r"and (\d+) blocks above that anchor", [V + "VaultUnspent.deltaWindow"], "WTC-6"),
-    (ADR_0024, None, r"carry the cache (\d+) blocks further", [V + "VaultUnspent.deltaWindow"], "WTC-6"),
-    (ADR_0024, None, r"more than (\d+) blocks behind", [V + "VaultUnspent.deltaWindow"], "WTC-6"),
-    (ADR_0024, None, r"at most (\d+) blocks each", [V + "VaultUnspent.deltaWindow"], "WTC-6"),
-    # ADR-0014's prose around its rendered table (the table itself is a region).
-    ("docs/adr/0014-hot-spend-bound.md", None, r"take a (\d+)-of-(\d+) federation with no compromised node",
-     [V + "Budget.params.t", V + "Budget.params.n"]),
-    ("docs/adr/0014-hot-spend-bound.md", None, r"hot_window_secs = max_commitment_age_secs = (\d+)", [V + "Budget.params.window"]),
-    ("docs/adr/0014-hot-spend-bound.md", None, r"hold_secs = (\d+)", [V + "Budget.params.hold"]),
-    ("docs/adr/0014-hot-spend-bound.md", None, r"combine_slack_secs = (\d+)", [V + "Budget.params.slack"]),
-    ("docs/adr/0014-hot-spend-bound.md", None, r"delivery_horizon_secs = (\d+)", [V + "Budget.params.horizon"]),
-    ("docs/adr/0014-hot-spend-bound.md", None, r"`\[(\d+), (\d+)\)` has length (\d+) and contains `(\d+)V`",
-     [V + "Budget.intervalStart", V + "Budget.intervalEnd", V + "Budget.statedLength", V + "Budget.statedTotalV"]),
-    ("docs/adr/0014-hot-spend-bound.md", None, r"withdrawn `(\d+)/(\d+) × V` bound",
-     [V + "Budget.withdrawnNumerator", V + "Budget.withdrawnDenominator"]),
+     [F + "coinbaseMaturity"], "OPR-33"),
+    # ADR-0024's copies of the two figures: the ADR stands, and it restates two requirements'
+    # figures, so each entry names its owner.
+    (ADR_0024, None, r"The settled depth is (\d+) blocks", [F + "settledDepth"], "WTC-7"),
+    (ADR_0024, None, r"the block (\d+) below it", [F + "settledDepth"], "WTC-7"),
+    (ADR_0024, None, r"A reorg no deeper than (\d+) leaves", [F + "settledDepth"], "WTC-7"),
+    (ADR_0024, None, r"and (\d+) blocks above its anchor", [F + "deltaWindow"], "WTC-6"),
+    (ADR_0024, None, r"and (\d+) blocks above that anchor", [F + "deltaWindow"], "WTC-6"),
+    (ADR_0024, None, r"carry the cache (\d+) blocks further", [F + "deltaWindow"], "WTC-6"),
+    (ADR_0024, None, r"more than (\d+) blocks behind", [F + "deltaWindow"], "WTC-6"),
+    (ADR_0024, None, r"at most (\d+) blocks each", [F + "deltaWindow"], "WTC-6"),
 ]
 
 # (file, owner id, emitted text name): the emitted string must appear in the owner's body.
 TEXTS = [
-    ("03-policy-checks.md", "POL-20", V + "Budget.c0Formula"),
-    ("03-policy-checks.md", "POL-20", V + "Budget.coefFormula"),
-    ("03-policy-checks.md", "POL-20", V + "Budget.fullToleranceFormula"),
-    ("04-spend-lifecycle.md", "SPN-38", V + "Cursor.affordableFormula"),
-    ("04-spend-lifecycle.md", "SPN-38", V + "Cursor.saturatingFormula"),
-    ("04-spend-lifecycle.md", "SPN-38", V + "Cursor.zeroRule"),
-    ("04-spend-lifecycle.md", "SPN-38", V + "Cursor.startFormula"),
-    ("04-spend-lifecycle.md", "SPN-38", V + "Cursor.capFormula"),
-    ("04-spend-lifecycle.md", "SPN-38", V + "Cursor.anchorSentence"),
-    ("04-spend-lifecycle.md", "SPN-30", V + "Kernel.retestSentence"),
-    ("17-operator-program.md", "OPR-38", V + "Coinbase.extraFormula"),
+    ("03-policy-checks.md", "POL-20", V + "Render.c0Formula"),
+    ("04-spend-lifecycle.md", "SPN-30", V + "Render.retestSentence"),
+    ("17-operator-program.md", "OPR-38", F + "extraFormula"),
 ]
 
 # (regex, per-group admissible emitted values): scanned over EVERY document, every match must
@@ -140,28 +135,29 @@ TEXTS = [
 ANYWHERE = [
     # The equality (the rule) and the refusal (`n ≠`) are separate patterns with separate
     # baselines, so turning one into the other in a copy is a fall in one of them.
-    (r"n = (\d+)t − (\d+)", [[V + "Shapes.coefficient"], [V + "Shapes.offset"]]),
-    (r"n ≠ (\d+)t − (\d+)", [[V + "Shapes.coefficient"], [V + "Shapes.offset"]]),
-    # `older(…)` means the default everywhere EXCEPT the two trap phrasings CHN-4 and CNF-6 use
-    # for the bare-units height lock, which are matched separately so each context has one value.
-    (r"older\((\d+)\)(?!` (?:would be|by name))", [[V + "Timelock.defaultNSequence"]]),
-    (r"older\((\d+)\)` (?:would be|by name)", [[V + "Timelock.defaultUnits"]]),
-    (r"\((\d+) − (\d+)/t\)", [[V + "Budget.upperMultiple"], [V + "Budget.c0Numerator"]]),
-    (r"(\d+) \| \(1 << (\d+)\)", [[V + "Timelock.defaultUnits"], [V + "Timelock.typeFlagBit"]]),
+    (r"n = (\d+)t − (\d+)", [[F + "coefficient"], [F + "offset"]]),
+    (r"n ≠ (\d+)t − (\d+)", [[F + "coefficient"], [F + "offset"]]),
+    # `older(…)` means the default everywhere EXCEPT the trap phrasings CHN-4 and CNF-6 use
+    # for the bare-units height lock and the zero-unit lock, which are matched separately so
+    # each context has one value.
+    (r"older\((\d+)\)(?!` (?:would be|by name|carries no))", [[F + "defaultNSequence"]]),
+    (r"older\((\d+)\)` (?:would be|by name)", [[F + "defaultUnits"]]),
+    (r"\((\d+) − (\d+)/t\)", [[F + "upperMultiple"], [F + "c0Numerator"]]),
+    (r"(\d+) \| \(1 << (\d+)\)", [[F + "defaultUnits"], [F + "typeFlagBit"]]),
     (r"(\d+) = (\d+) \| \(1 << (\d+)\)",
-     [[V + "Timelock.defaultNSequence"], [V + "Timelock.defaultUnits"], [V + "Timelock.typeFlagBit"]]),
-    (r"`?(\d+)`? units of (\d+) seconds", [[V + "Timelock.defaultUnits"], [V + "Timelock.secondsPerUnit"]]),
-    (r"(\d+)-day default", [[V + "Timelock.defaultDays"]]),
-    (r"\b(\d+) days\b", [[V + "Timelock.defaultDays"]]),   # every "N days" in the set is the default
-    (r"\[now − (\d+), now \+ (\d+)\]", [[V + "Freshness.past"], [V + "Freshness.future"]]),
-    (r"(\d+) bits of entropy", [[V + "Preimage.publishedEntropy"]]),
-    (r"2(\d+) (?:search )?space", [[V + "Preimage.publishedEntropy"]]),
+     [[F + "defaultNSequence"], [F + "defaultUnits"], [F + "typeFlagBit"]]),
+    (r"`?(\d+)`? units of (\d+) seconds", [[F + "defaultUnits"], [F + "secondsPerUnit"]]),
+    (r"(\d+)-day default", [[F + "defaultDays"]]),
+    (r"\b(\d+) days\b", [[F + "defaultDays"]]),   # every "N days" in the set is the default
+    (r"\[now − (\d+), now \+ (\d+)\]", [[F + "past"], [F + "future"]]),
+    (r"(\d+) bits of entropy", [[F + "preimageEntropy"]]),
+    (r"2(\d+) (?:search )?space", [[F + "preimageEntropy"]]),
     # CHN-2's bounds as the set restates them. `t ≥ N` is NOT here: 08-wire-contract.md's `t ≥ 8`
     # is a different bound, so that one stays owner-only.
-    (r"\bt < (\d+)", [[V + "Shapes.minT"]]),
-    (r"\bn ≤ (\d+)", [[V + "Shapes.nodeLimit"]]),
-    (r"\bn > (\d+)", [[V + "Shapes.nodeLimit"]]),
-    (r"up to (\d+)-of-(\d+)", [[V + "Shapes.maxT"], [V + "Shapes.maxN"]]),
+    (r"\bt < (\d+)", [[F + "minT"]]),
+    (r"\bn ≤ (\d+)", [[F + "nodeLimit"]]),
+    (r"\bn > (\d+)", [[F + "nodeLimit"]]),
+    (r"up to (\d+)-of-(\d+)", [[F + "maxT"], [F + "maxN"]]),
 ]
 
 # The corpus scan fails closed on ZERO hits; a known copy that stops matching while another
@@ -175,7 +171,7 @@ BASELINE = ROOT / "tools" / "copies-baseline.json"
 # match at the same place is a malformed copy, red by name. Two patterns are exempt because
 # their shape is ordinary prose or a named constant, not a copy: `within days` / `fifteen days`
 # (an ADR about a different duration) and `older(RECOVERY_TIMELOCK)` (CHN-1's name for it).
-SHAPE_EXEMPT = {r"\b(\d+) days\b", r"older\((\d+)\)(?!` (?:would be|by name))"}
+SHAPE_EXEMPT = {r"\b(\d+) days\b", r"older\((\d+)\)(?!` (?:would be|by name|carries no))"}
 
 
 def shape_of(pattern):
@@ -186,11 +182,6 @@ SUPERSCRIPT = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
 
 sys.path.insert(0, str(ROOT / "tools"))
 from check_citations import read_index  # noqa: E402  -- one index reader, not one per gate
-
-
-# An ADR that hosts a requirement's worked figures: the declarations it reads are tagged with
-# that requirement, and an entry against the ADR file is checked against this tag.
-ADR_OWNERS = {"docs/adr/0014-hot-spend-bound.md": "POL-20"}
 
 
 def values():
@@ -214,20 +205,25 @@ def values():
 
 
 def owner_of(name):
-    return name.rsplit(".", 1)[0] if name.count(".") > 2 and name.split(".")[-1] in (
-        "t", "n", "window", "hold", "slack", "horizon") else name
+    """The tagged declaration an emitted value belongs to: `S25.Limits` emits its fields as parts."""
+    return V + "Limits" if name.startswith(L) else name
+
+
+def digits(text):
+    """Figures are published grouped (`1 048 576`, `1,024`) and compared as integers."""
+    return re.sub(r"(?<=\d)[ ,\u00a0\u202f](?=\d{3}(?!\d))", "", text)
 
 
 def requirement(file, rid):
     """The owner's body, whitespace-normalised; the whole file for an ADR."""
     text = (ROOT / file).read_text()
     if rid is None:
-        return " ".join(text.split()).translate(SUPERSCRIPT)
+        return digits(" ".join(text.split())).translate(SUPERSCRIPT)
     match = re.search(r"^\*\*" + re.escape(rid) + r"\*\*.*?(?=^\*\*[A-Z]+-\d+\*\*|\Z)",
                       text, re.M | re.S)
     if not match:
         raise ValueError(f"{file}: missing {rid}")
-    return " ".join(match.group().split()).translate(SUPERSCRIPT)
+    return digits(" ".join(match.group().split())).translate(SUPERSCRIPT)
 
 
 def main():
@@ -249,7 +245,7 @@ def main():
         file, rid, pattern, names = entry[:4]
         copied = entry[4] if len(entry) > 4 else None
         owner = rid or os.path.basename(file)
-        tagged_with(names, copied or rid or ADR_OWNERS[file], owner)
+        tagged_with(names, copied or rid, owner)
         body = requirement(file, rid)
         matches = list(re.finditer(pattern, body))
         if not matches:
@@ -267,10 +263,10 @@ def main():
                     print(f"OK {owner} {name.removeprefix(V)} = {group}")
     # CHN-2's published shapes are a subset of the declaration's list.
     body = requirement("02-onchain-contract.md", "CHN-2")
-    shapes = set(emitted[V + "Shapes.shapes"].split(", "))
+    shapes = set(emitted[F + "shapes"].split(", "))
     for t, n in re.findall(r"(\d+)-of-(\d+)", body):
         if f"{t}-of-{n}" not in shapes:
-            print(f"  CHN-2 publishes {t}-of-{n}, which {V}Shapes.shapes does not emit")
+            print(f"  CHN-2 publishes {t}-of-{n}, which {F}shapes does not emit")
             failures += 1
     print(f"OK CHN-2 published shapes ⊆ {sorted(shapes)}")
     import glob

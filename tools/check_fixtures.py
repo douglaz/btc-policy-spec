@@ -24,6 +24,7 @@ So this gate checks, for every fenced ```json block in the set:
   * it contains no `...` placeholder
   * 32-byte identifier fields are exactly 64 lowercase hex characters (WIR-2)
   * compressed-pubkey fields are 66 lowercase hex characters starting 02/03 (WIR-2)
+  * no member a revision removed, and the current `protocol_version` (MAN-3)
   * PSBT fields decode as BIP174 v0: a complete unsigned transaction, unique map
     keys, exactly one map per input/output, and no trailing bytes (WIR-5)
 
@@ -44,6 +45,10 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MAX_INT = 2 ** 53 - 1
+# The wire schema's revision (MAN-3), and the members that revision removed: a receiver refuses
+# a body carrying one, so no fixture may.
+REVISION = 5
+REMOVED_FIELDS = {"escape_bumps", "clawback", "escape_bump_max_fee_pct"}
 # 32-byte identifiers and hashes travel as 64 lowercase hex characters; compressed
 # secp256k1 public keys as 66 (WIR-2).
 HEX32_FIELDS = {"wallet_id", "manifest_hash", "commitment_id", "txid", "manifest_hash_hex"}
@@ -155,6 +160,10 @@ def no_duplicate_keys(pairs):
 def walk(node, path, problems):
     if isinstance(node, dict):
         for k, v in node.items():
+            if k in REMOVED_FIELDS:
+                problems.append(f"{path}: member {k!r} is not in the revision {REVISION} schema (API-9)")
+            if k == "protocol_version" and v != REVISION:
+                problems.append(f"{path}: protocol_version {v} is not the current revision {REVISION} (MAN-3)")
             walk(v, f"{path}.{k}", problems)
     elif isinstance(node, list):
         for i, v in enumerate(node):
@@ -171,7 +180,7 @@ def walk(node, path, problems):
         if m and m.group(1) != "Z":
             problems.append(f"{path}: timestamp {node!r} must end in Z (WIR-1)")
         leaf = path.rsplit(".", 1)[-1].split("[", 1)[0]
-        if leaf in {"spend", "escape", "refresh", "clawback", "escape_bumps"}:
+        if leaf in {"spend", "escape", "refresh"}:
             try:
                 check_psbt(node)
             except ValueError as error:

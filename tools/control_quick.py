@@ -83,7 +83,7 @@ def main():
         chapter = shutil.copytree(pristine, Path(directory) / "chapter")
         change_figure(chapter)
         run_control(chapter, "wrong chapter figure", 1, "FAIL  copies",
-                    "CHN-4 publishes 4224680 where BtcPolicy.Timelock.defaultNSequence emits 4224679")
+                    "CHN-4 publishes 4224680 where S25.Figures.defaultNSequence emits 4224679")
 
 
 if __name__ == "__main__":
