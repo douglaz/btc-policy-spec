@@ -1,10 +1,23 @@
-# The formal layer of the specification set (ADR-0023). No dependencies: every theorem so far
-# closed on core Lean, and Mathlib is added only in a commit naming the theorem it is for.
+# The formal layer of the specification set (ADR-0023, ADR-0030). No dependencies: every theorem
+# closes on core Lean.
 name = "btc-policy-formal"
-defaultTargets = ["BtcPolicy", "gate", "render", "values"]
+defaultTargets = ["S25Core", "S25Proofs", "S25Exhibits", "S25Gate", "gate", "render", "values"]
 
+# The executable state machine.
 [[lean_lib]]
-name = "BtcPolicy"
+name = "S25Core"
+
+# The six laws over it.
+[[lean_lib]]
+name = "S25Proofs"
+
+# Concrete runs the planted controls break.
+[[lean_lib]]
+name = "S25Exhibits"
+
+# The tag index, the marked regions and the emitted values.
+[[lean_lib]]
+name = "S25Gate"
 
 # `lake exe gate`: the axiom policy and the requirement index, emitted from the @[req] attributes.
 [[lean_exe]]
@@ -12,7 +25,7 @@ name = "gate"
 root = "Gate"
 supportInterpreter = true
 
-# `lake exe render`: the marked regions, emitted from `BtcPolicy.Render.regions`.
+# `lake exe render`: the marked regions, emitted from `S25.Render.regions`.
 [[lean_exe]]
 name = "render"
 root = "Render"

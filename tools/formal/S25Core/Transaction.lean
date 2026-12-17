@@ -1,0 +1,308 @@
+prelude
+import S25Core.Figures
+import Init.Data.List
+import Init.Data.Sum
+import Init.Data.UInt.Basic
+import Init.TacticsExtra
+import Init.ByCases
+import Init.RCases
+
+namespace S25
+
+abbrev NodeId := Nat
+abbrev Digest := Nat
+abbrev Bytes := List UInt8
+abbrev Nonce := Bytes
+abbrev Signature := Bytes
+
+structure Outpoint where
+  txid : Digest
+  index : Nat
+  deriving DecidableEq, BEq, Repr
+
+structure Input where
+  point : Outpoint
+  sequence : Nat := 0xfffffffd
+  deriving DecidableEq, BEq, Repr
+
+structure Output where
+  script : Bytes
+  amount : Nat
+  deriving DecidableEq, BEq, Repr
+
+structure UnsignedTx where
+  version : Nat := 2
+  locktime : Nat := 0
+  inputs : List Input
+  outputs : List Output
+  deriving DecidableEq, BEq, Repr
+
+structure InputFact where
+  point : Outpoint
+  amount : Nat
+  script : Bytes
+  witnessScript : Bytes
+  deriving DecidableEq, BEq, Repr
+
+inductive Role where
+  | hot | escape | refresh
+  deriving DecidableEq, BEq, Repr
+
+structure RawMember where
+  bytes : Bytes
+  tx : UnsignedTx
+  facts : List InputFact
+  userSigs : List Signature
+  hasNonWitnessUtxo : Bool := false
+  sizeLower : Nat
+  sizeUpper : Nat
+  retainedBytes : Nat
+  missingWitness : List Nat := []
+  changeHints : List Nat := []
+  outputMapsOk : Bool := true
+  deriving DecidableEq, BEq, Repr
+
+structure Member where
+  node : NodeId
+  signer : Digest
+  deriving DecidableEq, BEq, Repr
+
+structure Policy where
+  wallet : Digest
+  policyVersion : Nat
+  members : List Member
+  threshold : Nat
+  vaultScripts : List (Bytes × Bytes)
+  escapeScripts : List Bytes
+  hotScripts : List Bytes
+  hold : Nat
+  slack : Nat
+  duressDelay : Nat
+  epsilon : Nat
+  deliveryHorizon : Nat
+  maxAge : Nat
+  hotWindow : Nat
+  hotMaxTx : Nat
+  hotMaxWindow : Nat
+  refreshAge : Nat
+  refreshRate : Nat
+  escapeCoverage : Nat
+  escapeFloor : Nat
+  maxMessage : Nat := Figures.defaultMaxMessage
+  dust : Nat := 330
+  deriving DecidableEq, BEq, Repr
+
+abbrev maxU64 : Nat := 2^64 - 1
+
+@[req "MAN-9"]
+def Policy.valid (p : Policy) : Bool :=
+  let ids := p.members.map Member.node
+  let signers := p.members.map Member.signer
+  decide (ids.Nodup ∧ signers.Nodup ∧ Figures.minT ≤ p.threshold ∧
+    p.members.length = Figures.coefficient * p.threshold - Figures.offset ∧ p.members.length ≤ Figures.nodeLimit ∧
+    p.policyVersion < 2^32 ∧ 0 < p.hotMaxTx ∧ p.hotMaxTx ≤ p.hotMaxWindow ∧
+    p.maxAge ≤ p.hotWindow ∧ Figures.coverageFloor ≤ p.escapeCoverage ∧ p.escapeCoverage ≤ Figures.coverageCeiling ∧
+    (p.escapeCoverage < Figures.coverageCeiling ∨ p.escapeFloor = 0) ∧ Figures.envelopeBytes ≤ p.maxMessage)
+
+@[req "STO-7"]
+structure Limits where
+  candidates : Nat := 1024
+  candidateBytes : Nat := 67108864
+  channelPermits : Nat := 64
+  nonceSlots : Nat := 4096
+  ledgerSlots : Nat := 4096
+  pendingSlots : Nat := 4096
+  historySlots : Nat := 4096
+  historyBytes : Nat := 128 * 1024 * 1024
+  historyReferences : Nat := 262144
+  historyVariants : Nat := 65536
+  historyEdges : Nat := 262144
+  historySelections : Nat := 4096
+  outboxBytes : Nat := 67108864
+  alerts : Nat := 1024
+  deriving DecidableEq, BEq, Repr
+
+inductive PinVerdict where
+  | normal | duress | invalid
+  deriving DecidableEq, BEq, Repr
+
+structure AuthFields where
+  revision : Nat := 5
+  nonce : Nonce
+  expiry : Nat
+  policyVersion : Nat
+  coordSig : Signature
+  shapeBytes : Nat
+  deriving DecidableEq, BEq, Repr
+
+structure SpendRequest where
+  auth : AuthFields
+  hot : RawMember
+  escape : RawMember
+  pin : Bytes
+  deriving DecidableEq, BEq, Repr
+
+structure RefreshRequest where
+  auth : AuthFields
+  refresh : RawMember
+  deriving DecidableEq, BEq, Repr
+
+inductive Request where
+  | spend (request : SpendRequest)
+  | refresh (request : RefreshRequest)
+  deriving DecidableEq, BEq, Repr
+
+structure Commitment where
+  wallet : Digest
+  policyVersion : Nat
+  unsigned : UnsignedTx
+  fee : Nat
+  expiry : Nat
+  deriving DecidableEq, BEq, Repr
+
+/-- Deterministic cryptographic operations over typed, ordered preimages. -/
+structure Crypto where
+  commitHash : Commitment → Digest
+  txid : UnsignedTx → Digest
+  userSigHash : List Signature → Digest
+  signingMessage : UnsignedTx → InputFact → Nat → Digest
+  verifyUser : Digest → Signature → Bool
+  verifyShare : Digest → Digest → Signature → Bool
+  signShare : Digest → Digest → Option Signature
+  checkCoordinator : Digest → Request → Bool
+  -- The stretch uses the canonical authenticated body, excluding its signature.
+  carrierHash : SpendRequest → Digest
+  signatureTag : Signature → Digest
+  claimTag : Digest → Digest
+  pinVerdict : Bytes → PinVerdict
+
+structure Config where
+  policy : Policy
+  member : Member
+  limits : Limits
+  crypto : Crypto
+  valid : policy.valid = true
+  membership : member ∈ policy.members
+
+structure CheckedTx where
+  private mk ::
+  commitId : Digest
+  txid : Digest
+  wallet : Digest
+  policyVersion : Nat
+  tx : UnsignedTx
+  inputFacts : List InputFact
+  userSigs : List Signature
+  userSigHash : Digest
+  txClass : Role
+  outflow : Nat
+  fee : Nat
+  expiry : Nat
+  sizeLower : Nat
+  sizeUpper : Nat
+  retainedBytes : Nat
+  deriving DecidableEq, BEq, Repr
+
+def CheckedTx.inputs (c : CheckedTx) : List Outpoint := c.inputFacts.map InputFact.point
+
+def Policy.vault (p : Policy) (o : Output) : Bool :=
+  p.vaultScripts.any (fun entry => entry.1 == o.script)
+
+def Policy.escape (p : Policy) (o : Output) : Bool := p.escapeScripts.contains o.script
+
+def Policy.destinations (p : Policy) (tx : UnsignedTx) : List Output :=
+  tx.outputs.filter (fun o => !p.vault o)
+
+@[req "CHN-30"]
+def Policy.classify (p : Policy) (tx : UnsignedTx) : Option Role :=
+  let targets := p.destinations tx
+  if targets.isEmpty then some .refresh
+  else if targets.all p.escape then some .escape
+  else if targets.all (fun o => p.hotScripts.contains o.script) then some .hot
+  else none
+
+def inputValue (facts : List InputFact) : Nat := (facts.map InputFact.amount).sum
+
+def outputValue (outputs : List Output) : Nat := (outputs.map Output.amount).sum
+
+def RawMember.identity (cfg : Config) (expiry : Nat) (m : RawMember) : Digest :=
+  cfg.crypto.commitHash ⟨cfg.policy.wallet, cfg.policy.policyVersion, m.tx,
+    inputValue m.facts - outputValue m.tx.outputs, expiry⟩
+
+def Signature.sighashAll (sig : Signature) : Bool := sig.getLast? == some 1
+
+@[req "CHN-12"]
+def userWitnessesOk (cfg : Config) (tx : UnsignedTx) (facts : List InputFact) (sigs : List Signature) : Bool :=
+  !facts.isEmpty && facts.length == sigs.length &&
+    ((facts.zip sigs).zipIdx).all (fun ((fact, sig), index) =>
+      sig.sighashAll && cfg.crypto.verifyUser (cfg.crypto.signingMessage tx fact index) sig)
+
+def RawMember.userSigOk (cfg : Config) (m : RawMember) : Bool :=
+  userWitnessesOk cfg m.tx m.facts m.userSigs
+
+def CheckedTx.userSigOk (cfg : Config) (m : CheckedTx) : Bool :=
+  userWitnessesOk cfg m.tx m.inputFacts m.userSigs
+
+structure Coin where
+  fact : InputFact
+  confirmingMtp : Option Nat
+  deriving DecidableEq, BEq, Repr
+
+inductive Refusal where
+  | malformed | headerFraming | messageFit | lockdown | coordinator | version | protocolVersion | nonceShape
+  | expiry | nonceReplay | nonceCapacity | outboxCapacity | horizon
+  | pin | pinBudget | storeCapacity | preflight | unknownInput | userSignature | sighash
+  | txShape | missingWitness | prevout | destination | txClass | fee | hotBudget | hotVelocity
+  | escapeCoverage | schedule | signing | identity | candidateCapacity
+  | refreshSubordinated | refreshTooSoon | refreshRate | replacement
+  | channelAuth | channelStale | channelReplay | unknownCandidate
+  | channelWallet | channelManifest | channelRecipient | channelSender
+  | channelPayload | channelType | channelOversized
+  | wallet | signer | txid | witnessHash | inputIndex | partialSignature
+  | eligibility | evidence | quorum | operator | queue | integrity | saturated
+  deriving DecidableEq, BEq, Repr
+
+def RawMember.prevoutMismatch (m : RawMember) (coins : List Coin) (idx : Nat) (f : InputFact) : Bool :=
+  !m.missingWitness.contains idx &&
+    (coins.find? (fun c => c.fact.point == f.point)).any (fun c => c.fact != f)
+
+@[req "SPN-26"]
+def checkedMember (cfg : Config) (expiry : Nat) (role : Role) (m : RawMember)
+    (coins : List Coin) (unconfirmed : List Outpoint) : Except Refusal CheckedTx := do
+  let p := cfg.policy
+  if m.tx.inputs.isEmpty || m.tx.outputs.isEmpty ||
+      m.facts.length != m.tx.inputs.length || !m.outputMapsOk then throw .txShape
+  if m.userSigs.any (fun sig => !sig.isEmpty && !sig.sighashAll) then throw .sighash
+  if !m.userSigOk cfg then throw .userSignature
+  if m.facts.zipIdx.any (fun (f, idx) => m.prevoutMismatch coins idx f) then
+    throw .prevout
+  if m.tx.inputs.zipIdx.any (fun (_, idx) => m.missingWitness.contains idx) then throw .missingWitness
+  if !m.facts.all (fun f => p.vaultScripts.contains (f.script, f.witnessScript)) then throw .unknownInput
+  if !m.facts.all (fun f => (coins.any (fun c => c.fact.point == f.point)) ||
+      unconfirmed.contains f.point) then throw .replacement
+  let total := inputValue m.facts
+  let output := outputValue m.tx.outputs
+  if m.tx.outputs.any (fun o => !p.vault o && !p.escape o && !p.hotScripts.contains o.script) then
+    throw .destination
+  if !(m.tx.inputs.map Input.point == m.facts.map InputFact.point &&
+      decide ((m.facts.map InputFact.point).Nodup) &&
+      m.tx.version == 2 && m.tx.locktime == 0 &&
+      m.tx.outputs.all (fun o => decide (p.dust ≤ o.amount ∧ 0 < o.amount)) &&
+      decide (output ≤ total ∧ total ≤ maxU64 ∧ 0 < m.sizeLower ∧
+        m.sizeLower ≤ m.sizeUpper ∧ m.sizeUpper ≤ 100000) &&
+      decide ((m.tx.outputs.filter p.vault).length ≤ m.tx.inputs.length)) then
+    throw .txShape
+  let fee := total - output
+  if 10 * fee > total then throw .fee
+  let outflow := outputValue (p.destinations m.tx)
+  if !(decide (p.classify m.tx = some role)) then throw .txClass
+  if role == .hot && outflow > p.hotMaxTx then throw .hotBudget
+  if role != .hot && !m.tx.inputs.all (fun i => i.sequence == 0xfffffffd) then
+    throw .txShape
+  if role == .escape && outflow * 100 < total * p.escapeCoverage then throw .escapeCoverage
+  if role == .refresh && m.tx.inputs.length > 24 then throw .txClass
+  return ⟨m.identity cfg expiry, cfg.crypto.txid m.tx, p.wallet, p.policyVersion,
+    m.tx, m.facts, m.userSigs, cfg.crypto.userSigHash m.userSigs, role, outflow, fee,
+    expiry, m.sizeLower, m.sizeUpper, m.retainedBytes⟩
+
+end S25

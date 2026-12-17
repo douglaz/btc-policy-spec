@@ -1,28 +1,23 @@
 #!/usr/bin/env bash
-# The formal layer's gate (ADR-0023): build every Lean module, then run `lake exe gate`,
-# which, over every constant of every project module, tagged or not, refuses a
-# dependency on an axiom outside propext / Classical.choice / Quot.sound -- so
-# `sorry` and `native_decide` are red anywhere, an untagged @[csimp] lemma included --
-# an `axiom` written or minted, and an `implemented_by` or `extern`
-# attribute; it also refuses a tagged declaration in Explore, a tag that is not an
-# identifier or names a CNF item, and an empty index. It prints the requirement index and
-# writes the declaration list (ADR-0023 decision 1 says what it holds). Then replay every
-# declaration through the kernel from a fresh environment (`leanchecker --fresh`),
-# which checks the .olean files the build wrote rather than trusting them. Then
-# `lake exe render` and `lake exe values` write the marked regions and the emitted
-# values; the citations, copies and regions gates read what this script writes, so
-# check-all.sh runs it first.
+# The formal layer's gate (ADR-0023, ADR-0030): build every Lean module, then run `lake exe gate`,
+# which walks every constant of every project module, tagged or not, and refuses a dependency on an
+# axiom outside propext / Classical.choice / Quot.sound -- so `sorry` and `native_decide` are red
+# anywhere -- an `axiom` written or minted, an `implemented_by` or `extern` attribute, a tag that is
+# not an identifier or names a CNF item, and an empty index. It prints the requirement index and
+# writes the declaration list. Then replay every declaration of the core, the proofs and the
+# exhibits through the kernel from a fresh environment (`leanchecker --fresh`), which checks the
+# .olean files the build wrote rather than trusting them. Then `lake exe render` and
+# `lake exe values` write the marked regions and the emitted values; the citations, copies and
+# regions gates read what this script writes, so check-all.sh runs it first.
 #
-# Also refuses a module under BtcPolicy/ (recursively) that the build never
-# imports: a proof file the build never reads is DEF-16's green check with a
-# .lean suffix. A module is reached if BtcPolicy.lean imports it or another
-# reached module does.
+# It also refuses a module the build never imports: a proof file the build never reads is
+# DEF-16's green check with a .lean suffix.
 #
-# `--no-replay` skips the kernel replay and nothing else, for a caller that needs
-# only the files this script writes; check-all.sh never passes it.
+# `--no-replay` skips the kernel replay and nothing else, for a caller that needs only the files
+# this script writes; check-all.sh never passes it.
 #
-# Needs `lake`, `lean` and `leanchecker` on PATH: run under `nix develop`
-# (flake.nix). A missing tool is a failure, not a skip.
+# Needs `lake`, `lean` and `leanchecker` on PATH: run under `nix develop` (flake.nix). A missing
+# tool is a failure, not a skip.
 set -uo pipefail
 replay=1
 case "$#:${1-}" in
@@ -75,39 +70,41 @@ if grep -rnE 'CNF-[0-9]+' --exclude-dir=.lake . ; then
 fi
 
 # "the project declares no `axiom`" (ADR-0023 decision 3) is enforced by `lake exe gate`, which
-# walks every constant of the library — gate and emitters included, since they live in
-# BtcPolicy.Exe. An executable root cannot be imported by the gate, so each of the three is held
-# to exactly one import and one main; anything else there is content the walk cannot see.
-# Every Lean source in the tree is either under BtcPolicy/ (reached from BtcPolicy.lean, checked
-# below) or one of the four roots. A file anywhere else is never built, indexed or replayed.
+# walks every constant of the four libraries, the gate and the emitters included. An executable root
+# cannot be imported by the gate, so each of the three is held to exactly one import and one main. A
+# Lean file outside the libraries and the roots is never built, indexed or replayed.
 while IFS= read -r f; do
-  case "$f" in ./BtcPolicy/*|./Gate.lean|./Render.lean|./Values.lean|./BtcPolicy.lean) ;; *)
-    echo "FAIL: $f is a Lean file outside BtcPolicy/ and the four roots -- the gate cannot walk it"
-    exit 1;;
+  case "$f" in
+    ./S25Core/*|./S25Proofs/*|./S25Exhibits/*|./S25Gate/*) ;;
+    ./S25Core.lean|./S25Proofs.lean|./S25Exhibits.lean|./S25Gate.lean) ;;
+    ./Gate.lean|./Render.lean|./Values.lean) ;;
+    *)
+      echo "FAIL: $f is a Lean file outside the four libraries and the three roots -- the gate cannot walk it"
+      exit 1;;
   esac
 done < <(find . -name '*.lean' -not -path './.lake/*' | sort)
 
 for exe in Gate Render Values; do
   case "$exe" in Gate) fn=gateMain; kw="unsafe def";; Render) fn=renderMain; kw=def;; Values) fn=valuesMain; kw=def;; esac
-  if ! printf 'import BtcPolicy.Exe\n%s main : IO UInt32 := BtcPolicy.Exe.%s\n' "$kw" "$fn" | cmp -s - "$exe.lean"; then
-    echo "FAIL: $exe.lean is not the one-line executable root -- content there escapes the gate's walk; put it in BtcPolicy/Exe.lean"
+  if ! printf 'import S25Gate.Exe\n%s main : IO UInt32 := S25.Exe.%s\n' "$kw" "$fn" | cmp -s - "$exe.lean"; then
+    echo "FAIL: $exe.lean is not the one-line executable root -- content there escapes the gate's walk; put it in S25Gate/Exe.lean"
     exit 1
   fi
 done
 
 lake build || exit 1
 
-# Every module under BtcPolicy/ must be reachable from BtcPolicy.lean through imports, read by
-# Lean itself (`lean --deps`), not by a grep that a commented-out `import` line would fool. After
-# the build, because `lean --deps` resolves imports through the built .olean files and reports
-# nothing on a fresh checkout; a resolver failure is a red gate, never an empty import list.
-reached="BtcPolicy"
-queue="BtcPolicy.lean"
+# Every module must be reachable from S25Gate.lean through imports, read by Lean itself
+# (`lean --deps`), not by a grep that a commented-out `import` line would fool. After the build,
+# because `lean --deps` resolves imports through the built .olean files and reports nothing on a
+# fresh checkout; a resolver failure is a red gate, never an empty import list.
+reached="S25Gate"
+queue="S25Gate.lean"
 while [ -n "$queue" ]; do
   next=""
   for f in $queue; do
     deps="$(lake env lean --deps "$f")" || { echo "FAIL: lean --deps $f failed: $deps"; exit 1; }
-    for olean in $(echo "$deps" | grep -oE 'BtcPolicy(/[A-Za-z0-9_]+)*\.olean$'); do
+    for olean in $(echo "$deps" | grep -oE 'S25(Core|Proofs|Exhibits|Gate)(/[A-Za-z0-9_]+)*\.olean$'); do
       m="$(echo "${olean%.olean}" | tr / .)"
       case " $reached " in *" $m "*) ;; *) reached="$reached $m"; next="$next $(echo "$m" | tr . /).lean";; esac
     done
@@ -117,27 +114,38 @@ done
 while IFS= read -r f; do
   m="$(echo "${f%.lean}" | tr / .)"
   case " $reached " in *" $m "*) ;; *)
-    echo "FAIL: $f exists but nothing imports $m from BtcPolicy.lean -- the build never reads it"
+    echo "FAIL: $f exists but nothing imports $m from S25Gate.lean -- the build never reads it"
     exit 1;;
   esac
-done < <(find BtcPolicy -name '*.lean' | sort)
+done < <(find S25Core S25Proofs S25Exhibits S25Gate -name '*.lean' | sort)
 
-lake exe gate > .lake/index.jsonl
-rc=$?
-echo "index: $(wc -l < .lake/index.jsonl) tagged declarations -> tools/formal/.lake/index.jsonl"
-[ -f .lake/declarations.txt ] && echo "declarations: $(wc -l < .lake/declarations.txt) project declarations -> tools/formal/.lake/declarations.txt"
-[ "$rc" -eq 0 ] || exit "$rc"
-# Kernel replay of every declaration from a fresh environment (ADR-0023 decision 3).
+# Kernel replay from a fresh environment (ADR-0023 decision 3). S25Exhibits imports the core and the
+# proofs, so the replay covers every theorem; S25Gate holds emitters and no theorem. It reads only the
+# .olean files, so it runs beside the emitters; its own status decides.
 if [ "$replay" -eq 1 ]; then
-  lake env leanchecker --fresh BtcPolicy
+  lake env leanchecker --fresh S25Exhibits &
+  checker=$!
+fi
+
+emit() {
+  lake exe gate > .lake/index.jsonl || return 1
+  echo "index: $(wc -l < .lake/index.jsonl) tagged declarations -> tools/formal/.lake/index.jsonl"
+  echo "declarations: $(wc -l < .lake/declarations.txt) project declarations -> tools/formal/.lake/declarations.txt"
+  # The marked regions and emitted values (check_regions.py and check_copies.py read these).
+  lake exe render > .lake/regions.jsonl || return 1
+  echo "regions: $(wc -l < .lake/regions.jsonl) marked regions -> tools/formal/.lake/regions.jsonl"
+  lake exe values > .lake/values.jsonl || return 1
+  echo "values: $(wc -l < .lake/values.jsonl) emitted values -> tools/formal/.lake/values.jsonl"
+}
+emit
+emitted=$?
+
+if [ "$replay" -eq 1 ]; then
+  wait "$checker"
   rc=$?
-  [ "$rc" -eq 0 ] || { echo "FAIL: leanchecker --fresh BtcPolicy exited $rc"; exit "$rc"; }
-  echo "replay: leanchecker --fresh BtcPolicy accepted every declaration"
+  [ "$rc" -eq 0 ] || { echo "FAIL: leanchecker --fresh S25Exhibits exited $rc"; exit "$rc"; }
+  echo "replay: leanchecker --fresh S25Exhibits accepted every declaration"
 else
   echo "replay: skipped (--no-replay)"
 fi
-# The marked regions and emitted values (check_regions.py and check_copies.py read these).
-lake exe render > .lake/regions.jsonl || exit 1
-echo "regions: $(wc -l < .lake/regions.jsonl) marked regions -> tools/formal/.lake/regions.jsonl"
-lake exe values > .lake/values.jsonl || exit 1
-echo "values: $(wc -l < .lake/values.jsonl) emitted values -> tools/formal/.lake/values.jsonl"
+exit "$emitted"
