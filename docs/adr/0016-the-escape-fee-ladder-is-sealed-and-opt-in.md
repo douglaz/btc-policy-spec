@@ -1,5 +1,9 @@
 # The escape fee ladder is sealed, opt-in, and one number
 
+**Decisions 2–4 superseded by [ADR-0030](0030-protocol-v2-simplification.md) (2026-12-16).** Protocol
+v2 has no fee ladder; a low-fee Escape is paid for by a child from the escape wallet. Decision 1
+stands. The record below describes Protocol v1.
+
 Every `SpendRequest` carries a mandatory Escape. (A `RefreshRequest` does not — it is a Normal-path
 self-spend with one PSBT and no Escape, so everything below is scoped to SpendRequest.) The Escape
 fee ladder adds up to `MAX_ESCAPE_BUMPS = 3` pre-signed higher-fee alternatives to that Escape, and

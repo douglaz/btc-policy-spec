@@ -8,12 +8,12 @@ reference, and one that does not is a different protocol.
 
 ## JSON conventions
 
-**WIR-1** Every nonempty HTTP body is JSON; empty routing-error responses follow `API-2`.
-The profile is I-JSON with bounded numbers: a JSON body MUST be
-valid UTF-8, every JSON number MUST be an integer within ±(2⁵³ − 1) with no exponent or
-fraction — satoshi amounts, unix timestamps, counts, versions, node ids — and a parser that
-silently rounds a large number is a money bug. Unix timestamps are integer seconds. There are
-no floats anywhere on the wire.
+**WIR-1** Every nonempty HTTP body is JSON; empty routing-error responses follow `API-2`. The
+profile is I-JSON with bounded numbers: a JSON body MUST be valid UTF-8, every JSON number MUST be
+an integer within ±(2⁵³ − 1) with no exponent or fraction — satoshi amounts, unix timestamps,
+counts, versions, node ids — except that a request's `expiry` (`WIR-7`) and an envelope's
+`timestamp` (`NCH-11`) admit any `u64`, and a parser that silently rounds a large number is a money
+bug. Unix timestamps are integer seconds. There are no floats anywhere on the wire.
 
 A JSON example in this set fixes decoded member names, types and values. For `/healthz`,
 `API-19` states "The JSON bodies here and in `WIR-9` are decoder fixtures with fixed decoded
@@ -25,9 +25,8 @@ on the wire is as listed; a receiver MUST accept any order" — a sender's conve
 receiver may rely on. Explicit fixed string values stay exact. This freedom is scoped to
 serialisation and takes nothing from the PIN-uniform response-byte requirements within one
 implementation (`DUR-1`, `API-20`, `API-21`), which compare one node against itself. The one
-place JSON bytes are load-bearing is a length the sender must predict rather than a body a
-receiver must match: `NCH-10`'s envelope-bound preflight and `NCH-21`'s padding target, whose
-serialisation `NCH-21` owns.
+place JSON bytes are load-bearing is the channel: an envelope and its payload MUST have the canonical
+bytes and exact lengths of `NCH-43`, over the request form of `WIR-7`.
 
 **WIR-2** Identifiers are strings of lowercase hex: `wallet_id`, `manifest_hash`,
 `commitment_id`, `user_sig_hash` and `txid` are 64 characters (32 bytes); `signing_pubkey`,
@@ -44,18 +43,19 @@ characters on the wire and its preimage carries the 16 DECODED bytes (`NCH-11`, 
 `WIR-1` with real-shaped values, and a `...` placeholder inside an object is prohibited. An
 implementation SHOULD load these fixtures directly into its decoder tests.
 
-**WIR-4** A node MUST ignore unknown members in a request body it decodes and MUST NOT emit
-members beyond those specified; a client MUST ignore unknown members in a response. The channel
-envelope is the exception: every member of `NCH-11` is required and none may be added, because
-the signature covers the fields positionally and an unsigned extra member is a smuggling
-channel. Fault-list entries are also closed for diagnostic usability under `API-25`: "Entries
-MUST contain no other fields: no `check` and no free text." An extra entry field discards the
-diagnostic member under `API-16`, without invalidating the outer refusal.
+**WIR-4** A node MUST refuse a request body carrying an unknown or duplicate member (`API-5`), and
+MUST NOT emit members beyond those specified; a client MUST ignore unknown members in a response.
+The channel envelope is closed the same way: every member of `NCH-11` is required and none may be
+added, because the signature covers the fields positionally and an unsigned extra member is a
+smuggling channel. Fault-list entries are also closed for diagnostic usability under `API-25`:
+"Entries MUST contain no other fields: no `check` and no free text." An extra entry field discards
+the diagnostic member under `API-16`, without invalidating the outer refusal.
 
-**WIR-5** A PSBT on the wire is its BIP174 binary serialisation encoded as standard padded
-base64, as one JSON string. A node decodes it after trimming surrounding whitespace. In every
-signed preimage a PSBT is bound as its exact base64 ASCII, un-decoded, so both sides commit to
-the identical string without a re-serialisation round trip.
+**WIR-5** A PSBT on the wire is its BIP174 binary serialisation encoded as standard padded base64,
+as one JSON string. The encoding is canonical: no whitespace, no JSON escapes and zero unused bits.
+A node MUST refuse any other spelling. In every signed preimage a PSBT is bound as its exact base64
+ASCII, un-decoded, so both sides commit to the identical string without a re-serialisation round
+trip.
 
 **WIR-6** A signature on the wire — `coord_sig`, `channel_sig`, `channel_endorsement`,
 `partial_sig` — is strict-DER secp256k1 ECDSA as lowercase hex, at most 144 characters. A
@@ -71,7 +71,7 @@ by the [libsecp256k1 signature API](https://github.com/bitcoin-core/secp256k1/bl
 
 ## Request and response fixtures
 
-**WIR-7** The tagged request body of `API-9`, all three variants. The PSBT strings below are
+**WIR-7** The tagged request body of `API-9`, for each kind. The PSBT strings below are
 complete BIP174 v0 containers with an unsigned transaction and empty input/output maps.
 They exercise structural decoding; they carry no user signatures or prevout evidence and therefore
 are not policy-accepted requests. Nothing is elided.
@@ -84,17 +84,23 @@ are not policy-accepted requests. Nothing is elided.
 {"refresh": {"refresh": "cHNidP8BAF4CAAAAAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAAAAD/////AQDh9QUAAAAAIgAgpPH8j3LzZDPkhIYtdI4WyzC+FZwGNYU3IacLIn5Cc1EAAAAAAAAA", "nonce": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809", "expiry": 1757460000, "policy_version": 1, "coord_sig": "304402207d3e5f1a9c0b2d4e6f8a0c2e4f6b8d0a2c4e6f8a0b2d4e6f8a0c2e4f6a8b0d2e02204f6a8c0e2f4b6d8a0c2e4f6a8b0d2e4f6a8c0e2f4a6b8d0e2f4a6c8e0f2a4b6d"}}
 ```
 
-```json
-{"clawback": {"clawback": "cHNidP8BAFICAAAAAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAAAAAAD/////AQDh9QUAAAAAFgAUEREREREREREREREREREREREREREAAAAAAAAA", "nonce": "1a2b3c4d5e6f708192a3b4c5d6e7f8091a2b3c4d5e6f708192a3b4c5d6e7f809", "expiry": 1757460000, "policy_version": 1, "coord_sig": "304402207d3e5f1a9c0b2d4e6f8a0c2e4f6b8d0a2c4e6f8a0b2d4e6f8a0c2e4f6a8b0d2e02204f6a8c0e2f4b6d8a0c2e4f6a8b0d2e4f6a8c0e2f4b6d8a0c2e4f6a8b0d2e4f6a"}}
-```
+The **canonical form** of a request is compact JSON: no insignificant whitespace, the outer tag
+`spend` or `refresh`, and every member present in this order.
 
-A Spend with a ladder adds `"escape_bumps": ["<base64>", "<base64>"]` between `escape` and
-`pin`; an empty ladder is omitted, so a ladderless body is byte-identical to the pre-ladder
-format. The claw-back body is the refresh body with its one key renamed (`API-24`); its PSBT
-pays a `wpkh` script as a single-sig destination example only. It does not prescribe the escape
-wallet's script type or establish descriptor membership. `CHN-35` requires "paying EVERY output
-to the escape descriptor"; these structural-decoder bytes alone do not demonstrate that policy
-check.
+| kind | member order |
+|---|---|
+| Spend | `spend`, `escape`, `pin`, `nonce`, `expiry`, `policy_version`, `coord_sig` |
+| Refresh | `refresh`, `nonce`, `expiry`, `policy_version`, `coord_sig` |
+
+A member `API-10` or `API-11` lets a body omit is written with the value its absence reads as. PSBTs
+follow `WIR-5`, hex is lowercase, and integers are shortest unsigned decimal, `expiry` a `u64` and
+`policy_version` a `u32`. A string is UTF-8: `"` and `\` are escaped with a backslash, `U+0000` to
+`U+001F` are written as lowercase `\u00xx`, and every other scalar is its raw bytes.
+
+A direct `/sign` body MAY use any member order and insignificant whitespace. The node computes the
+canonical form from the decoded values for authentication (`WIR-21`) and for the fit of `NCH-43`; the
+received order and whitespace carry no authority. A request payload on `/channel` MUST be the
+canonical form itself, padded (`NCH-43`).
 
 **WIR-8** The two response bodies of `API-12`:
 
@@ -139,7 +145,7 @@ channel request: the decoded payload fails the partial JSON decoder. The signatu
 shape placeholder. The separate partial object fixes its decoder's field names and types.
 
 ```json
-{"msg_type": "partial", "protocol_version": 4, "wallet_id": "2222222222222222222222222222222222222222222222222222222222222222", "manifest_hash": "3333333333333333333333333333333333333333333333333333333333333333", "sender_node_id": 1, "recipient_node_id": 2, "payload_b64": "cGFydGlhbA==", "nonce": "44444444444444444444444444444444", "timestamp": 1752000000, "channel_sig": "3044022012a4b6c8e0f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a20220a6c8e0f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d8"}
+{"msg_type": "partial", "protocol_version": 5, "wallet_id": "2222222222222222222222222222222222222222222222222222222222222222", "manifest_hash": "3333333333333333333333333333333333333333333333333333333333333333", "sender_node_id": 1, "recipient_node_id": 2, "payload_b64": "cGFydGlhbA==", "nonce": "44444444444444444444444444444444", "timestamp": 1752000000, "channel_sig": "3044022012a4b6c8e0f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a20220a6c8e0f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d8"}
 ```
 
 ```json
@@ -171,7 +177,7 @@ the HTTP status and the decoded `status` member, never on the response bytes.
 **WIR-12** `manifest.json` (`MAN-5`), for the two-node membership of `WIR-27`'s vector:
 
 ```json
-{"wallet_id": "2222222222222222222222222222222222222222222222222222222222222222", "vault_descriptor": "wsh(or_i(and_v(v:pk(031913e5eeec873b214dd4ee297115d67591d044e081c202f513db049810188b9c),multi(2,02531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337,031b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f,03b8039cfb1e7998e2bcc12b50abffbbadffe815486af0b82c118d0f62e35863ed)),and_v(v:older(4224679),multi(2,03c6e0d5cd979a9e0fbb4220e7bcdee8e2607ee1641efc519e02ecf126530f6303,028a25b84d7e5b30f466f44063bea9f590f52cca8299cced623db5a2573748d81e,03ed2bed77edb656ac3860859b2378dd5eba700309ad9b4c6d1fca4515f8b91301))))#6rzn6n8d", "manifest_hash": "694d9b8a7bc153db0ecf099c916065788cc5b3cbeef932588079ca715131b5a4", "coordinator_auth_pubkey": "038a3ba5c99568d26602f4cf8038371da3c86057a96eb1b6a8de1b4f1be723c236", "protocol_version": 4, "t": 2, "n": 3, "recovery_timelock": 4224679, "policy_version": 1, "max_msg_bytes": 1048576, "hot_max_per_tx": 286331153, "hot_max_per_window": 572662306, "hot_window_secs": 858993459, "hot_allowlist": ["wpkh(hot)"], "escape_descriptor": "wpkh(escape)", "max_derivation_index": 5, "escape_feerate_floor": 1, "escape_coverage_pct": 95, "escape_bump_max_fee_pct": 0, "network": "bitcoin", "refresh_min_interval_secs": 2592000, "refresh_max_feerate": 100, "nodes": [{"node_id": 0, "signing_pubkey": "031b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f", "channel_pubkey": "024d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766", "transport_endpoints": ["127.0.0.1:9000"], "channel_endorsement": "3044022012a4b6c8e0f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a20220a6c8e0f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d8"}, {"node_id": 1, "signing_pubkey": "02531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337", "channel_pubkey": "03462779ad4aad39514614751a71085f2f10e1c7a593e4e030efb5b8721ce55b0b", "transport_endpoints": ["127.0.0.1:9001"], "channel_endorsement": "3044022012a4b6c8e0f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a20220a6c8e0f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d8"}]}
+{"wallet_id": "2222222222222222222222222222222222222222222222222222222222222222", "vault_descriptor": "wsh(or_i(and_v(v:pk(031913e5eeec873b214dd4ee297115d67591d044e081c202f513db049810188b9c),multi(2,02531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337,031b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f,03b8039cfb1e7998e2bcc12b50abffbbadffe815486af0b82c118d0f62e35863ed)),and_v(v:older(4224679),multi(2,03c6e0d5cd979a9e0fbb4220e7bcdee8e2607ee1641efc519e02ecf126530f6303,028a25b84d7e5b30f466f44063bea9f590f52cca8299cced623db5a2573748d81e,03ed2bed77edb656ac3860859b2378dd5eba700309ad9b4c6d1fca4515f8b91301))))#6rzn6n8d", "manifest_hash": "2b08029ab38efa8839c7302a727861d742fd513950250def274f18a7dbe22feb", "coordinator_auth_pubkey": "038a3ba5c99568d26602f4cf8038371da3c86057a96eb1b6a8de1b4f1be723c236", "protocol_version": 5, "t": 2, "n": 3, "recovery_timelock": 4224679, "policy_version": 1, "max_msg_bytes": 1048576, "hot_max_per_tx": 286331153, "hot_max_per_window": 572662306, "hot_window_secs": 858993459, "hot_allowlist": ["wpkh(hot)"], "escape_descriptor": "wpkh(escape)", "max_derivation_index": 5, "escape_feerate_floor": 1, "escape_coverage_pct": 95, "network": "bitcoin", "refresh_min_interval_secs": 2592000, "refresh_max_feerate": 100, "nodes": [{"node_id": 0, "signing_pubkey": "031b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f", "channel_pubkey": "024d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766", "transport_endpoints": ["127.0.0.1:9000"], "channel_endorsement": "3044022012a4b6c8e0f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a20220a6c8e0f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d8"}, {"node_id": 1, "signing_pubkey": "02531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337", "channel_pubkey": "03462779ad4aad39514614751a71085f2f10e1c7a593e4e030efb5b8721ce55b0b", "transport_endpoints": ["127.0.0.1:9001"], "channel_endorsement": "3044022012a4b6c8e0f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a20220a6c8e0f2a4b6c8d0e2f4a6b8c0d2e4f6a8b0c2d4e6f8a0b2c4d6e8f0a2b4c6d8"}]}
 ```
 
 **This fixture fixes field names and types; it is not a loadable manifest.** Precisely what does
@@ -250,7 +256,7 @@ evidence; acceptance also needs the surrounding role keys and hot descriptor che
 **WIR-14** The ceremony input of `MAN-27`:
 
 ```json
-{"threshold": 3, "node_bundles": ["dev0/node-public.json", "dev1/node-public.json", "dev2/node-public.json", "dev3/node-public.json", "dev4/node-public.json"], "user_bundle": "user.json", "recovery_bundles": ["rec-a.json", "rec-b.json", "rec-c.json"], "escape_bundle": "escape.json", "hot_descriptor": "wpkh([1a2b3c4d]tpubD8THQQqNN2prHGuUY7SvJNtYhe4tpvS4ugBTMhnatHWJxod8MVTnPqnAX7xvFZdzKUkzxXLxVbNqgTj2TnmL8uiXi7DBnt8FNqtxzeYmeaR/*)", "policy": {"max_derivation_index": 1000, "hold_secs": 86400, "duress_delay_secs": 43200, "epsilon_secs": 60, "combine_slack_secs": 3600, "delivery_horizon_secs": 60, "max_commitment_age_secs": 172800, "policy_version": 1, "escape_feerate_floor": 20, "escape_coverage_pct": 95, "escape_bump_max_fee_pct": 0, "network": "signet", "hot_max_per_tx": 50000000, "hot_max_per_window": 100000000, "hot_window_secs": 172800, "max_msg_bytes": 1048576}, "pin_normal_hash": "$argon2id$v=19$m=65536,t=3,p=1$YnRjcG9saWN5LW5vcm1hbA$Z2xhc3NlcyBhcmUgbm90IGEgcGFzc3dvcmQgaGFzaCB4eHg", "pin_duress_hash": "$argon2id$v=19$m=65536,t=3,p=1$YnRjcG9saWN5LWR1cmVzcw$bm90IGEgcGFzc3dvcmQgaGFzaCBlaXRoZXIgeHh4eHh4", "chain_backend_rpc_addr": "127.0.0.1:38332", "chain_backend_auth": "dmF1bHQ6czNjcjN0"}
+{"threshold": 3, "node_bundles": ["dev0/node-public.json", "dev1/node-public.json", "dev2/node-public.json", "dev3/node-public.json", "dev4/node-public.json"], "user_bundle": "user.json", "recovery_bundles": ["rec-a.json", "rec-b.json", "rec-c.json"], "escape_bundle": "escape.json", "hot_descriptor": "wpkh([1a2b3c4d]tpubD8THQQqNN2prHGuUY7SvJNtYhe4tpvS4ugBTMhnatHWJxod8MVTnPqnAX7xvFZdzKUkzxXLxVbNqgTj2TnmL8uiXi7DBnt8FNqtxzeYmeaR/*)", "policy": {"max_derivation_index": 1000, "hold_secs": 86400, "duress_delay_secs": 43200, "epsilon_secs": 60, "combine_slack_secs": 3600, "delivery_horizon_secs": 60, "max_commitment_age_secs": 172800, "policy_version": 1, "escape_feerate_floor": 20, "escape_coverage_pct": 95, "network": "signet", "hot_max_per_tx": 50000000, "hot_max_per_window": 100000000, "hot_window_secs": 172800, "max_msg_bytes": 1048576}, "pin_normal_hash": "$argon2id$v=19$m=65536,t=3,p=1$YnRjcG9saWN5LW5vcm1hbA$Z2xhc3NlcyBhcmUgbm90IGEgcGFzc3dvcmQgaGFzaCB4eHg", "pin_duress_hash": "$argon2id$v=19$m=65536,t=3,p=1$YnRjcG9saWN5LWR1cmVzcw$bm90IGEgcGFzc3dvcmQgaGFzaCBlaXRoZXIgeHh4eHh4", "chain_backend_rpc_addr": "127.0.0.1:38332", "chain_backend_auth": "dmF1bHQ6czNjcjN0"}
 ```
 
 **WIR-15** A node configuration (`MAN-7`, `MAN-8`), as the ceremony emits it, top-level keys in
@@ -277,10 +283,9 @@ max_commitment_age_secs = 172800
 refresh_min_interval_secs = 2592000
 refresh_max_feerate = 100
 policy_version = 1
-protocol_version = 4
+protocol_version = 5
 escape_feerate_floor = 20
 escape_coverage_pct = 95
-escape_bump_max_fee_pct = 0
 network = "signet"
 pin_normal_hash = "$argon2id$v=19$m=65536,t=3,p=1$...$..."
 pin_duress_hash = "$argon2id$v=19$m=65536,t=3,p=1$...$..."
@@ -292,7 +297,7 @@ auth = "dmF1bHQ6czNjcjN0"
 
 [channel]
 node_id = 0
-expected_manifest_hash = "694d9b8a7bc153db0ecf099c916065788cc5b3cbeef932588079ca715131b5a4"
+expected_manifest_hash = "2b08029ab38efa8839c7302a727861d742fd513950250def274f18a7dbe22feb"
 max_msg_bytes = 1048576
 
 [[channel.nodes]]
@@ -313,12 +318,15 @@ endpoints = ["127.0.0.1:9000"]
 |---|---|
 | `/sign` body | 1 048 576 bytes |
 | `/channel` body | `max_msg_bytes`, default 1 048 576, sealed |
+| padded request payload | `3 × ⌊(max_msg_bytes − 511) / 4⌋`, 786 048 at the default (`NCH-43`) |
+| partial payload and its envelope | exactly 562 and 1 263 bytes (`NCH-43`) |
+| request headers | 16 KiB, received within 5 seconds (`API-26`) |
+| concurrent TCP connections | 128 (`API-26`) |
 | channel response read | `max_response_bytes`, default 65 536 |
 | coordinator nonce | 1–64 bytes |
 | channel nonce | exactly 16 bytes |
 | PIN | at most 64 bytes; empty is refused |
 | DER signature | at most 72 bytes, 144 hex |
-| escape ladder | at most 3 rungs |
 | node preimage | exactly 8 bytes, 16 hex |
 | node key salt | exactly 16 bytes, 32 hex |
 | Argon2 parameters | `m ≤ 262 144` KiB, `t ≤ 10`, `p ≤ 16`, salt ≥ 8 bytes |
@@ -328,11 +336,12 @@ endpoints = ["127.0.0.1:9000"]
 | Hot-budget ledger | 4 096 reservations |
 | candidate registry | 1 024 candidates, 64 MiB, defaults |
 | alert queue | 1 024 events |
+| outbound effect queue | 64 MiB (`STO-16`) |
 
 **WIR-17** Padding (`NCH-21`, `NCH-22`) fixes one length for every protocol-valid request
 payload — independent of PIN length — and one length for every envelope independent of
-signature length. Padding bytes are ASCII spaces after the JSON; a decoder MUST accept trailing
-whitespace.
+signature length. `NCH-43` owns the lengths. Padding bytes are ASCII spaces after the JSON; a channel
+receiver MUST refuse any other padding or length.
 
 ## Canonical encodings
 
@@ -371,21 +380,21 @@ protocol that happens to interoperate until it does not.
 The `/v0` separates domains, not revisions; the manifest schema revision is `protocol_version`
 inside the manifest preimage (`MAN-3`), and retagging would invalidate every digest for no gain.
 
-**WIR-21** The **coordinator request** preimage is the tag byte then the fields, and the digest
-the coordinator signs is `tagged_hash("btc-policy/coord-request/v0", wallet_id ‖ preimage)`
-with the 32-byte `wallet_id` prepended and **never transmitted** — each side supplies its own
-vault's, so a signature is valid at exactly one vault (`CHN-28`):
+**WIR-21** The **coordinator request** preimage is the tag byte then the fields of `WIR-7`'s
+canonical form, and the digest the coordinator signs is
+`tagged_hash("btc-policy/coord-request/v0", wallet_id ‖ u32(5) ‖ preimage)` with the 32-byte
+`wallet_id` prepended and **never transmitted** — each side supplies its own vault's, so a signature
+is valid at exactly one vault (`CHN-28`) — and `u32(5)` the revision of `MAN-3`:
 
 ```
-Spend   : 0x01 ‖ var(spend base64) ‖ var(escape base64) ‖ u32(rung count) ‖ var(rung base64)…
-          ‖ var(pin) ‖ var(nonce) ‖ u64(expiry) ‖ u32(policy_version)
+Spend   : 0x01 ‖ var(spend base64) ‖ var(escape base64) ‖ var(pin) ‖ var(nonce)
+          ‖ u64(expiry) ‖ u32(policy_version)
 Refresh : 0x02 ‖ var(refresh base64) ‖ var(nonce) ‖ u64(expiry) ‖ u32(policy_version)
-Clawback: 0x03 ‖ var(clawback base64) ‖ var(nonce) ‖ u64(expiry) ‖ u32(policy_version)
 ```
 
-The rung count is written even when zero. `coord_sig` is excluded from its own preimage. The
-buffer holds the plaintext PIN and MUST be allocated at full size before any field is written and
-zeroized after.
+`var(pin)` and `var(nonce)` carry the decoded string's UTF-8 bytes, never its JSON escapes.
+`coord_sig` is excluded from its own preimage. The buffer holds the plaintext PIN and MUST be
+allocated at full size before any field is written and zeroized after.
 
 **WIR-22** The **manifest** preimage is `MAN-2`. The **endorsement** preimage is `MAN-6`. The
 **envelope** preimage is `NCH-11`'s fields in table order. The **channel key** is `NCH-4`.
@@ -414,19 +423,18 @@ preimage =
 digest = 39d6dee9b0db353e509ef6daa3885eccb21dc01b4b471369b98cd6f3253f20c7
 ```
 
-**WIR-27** Vector 2 — manifest. `wallet_id = 0x22 × 32`, `protocol_version = 4`, the
-coordinator pubkey shown, `max_msg_bytes = 1048576`, hot budget
-`(0x11111111, 0x22222222, 0x33333333)`, allowlist `["wpkh(hot)"]`, escape `"wpkh(escape)"`,
-`max_derivation_index = 5`, `escape_feerate_floor = 1`, `escape_coverage_pct = 95`,
-`escape_bump_max_fee_pct = 0`, `network = bitcoin`, two nodes at `127.0.0.1:9000` and
-`127.0.0.1:9001`. Field boundaries are shown as line breaks; the preimage is one contiguous
-byte string.
+**WIR-27** Vector 2 — manifest. `wallet_id = 0x22 × 32`, `protocol_version = 5`, the coordinator
+pubkey shown, `max_msg_bytes = 1048576`, hot budget `(0x11111111, 0x22222222, 0x33333333)`,
+allowlist `["wpkh(hot)"]`, escape `"wpkh(escape)"`, `max_derivation_index = 5`,
+`escape_feerate_floor = 1`, `escape_coverage_pct = 95`, `network = bitcoin`, two nodes at
+`127.0.0.1:9000` and `127.0.0.1:9001`. Field boundaries are shown as line breaks; the preimage is
+one contiguous byte string.
 
 ```vector
 tag = "btc-policy/manifest/v0"
 preimage =
 2222222222222222222222222222222222222222222222222222222222222222   # wallet_id
-04000000                                                            # protocol_version
+05000000                                                            # protocol_version
 038a3ba5c99568d26602f4cf8038371da3c86057a96eb1b6a8de1b4f1be723c236 # coordinator_auth_pubkey
 0000100000000000                                                    # max_msg_bytes
 1111111100000000 2222222200000000 3333333300000000                  # hot budget triple
@@ -435,7 +443,6 @@ preimage =
 05000000                                                            # max_derivation_index
 0100000000000000                                                    # escape_feerate_floor
 5f                                                                  # escape_coverage_pct
-00                                                                  # escape_bump_max_fee_pct
 01                                                                  # network = bitcoin
 01000000                                                            # policy_version
 008d270000000000                                                    # refresh_min_interval_secs
@@ -447,7 +454,7 @@ preimage =
 0100 02531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337
      03462779ad4aad39514614751a71085f2f10e1c7a593e4e030efb5b8721ce55b0b
      01000000 0e000000 3132372e302e302e313a39303031
-digest = 694d9b8a7bc153db0ecf099c916065788cc5b3cbeef932588079ca715131b5a4
+digest = 2b08029ab38efa8839c7302a727861d742fd513950250def274f18a7dbe22feb
 ```
 
 The same membership sealed to signet (network byte `02`) and to regtest (`03`) — two more values
@@ -457,11 +464,11 @@ sealed network from one that writes a constant.
 ```vector
 tag = "btc-policy/manifest/v0"
 preimage =
-222222222222222222222222222222222222222222222222222222222222222204000000
+222222222222222222222222222222222222222222222222222222222222222205000000
 038a3ba5c99568d26602f4cf8038371da3c86057a96eb1b6a8de1b4f1be723c236
 0000100000000000111111110000000022222222000000003333333300000000
 010000000900000077706b6828686f74290c00000077706b682865736361706529
-0500000001000000000000005f00
+0500000001000000000000005f
 02                                                                  # network = signet
 01000000                                                            # policy_version
 008d270000000000 6400000000000000                                   # refresh bounds
@@ -472,17 +479,17 @@ preimage =
 010002531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337
 03462779ad4aad39514614751a71085f2f10e1c7a593e4e030efb5b8721ce55b0b
 010000000e0000003132372e302e302e313a39303031
-digest = a4afcb8d1566b3cc6421181ea773b99bdd7b0f50da7360718f3ac5840642ef9c
+digest = 674e8e9df11524cf39b0ad14e7ee1d789d0683b7455f434683c2c1ee5784c6cd
 ```
 
 ```vector
 tag = "btc-policy/manifest/v0"
 preimage =
-222222222222222222222222222222222222222222222222222222222222222204000000
+222222222222222222222222222222222222222222222222222222222222222205000000
 038a3ba5c99568d26602f4cf8038371da3c86057a96eb1b6a8de1b4f1be723c236
 0000100000000000111111110000000022222222000000003333333300000000
 010000000900000077706b6828686f74290c00000077706b682865736361706529
-0500000001000000000000005f00
+0500000001000000000000005f
 03                                                                  # network = regtest
 01000000                                                            # policy_version
 008d270000000000 6400000000000000                                   # refresh bounds
@@ -493,17 +500,15 @@ preimage =
 010002531fe6068134503d2723133227c867ac8fa6c83c537e9a44c3c5bdbdcb1fe337
 03462779ad4aad39514614751a71085f2f10e1c7a593e4e030efb5b8721ce55b0b
 010000000e0000003132372e302e302e313a39303031
-digest = e1a588770e90684d7b40459ff693481b46784055b02e4c799e1688755c96ab65
+digest = e7e1906ece91d2198b41e38fb86201d51bbb5a2a0da1d7279162b5d3ca8e7964
 ```
 
 The network codes are written by hand — `1`, `2`, `3` — and are NOT a library enum's ordinal;
 a dependency that inserted a new network between two existing ones would otherwise silently
-renumber every sealed vault. Appending that byte is why `protocol_version` reached `2`;
-appending `policy_version` and then the two refresh bounds after it is why the current
-revision is `4` (`MAN-3`).
+renumber every sealed vault.
 
 **WIR-28** Vector 3 — channel endorsement. `wallet_id = 0x22 × 32`, `manifest_hash = 0x33 ×
-32`, `node_id = 1`, the channel pubkey shown, `protocol_version = 4`, one endpoint
+32`, `node_id = 1`, the channel pubkey shown, `protocol_version = 5`, one endpoint
 `127.0.0.1:9001`.
 
 ```vector
@@ -513,12 +518,12 @@ preimage =
 3333333333333333333333333333333333333333333333333333333333333333   # manifest_hash
 0100                                                                # node_id
 03462779ad4aad39514614751a71085f2f10e1c7a593e4e030efb5b8721ce55b0b # channel_pubkey
-04000000                                                            # protocol_version
+05000000                                                            # protocol_version
 01000000 0e000000 3132372e302e302e313a39303031                      # endpoints
-digest = a34b7ae77451a667d585788a81f6c44bd09f80210b23bae73d7bf5148759462e
+digest = d37eabd71cf3fb223a35694d4a94eb4f2975b1c922dcc7fe6954944813d03312
 ```
 
-**WIR-29** Vector 4 — channel envelope. `msg_type = "partial"`, `protocol_version = 4`,
+**WIR-29** Vector 4 — channel envelope. `msg_type = "partial"`, `protocol_version = 5`,
 `wallet_id = 0x22 × 32`, `manifest_hash = 0x33 × 32`, sender 1, recipient 2, payload the base64
 text `cGFydGlhbA==`, nonce `0x44 × 16`, timestamp `1752000000`.
 
@@ -526,14 +531,14 @@ text `cGFydGlhbA==`, nonce `0x44 × 16`, timestamp `1752000000`.
 tag = "btc-policy/channel-envelope/v0"
 preimage =
 07000000 7061727469616c                                             # msg_type
-04000000                                                            # protocol_version
+05000000                                                            # protocol_version
 2222222222222222222222222222222222222222222222222222222222222222   # wallet_id
 3333333333333333333333333333333333333333333333333333333333333333   # manifest_hash
 0100 0200                                                           # sender, recipient
 0c000000 6347467964476c6862413d3d                                   # payload_b64 as text
 10000000 44444444444444444444444444444444                           # nonce
 00666d6800000000                                                    # timestamp
-digest = 5b877eee8b49475aac5c2540d6ac3f292aacb831908f80ded20c9825944d35b8
+digest = 362d8741275468c15e8ab3e522cf9e4f1fd132c87814f92066885716fabaead8
 ```
 
 **WIR-30** Vector 5 — user-signature hash. One input whose DER signature is the eight bytes
@@ -547,51 +552,39 @@ preimage =
 digest = 23a1d6d547854d3b3729083060a4f454fd21ab87a3b1784ffd541bd076cba457
 ```
 
-**WIR-31** Vector 6 — coordinator request, under `wallet_id = 0x11 × 32`. The hashed message is
-the wallet id followed by the request preimage of `WIR-21`. Spend: `spend = "cHNidP8BSPEND"`,
-`escape = "cHNidP8BESCAPE"`, no rungs, `pin = "246802"`, `nonce = "nonce-vector"`, `expiry =
-1752500000`, `policy_version = 1`. Refresh: `refresh = "cHNidP8BREFRESH"`, `nonce = "r-1"`,
-same expiry and version. Clawback: `clawback = "cHNidP8BCLAWBACK"`, `nonce = "c-1"`, same
-expiry and version; the tag byte is the first preimage byte, so a Refresh signature over
-identical fields never verifies as a Clawback.
+**WIR-31** Vector 6 — coordinator request, under `wallet_id = 0x11 × 32`. The hashed message is the
+wallet id, the revision `u32(5)` and the request preimage of `WIR-21`. Spend:
+`spend = "cHNidP8BSPEND"`, `escape = "cHNidP8BESCAPE"`, `pin = "246802"`, `nonce = "nonce-vector"`,
+`expiry = 1752500000`, `policy_version = 1`. Refresh: `refresh = "cHNidP8BREFRESH"`,
+`nonce = "r-1"`, same expiry and version. The tag byte precedes the fields, so a signature over one
+kind never verifies as the other.
 
 ```vector
 tag = "btc-policy/coord-request/v0"
 preimage =
 1111111111111111111111111111111111111111111111111111111111111111   # wallet_id, never transmitted
+05000000                                                            # revision, never transmitted
 01                                                                  # Spend tag
 0d000000 63484e69645038425350454e44                                 # spend
 0e000000 63484e6964503842455343415045                               # escape
-00000000                                                            # rung count
 06000000 323436383032                                               # pin
 0c000000 6e6f6e63652d766563746f72                                   # nonce
 2007756800000000                                                    # expiry
 01000000                                                            # policy_version
-digest = 36ed7e2ef3a2dc1a0ad7ae76b2471d25c9be09c97e69e7c5ed82a2eca2c76cdc
+digest = a3e5f85d76ae8b001e50f034d699a0b33d4ecb9ea1bb6de9b1073674aa0774fa
 ```
 
 ```vector
 tag = "btc-policy/coord-request/v0"
 preimage =
 1111111111111111111111111111111111111111111111111111111111111111   # wallet_id
+05000000                                                            # revision
 02                                                                  # Refresh tag
 0f000000 63484e696450384252454652455348                             # refresh
 03000000 722d31                                                     # nonce
 2007756800000000                                                    # expiry
 01000000                                                            # policy_version
-digest = 28a372480bde07d363f57bd59d3603c5a4c18ea6e69b553f19470f3402579eb9
-```
-
-```vector
-tag = "btc-policy/coord-request/v0"
-preimage =
-1111111111111111111111111111111111111111111111111111111111111111   # wallet_id
-03                                                                  # Clawback tag
-10000000 63484e6964503842434c41574241434b                           # clawback
-03000000 632d31                                                     # nonce
-2007756800000000                                                    # expiry
-01000000                                                            # policy_version
-digest = 1229c1bc4498ef862a36962ff6c906049182d2ac9742cfd038b44657545cbc8b
+digest = 371d32bbd3e5081ec0b13d8633482a879721fab25f97e17b9d8de24966dc43ac
 ```
 
 **WIR-32** To verify: `python3 tools/check_vectors.py` here; in the reference repository,
@@ -627,14 +620,32 @@ The asymmetric txid bytes distinguish display order from internal order, and the
 the reconstructed preimage as well as its hash. Double-SHA256 is not this protocol's
 commitment hash.
 
-**WIR-36** The `witness_weight` object in [the executable protocol vectors](tools/protocol-vectors.json)
-is the maximum-satisfaction-size vector for `CHN-34`. It publishes the vault descriptor, the
-serialized witness script and its length, the maximum DER signature and stack-item sizes, the
-witness item count, `W_N`, a worked unsigned transaction with its legacy byte length and the
-maximum weight and vsize that follow, and the `W_N` of every production shape from 2-of-3 to
-8-of-15, and the gate MUST refuse a table that lacks, duplicates or adds a shape, and MUST
-measure each shape at both ends of `CHN-4`'s field as well as at the default lock, so that
-`CHN-34`'s invariance claim is executed rather than trusted. `tools/check_vectors.py` MUST derive each published length by **serializing** the script
-and a maximum-length witness from the descriptor's own keys and measuring the bytes, never by
-re-evaluating `CHN-34`'s formula: a gate that restated the formula would agree with a framing
-error rather than catch it. An independent implementation MUST reproduce every published length.
+**WIR-36** The `witness_weight` object in [the executable protocol
+vectors](tools/protocol-vectors.json) is the maximum-satisfaction-size vector for `CHN-34`. It
+publishes the vault descriptor, the serialized witness script and its length, the maximum DER
+signature and stack-item sizes, the witness item count, `W_N`, a worked unsigned transaction with
+its legacy byte length and the maximum weight and vsize that follow, and the `W_N` of every
+production shape from 2-of-3 to 8-of-15, and the gate MUST refuse a table that lacks, duplicates or
+adds a shape, and MUST measure each shape at both ends of `CHN-4`'s field as well as at the default
+lock, so that `CHN-34`'s invariance claim is executed rather than trusted. `tools/check_vectors.py`
+MUST derive each published length by **serializing** the script and a maximum-length witness from
+the descriptor's own keys and measuring the bytes, never by re-evaluating `CHN-34`'s formula: a gate
+that restated the formula would agree with a framing error rather than catch it. An independent
+implementation MUST reproduce every published length.
+
+**WIR-37** The `wire` and `recovery_locks` objects in [the executable protocol
+vectors](tools/protocol-vectors.json) fix the request and channel bytes and `CHN-4`'s parser. Every
+key and signature in them is public test material.
+
+`wire` publishes one Spend and one Refresh, each with its fields in canonical order, its canonical
+JSON, its request digest, a verifying low-S `coord_sig`, and its unpadded, padded and emitted sizes;
+one Partial; and the three envelopes that carry them, each with its `channel_sig`, its wire length
+and the SHA-256 of the emitted bytes. The strings need escaping and the two `u64` members sit at
+their maximum, so an encoder that escapes or bounds them differently fails. From the fields alone an
+implementation MUST reproduce every canonical text, digest, size and envelope hash under `WIR-7`,
+`WIR-21`, `NCH-11`, `NCH-23` and `NCH-43`, and every signature MUST verify over the recomputed
+digest. The gate reads `NCH-43`'s published sizes and also checks that they agree with each other.
+
+`recovery_locks` publishes `CHN-1`'s template with one lock position, the raw locks a parser MUST
+accept in it and the raw locks it MUST refuse under `CHN-4`. The refused list covers a lock with no
+units, a height-based lock, and locks with another bit set.

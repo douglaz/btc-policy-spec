@@ -34,6 +34,14 @@ before. They are pointers, not the requirement.
       days; a vault sealed with another time-based value parses and a Recovery spend sets
       exactly the sealed value as `nSequence`; `0xffffffff` fails to satisfy the branch.
       (`CHN-4`, `CHN-10`, `OPR-78`)
+- [ ] **CNF-168** The lock parser accepts exactly `CHN-4`'s canonical values. `4194305`, `4224679` and
+      `4259839` pass. `4194304` (zero units), `30375` (bit 22 clear), `4259840` (above the unit
+      field) and `2151708327` (the default with bit 31 set) are refused, with the same verdict at
+      `assemble`, `finalize`, offline verification, live-vault construction and node load. Wherever a
+      manifest is in hand, a descriptor whose `older` argument differs from `recovery_timelock` is
+      refused. The cold path still reads an older artifact's lock with that artifact's own parser.
+      An implementation that tests only bit 22, or masks the value before checking it, fails.
+      (`CHN-4`, `MAN-31`, `OPR-13`, `OPR-78`, `OPS-31`)
 - [ ] **CNF-7** Canonical node order is lexicographic over the key expression, `node_id` is the
       position, and startup refuses a duplicate id, a gap, an out-of-range id, and a signing key
       that is not the canonical key at its id. (`CHN-7`, `MAN-11`)
@@ -73,10 +81,10 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-104** The single-SHA256 commitment vector reproduces both preimage and digest,
       including integer framing and the distinction between display-order and internal-order
       txids. (`CHN-24`, `CHN-25`, `CHN-26`, `WIR-35`)
-- [ ] **CNF-105** The user signer accepts each admissible request group, including a Refresh
-      and a Spend with a valid nonempty ladder. A malformed final rung returns no signed member.
-      Missing `witness_utxo` or disagreement with the selected full-parent output is refused
-      before any signing. (`CHN-22`, `CHN-23`)
+- [ ] **CNF-105** The user signer accepts each admissible request group: a Refresh, and a Spend
+      with its Escape. A Spend whose Escape is malformed returns no signed member. Missing
+      `witness_utxo` or disagreement with the selected full-parent output is refused before any
+      signing. (`CHN-22`, `CHN-23`)
 - [ ] **CNF-106** For every signature boundary in the wire profile, a valid low-S signature
       passes and its mathematically equivalent high-S twin is refused using that boundary's
       invalid-signature outcome. No receiver silently normalizes it into an accepted signature
@@ -90,7 +98,7 @@ before. They are pointers, not the requirement.
       rather than trusted by name: at 2-of-3 the current `max_weight_to_satisfy()` returns 479,
       the deprecated `max_satisfaction_weight()` returns 484, and `W_N` is 480 — so an
       implementation that reads either accessor and does not adjust is wrong by one or by four
-      weight units per input. (`CHN-34`, `CHN-16`, `CHN-20`, `WIR-36`)
+      weight units per input. (`CHN-34`, `CHN-20`, `WIR-36`)
 - [ ] **CNF-141** A Normal-path witness is built, broadcast on a regtest backend, and confirms,
       with its elements in exactly this serialization order: the empty `CHECKMULTISIG` dummy, `t`
       federation signatures in descriptor key order, the user signature, a single `0x01` byte as
@@ -100,16 +108,11 @@ before. They are pointers, not the requirement.
       descriptor order, fails script validation — asserted by broadcasting it, not by comparing
       bytes. (`CHN-9`, `CHN-10`)
 - [ ] **CNF-142** An Escape spends only vault outputs, pays every destination output to the
-      escape descriptor, and has `nLockTime = 0`. Exercise `CHN-15`'s "every input's `nSequence`
-      to `0xfffffffd`" on the base with an empty and a nonempty ladder, and on every rung.
-      In otherwise valid, user-signed requests, fault one input's sequence in the base with
-      each ladder shape and in each rung in turn: gate 25 refuses `escape:bump_ladder` and
-      stages nothing (`SPN-27`: "any other sequence value refuses as `escape:bump_ladder`"). The
-      composer's ladder derives rungs at `4×`, `16×` and `64×` the base fee, funds each from the
-      largest output with ties to the lowest index, and drops a rung by each of `CHN-17`'s three
-      rules exercised separately — over the sealed ceiling, funded output below 10 000 satoshis,
-      increase below `CHN-16`'s minimum; with `escape_bump_max_fee_pct = 0` the ladder is empty.
-      (`CHN-14`, `CHN-15`, `CHN-16`, `CHN-17`, `SPN-27`)
+      escape descriptor, has `nLockTime = 0`, and carries `0xfffffffd` as every input's `nSequence`.
+      In otherwise valid, user-signed requests, fault in turn one input's sequence, the lock time,
+      and one destination output: gate 25 refuses each with an `escape:` check and stages nothing. A
+      node that accepts any other sequence value on an Escape input fails. (`CHN-14`, `CHN-15`,
+      `SPN-27`)
 
 ## Policy checks
 
@@ -117,17 +120,16 @@ before. They are pointers, not the requirement.
       Escape, the latter with the `escape:` check prefix. (`POL-6`, `POL-13`, `SPN-27`)
 - [ ] **CNF-14** The evaluation order holds: a spend that is both non-allowlisted and over the
       Hot cap is `DEST_NOT_ALLOWED`; one both over the cap and over the fee cap is
-      `HOT_BUDGET_EXCEEDED`. (`POL-6`)
+      `FEE_EXCEEDS_CAP`. (`POL-6`)
 - [ ] **CNF-15** Exercise `POL-4`'s "derive indices `0..=max` if it has a wildcard": a
       successful wildcard derivation at `max_derivation_index` matches; a successful script at
       `max + 1` does not match when it differs from every derivation actually scanned in the
-      descriptor (`BtcPolicy.Membership.not_matches_beyond_max`). Include a descriptor with
-      wildcard and definite paths, and the zero bound. Exercise `POL-4`'s "both the external
-      and the internal chain are scanned" and "A definite descriptor ignores `max`".
-      Exercise `POL-4`'s "An index the library cannot derive is skipped": a failed index
-      contributes no match, even for an empty output script, and a later successful derivation
-      can still match. An everywhere-failing derivation matches nothing. These are runtime
-      acceptance tests; the formal proofs do not establish implementation conformance.
+      descriptor. Include a descriptor with wildcard and definite paths, and the zero bound.
+      Exercise `POL-4`'s "both the external and the internal chain are scanned" and "A definite
+      descriptor ignores `max`". Exercise `POL-4`'s "An index the library cannot derive is skipped":
+      a failed index contributes no match, even for an empty output script, and a later successful
+      derivation can still match. An everywhere-failing derivation matches nothing. These are
+      runtime acceptance tests.
 - [ ] **CNF-16** `OP_RETURN`, dust to a stranger, and an allowlisted wallet's address beyond
       the bound are all `DEST_NOT_ALLOWED`; a vault script beyond the bound on an INPUT is
       `UNKNOWN_INPUT`. (`POL-9`, `POL-10`)
@@ -156,32 +158,30 @@ before. They are pointers, not the requirement.
       larger set assert the first 32 and `truncated = true`. Fault both an earlier and a later
       eligible check, and both the spend and Escape, and assert that only the first refusing
       check on the first refused transaction contributes. A passing spend followed by a failing
-      base Escape must emit `tx = escape` and the corresponding prefixed outer check. Compare
+      Escape must emit `tx = escape` and the corresponding prefixed outer check. Compare
       decoded pure-check lists across honest nodes with identical evaluation inputs, without
       requiring cross-node serialization equality. (`API-25`, `SPN-27`)
 
       With otherwise valid signatures over the submitted prevout evidence, supply multiple
       confirmed script/value mismatches against the backend, including each mismatch kind;
       assert the ordered input list. Absent/unconfirmed prevouts do not enter that list. On
-      Refresh and Clawback separately, arrange mempool-spent inputs failing the replacement test
-      and assert `replacement_inputs`, `UNKNOWN_INPUT` and the respective transaction role;
-      include multiple failed inputs and a passing replacement twin. Reach the refresh interval
-      check with earlier checks passing, test too-young and unconfirmed creating transactions
-      separately and together, and assert the precise input list. At equality of the interval
-      assert no age refusal; differing tips may change the chain-dependent list. Use controlled
-      chain answers to isolate these checks without changing their order.
-      (`API-25`, `SPN-25`, `SPN-43`, `SPN-46`, `SPN-50`)
+      Refresh, arrange mempool-spent inputs failing the replacement test and assert
+      `replacement_inputs`, `UNKNOWN_INPUT` and `tx = refresh`; include multiple failed inputs and a
+      passing replacement twin. Reach the refresh interval check with earlier checks passing, test
+      too-young and unconfirmed creating transactions separately and together, and assert the
+      precise input list. At equality of the interval assert no age refusal; differing tips may
+      change the chain-dependent list. Use controlled chain answers to isolate these checks without
+      changing their order. (`API-25`, `SPN-25`, `SPN-43`, `SPN-46`)
 
       Assert omission for every no-list category in `API-25`, including each preceding
       emptiness/map-count row at the evaluator boundary, signature failures, classification,
-      fees, budgets, capacity and rung-only failures. Paired normal/duress Spend requests that
-      reach each applicable eligible check must have identical diagnostic members within one
-      node; a PIN refusal must not expose later diagnostics. Refresh and Clawback tests remain
-      pin-less. Replay each cacheable list-bearing spend refusal with the exact PSBT under a
-      fresh nonce and assert the member is verbatim; mutate derivation metadata without changing
-      the commitment and assert fresh evaluation. Change the relevant chain/replacement state
-      and assert fresh verdicts, and verify Escape and ladder refusals never populate the
-      spend-refusal entry. (`API-25`, `DUR-1`, `SPN-23`, `SPN-24`)
+      fees, budgets and capacity. Paired normal/duress Spend requests that reach each applicable
+      eligible check must have identical diagnostic members within one node; a PIN refusal must not
+      expose later diagnostics. Refresh tests remain pin-less. Replay each cacheable list-bearing
+      spend refusal with the exact PSBT under a fresh nonce and assert the member is verbatim;
+      mutate derivation metadata without changing the commitment and assert fresh evaluation. Change
+      the relevant chain/replacement state and assert fresh verdicts, and verify Escape refusals
+      never populate the spend-refusal entry. (`API-25`, `DUR-1`, `SPN-23`, `SPN-24`)
 
       Exercise the coordinator with a valid nonempty list for each admissible side/code family
       and every transaction role it can send; assert those members are usable diagnostics.
@@ -189,11 +189,10 @@ before. They are pointers, not the requirement.
       mixed sides, both/neither index field,
       negative/fractional/out-of-bounds indices, extra entry fields, excess entries, non-Boolean
       `truncated`, a true truncation flag on a short prefix, unknown codes, incompatible code
-      families, wrong output-hint codes, a head code differing from the outer code, an unsent
-      transaction and a rung role. Assert whole
-      member discard, bounded allocation before decoding, and the same refusal delivery/watch/
-      retry behavior as the absent-member twin. Vary `check` and `detail`, including an Escape
-      prefix and secret-like text, and show they supply no diagnostic authority.
+      families, wrong output-hint codes, a head code differing from the outer code, and an unsent
+      transaction. Assert whole member discard, bounded allocation before decoding, and the same
+      refusal delivery/watch/ retry behavior as the absent-member twin. Vary `check` and `detail`,
+      including an Escape prefix and secret-like text, and show they supply no diagnostic authority.
       (`API-16`, `API-25`, `OPR-50`)
 
       Where optional rendering is implemented, a valid list actually displays on a live
@@ -214,7 +213,7 @@ before. They are pointers, not the requirement.
       `outflow > hot_max_per_tx` — equality passes, one satoshi over refuses — for every class.
       (`POL-11`) *(reference: `prop_refusal_core`)*
 - [ ] **CNF-19** The fee cap admits `fee × 100 = 10 × total_in` and refuses one satoshi more;
-      outputs exceeding inputs is `PSBT_INCONSISTENT` / `fee_cap`; an empty input or output set
+      outputs exceeding inputs is `PSBT_INCONSISTENT` / `psbt_consistency`; an empty input or output set
       is `psbt_consistency`. (`POL-7`, `POL-12`)
 - [ ] **CNF-20** The policy core has no clock, chain, PIN, network or mutable-state dependency,
       demonstrated the way the language allows — in Rust, a dependency list of exactly the
@@ -236,10 +235,9 @@ before. They are pointers, not the requirement.
       `transaction_class`, and an Escape that is not escape-class is `escape:transaction_class`.
       (`CHN-32`)
 - [ ] **CNF-25** A SpendRequest whose spend is escape-class is refused `transaction_class`
-      under both PINs, and the same transaction submitted as a ClawbackRequest passes classification
-      subject to `SPN-51` registration; a
-      ClawbackRequest whose transaction is hot-class or refresh-class is refused
-      `transaction_class`. (`CHN-32`, `CHN-35`)
+      under both PINs, and the same transaction sent as a RefreshRequest is refused
+      `transaction_class` too: no request kind carries an escape-class transaction on its own.
+      (`CHN-32`, `SPN-44`)
 
 ## Spend lifecycle
 
@@ -268,9 +266,8 @@ before. They are pointers, not the requirement.
       checks and leaves the admitted nonce and its fixed pair space charged. Inspect the
       complete history footprint before and after the exit, including the provisional slot.
       Both PINs must release that footprint, return equal responses and perform equal work
-      with the same gate facts and `DUR-1`'s “states related by `BtcPolicy.Silence.Coupled`”.
-      For fresh Spend, Refresh and Clawback, hold the reservation exclusively and make the
-      last principal input fail `USER_SIG_INVALID` or `BAD_SIGHASH`. Read the history and
+      with the same gate facts. For fresh Spend and Refresh, hold the reservation exclusively and
+      make the last principal input fail `USER_SIG_INVALID` or `BAD_SIGHASH`. Read the history and
       replay indexes after refusal. Assert full release, no retained digest or decoded bytes,
       an admitted nonce still consumed, and preservation of earlier history, authority and
       required cleanup. Retry the identical refusal with a fresh nonce and verify re-evaluation.
@@ -281,7 +278,17 @@ before. They are pointers, not the requirement.
       valid, force a later uncached refusal and confirm that the charge stays without a replay
       key. Exercise a cache-eligible policy origin separately and compare the exact recorded
       fault on replay. (`POL-7`, `SPN-5`, `SPN-9`, `SPN-17`, `SPN-19`, `SPN-21`, `SPN-23`, `SPN-24`,
-      `SPN-43`, `SPN-50`, `STO-7`)
+      `SPN-43`, `STO-7`)
+
+      With earlier user-signed Spend and Refresh material, exercise an exact retry under a fresh
+      nonce where the eligible key is still retained, then a fresh nonce with a still-valid changed
+      expiry or admissible padding. The exact retry reuses its charge; the miss commits a new charge
+      at principal signature verification, including when a later class check refuses it. For a
+      Refresh that charge needs no PIN. At capacity, observe each role's `HISTORY_CAPACITY` gate and
+      verify that earlier exact replay and authorized rows remain subject to their own gates. Force
+      a fresh quorum shortage with the nodes still online and verify the operator procedure follows
+      `OPS-22`'s “plan for Recovery under `OPS-26` for coins no permitted Normal-path spend can
+      still move”. (`SEC-21`, `STO-7`, `OPS-22`, `OPS-30`)
 - [ ] **CNF-27** The nonce log prunes an expired entry before judging its nonce replayed, judges
       a live entry replayed before consulting capacity, refuses at 4 096 without evicting, and
       mutates neither entries nor the high-water on any refusal at admission. Even with every slot
@@ -300,8 +307,8 @@ before. They are pointers, not the requirement.
       A duress resubmission of a normal-accepted commitment under a fresh nonce records a
       duress intent. Conversely, stage a duress intent A and a normal accepted copy B naming the
       same spend commitment; keep A below quorum, let B reach a live holder decision, and assert
-      arm, sweep authorization, selected Escape's set bit and the freeze before a fire pass.
-      Staging and replay acceptance alone leave the node unarmed; the hot partial never leaves,
+      arm, the selected Escape's set bit and the freeze before a fire pass. Staging and replay
+      acceptance alone leave the node unarmed; the hot partial never leaves,
       and only an eligible Escape releases when its window opens. Repeat with B accepted before
       and after A retires at `D` while the pair's expiry still admits B, including a correct-clock
       pre-authentication sample followed by a lock wait. Retain separate intents and unchanged
@@ -319,14 +326,13 @@ before. They are pointers, not the requirement.
       For a pair over live unconfirmed change whose parent the node never accepted, repeat with
       an exact fresh-nonce `Accepted` replay and live holder decision. Neither the replay nor
       opening exports a share. Fork the fixture before the first ordinary due pass, with no
-      row authorized and the release cursor unchanged. With live direct prevout evidence and
-      all other release checks passing, the node journals and releases the Hot share. In separate
-      branches for a null required prevout and a failed read, assert no journal row, queued share
-      or cursor advance. In the positive branch, with an exact quorum held and the child still
-      unseen on the network, the node's assembly refuses on parent authorization.
-      The release is not undone. A duress twin inherits the mark, does not release this Hot
-      share, and still requires the automatic Escape's own checks. Compare the request, replay
-      and holder observations before `T`. This release and assembly case requires separate
+      row authorized. With live direct prevout evidence and all other release checks passing, the
+      node journals and releases the Hot share. In separate branches for a null required prevout and
+      a failed read, assert no journal row or queued share. In the positive branch, with an exact
+      quorum held and the child still unseen on the network, the node's assembly refuses on parent
+      authorization. The release is not undone. A duress twin inherits the mark, does not release
+      this Hot share, and still requires the automatic Escape's own checks. Compare the request,
+      replay and holder observations before `T`. This release and assembly case requires separate
       evidence from the existing replay cases. (`SEC-9`, `DUR-5`, `DUR-8`, `DUR-21`, `DUR-29`,
       `SPN-38`, `SPN-39`, `WTC-24`)
       *(reference: `duress-resubmission`,
@@ -349,16 +355,18 @@ before. They are pointers, not the requirement.
       ingress/registration transition. In a paired run with both latches clear and before the
       concealment horizon, freeze an older unexposed Hot spend on one run only. Place that pair
       outside the delayed-window exemption and past its signed expiry at effective and raw wall
-      time. In separate runs use periodic prune, a fresh refresh miss, and a fresh claw-back miss
-      before verification.
+      time. In separate runs use periodic prune and a fresh refresh miss before verification.
       Compare registry membership, refunded amounts, later velocity and four-slot pair admission
       results on both sides. Show the returned headroom can admit a new frozen candidate and
       that the frozen node cannot give it new partial authority or send it.
-      (`POL-16`–`POL-19`, `POL-21`, `SPN-29`, `SPN-41`, `SPN-43`, `SPN-50`, `DUR-11`)
-      *(reference: `censorship-residual-bounded`)*
+      (`POL-16`–`POL-19`, `POL-21`, `SPN-29`, `SPN-41`, `SPN-43`, `DUR-11`) *(reference:
+      `censorship-residual-bounded`)*
 - [ ] **CNF-31** A refresh is `REFRESH_SUBORDINATED` while any spend is pending or in its
       preflight, including one whose inputs do not overlap the refresh; the two halves of the
-      predicate produce byte-identical refusals. (`SPN-45`)
+      predicate produce byte-identical refusals. The predicate reads neither the arm bit nor any
+      selection: an armed node and its ordinary twin give the same answer at every step before the
+      concealment horizon, and a node that lets a Refresh through, or holds it off, because it is
+      armed fails. (`SPN-45`)
 - [ ] **CNF-32** `REFRESH_TOO_SOON` fires for an input that was an OUTPUT of a refresh accepted
       within the interval, and `REFRESH_FEE_EXCEEDS_CAP` admits `fee = cap × vsize` and refuses
       one satoshi more, where `vsize` is the MAXIMUM FINALIZED vsize of `CHN-34` and not the
@@ -377,22 +385,20 @@ before. They are pointers, not the requirement.
       while preserving non-default terminal, released, held-partial and quorum state; separately
       exercise schedule reapplication, armed shrink and window traversal under both PINs.
       Under either PIN, exercise the identity refusals in `SPN-32`: both one-member directions,
-      crossed pairs, swapped roles, equal ids (also on an empty registry), mismatching transaction,
-      hot classification or expiry, and an unpaired claw-back in either position, each with the
-      request's own `fire_at` passing gate 27 (`SPN-30`). Every refusal returns
-      `PSBT_INCONSISTENT` / `candidate_identity` and leaves all residents unchanged.
-      Exercise a differing ordered rung-txid list, including empty versus nonempty, and valid
-      changed PSBT bytes with identical transactions and ordered rung txids: the former refuses,
-      the latter stays compatible after fresh evaluation. For the changed-bytes case, under
+      crossed pairs, swapped roles, equal ids (also on an empty registry), and mismatching
+      transaction, hot classification or expiry, each with the request's own `fire_at` passing gate
+      27 (`SPN-30`). Every refusal returns `PSBT_INCONSISTENT` / `candidate_identity` and leaves all
+      residents unchanged. Exercise an Escape whose transaction differs from the resident's beside
+      the resident's own spend, and valid changed PSBT bytes with identical transactions: the former
+      refuses, the latter stays compatible after fresh evaluation. For the changed-bytes case, under
       the normal PIN, accept a hot spend with PSBT bytes A at `t0` under a fresh nonce.
       At `t0 + Δ`, accept re-signed
-      bytes B with the same transactions and ordered rung txids under a fresh nonce, keeping
-      the first pair resident. Choose `Δ > 0` and
-      `expiry ≥ t0 + Δ + hold_secs + combine_slack_secs`, so both requests' own fire times fit.
-      Assert B's `Accepted` carries A's `first_seen` and `remaining_secs`. Before A's `fire_at`,
-      with the prevout fetches failing but the admission, PIN and post-preflight clock gates
-      passing, resend A and then B, each with a fresh nonce and coordinator signature while
-      preserving its PSBT bytes; assert both return A's cached `Accepted` verbatim.
+      bytes B with the same transactions under a fresh nonce, keeping the first pair resident.
+      Choose `Δ > 0` and `expiry ≥ t0 + Δ + hold_secs + combine_slack_secs`, so both requests' own
+      fire times fit. Assert B's `Accepted` carries A's `first_seen` and `remaining_secs`. Before
+      A's `fire_at`, with the prevout fetches failing but the admission, PIN and post-preflight
+      clock gates passing, resend A and then B, each with a fresh nonce and coordinator signature
+      while preserving its PSBT bytes; assert both return A's cached `Accepted` verbatim.
       Restore the backend and, with the
       holder decision complete and the other fire-time checks passing, assert the candidate
       fires at A's `fire_at`, with its Hold matured on the HotClock from A's reservation:
@@ -406,7 +412,8 @@ before. They are pointers, not the requirement.
       `expiry` that collects both members, and release it: B is refused `EXPIRY_TOO_SHORT` /
       `commitment_expiry`, propagated and staged, the registry births nothing, and only a
       reservation B placed is unwound (`SPN-29`). Repeat with a B whose own `fire_at` passes: it is
-      accepted with its own `first_seen`.
+      refused `PSBT_INCONSISTENT` / `candidate_identity`, since A's acceptance retired the
+      commitment (`SPN-32`), and the registry births nothing.
       In a separate fixture, use Hold 300, slack 40, delay 200 and epsilon 1; accept A
       with the duress PIN at wall/HotClock (10,10), complete its holder decision at (11,11),
       and select its Escape. With no other hot candidate or later deadline update, assert
@@ -414,36 +421,26 @@ before. They are pointers, not the requirement.
       (251,251) removes the selected pair strictly past T + slack; keep signed expiry 900,
       every acceptance key and A's first response retained, with no settlement or Lockdown
       yet landed. At (260,260), before Lockdown wins that lock, send valid changed PSBT bytes
-      B with the same transactions and ordered rung txids under a fresh nonce, matching no
-      retained key or recorded refusal, with every admission, PIN and clock gate passing.
-      Gate 27 and registration both find the pair absent; B's own fire time is 560 and passes.
-      Accept B with the normal PIN; this does not cancel earlier duress metadata or the freeze.
-      Assert B returns (first_seen = 260, remaining_secs = 300).
-      While the replacement remains resident, accept another compatible changed-bytes request
-      matching no retained key or recorded refusal and assert that replacement's recorded instants are returned.
-      Replay A and B under fresh nonces while their keys remain retained; both return A's
-      first `Accepted` verbatim. Assert registry and schedule behavior under `SPN-32` and
-      `DUR-14` independently of the reported instants; assert no hot release on the armed node.
-      Separately exercise a compatible resident replacement without A's response retained:
-      a fresh acceptance returns that replacement's recorded instants.
-      This is conditional on a log state the implementation permits; it chooses no pruning clock.
+      B with the same transactions under a fresh nonce, matching no retained key or recorded
+      refusal, with every admission, PIN and clock gate passing. Gate 27 and registration both find
+      the pair absent; B's own fire time is 560 and passes. Send B with the normal PIN; this does
+      not cancel earlier duress metadata or the freeze. Assert B is refused `PSBT_INCONSISTENT` /
+      `candidate_identity` and births nothing. Replay A under a fresh nonce while its
+      key remains retained; it returns A's first `Accepted` verbatim, registers nothing and reserves
+      nothing. Assert schedule behavior under `DUR-14` independently of the reported instants;
+      assert no hot release on the armed node.
       In an unarmed normal-PIN fixture use Hold 300, slack 40, expiry 900, maximum age and
       budget window 1000, and delivery horizon 60. Accept A at wall/HotClock (10,10), complete
       its normal holder decision, and release its partial at (310,310), with too few partials
       to finalize and with no broadcast or settlement. Prune its expired pair at (901,311),
-      with no acceptance or holder decision at that excursion. At (400,312), accept valid
-      changed-key B under a fresh nonce with every gate passing and the reservation from
-      HotClock 10 still charged; complete B's normal holder decision at (410,313). At
-      (700,314), with the remaining peer and fire checks passing, assert B can fire: its
-      window is open, the ratchet does not close it and 314 − 10 >= 300. Only two HotClock
-      seconds have passed since B's acceptance. In both log states, with A's response retained
-      or absent when the implementation permits it, assert B returns
-      (first_seen = 400, remaining_secs = 300). That 300 is the
-      recorded interval, not a promised new 300-second wait. Do not advance the nonce
-      high-water or hot ratchet at the prune; no hot acceptance at the excursion releases
-      the charge. Both log states are conditional tests and choose no pruning clock.
-      Settle a claw-back, replay the defeated
-      pair under a fresh nonce, reach its holder decision, then evict the claw-back from the chain
+      with no acceptance or holder decision at that excursion. At (400,312), send valid
+      changed-key B under a fresh nonce with every other gate passing. Assert B is refused
+      `PSBT_INCONSISTENT` / `candidate_identity`, both with A's response retained and with it
+      pruned: a wall step back past the expiry never revives a commitment this process accepted.
+      Assert no reservation, pending entry or candidate is added
+      (`S25.Exhibits.refundedCommitmentStaysRetired`).
+      Settle another transaction over one of a Hot spend's inputs, replay the defeated pair under a
+      fresh nonce, reach its holder decision, then evict the settling transaction from the chain
       view and drive a fire pass: the defeated spend releases nothing. (`SPN-32`, `SPN-33`, `SPN-23`,
       `SPN-24`, `SPN-34`, `SPN-21`, `SPN-29`, `SPN-30`, `SPN-38`, `SPN-41`, `DUR-14`, `DUR-20`)
 - [ ] **CNF-35** `/pending` lists exactly the live, accepted, unsettled hot-class commitments,
@@ -462,28 +459,16 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-36** `EXPIRY_TOO_SHORT` fires with check `delivery_horizon` at `expiry = now +
       horizon − 1` and passes at equality; with check `commitment_expiry` at `expiry = fire_at +
       slack − 1` for a hot spend and passes at equality. (`SPN-9`, `SPN-30`)
-- [ ] **CNF-37** Release sends the prefix of rungs from the release floor through
-      `min(latch, quota_rung_cap)`, samples the release time after the guard is held, and sends
-      nothing for a frozen hot candidate or a closed pair. Quotas below the reserved allowance
-      do not underflow; a batch unable to fit a complete rung sends nothing and advances no
-      release bookkeeping; computed caps never exceed the last rung. The cursor starts at 0,
-      advances to `U + 1` only on a pass that released at least one rung, and is never rewound:
-      a quota-starved candidate whose budget affords at least one rung
-      (`affordable_rungs ≥ 1`) reaches its top rung across successive passes instead of
-      re-sending its lowest rung forever, and a pass that releases nothing leaves it unchanged.
-      At 2-of-3, with every node at `NCH-15`'s default quota of 600 and every other check
-      passing, submit two claw-backs, one over 598 inputs and one over 599, both within
-      `OPR-35`'s vsize bound. Both are accepted, signed and registered. The first releases
-      rung 0 on a pass at which it is due; the second releases nothing on any pass, its cursor
-      stays at 0 and no node sends a partial of it, since
-      `affordable_rungs = rung_budget ÷ inputs_per_variant` is `0`.
-      At 2-of-3, give two armed nodes the same freshly registered selected Escape over two inputs
-      per variant, with a ladder, every rung admissible and every other check passing, one node
-      configured at `per_peer_quota_per_min = 3` and the other at the default, and run at each
-      node at least one fire pass at which the Escape is due under `SPN-38`. On every such pass
-      the first node releases no partial of any rung, its base included, and its cursor stays at
-      0; the second releases rung 0 on its first such pass.
-      (`SPN-38`, `DUR-8`, `DUR-27`, `NCH-15`, `SPN-50`, `OPR-35`)
+- [ ] **CNF-37** A fire pass releases partials only for a candidate that is due. It samples
+      the release time after the guard is held, and sends nothing for a frozen hot candidate, a
+      closed pair, or a selected Escape whose own duress bit is clear. For a due candidate with
+      passing evidence it records one partial per input in the journal before queueing any of them,
+      and queues each recorded partial once per recipient. Further passes over the same candidate
+      add no journal row and no second queue entry for a recipient: a lost delivery is retried from
+      the original row and entry. When the outbox cannot hold the batch the pass queues nothing and
+      leaves the journal unchanged, and a later pass with room releases it. A node that signs a row
+      again, re-queues it on each pass, or queues a partial before its row exists fails. (`SPN-38`,
+      `DUR-8`, `DUR-10`, `DUR-29`, `NCH-15`, `STO-16`)
 - [ ] **CNF-38** Mempool settlement removes input-conflicting hot candidates from `/pending`
       but retains their reservations independently of candidate residency. Subsequent conflicting
       confirmation, including an armed Escape, refunds nothing at the confirmation: an unexposed
@@ -491,61 +476,34 @@ before. They are pointers, not the requirement.
       and is refunded only once that candidate is no longer resident and the wall has passed its
       signed expiry; an exposed one is never refunded; removing candidates alone does not refund
       them. Expiry and aging follow the budget rules.
-      On an armed node holding a selected Escape whose window is open and whose latch is at rung
-      1, with that Escape spending an input of its paired Hot spend and the Hot spend's entry
-      still pending before its expiry, put rung 1 as finalized by other nodes in the mempool the
-      node reads, with no rung confirmed and the latch still at 1 on that pass. Before the pass
-      deliver to the node `t` distinct eligible partials on every input of rung 1. On that pass
-      the node tests no rung of the Escape for mempool acceptance and broadcasts none: the
-      resident branch of `DUR-31` withholds the attempt, and `WTC-24`'s ancestry check, which
-      reads rung 1's own inputs as spent by the resident rung, refuses it as well, so the check
-      fails only an implementation that skips both. At its settlement of that sighting, before any
-      confirmation, the Hot spend leaves `/pending` and, still resident, is terminal and never
-      due; its reservation stands, and the Escape stays resident and is not marked broadcast.
-      Then confirm rung 1: nothing is refunded at the confirmation. From the same starting state,
-      confirm rung 1 with no earlier mempool sighting read by the node, and assert the same
-      removal at its settlement of the confirmation. An implementation that keeps the entry until
-      a confirmation fails the first case.
-      (`SPN-33`, `POL-18`, `POL-19`, `DUR-33`, `DEF-5`, `DUR-31`, `SPN-39`, `WTC-24`)
+      On an armed node holding a selected Escape whose window is open, with that Escape spending an
+      input of its paired Hot spend and the Hot spend's entry still pending before its expiry, put
+      the Escape as finalized by other nodes in the mempool the node reads, unconfirmed. Before the
+      pass deliver to the node `t` distinct eligible partials on every input. On that pass the node
+      submits nothing for the Escape, which the network already shows. At its settlement of that
+      sighting, before any confirmation, the Hot spend leaves `/pending` and, still resident, is
+      terminal and never due; its reservation stands, and the Escape stays resident and is not
+      marked broadcast. Then confirm the Escape: nothing is refunded at the confirmation. From the
+      same starting state, confirm it with no earlier mempool sighting read by the node, and assert
+      the same removal at its settlement of the confirmation. An implementation that keeps the entry
+      until a confirmation fails the first case. (`SPN-33`, `POL-18`, `POL-19`, `DUR-33`, `DEF-5`,
+      `DUR-31`, `SPN-39`, `WTC-24`)
 - [ ] **CNF-39** A request fans out to every peer exactly once and ends after one round at
       `n × (n − 1)` relays; a node never relays a request whose nonce it did not consume.
       (`SPN-35`, `NCH-28`)
 
-- [ ] **CNF-155** Register a hot spend and change-free Escape, then submit the Escape's identical
-      complete PSBT as a claw-back with the same wallet, expiry, node policy version and
-      witness_utxo values, using a fresh nonce. With earlier gates passing, expect
-      `PSBT_INCONSISTENT` / `candidate_identity`; retain every resident field, pair link,
-      window, release cursor, partial, authorized txid, pending entry, Hot reservation and overlay.
-      Discard newly generated partials; nonce consumed, marker released, propagates without staging,
-      no refusal replay entry. Repeat on idle and pre-deadline armed nodes, before opening and after
-      release where Lockdown has not latched; a latched node instead refuses `lockdown` first.
-      Same-id metadata differences still reach the identity check after fresh validation. A
-      different valid expiry goes through ordinary checks and has no promised acceptance. The
-      reverse-order pair registration still refuses the resident unpaired claw-back. (`SPN-51`)
-- [ ] **CNF-156** A pair acceptance never answers a singleton claw-back. Exact singleton retries
-      with fresh nonce/signature return the first Accepted verbatim after earlier gates pass;
-      re-relay without signing again or reopening/resetting a closed, terminal or progressed resident.
-      Changed PSBT metadata under the same commitment misses until freshly validated; a successful
-      new key preserves both earlier keys and the first response. Changed commitment, spend-role
-      refusal, live reused nonce, stale expiry and Lockdown exercise their respective paths.
-      Cacheable claw-back evaluation refusals after user verification match role/id/exact bytes
-      and preserve fault bytes. Registration identity refusals commit the charge and are
-      re-decided. With a clear latch, repeat the matching
-      claw-back after the selected pair's effective close and before its signed expiry. On a
-      fresh miss the cleanup takes both pair members before verification, and the singleton
-      acceptance records its own first-seen time. Compare the retained records and prior journal
-      across cleanup, refusal, acceptance and exact replay. (`SPN-50`, `SPN-41`, `SPN-24`)
-
 ## Duress and Lockdown
 
 - [ ] **CNF-40** SILENCE is gated deterministically: for each of at least these request shapes —
-      first Carrier, armed, fresh and replay-cached claw-back, replay-cached hot, Hot-budget
+      first Carrier, armed, fresh and replay-cached Refresh, replay-cached hot, Hot-budget
       refusal, a locked-out node, and an in-flight receipt for the same nonce — the synchronous
       response, the ordered handler operations, a pin-masked projection of the whole channel
       store and of the whole sign state including the attempt budget, the schedule-work counts,
       the PIN evaluation count and the Carrier derivation count are identical under both PINs.
-      Wall-clock skew is measured and reported as advisory only. (`DUR-1`, `SEC-47`, `DEF-11`)
-      *(reference: `normal_and_duress_ingress_op_sequences_*`, `two-spend-probe`)*
+      Wall-clock skew is measured and reported as advisory only (`CNF-167`). A build in which one
+      response field, listed id or queued message depends on the PIN class fails. `S25.law1` carries
+      the semantic part of this equality under its own premises (`DUR-1`). (`DUR-1`, `SEC-47`,
+      `DEF-11`) *(reference: `normal_and_duress_ingress_op_sequences_*`, `two-spend-probe`)*
 - [ ] **CNF-41** `/healthz` and `/pending` bodies are byte-identical between a node armed through
       the production confirmation path before `T` and an idle twin from the same configuration,
       and between the same request under the normal and the duress PIN. (`API-20`, `API-21`)
@@ -616,7 +574,8 @@ before. They are pointers, not the requirement.
       response timing class. On a node that is not locked out a wrong PIN leaves the gate 13 case
       at gate 13 like the others, and the gate 16 case at gate 14 (`SPN-18`). These reruns compare
       only those values, and the row fails if any of
-      them differs; the freeze is asserted for the duress run alone, since under the other two PINs
+      them differs; the counts, hold times and timing class among them are Tier 2 evidence
+      (`DUR-1`); the freeze is asserted for the duress run alone, since under the other two PINs
       the bound intent's own bit is clear. No bound refusal or its decision opens a candidate, and
       selection follows `DUR-10`'s rule for these gates. A request that matches at gate 12 and is
       not refused carries that pair from gate 12 on, and gate 19, gate 20, gate 20a or fresh
@@ -661,9 +620,9 @@ before. They are pointers, not the requirement.
       the arm put it, since a repeat reads the resident and not the request; the first arm with a
       hot spend whose window shut unfired is not capped by it; an arm one second past a hot
       spend's close is not capped by it, and one at the last second of its window is; a hot spend
-      settled or made terminal by a claw-back while its window is open still caps the arm; and
-      after the ratchet passes a hot spend's close, an arm on a wall stepped back inside its old
-      window is not capped by it. On every later hot acceptance the deadline becomes
+      settled or made terminal by a conflicting transaction while its window is open still caps the
+      arm; and after the ratchet passes a hot spend's close, an arm on a wall stepped back inside
+      its old window is not capped by it. On every later hot acceptance the deadline becomes
       `max(min(T, fire_at − ε), now)` at the `fire_at` of the candidate the acceptance leaves
       registered, the resident on a repeat, when that candidate is in the hot domain, and is
       retained when it is not; it never exceeds `max(T, now)`: while `now ≤ T` it never grows, and a `T` in the past is pulled to `now` and
@@ -702,20 +661,17 @@ before. They are pointers, not the requirement.
       `DUR-7`, `NCH-41`, `POL-18`, `POL-22`, `SPN-30`, `SPN-38`, `SPN-39`)
 - [ ] **CNF-48** Lockdown lands at `T` when the sweep is inadmissible, when the backend is
       unreadable, when package acceptance fails, and when the chain reorgs under it; every
-      subsequent spend, refresh and claw-back is `FRAUD_SUSPECTED` and the in-flight Escape combine is not
+      subsequent spend and refresh is `FRAUD_SUSPECTED` and the in-flight Escape combine is not
       blocked. (`DUR-7`, `DUR-19`, `DUR-32`) *(reference: `fire-time-failure`,
       `reorg-duress-lockdown`)*
 - [ ] **CNF-49** A sign lock or store lock poisoned by a panic makes the fire pass release
       NOTHING, forces the Lockdown latch through the lock-free path, stops the driver passes, and
       freezes the heartbeat beside `locked_down: true`; opening the pair and setting the arm bit
       are one atomic write. (`DUR-9`, `STO-10`, `DEF-4`)
-- [ ] **CNF-50** The sweep selects the cheapest admissible rung at or above the bump target, falls
-      back to the most expensive admissible rung, never selects below the latch, and the latch is
-      monotone and bounded by three; with one rung it reads no fee signal. (`DUR-26`, `DUR-27`)
 - [ ] **CNF-140** Select each eligible confirmed duress Escape under `DUR-10`, including its
       reserved-slot rule for refusals at gates 13, 14, 16, 20a and 21. On
       3-of-5 with three distinct duress Carriers delivered so that nodes confirm them 2/2/1,
-      use Escape families over the same eligible inputs with sufficient coverage, quotas and
+      use distinct Escapes over the same eligible inputs with sufficient coverage, quotas and
       delivery within their windows. The Escape two nodes confirmed plus a third that later
       confirms it reaches `t` partials and fires. The single-selector counterexample is in
       `ADR-0020`. A target with stale inputs or
@@ -731,171 +687,144 @@ before. They are pointers, not the requirement.
       `DUR-24` on that node if co-confirmable. Exercise a later checked record, a raw selected
       id outside the cohort, and authority obtained from other nodes. Their co-confirmation
       can fall outside `DUR-28`'s same-node rule. An entry whose duress
-      bit remains clear is never released even after another Carrier arms the node: `DUR-10`
-      requires "BOTH `sweep_active` AND that entry's own duress bit". Exercise the inherited
-      set-bit case separately through `CNF-29` and the bound-refusal cases through `CNF-44`.
-      The holder decision's set insertion, scan and window refresh
+      bit remains clear is never released even after another Carrier arms the node (`DUR-10`).
+      Exercise the inherited set-bit case separately through `CNF-29` and the bound-refusal cases
+      through `CNF-44`. The holder decision's set insertion, scan and window refresh
       are byte-identical under both PINs; a shrink of `T` re-installs every selected window.
       Drive the second Spend after its hot parent confirms, and separately after it becomes an
       authorized resident parent. Check the full live map, compatible floor and coverage on
       the same outpoints in both runs. Include an unrelated live input left by a partial-input
-      conflict, a rung-child with a stripped old rung, conflicting retained claims, an unchecked
-      output-capture attempt and a counted Escape-change input. Expiry, removal and rebirth
-      must keep retained history. Exhaust each history ceiling independently and show a bound
-      Spend refusal, no new retained entry or spend authority, and the selection limits of
-      `CNF-44`. Check the refund
-      boundary in `CNF-35`.
+      conflict, conflicting retained claims, an unchecked output-capture attempt and a counted
+      Escape-change input. Expiry, removal and rebirth must keep retained history. Exhaust each
+      history ceiling independently and show a bound Spend refusal, no new retained entry or spend
+      authority, and the selection limits of `CNF-44`. Check the refund boundary in `CNF-35`.
       (`DUR-10`, `DUR-20`, `DUR-21`, `DUR-24`, `DUR-28`, `DUR-31`, `SPN-38`, `SPN-41`, `ADR-0020`,
       `ADR-0027`)
-- [ ] **CNF-149** On `n = 5`, `t = 3`, use honest nodes with no prior candidate or partials
-      for this base. Start with one common user-signed base and three already signed distinct
-      higher rungs `r1`, `r2`, `r3`, all satisfying ingress. Keep the
-      same spend, expiry, base bytes and user-signature material in every request; the
-      coordinator only strips rungs and authenticates the shortened requests, obtaining no
-      new user signatures. Give each shortened request body a distinct fresh coordinator nonce.
-      Deliver `{base, r1}` first to two nodes, `{base, r2}` first to two,
-      and `{base, r3}` first to one, under duress. Each node accepts its first pair and retains
-      that local ladder. Then allow normal relay and holder decisions for every variant:
-      `SPN-32`'s "same **ordered rung txids**, including the empty list" makes later different
-      ladders refuse `candidate_identity`, while its "Staging on registration refusal
-      remains governed by `SPN-5`, row 29 (Staging: “yes”)" permits holder progress; assert that
-      refusal never merges or replaces the resident ladder.
-      Arrange timely holder quorums for each locally accepted Carrier so all nodes open and
-      select their common Escape. Keep every local variant admissible throughout fire, including
-      the base at maximum and exact finalized vsize, with a target that latches each local top
-      rung. Provide enough successful fire passes, quota and partial delivery within every fire
-      window to release the full local prefix and deliver every base partial to every node.
-      `NCH-24` requires "the rung is found by txid" and "the user-signature hash matches":
-      assert that the base pools across all nodes, while each higher rung's retained/released
-      partials come only from its original two, two or one nodes, never a quorum. Partials
-      computed during a later refused registration do not enter the resident ladder or release.
-      Observe each node's finalization result
-      as the base, under `DUR-28`'s "highest rung at or below the latch with `≥ t` distinct eligible
-      signers on every input". Hold backend submission until all local finalization results
-      have been captured, so another node's broadcast or settlement cannot hide a result.
-      No initial delivery fails ingress; no node dies, expires, exhausts quota or loses required
-      delivery, and no input conflict or admissibility failure explains the absence of higher-rung
-      quorum.
-      This tests `SEC-21`'s "at worst to the base when that base is admissible", not confirmation
-      or progress under arbitrary delivery failure. (`CHN-15`, `CHN-16`, `SPN-27`, `SPN-32`,
-      `SPN-35`, `SPN-38`, `DUR-5`, `DUR-10`, `DUR-21`, `DUR-23`–`DUR-28`, `NCH-24`, `NCH-27`,
-      `SEC-21`)
-- [ ] **CNF-143** `DUR-28` requires finalization at "the highest rung at or below the latch with
-      `≥ t` distinct eligible signers on every input". Show that a rung above the latch with an
-      eligible quorum is skipped. Demonstrate per-input finalization
-      in separate runs with a common, accepted Escape ladder consisting of a base and a higher
-      rung, each with exactly inputs 0 and 1. Reach the holder quorum, select and activate the
-      Escape under duress, and reach its open fire window with the latch at the higher rung.
-      Keep both rungs admissible at maximum and exact finalized vsize, the candidate resident,
-      due, unexpired and nonterminal, and its inputs unspent. Provide enough quota and successful
-      fire passes to release the finalizing node's prefix through the latch. All partials counted
-      below must be valid for their rung and input, with matching user-signature hashes; deliver
-      peer partials through the authenticated channel and observe their acceptance. Hold further
-      partial delivery and all backend submissions until the finalization result is captured;
-      no rung is already visible in the mempool or chain.
+- [ ] **CNF-143** Finalization counts `t` distinct eligible signers on each input separately
+      (`DUR-28`). In two separate runs use one accepted Escape over exactly inputs 0 and 1. Reach
+      the holder quorum, select the Escape under duress, and reach its open fire window with the
+      candidate resident and due, its inputs unspent and its fee and coverage evidence passing
+      before release and on the finalized transaction. All partials counted below must be valid for
+      their input, with matching user-signature hashes; deliver peer partials through the
+      authenticated channel and observe their acceptance. Hold further partial delivery and all
+      backend submissions until the finalization result is captured; the Escape is not already
+      visible in the mempool or chain.
 
-      First, for `t ≥ 2`, arrange exactly `t` distinct eligible signers on input 0 of the higher
-      rung and exactly `t − 1` on input 1, including the finalizing node's own partial in each
-      set. Give the base `t` distinct eligible signers on every input, again including that
-      node's own. On the fire pass, observe successful finalization of the base and no
-      finalization of the higher rung: merely observing no broadcast does not pass.
+      First, for `t ≥ 2`, arrange exactly `t` distinct eligible signers on input 0 and exactly
+      `t − 1` on input 1, including the finalizing node's own journaled partial in each set. The
+      fire pass finalizes nothing. A further partial on input 1 from a signer already counted there
+      changes nothing. Deliver one from a new signer, and observe finalization on the next pass.
 
-      Separately, with `n = 3`, `t = 2` and distinct signers A, B and C, finalize at node B.
-      On the higher rung give B exactly A+B on input 0 and B+C on input 1: B's own partial is
-      already held on both, and only A's input-0 and C's input-1 partials are delivered there.
-      Observe successful finalization of that higher rung. Each input meets the threshold
-      independently; an identical signer subset across inputs is not required. `NCH-23` sends
-      "one message per released rung per signed input" and `NCH-25` stores "at most one partial
-      per `(rung, input, signer)`". Admission refusal, invalid partials, a candidate that is not
-      due, expiry or settlement cannot substitute for either finalization result.
+      Separately, with `n = 3`, `t = 2` and distinct signers A, B and C, finalize at node B with
+      exactly A+B on input 0 and B+C on input 1: only A's input-0 and C's input-1 partials are
+      delivered there. Observe successful finalization. Each input meets the threshold
+      independently; an identical signer subset across inputs is not required. Admission refusal,
+      invalid partials, a candidate that is not due, or settlement cannot substitute for either
+      finalization result.
 
       The re-authorization under the store lock immediately before
-      the send is the linearization point between arming and sending: with the freeze bit set, or
-      the Escape removed from `selected_escapes`, AFTER package acceptance returns and BEFORE the
-      send, nothing is broadcast. Demonstrate it by injecting exactly that ordering, because a
-      check placed before assembly instead of before the send passes every other item here and
-      leaves the window `DUR-11` exists to close.
-      Inject a history, registry, lineage or view generation change between proof and final send.
-      In a separate 2-of-3 run, use one-rung quota per pass. At A, authorize only the base
-      locally. Deliver B's authorized base then bump witnesses for every input while the window
-      is open. The higher rung has a raw held quorum using A's unjournaled ingress rows. Observe
-      the base finalize and pass the same later checks. A local journal row for the wrong exact
-      binding leaves that result unchanged. In one continuation authorize and journal A's
-      exact bump rows and observe that those witnesses now count. In another, deliver C's
-      authorized bump rows and show the higher rung finalizes using B and C alone. With that
-      eligible top quorum present, refuse the
-      selected rung at the package check and observe the pass ends without a base attempt,
-      although base passes on the same view when the eligible top quorum is absent. Verify the
-      fee latch and cumulative release cursor through these attempts.
-      In a further 2-of-3 run, deliver the duress Carrier to A after B and C, so that A's
-      `first_seen`, and with it A's `T` (`DUR-13`), is later than theirs. When B's and C's
-      windows open, let them release their partials for every rung through their latches on
+      the send is the linearization point between arming and sending: with the freeze bit set on a
+      Hot spend, or the Escape no longer selected with its duress bit set, AFTER package acceptance
+      returns and BEFORE the send, nothing is broadcast. Demonstrate it by injecting exactly that
+      ordering, because a check placed before assembly instead of before the send passes every other
+      item here and leaves the window `DUR-11` exists to close. Inject a history, registry, lineage
+      or view generation change between proof and final send. In a separate 2-of-3 run, deliver B's
+      partial for every input to A while A holds only its own unjournaled ingress rows: nothing
+      finalizes at A. A local journal row for the wrong exact binding leaves that result unchanged.
+      In one continuation authorize and journal A's exact rows and observe that those witnesses now
+      count. In another, deliver C's partials and show that A finalizes using B and C alone. Refuse
+      the finalized transaction at the package check and observe that the pass sends nothing and a
+      later pass inside the window tries again. In a further 2-of-3 run, deliver the duress Carrier
+      to A after B and C, so that A's `first_seen`, and with it A's `T` (`DUR-13`), is later than
+      theirs. When B's and C's windows open, let them release their partials on
       every input, and deliver them to A before A's window opens. Hold B's and C's backend
-      submissions, so that no rung of the Escape is in A's mempool or chain, until A's results
+      submissions, so that the Escape is not in A's mempool or chain, until A's results
       below are captured, and drive at least one fire pass at A after those partials are stored
       and before its window opens. On each pass of A before its window opens, observe that A
       finalizes, assembles and package-tests nothing of the
       Escape: no mempool-acceptance request for it reaches A's backend and no send is
       prepared. Observing no broadcast does not pass, because the send's re-authorization
       refuses it anyway. On A's first fire pass inside its window, observe A finalize the
-      highest rung at or below its latch with an eligible quorum, pass the later checks and
-      send.
-      Exercise a linked retirement observation at nine, ten and eleven inclusive confirmations,
-      a returned-tip fork straddle, a range exceeding its independent reservation, an incomplete
-      or timed-out scan, and the race between
-      retirement and any-rung exposure. On overlap, an exposure recorded first prevents
+      Escape, pass the later checks and send. Exercise a linked retirement observation at nine, ten
+      and eleven inclusive confirmations, a returned-tip fork straddle, a range exceeding its
+      independent reservation, an incomplete or timed-out scan, and the race between
+      retirement and exposure of the Escape. On overlap, an exposure recorded first prevents
       retirement, and a retirement committed first prevents fresh automatic authorization.
       Show that a removed certificate anchor suppresses new automatic authority without
       clearing masks or the journal.
-      (`DUR-11`, `DUR-13`, `DUR-27`, `DUR-28`, `DUR-29`, `DUR-31`, `SPN-38`, `SPN-39`, `NCH-23`,
+      (`DUR-11`, `DUR-13`, `DUR-28`, `DUR-29`, `DUR-31`, `SPN-38`, `SPN-39`, `NCH-23`,
       `NCH-25`)
 - [ ] **CNF-51** Coverage and the floor are evaluated in overflow-safe arithmetic on outputs at
-      the maximum finalized vsize before release and on the exact vsize after finalization; a
-      rung that overpays past `100 − coverage` percent is never selected. (`DUR-23`–`DUR-25`)
-- [ ] **CNF-52** The bump target is `⌊median(block at tip − tip mod 6) / 5⌋ × 5`, reads no
-      mempool, and an error or absent reading yields `target = 0` — after which `DUR-26` still
-      selects the cheapest admissible rung at or above the sealed floor and still honours the
-      latch, so a test asserting "the base rung" is only correct when rung 0 is admissible and the
-      latch is 0. The median follows `WTC-2`'s
-      five steps exactly: non-coinbase population and non-coinbase denominator, per-transaction
-      score `⌊fee × 4 / weight⌋`, weight-accumulated to the first score with
-      `2 × cumulative ≥ total`, no interpolation, empty ⇒ 0. A block of many small high-feerate
-      payments beside a few large consolidations MUST be exercised, because that is where a
-      count median and a weight-weighted median diverge by orders of magnitude rather than by
-      the five-unit step. (`DUR-30`, `WTC-15`, `WTC-2`)
+      the maximum finalized vsize before release and on the exact vsize after finalization; an
+      Escape that overpays past `100 − coverage` percent is never released. (`DUR-23`–`DUR-25`)
+- [ ] **CNF-159** Fee evidence decides each delivery form at its own size bound. With the backend's
+      standalone requirement and the sealed floor scripted, and every other fire-time check
+      passing: a *standalone* Escape whose fee equals the requirement at the checked upper vsize
+      bound is authorized, and one satoshi less authorizes nothing; a *CPFP* Escape whose fee is one
+      satoshi below the requirement at the checked lower bound is authorized while the floor holds at
+      the upper bound, and equality authorizes nothing. A fee between the two bounds meets neither
+      form. Choose a rate and a size where a truncated sat/vB quotient gives the opposite verdict.
+      Then break one piece of evidence at a time: an absent or failed fee reading, evidence of
+      another resident generation, evidence from an earlier chain view, a fee above the absolute
+      cap, and a bare standalone `testmempoolaccept` fee rejection offered as CPFP evidence. Each
+      leaves no journal row, no queued partial and no local witness counted toward the quorum.
+      After the quorum, raise or lower the requirement before finalization: `Broadcast` happens only
+      with current standalone acceptance of the exact witnessed transaction, and
+      `ExportEscapeParent` only with the below-floor result at its actual size.
+      (`DUR-37`, `DUR-21`, `DUR-23`, `DUR-24`, `DUR-25`, `CHN-34`, `POL-12`, `WTC-2`, `WTC-15`,
+      `WTC-26`)
+- [ ] **CNF-160** A finalized CPFP Escape leaves the federation only through `ExportEscapeParent`.
+      On a vault with `delivery_horizon_secs < combine_slack_secs`, an authenticated escape-operator
+      session bound to the vault and the recipient receives the exact finalized parent strictly past
+      `T + delivery_horizon_secs` and at `T + combine_slack_secs`, and the node records the recipient
+      and the result. Nothing is exported at exactly `T + delivery_horizon_secs`, past
+      `T + combine_slack_secs`, with no session, with an unauthenticated or unauthorized one, with
+      one bound to another vault or recipient, or when a `DUR-29` or `DUR-37` check fails at the
+      export. In every case the node submits the parent to no backend and sends it to no peer, the
+      `/events` schema is unchanged, and a failed export leaves Lockdown latched. With
+      `delivery_horizon_secs ≥ combine_slack_secs` no export ever happens. Opening or closing a
+      session before `T` changes no response, `/pending`, `/healthz` or `/events` read. A node that
+      exports before the concealment horizon fails. (`DUR-38`, `DUR-29`, `DUR-37`, `DUR-7`)
+- [ ] **CNF-165** The second-PIN freeze stops a pending Hot spend. Accept a Hot spend under the
+      Normal PIN, then before it is due submit under the Duress PIN, in separate runs, its exact
+      saved pair with a fresh nonce and fresh coordinator authentication, and a freshly composed
+      pair over overlapping inputs, the latter also with the Hot budget exhausted so that it is
+      refused and staged. When at least `n − t + 1` distinct honest nodes reach an arming holder
+      decision with no Hot partial of the target released earlier, the target never gathers `t`
+      partials. Every armed node latches Lockdown at `T`, and no request, the Normal PIN's
+      included, cancels it. Until `T` every response and public read equals that of the same run
+      under the Normal PIN. Negative cases: a request refused at a gate that does not stage freezes
+      nothing; a pair past its `expiry` is refused; with only `n − t` nodes withholding, or with
+      enough partials released before the arm, the target can complete, so a report that takes an
+      accepted response as proof of the stop fails.
+      (`OPS-74`, `DUR-7`, `DUR-8`, `DUR-12`, `SPN-5`, `SPN-23`, `NCH-34`, `OPS-13`)
+- [ ] **CNF-167** Tier 2 of SILENCE is measured, and reported as engineered and measured, never as
+      proved. Scan process memory after each request returns and after one unwinds for the PIN, the
+      padded payload and the Argon2 working memory, in every copy `STO-11` lists: nothing is found,
+      and the same scan finds the secret in a build with one wipe removed. Both enrolled digests are
+      evaluated on every request, whichever PIN it carries, and a build that stops at the first
+      match is caught by the evaluation count. Lock counts, allocation counts, candidate visits and
+      store-lock hold time are recorded for paired Normal and Duress runs of `CNF-40`'s shapes, and
+      a count that differs fails. The timing and wire-byte measurement of `F22` covers the same
+      pairs, post-handler fan-out included, and states its sample size and the smallest difference
+      it could detect; a build with a planted delay on one PIN class is detected. The timing result
+      itself is reported and gates nothing (`SEC-47`). No theorem carries any of this.
+      (`DUR-1`, `SEC-10`, `SEC-23`, `SEC-47`, `STO-11`, `F22`)
 - [ ] **CNF-53** An Escape over a replaced external parent never releases a share, and Lockdown
       at `T` holds regardless. (`DUR-22`, `WTC-24`) *(reference: `toxic-parent`)*
 - [ ] **CNF-54** An Escape chains off an in-flight refresh's output rather than conflicting with
       its input; coarse subordination holds; the coerced spend is dead. (`DUR-22`, `SPN-45`)
       *(reference: `in-flight-refresh`)*
-- [ ] **CNF-55** With equal public request and admission inputs, applicable role, registry and
-      Lockdown verdicts, backend inputs and external faults, exercise the ordinary claw-back at
-      ingress on an armed node and on an idle one. Compare the responses and the added history
-      work across both states and PINs, including ordered visits, bytes and allocation. Check a
-      failed automatic Sweep snapshot and a one-sided automatic journal advance separately.
-      Run a fresh claw-back miss, latch clear, on a node armed under the duress PIN and on one
-      that took the same holder decision under the normal PIN, each holding the selected pair
-      whose Escape commitment the claw-back names, before that pair's signed expiry and with the
-      claw-back's other checks passing. Before `T` both prunes keep the pair and both nodes refuse
-      `PSBT_INCONSISTENT` / `candidate_identity` alike. Strictly past `T + combine_slack_secs` the
-      armed node's prune takes both pair members before verification and the claw-back is
-      accepted, while the other node keeps the pair and refuses `candidate_identity`.
-      A claw-back touches no PIN
-      budget, no intent and no overlay; one that spends the armed Escape's inputs is signed, and
-      while it is resident or confirmed at `T` the conflicting Escape releases nothing.
-      Eviction removes residency evidence but leaves the recorded authority and accounting. A
-      locked-down node refuses it. (`DUR-36`, `SPN-41`, `SPN-50`, `SPN-51`)
-      *(reference: `escape-class-sequences`)*
 - [ ] **CNF-56** A killed node cannot restart on the same generation and cannot rejoin.
-      Supply an admissible common rung with exact eligible shares from at least `t` armed
+      Supply an admissible common Escape with exact eligible shares from at least `t` armed
       survivors, timely delivery and successful final checks. The Escape can fire. In a fresh
       case with no earlier usable shares and fewer than `t` participating signers it cannot fire.
       Also exercise the `SEC-21` same-tip case with five armed survivors, two eligible signers
       and three local coverage refusals. Assert two exact shares, no quorum and the independent
       Lockdown outcome. (`DUR-18`, `DUR-28`, `STO-1`, `STO-4`) *(reference: `reboot-death`)*
 - [ ] **CNF-57** An armed Escape whose confirming block is re-orged out re-settles from the
-      retained candidate at the rung `DUR-28` finalizes, the latch not raised by the reorg, and
-      still beats the coerced spend whose input the reorg re-opened. (`DUR-31`) *(reference: `reorg-escape-resettles`)*
+      retained candidate inside its window, and still beats the coerced spend whose input the reorg
+      re-opened. (`DUR-31`) *(reference: `reorg-escape-resettles`)*
 - [ ] **CNF-58** With the duress Carrier kept from a holder quorum, an already-pending hot
       spend can complete on nodes with no holder decision setting the arm bit; nodes that
       recorded the mark arm if a later accepted Carrier naming that pair reaches its holder
@@ -949,6 +878,17 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-66** Every protocol-valid Spend request pads to one payload length regardless of PIN
       length, every envelope pads to one length regardless of signature length, and neither
       secret-bearing buffer reallocates. (`NCH-21`, `NCH-22`, `WIR-17`)
+- [ ] **CNF-161** Emitted sizes are exactly `NCH-43`'s. For a Spend and a Refresh of several shapes,
+      the padded payload is `S + 912` and `S + 528` bytes, the envelope `511 + 4 × ⌈P / 3⌉`, and a
+      Partial envelope 1 263 bytes, for the shortest and longest PIN, nonce and signature encodings.
+      At the default `max_msg_bytes` a payload of 786 048 bytes is relayed and accepted by a peer,
+      and one of 786 049 bytes is refused HTTP 400 at `SPN-5` gate 9 under either PIN before any
+      decoded or padded buffer is allocated. A receiver refuses, before authentication, a body over
+      the route's bound, reordered or spaced members and an envelope one byte short or long; and after it,
+      before dispatch, a payload with whitespace inside the JSON, a pad byte other than an ASCII
+      space, a pad before the closing `}` or a pad of another length. Each correctly signed bad
+      payload leaves no Carrier, holder or partial behind. A receiver that trims padding and goes on
+      fails. (`NCH-43`, `NCH-10`, `NCH-18`, `NCH-21`, `NCH-22`, `WIR-7`)
 - [ ] **CNF-67** Each endpoint attempt carries a fresh envelope, the retry schedule of `NCH-8` is
       followed, a `RATE_LIMITED` wait does not advance the backoff, and a message past its
       deadline is given up. Check first delivery and retry after a sender view change using the
@@ -958,13 +898,13 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-68** A partial on an unknown or expired candidate answers `UNKNOWN_CANDIDATE` (and
       the expired one is evicted, its unexposed reservation refunded when `POL-18` makes it
       refundable), a duplicate is an idempotent
-      `ACCEPTED` that never displaces the first, and a partial on an inadmissible rung is
-      released to nobody. Deliver the same authenticated partial naming an expired unexposed
-      Hot spend to frozen and ordinary twins before the horizon, with the same delayed-window
-      exemption result. Compare the expired reply, single-candidate eviction, pending log
-      and due refund. Repeat with effective time past expiry and the raw sample at expiry:
+      `ACCEPTED` that never displaces the first, and a partial of an Escape whose fire-time evidence
+      fails is released to nobody. Deliver the same authenticated partial naming an expired
+      unexposed Hot spend to frozen and ordinary twins before the horizon, with the same
+      delayed-window exemption result. Compare the expired reply, single-candidate eviction, pending
+      log and due refund. Repeat with effective time past expiry and the raw sample at expiry:
       the lookup evicts in both runs and the charge stands. (`NCH-24`–`NCH-26`, `POL-18`, `POL-21`,
-      `SPN-41`, `DUR-27`)
+      `SPN-41`, `DUR-21`)
 - [ ] **CNF-69** A peer assertion or partial never authorizes a new signature or early release.
       A positive control shows the same listener parses a validated share from every honest
       node while the federation is whole. A relayed coordinator-authenticated request executes
@@ -986,8 +926,10 @@ before. They are pointers, not the requirement.
       the node logs one warning at boot. (`API-19`, `API-20`, `WTC-3`)
 - [ ] **CNF-73** A concurrent `/pending` read is shed with 429 immediately, the permit survives
       the poller disconnecting, and a poisoned lock answers 500. (`API-22`)
-- [ ] **CNF-74** Unknown members in a request are ignored, the retired `signed_psbt` response
-      shape does not decode, and a body without `escape` does not decode. (`WIR-4`, `API-10`,
+- [ ] **CNF-74** A request body with an unknown or duplicate member at any depth, or an outer
+      tag other than `spend` or `refresh`, answers HTTP 400 under both PINs, and a client ignores an
+      unknown member in a response. The retired `signed_psbt` response shape does not decode, and a
+      body without `escape` does not decode. (`WIR-4`, `API-5`, `API-9`, `API-10`,
       `API-12`)
 - [ ] **CNF-75** Decoder robustness: arbitrary bytes, near-valid bodies with one field replaced,
       one byte flipped or a truncation, and authenticated garbage — a correctly signed envelope
@@ -996,15 +938,21 @@ before. They are pointers, not the requirement.
       `prop_decoder_robustness`)*
 
       Add a `non_witness_utxo` with a consistent parent to an otherwise accepted request's
-      spend, Escape, one rung, refresh and claw-back PSBT in turn. Each answers HTTP 400 at its
-      existing decode step, after the same earlier gates, with an `API-3` error body whose
-      detail text is not asserted: the nonce stays consumed, nothing is relayed or staged, no replay-log
-      entry is written, and the response is identical under both PINs. With a fourth rung the
-      ladder bound still answers first. After the stripped request is accepted, its
+      spend, Escape and refresh PSBT in turn. Each answers HTTP 400 at its existing decode step,
+      after the same earlier gates, with an `API-3` error body whose detail text is not asserted:
+      the nonce stays consumed, nothing is relayed or staged, no replay-log entry is written, and
+      the response is identical under both PINs. After the stripped request is accepted, its
       parent-bearing copy under a fresh nonce fails at decode and replays no verdict, while the
-      stripped request still replays its first `Accepted`. A relayed copy that fails a peer's gate 17 or 18 this way is answered `ACCEPTED`
-      with no holder counted, while a payload that is not a tagged request still answers
-      `MALFORMED_PAYLOAD`. (`SPN-5`, `SPN-8`, `SPN-43`, `SPN-50`, `API-5`, `NCH-27`)
+      stripped request still replays its first `Accepted`. A relayed copy that fails a peer's gate
+      17 this way is answered `ACCEPTED` with no holder counted, while a payload that is not a
+      tagged request still answers `MALFORMED_PAYLOAD`. (`SPN-5`, `SPN-8`, `SPN-43`, `API-5`,
+      `NCH-27`)
+- [ ] **CNF-162** With 128 TCP connections held open across all routes, one more is not served until
+      one closes. Headers of exactly 16 KiB are accepted and one byte more answers HTTP 400; headers
+      completed within 5 seconds are accepted and slower ones answer HTTP 408, both with `API-3`'s
+      error body. Each check fires before any body byte is read, consumes no nonce and no PIN
+      attempt, and gives the same result whichever PIN the unread body carries. A node that reads
+      the body first, or bounds connections per route, fails. (`API-26`, `API-3`)
 - [ ] **CNF-145** Every refusal `code` the implementation can emit is one of exactly `API-13`'s
       set and every `check` one of exactly `API-14`'s, asserted by enumerating the
       implementation's emitters against the two lists — a string either side does not name is a
@@ -1013,75 +961,27 @@ before. They are pointers, not the requirement.
       every `escape:`-prefixed check has its unprefixed twin. This is the API contract a second
       implementation matches, and it graduates to BLOCKING with the other wire items.
       (`API-13`, `API-14`, `POL-13`, `POL-14`)
-- [ ] **CNF-146** The claw-back carries none of refresh's guards and all of a spend's: a
-      claw-back is accepted while a hot spend is pending on the node and, once resident, defeats
-      it (`SPN-33`); one over a coin younger than `refresh_min_interval_secs` is accepted; one
-      whose fee exceeds `refresh_max_feerate × vsize` but not `POL-12`'s cap is accepted, and one
-      over the cap is `FEE_EXCEEDS_CAP`; one with 25 inputs is accepted; one with any
-      `nSequence` other than `0xfffffffd`, a non-zero `nLockTime`, or a vault-derived output is
-      `transaction_class`; a foreign output receives `POL-10`'s refusal and one with hot outputs
-      over the cap `HOT_BUDGET_EXCEEDED`, both before classification; one over a resident
-      vault-authorized refresh's output is `Accepted` at ingress and assembled once `WTC-24`
-      admits the parent, while one over an unconfirmed external deposit is refused at fire
-      time; submit a claw-back composed over the named change in `CNF-122` to nodes
-      that have or lack the local acceptance of the parent. With the leaf live, apply the
-      same ingress checks, and permit assembly only where `WTC-24` admits that parent.
-      Submit it also to a node whose mempool does not yet hold the parent, so that the leaf
-      reads absent there: with every other check passing it is `Accepted` at ingress, and a
-      node that refuses it `UNKNOWN_INPUT` fails.
-      Exercise parent eviction and refusal to replace a resident Hot spend under `WTC-25`;
-      a refresh arriving during a claw-back's preflight is `REFRESH_SUBORDINATED`; a
-      claw-back whose sibling hot spend it defeated is never finalized at that spend's fire time, including
-      after the claw-back is evicted; a higher-fee claw-back over the same
-      ordered outpoints as a resident one is accepted, assembled as a replacement (`WTC-25`) and
-      enters the mempool, and one over a different outpoint set that overlaps the resident is
-      `UNKNOWN_INPUT`; a `spend` variant carrying the same PSBT is `transaction_class`; the
-      response is `Accepted` with `remaining_secs = 0`, the txid is in the vault-authorized set,
-      the request is relayed, and `/pending` never lists it. Mine a claw-back this node
-      registered while the node still holds it in its registry (`SPN-41`), then submit to that
-      node directly, each under a commitment it has not seen, a higher-fee claw-back over
-      exactly the mined one's ordered outpoints and one over a different outpoint set that
-      overlaps them: with every other check passing each is `Accepted` at ingress, its txid
-      enters the vault-authorized set, and neither is assembled nor submitted to the backend
-      while that block stays in the active chain (`WTC-24`); a node that refuses either
-      `UNKNOWN_INPUT`, or submits either, fails. A claw-back one of whose inputs a transaction
-      this node never accepted spends in its mempool is `UNKNOWN_INPUT` /
-      `replacement_inputs`. Use a distinct commitment for an exact matching alias of a retired family. The claw-back must journal before egress,
-      restore the family's counting and preserve its mask. Exercise a mixed-authority pair that
-      confirms on one branch, and paired armed/idle histories with differing exposure or
-      retirement bits. For the added history work use `DUR-36`'s "equal public request and
-      admission inputs, applicable role and registry results, backend inputs, external
-      faults, and Lockdown gate results." It specifies "The entering Lockdown latches MUST be
-      equal at the compared gate, or the applicable gate verdicts along the compared path
-      MUST be equal." Exercise history capacity exhaustion and compare the history work's
-      write sizes, addresses, visit order, allocations and verdicts, including after the
-      SILENCE horizon when those premises hold. Exercise the registry and after-window
-      outcomes under `SPN-41` and `SPN-51` on their own applicable inputs. (`CHN-35`, `SPN-25`, `SPN-50`,
-      `SPN-51`, `API-13`, `API-24`, `WTC-2`, `WTC-24`, `WTC-25`)
-
-      With earlier user-signed Escape, Clawback and Refresh material, exercise an exact retry
-      under a fresh nonce where the eligible key is still retained. Then use a fresh nonce
-      with a still-valid changed expiry or admissible padding. Verify the exact retry reuses
-      its charge and the miss commits its charge at principal signature verification without
-      a PIN, including a case that fails a later class check. A same-bytes fresh-nonce retry
-      of an uncached later refusal undergoes fresh evaluation if the earlier gates still pass.
-      At capacity,
-      observe each role's `HISTORY_CAPACITY` gate and verify earlier exact replay and authorized
-      rows remain subject to their own gates. Force fresh quorum shortage with nodes still online
-      and verify the operator procedure follows `OPS-22`'s “plan for Recovery under `OPS-26` for
-      coins no permitted Normal-path spend can still move”. (`SEC-21`, `STO-7`, `OPS-15`, `OPS-30`)
 
 ## Manifest, configuration, ceremony
 
 - [ ] **CNF-76** Changing any one preimage field — including the network byte, `policy_version`,
-      the ladder ceiling, either fire-time selector, and the allowlist's exclusion of the escape
+      either fire-time selector, and the allowlist's exclusion of the escape
       descriptor, and both refresh bounds — changes `manifest_hash`, and a node whose recomputed
-      hash differs from `expected_manifest_hash` fails to start. A manifest at any earlier schema
-      revision MUST NOT be loadable: `MAN-3` makes that a version error before any other schema
-      check, and states that no vault was ever sealed below revision 4, so an implementation
-      refuses 1-3 rather than carrying encoders for them. (`MAN-2`, `MAN-3`, `MAN-11`)
+      hash differs from `expected_manifest_hash` fails to start. A node refuses a config at any
+      earlier schema revision as a version error before any other schema check, and an
+      implementation refuses revisions 1–3 outright rather than carrying encoders for them.
+      (`MAN-2`, `MAN-3`, `MAN-11`)
 - [ ] **CNF-77** An endorsement that does not verify is refused at finalize and, if smuggled
       past it, at every node's startup; the wire carries none. (`MAN-6`, `NCH-5`)
+- [ ] **CNF-163** One shared validator decides the sealed set in every phase. Run one corpus through
+      `assemble`, `finalize`, offline verification, live-vault construction and node startup: a valid
+      set passes in all of them, and a fixture breaking one shared rule is refused in all of them for
+      that rule, one fixture per rule. The endorsed phases also refuse a missing endorsement, one
+      that does not verify, and a `manifest_hash` that differs from the one recomputed, before any
+      local check runs. A set that passes the shared rules and breaks one local startup check is
+      refused at that node alone, with an error naming the local check. A phase that skips a shared
+      rule, or applies a stricter private copy of one, fails.
+      (`MAN-41`, `MAN-6`, `MAN-9`, `MAN-11`, `MAN-31`, `OPR-13`)
 - [ ] **CNF-78** The ceremony accepts a valid independent 2-of-3 escape bundle supplied through
       the bundle path and a valid independent single-sig escape. It accepts both single-sig
       representations in `MAN-26`, whose compatibility rule is "Assembly MUST normalize it to the
@@ -1120,10 +1020,6 @@ before. They are pointers, not the requirement.
       mismatched entries, including a later entry's fingerprint inconsistent with its origin;
       a scalar fingerprint on a multisig descriptor; and a bundle carrying both fingerprint
       forms. Each case is otherwise valid. (`CHN-2`, `MAN-4`, `MAN-26`, `MAN-27`)
-- [ ] **CNF-80** A zero ladder ceiling seals; a non-zero ceiling seals only inside `MAN-13`'s
-      three bounds and only for a vault whose operator program composes rungs (`OPR-40`); a
-      ceiling above the fee cap, above the coverage headroom, or above one fifth of it is
-      refused with its own reason at assemble and again at finalize. (`MAN-13`, `MAN-31`)
 - [ ] **CNF-81** Only `bitcoin`, `signet` and `regtest` are accepted as the network, with every
       alias, testnet and custom signet refused naming the allowed set; the code bytes are `1`,
       `2`, `3`. (`MAN-14`, `WIR-27`)
@@ -1168,18 +1064,17 @@ before. They are pointers, not the requirement.
       refresh log. With every node at the same tip: a coin whose creating transaction confirmed
       one second of MTP short of `refresh_min_interval_secs` ago is `REFRESH_TOO_SOON` on every
       node and admissible on every node at equality; an unconfirmed input is refused; and the
-      alternation trace `BtcPolicy.RefreshAge.alternation` (`ADR-0019`, `F52`) — one compromised
-      signer rotating which honest node co-signs —
-      stops at its second link on every honest node, because the first link's output is younger
-      than the interval on the chain they all read. A refresh signed but never confirmed leaves no
-      chain trace, so its higher-fee replacement over the same inputs is accepted, assembled over
-      the resident as a replacement (`WTC-25`), and enters the mempool by BIP125 (`CHN-18`): that
-      is the bump path end to end, and an implementation that keeps a private acceptance record
-      and refuses it, or reads the resident's inputs as spent and cannot assemble it, has
-      reintroduced the defect. The replacement's inputs read ABSENT from a mempool-inclusive
-      prevout fetch while the resident is in the mempool; the age is nonetheless read from the
-      creating transaction's confirming block by txid and the replacement is admitted — an
-      implementation that reads age off the prevout fetch's confirmed flag refuses it
+      alternation trace of `ADR-0019` (`F52`) — one compromised signer rotating which honest node
+      co-signs — stops at its second link on every honest node, because the first link's output is
+      younger than the interval on the chain they all read. A refresh signed but never confirmed
+      leaves no chain trace, so its higher-fee replacement over the same inputs is accepted,
+      assembled over the resident as a replacement (`WTC-25`), and enters the mempool by BIP125
+      (`CHN-18`): that is the replacement path end to end, and an implementation that keeps a
+      private acceptance record and refuses it, or reads the resident's inputs as spent and cannot
+      assemble it, has reintroduced the defect. The replacement's inputs read ABSENT from a
+      mempool-inclusive prevout fetch while the resident is in the mempool; the age is nonetheless
+      read from the creating transaction's confirming block by txid and the replacement is admitted
+      — an implementation that reads age off the prevout fetch's confirmed flag refuses it
       `REFRESH_TOO_SOON` and has made the verdict depend on its own mempool. Any transaction
       with more vault-derived outputs than inputs is refused as having no class (`CHN-30`), and a
       refresh with more than 24 inputs is refused (`SPN-44`). (`SPN-46`, `SPN-47`, `WTC-1`, `ADR-0019`, `F52`)
@@ -1201,7 +1096,8 @@ before. They are pointers, not the requirement.
       *(reference: `reorg-watchtower-cursor`)*
 - [ ] **CNF-90** A package is the candidate alone, its unconfirmed ancestors are resident and
       authorized, more than 24 ancestors is refused, a replacement spends exactly the resident
-      rung's outpoints, and only `txn-already-in-mempool` is tolerated. (`WTC-23`–`WTC-26`)
+      Refresh's ordered outpoints, and only `txn-already-in-mempool` is tolerated.
+      (`WTC-23`–`WTC-26`)
 - [ ] **CNF-91** The wallet birthday covers every output a reorg that leaves the settled block
       active can make live; the settled block is re-proved before the descriptors and again
       before the marker are imported; a repair never starts later than the wallet already
@@ -1224,38 +1120,31 @@ before. They are pointers, not the requirement.
       capped enumeration and shared call allowance, counting failed confirmation and scan calls.
       (`WTC-10`)
 - [ ] **CNF-93** Against a live backend: exercise the whole-inventory refusal for a scanned
-      mempool-spent coin outside the Spend, named claw-back and replacement cases of
-      `OPR-39`, `OPR-68` and `OPR-69`, and leave an immature coinbase out
+      mempool-spent coin outside the Spend case of `OPR-39`, and leave an immature coinbase out
       of confirmed composition instead of refusing (`OPR-33`):
       with one coinbase paying the vault script at 1, 99, 100 and 101 confirmations, and across a
       reorg that takes it from 100 back below 100, the coinbase is validated, then left out of a
-      spend, its Escape and `clawback --all` below 100 and spent like any coin from 100; below
+      spend and its Escape below 100 and spent like any coin from 100; below
       100 a spend passes or refuses on `OPR-38`'s second coverage check, refusing with the height at which every
-      counted coin has 100 confirmations, a claw-back naming the coinbase refuses, one naming
-      only other coins succeeds, and refresh neither selects it nor refuses; over a scan holding
-      only that coinbase, below 100 a spend and `clawback --all` refuse and refresh is the no-op,
+      counted coin has 100 confirmations, and refresh neither selects it nor refuses; over a scan
+      holding only that coinbase, below 100 a spend refuses and refresh is the no-op,
       exit `0` with no authorization and the coin counted as held back; it
       prices both shapes at their preflighted vsizes, and leaves the backend's UTXO set and
       mempool unchanged. Exercise `OPR-32`'s "closed, read-only set of exactly ten calls"
-      using its method inventory. For spend and claw-back, exercise `OPR-33`'s "no
-      composer omits a scanned coin from that validation"; preserve the named-set
-      and replacement cases; Spend selection is in `CNF-157`. For refresh, exercise its "The entire stable confirmed inventory
-      MUST be validated before any refresh filtering"; eligibility scenarios live in `CNF-151`.
-      Exercise `OPR-33`'s "rejects duplicates, off-script records and an empty set", "runs the
-      zero-amount two-shape preflight", and "every closing value and script equals its opening
-      read". Named claw-back preflights its single sweep shape. `clawback --all` measures
-      `OPR-35`'s vsize bound on its one sweep over `U` once the accepted pass has fixed `U`,
-      never one shape over the scan; its boundary case is in `CNF-122`. Refresh measures `OPR-35`'s
-      vsize bound per batch, never one shape over the whole scan; its large-inventory case is in
-      `CNF-151`. Named confirmed claw-back matches only its named set at opening and closing.
-      Shared evidence, retry and initial-block-download cases live in `CNF-151`.
-      On the confirmed path a correct header must not bypass a missing mempool-inclusive candidate, an opening-value
-      mismatch or a closing-value change; `OPR-34` requires "refuse the WHOLE inventory".
-      For `OPR-39`, spend a 1,000,000-sat root whose resident authorized Hot parent pays an
-      external destination and leaves a 900,000-sat vault leaf. Exercise the same shape with
-      a Normal witness and a zero-block relative sequence. Include a verified 1,000-sat
-      immature coinbase and count it under `OPR-38` without spending it. Assert that one
-      targeted mempool-only lookup returns the complete
+      using its method inventory. For spend, exercise `OPR-33`'s "no composer omits a scanned coin
+      from that validation"; Spend selection is in `CNF-157`. For refresh, exercise its "The entire
+      stable confirmed inventory MUST be validated before any refresh filtering"; eligibility
+      scenarios live in `CNF-151`. Exercise `OPR-33`'s "rejects duplicates, off-script records and
+      an empty set", "runs the zero-amount two-shape preflight", and "every closing value and script
+      equals its opening read". Refresh measures `OPR-35`'s vsize bound per batch, never one shape
+      over the whole scan; its large-inventory case is in `CNF-151`. Shared evidence, retry and
+      initial-block-download cases live in `CNF-151`. On the confirmed path a correct header must
+      not bypass a missing mempool-inclusive candidate, an opening-value mismatch or a closing-value
+      change; `OPR-34` requires "refuse the WHOLE inventory". For `OPR-39`, spend a 1,000,000-sat
+      root whose resident authorized Hot parent pays an external destination and leaves a
+      900,000-sat vault leaf. Exercise the same shape with a Normal witness and a zero-block
+      relative sequence. Include a verified 1,000-sat immature coinbase and count it under `OPR-38`
+      without spending it. Assert that one targeted mempool-only lookup returns the complete
       parent and only a positive same-tip `gettxout` yields the leaf, with full parent at the
       signer and the parent field stripped on the wire. Add a mature confirmed 546-sat coin
       read live and assert it is an optional input; repeat with a parent spending two mature
@@ -1271,8 +1160,7 @@ before. They are pointers, not the requirement.
       states no cause and no advice to wait. A same-tip confirmed or
       mismatched leaf is inconsistent backend evidence and must refuse as such. Check the distinct operator
       reasons and absence of a retry or diagnostic tip read on a refused shape. Verify the
-      confirmed, all-coins claw-back, named confirmed claw-back, replacement and Refresh paths
-      do not call the lookup. Exercise the only other permitted caller in `CNF-122`.
+      confirmed and Refresh paths do not call the lookup.
 
       Mine the verified parent between the spender lookup and leaf read. The positive leaf
       now has one confirmation and a different tip. Assert that the composer discards the
@@ -1301,15 +1189,14 @@ before. They are pointers, not the requirement.
       an absent fee estimate yields a zero rate rather than an invented floor, and a destination for another
       network is refused before any chain read. (`WTC-28`, `CHN-18`, `CHN-19`, `CHN-20`,
       `CHN-21`, `OPR-32`, `OPR-33`, `OPR-34`, `OPR-35`, `OPR-36`, `OPR-37`, `OPR-38`, `OPR-39`,
-      `OPR-65`, `OPR-68`)
-      *(reference: the `core-view` CI leg)*
+      `OPR-65`) *(reference: the `core-view` CI leg)*
 - [ ] **CNF-157** Against a live backend at 2-of-3 with a 95% coverage seal and an Escape rate
       equal to the fee rate, exercise bounded selection: forty confirmed 100,000-sat coins at
       1 sat/vB select all forty; one 100,000,000-sat coin and 100 deposits of 330 sat at
       232 sat/vB select the large coin alone, and the 33,000 sat left out still count in the
       floor; one 10,000,000-sat coin and 699 deposits of 546 sat at 1 sat/vB, whose all-input
       set exceeds 100 000 vB, select 598 inputs when the wire projection passes. Assert the
-      required pending change is in every candidate, the base pair, every rung and the
+      required pending change is in every candidate, both members of the pair and the
       signer's group, and that equal-delivery candidates break ties by input count and then
       canonical outpoint list. With 700 coins of 100,000 sat, refuse with `no covering set
       exists`; with a payment above the whole inventory, `the payment cannot be funded`; with
@@ -1321,8 +1208,23 @@ before. They are pointers, not the requirement.
       confirmations, item 19 and the wallet-floor counts-once sentence on a Spend that requires
       pending change (the sentence alone when nothing is left out and no immature value is
       present), and the absent items; the notice sits in the checked preview flush and
-      outside the byte-for-byte comparison. (`OPR-35`, `OPR-38`, `OPR-39`, `OPR-43`, `OPR-46`,
+      outside the byte-for-byte comparison.
+      Compose both delivery forms of `OPR-38`: the CPFP form refuses when no integer rate at or
+      above the sealed floor gives a fee strictly below the current standalone requirement, and the
+      notice names the form chosen.
+      (`OPR-35`, `OPR-38`, `OPR-39`, `OPR-43`, `OPR-46`,
       `OPR-83`, `OPR-84`, `OPR-85`)
+- [ ] **CNF-166** The escape wallet turns an exported parent into a confirmed exit, against a live
+      Bitcoin Core 31.0 whose mempool minimum is above the parent's feerate and not above the
+      package's. It builds one child spending the exported parent's escape output, with and without
+      added confirmed escape-wallet inputs, pays a non-dust output to the escape wallet, and submits
+      the parent then the child in one `submitpackage`; both per-transaction results match the
+      identities it submitted. It submits nothing for a fee above the operator's maximum, a dust
+      output, an added input that is unconfirmed or not the escape wallet's, or a parent that
+      differs from the export. It reports the package unavailable when either result is missing,
+      rejected or names another transaction, the overall reply reading success included, and when
+      the backend lacks the call. After a failure every node is still latched, and no message calls
+      local acceptance propagation or confirmation. (`OPR-86`, `DUR-38`, `DUR-7`)
 - [ ] **CNF-154** With one coinbase output paying the vault script at 1, 99, 100 and 101
       confirmations, and across a reorg that takes it from 100 back below 100, the wallet path,
       the delta walk and the cold scan each serve the same vault-unspent cache, holding that
@@ -1338,6 +1240,17 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-95** Secret buffers are zeroized on drop, redacted from every debug rendering, and
       never reallocate after a secret is written into them, asserted in a debug build; no PIN
       appears in any log, alert, replay entry or trace. (`STO-11`, `STO-12`)
+- [ ] **CNF-164** The outbound effect queue is bounded at 64 MiB as `STO-16` charges it: each payload
+      once, 128 bytes per recipient row, and nothing more for a retry. A relay whose fan-out exactly
+      fills the space passes, and one byte more refuses `HISTORY_CAPACITY` /
+      `relay_outbox_capacity`. The refusal is byte-identical under the Normal, the Duress and a wrong
+      PIN; it consumes the nonce, stages and relays nothing, spends no PIN attempt, and leaves every
+      candidate and ledger row as it was. Run it for a Spend and a Refresh. With the queue full, a
+      due candidate with passing evidence gets no new authorization and no journal row, and is
+      released on a later pass once there is room. Space returns on delivery of the last row, on
+      deadline expiry, and when a request that reserved it leaves by a refusal. A node that reserves
+      one recipient at a time, or leaks the reservation of a refused request, fails.
+      (`STO-16`, `SPN-5`, `SPN-43`, `DUR-29`, `NCH-43`)
 - [ ] **CNF-144** Lock order is sign lock then store lock wherever both are held, asserted by an
       instrumented build or lock-order checker that fails on inversion rather than by reading the
       code; the fire pass's release loop takes the sign lock before its nested store
@@ -1396,19 +1309,21 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-114** On mainnet a below-default `recovery_timelock` requires a typed confirmation
       containing the value, recorded in `ceremony-state.json` while the manifest carries only
       the value as `MAN-5`'s convenience field; the ceremony
-      displays the duration and earliest maturity in human units; the timelock and the ladder
-      ceiling are one prompt. (`OPR-78`, `OPR-79`)
+      displays the duration and earliest maturity in human units; the timelock is one question that
+      shows the lock in units and in days, and the raw value it seals, before the Operator confirms
+      it. (`OPR-78`, `OPR-79`)
 - [ ] **CNF-115** The ceremony writes `refresh_min_interval_secs`, `refresh_max_feerate` and
       `[pin_attempt_budget]` identically into every node config; it refuses a group- or
       other-writable parent directory, and proceeds on a mode-less filesystem only under the
       recorded flag. (`MAN-35`, `MAN-40`)
-- [ ] **CNF-147** The implementation's trace adapter emits only entries of `BtcPolicy.Trace`'s
-      alphabet at its published version; it replays the synthetic trace `ADR-0023` publishes
-      through the formal layer pinned as its lake dependency and reproduces the decided verdict,
-      the final world and each step's effects; it refuses each malformed shape the negative
-      exhibits name: a wrong version byte, an entry tag no constructor carries, a truncated
-      entry, bytes after the last entry, and an effect on any step but the one that emitted it;
-      and, because the alphabet carries a spend's witness as the class `CHN-9`'s selector yields
+- [ ] **CNF-147** The implementation's trace adapter maps each recorded step to one input of
+      `S25.Node.step` and each recorded effect to an effect that step returns. It replays a
+      synthetic trace of accepted Spend and Refresh requests, a holder quorum, a release and a
+      handoff through the formal layer pinned as its lake dependency, and reproduces each step's
+      reply and effects and the final state. It refuses a trace of any protocol revision but 5, an
+      entry naming a request kind other than Spend or Refresh, an unknown entry, a truncated entry,
+      bytes after the last entry, and an effect on any step but the one that emitted it. Because the
+      trace carries a vault spend's witness as the class `CHN-9`'s selector yields
       and never as bytes, the adapter's own reading of that selector from a real witness is
       demonstrated by a test over the Normal, Recovery, other and short-stack shapes, since the
       replay cannot check it. (`ADR-0023`, `CHN-9`, `OVR-17`)
@@ -1446,23 +1361,18 @@ before. They are pointers, not the requirement.
       re-read per RPC; the key guard exposes no raw view (asserted at compile time where the
       language allows); the user key and the credential are never open together. (`OPR-10`,
       `OPR-11`, `OPR-12`, `OPR-13`, `OPR-14`, `OPR-15`, `OPR-16`, `OPR-17`, `OPR-18`, `OPR-19`)
-- [ ] **CNF-118** The signer never returns a partially signed group: the `(Hot, Escape)` pair
-      signs, a self-paired pair and an `(Escape, Escape)` pair refuse before any signature, a
-      Clawback arm's single member must classify escape-class and carries `0xfffffffd` on every
-      input, and the Escape base and every rung satisfy `CHN-15`'s "every input's `nSequence`
-      to `0xfffffffd`" with an empty or nonempty ladder; a sequence fault refuses the whole
-      group before signing. A rung one satoshi over the sealed
-      ceiling refuses while the base is exempt, an equal-fee rung is named as such, a caller's
-      `wallet_id` hint does not prevent a cross-vault refusal, the seam receives no PIN, and an
-      input not the vault's is a refusal, not a skip. (`OPR-20`, `OPR-21`, `OPR-22`, `OPR-23`,
-      `OPR-24`, `OPR-25`, `OPR-27`, `OPR-28`, `OPR-30`)
+- [ ] **CNF-118** The signer has exactly the Spend and Refresh arms and never returns a partially
+      signed group: the `(Hot, Escape)` pair signs, a self-paired pair and an `(Escape, Escape)`
+      pair refuse before any signature, and a sequence other than `CHN-15`'s on any Escape input
+      refuses the whole group before signing. A caller's `wallet_id` hint does not prevent a
+      cross-vault refusal, the seam receives no PIN, and an input not the vault's is a refusal, not
+      a skip. (`OPR-20`, `OPR-21`, `OPR-22`, `OPR-23`, `OPR-24`, `OPR-25`, `OPR-30`)
 - [ ] **CNF-119** The display renders without a key file open, no output line contains the
       word "transaction", `outflow` excludes vault change, the recorded execution order holds
       with composition refusal before the user key, `SPEND` is accepted only exactly and end of
       input is not acceptance, and a substitution between preview and authorization aborts
-      before the PIN through the display-and-txids binding; when the ceiling admits rungs the
-      rung count, fees and top-rung share are shown before signing. (`OPR-29`, `OPR-40`,
-      `OPR-42`, `OPR-43`, `OPR-44`, `OPR-45`)
+      before the PIN through the display-and-txids binding. (`OPR-29`, `OPR-42`, `OPR-43`, `OPR-44`,
+      `OPR-45`)
 - [ ] **CNF-120** Every endpoint receives byte-identical bytes under `min(now + 60 s,
       aggregate)`; `400` and `413` advance the delivery state and continue; `NONCE_REPLAYED`
       stops only after a possible delivery; a mismatched `accepted` continues; `NotSent` occurs
@@ -1477,90 +1387,10 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-121** The pre-ingress warning is written and flushed before the first request byte;
       all endpoints `NotSent` yields the definite-no-delivery report and no watch; a
       pre-deadline null continues; exactly one final poll runs at the deadline; a report-sink
-      failure after possible delivery latches exit `1` without skipping the final poll; a
-      claw-back carries no ladder. (`OPR-41`, `OPR-51`)
-- [ ] **CNF-122** `clawback` refuses an empty selection, a duplicate, an unknown, spent or
-      off-vault outpoint, and an unstable scan, before signing and the network; it accepts a
-      one-coin vault and a selection covering every coin; the transaction's inputs are exactly
-      the named set, it pays one output to the escape descriptor, no vault change, every
-      `nSequence` at `0xfffffffd`; it reads no PIN and opens no credential before the user key
-      is dropped; it is watched on its output 0 and reaches exit `0` when it appears; run again
-      with `--replace` while the first is resident and its inputs are confirmed and mature.
-      Verify the recorded input order, fresh scan, opening and closing nulls and
-      full previous transactions at the signer. A higher fee that passes the existing node and
-      backend checks replaces the first sweep. With `--outpoint` and
-      `--all` together it exits `2`; help text states that the sweep is pin-less, the bump path
-      and the coercion ordering; `rotate` orders its steps by trigger.
-      (`OPR-66`, `OPR-67`, `OPR-68`, `OPR-69`, `OPR-76`)
-
-      At 2-of-3 with a 34-byte escape output script (a 44-byte output section, where 620 inputs
-      fit within 100 000 vB and 621 do not: `BtcPolicy.Exhibits.Feasibility.vsize_capacity`), run
-      `clawback --all` over 620 mature confirmed coins and one verified immature coinbase paying
-      the vault script, with values at which the dust, fee and `POL-12` checks pass. Assert
-      that every scanned coin's evidence is checked, that the sweep's
-      inputs are exactly the 620, that it reports one coin left out and that no size refusal
-      occurs: `OPR-33` says "An immature coinbase refuses no command by being present". This
-      run asserts composition, not broadcast: a node at `NCH-15`'s default quota releases
-      nothing of a 620-input sweep (`OPR-35`, `SPN-38`). Repeat
-      with 621 mature confirmed coins beside the same coinbase: every scanned coin's evidence is
-      still checked, then the request refuses on `OPR-35`'s vsize bound before signing and the
-      network, exit `1`. In that run, a failed evidence read or a mempool-spent coin is reported
-      as that refusal, not as a size refusal. (`OPR-33`, `OPR-34`, `OPR-35`, `OPR-68`, `OPR-82`,
-      `SPN-38`)
-
-      With a resident authorized parent spending a 1,000,000-sat root to a 900,000-sat
-      change leaf, `--all` and a request naming the root refuse. Add a distinct confirmed
-      500,000-sat coin. Naming only that coin passes with a named-only notice alongside
-      the preview before approval, and no mempool-inclusive read for the root or spender
-      lookup. Compare the canonical preview with the bound signer display under `OPR-45`.
-      A notice sink failure opens no signing key. Naming both confirmed coins
-      refuses. Require independent chain evidence for both coins even in the passing case.
-      Separately, add enough unnamed coins that a sweep over the whole scan would exceed
-      the vsize cap, with all other evidence and bounds passing. Preflight only the named
-      sweep and assert the independent chain evidence is still checked for all scanned coins.
-      Test a named null at opening and at closing, and named reads with wrong amount,
-      script, maturity or shape. Refuse the whole request before signing and dispatch,
-      with reconciliation guidance and without retrying a terminal failure.
-
-      With only the root mature, name the 900,000-sat leaf. Read the spent root once
-      at opening, the targeted spender once and the exact unspent leaf positively at the
-      same tip, then read the closing tip. Verify full parent evidence reaches the signer
-      and the sweep prices its own maximum finalized vsize only, at an explicit rate
-      and separately at the fee snapshot. Assert the separate named-only notice in this
-      mode as well. Add a verified 200,000-sat immature coinbase and verify its required
-      opening and closing reads, while the same named sweep still passes with the leaf
-      as its only input. Add a mature 546-sat coin read live and, separately, a second root
-      spent by the same parent; the same named sweep passes with the leaf as its only input,
-      and its notice carries the pending-change lines of `OPR-85`. Check dust, size and
-      fee-cap refusal. Test a mixed request, a wrong named outpoint, no spender,
-      invalid parent proof, null leaf, same-tip wrong value or script, and positive leaf
-      evidence at a different tip. Assert terminal refusal where specified and a wholly
-      fresh bracket for tip movement, including acceptance when it proves the exact named
-      coin has since confirmed.
-
-      Make the first claw-back over the unconfirmed 900,000-sat leaf resident at a
-      2,150-sat fee. Reopen the program and attempt `--replace` from its authorization record.
-      The scan before parent confirmation must refuse the bump before any target read or signing,
-      even if a scripted target read would report a positive reply at a later tip. Confirm the
-      parent while the sweep stays resident and add an unrelated mature 546-sat deposit.
-      Require a fresh scan and independently ground both coins. Read mempool liveness only
-      for the recorded leaf and observe null twice. Send a 10,750-sat bump with the full
-      verified parent at authorization and no parent on the wire. Assert no targeted lookup.
-      Exercise a replacement over multiple recorded confirmed coins and compare input order.
-      Refuse a missing, ambiguous, malformed or older record with no ordered input list.
-      Refuse an absent explicit rate, an unchanged absolute fee and a fee above the cap.
-      Compare the same two local nulls when a different resident hides the input and the
-      backend refuses the bump. No local spender identity follows from those reads.
-      Make the first sweep resident at the program's backend and at no node, with its
-      recorded inputs confirmed, mature and unspent in every node's view. After the two
-      local nulls, each node evaluates the bump as a fresh claw-back and answers
-      `accepted`; a node that refuses it `UNKNOWN_INPUT` fails.
-      (`API-24`, `CHN-22`, `OPR-32`, `OPR-35`, `OPR-39`, `OPR-68`, `OPR-69`, `OPR-82`, `POL-12`,
-      `SPN-50`, `WTC-25`)
-
-      Exercise refresh batch outcomes under `OPR-65`: "Batch k+1 MUST be sent only after batch
-      k's watch observed it" and "The first unobserved batch MUST stop the run and leave all
-      later batches unsent". Use a valid inventory composing three batches. Observe all batches
+      failure after possible delivery latches exit `1` without skipping the final poll. (`OPR-51`)
+- [ ] **CNF-122** Exercise refresh batch outcomes under `OPR-65`: "Batch k+1 MUST be sent only
+      after batch k's watch observed it" and "The first unobserved batch MUST stop the run and leave
+      all later batches unsent". Use a valid inventory composing three batches. Observe all batches
       and assert exit `0`; separately observe batch 1, then make batch 2 locally refused before
       sending (a batch failing output validity), refused, definite no-delivery or inconclusive,
       leaving batch 3 unsent and asserting exit `1` in each case.
@@ -1597,25 +1427,27 @@ before. They are pointers, not the requirement.
 
       Include a later deposit that keeps the predecessor balance nonzero at retirement and a
       coin unconfirmed at the original sweep. Discover both through the program's own chain
-      view after node polling stops, then claw them back once they meet the existing composer
-      contract; `OPR-66` requires "Retirement MUST preserve the locally held artifacts and
-      signing access" and "Discovery MUST use the program's own chain view". Inspect that
-      rotation imposed no Lockdown. Check the documented deletion limit, `OPR-66`'s "not backups
-      or notifications already delivered", with those external copies left outside the cleanup
-      assertion. Check that no forensic-erasure or restored-SILENCE claim is made. Repeat with
-      an ordinary rotation and a live vault to demonstrate that their polling and retention
-      duties continue (`OPR-66`: "Routine rotations and live-vault monitoring retain their
-      ordinary polling and retention duties").
+      view after node polling stops, and move each by Recovery once it matures; `OPR-66` requires
+      "Retirement MUST preserve the locally held artifacts and signing access" and "Discovery MUST
+      use the program's own chain view". Before the first request, `rotate` states that the sweep is
+      terminal for the predecessor and that no non-terminal route moves the whole vault (`F71`).
+      Check the documented deletion limit, `OPR-66`'s "not backups or notifications already
+      delivered", with those external copies left outside the cleanup assertion. Check that no
+      forensic-erasure or restored-SILENCE claim is made. Repeat with an ordinary rotation and a
+      live vault to demonstrate that their polling and retention duties continue (`OPR-66`: "Routine
+      rotations and live-vault monitoring retain their ordinary polling and retention duties").
+
+      `rotate` orders its steps by trigger, and help for every incident command cites the coercion
+      procedure's ordering. (`OPR-66`, `OPR-76`)
 - [ ] **CNF-123** `status` reports an unreachable node rather than dropping it and does not
       hang; `pending` shows per-node divergence; both diff against the authorization record,
       which every authorizing command writes before its first request byte; help states that a
-      pending id is insufficient to identify coins. Verify that Spend and claw-back write
-      the versioned list in the exact approved input order, with 36 raw bytes per input
-      plus framing. Refresh does not add the field. Restart and use the local list to
-      distinguish two equal-value outputs without exposing the field in diagnostics.
-      Verify the field carries only the outpoints and an inconclusive watch stays inconclusive.
-      The watch makes no second read and does not authorize a reissue from the record.
-      (`OPR-45`, `OPR-51`, `OPR-52`, `OPR-53`, `OPR-54`, `OPR-55`)
+      pending id is insufficient to identify coins. Verify that Spend writes the versioned list in
+      the exact approved input order, with 36 raw bytes per input plus framing. Refresh does not add
+      the field. Restart and use the local list to distinguish two equal-value outputs without
+      exposing the field in diagnostics. Verify the field carries only the outpoints and an
+      inconclusive watch stays inconclusive. The watch makes no second read and does not authorize a
+      reissue from the record. (`OPR-45`, `OPR-51`, `OPR-52`, `OPR-53`, `OPR-54`, `OPR-55`)
 - [ ] **CNF-124** `receive` renders the one address Bitcoin Core's `deriveaddresses` derives
       for the sealed definite descriptor on the sealed network, with the coordinator absent,
       holds no index state, discloses that every deposit reuses that address, and retires it
@@ -1724,20 +1556,6 @@ before. They are pointers, not the requirement.
       invalidate the evidence. Include a bad header for a coin that would otherwise be too
       young: `OPR-33` requires "The entire stable confirmed inventory MUST be validated before
       any refresh filtering". Composer-specific candidate checks are exercised in `CNF-93`.
-      For named confirmed claw-back inject bad chain evidence for an unnamed coin while
-      every named read passes. Refuse before signing. For a named leaf, interleave chain
-      tip changes with positive moved-tip leaf reads and exhaust the shared third bracket.
-      A null at the named leaf never triggers a fourth scan or a diagnostic tip read.
-      For `--replace`, inject bad block-qualified evidence for an unrecorded scanned coin
-      after an opening null. Script a moved-tip positive reply if the program tries to close
-      the target. Refuse after the bad evidence without making the closing read. Assert the
-      same order when the independent evidence makes a recorded coin immature. At opening and closing,
-      a well-formed positive target read at a different tip discards the bracket. Interleave
-      that trigger with chain-read movement and exhaust the same three-bracket allowance.
-      Assert no diagnostic or closing read after the refusal or invalidation and no reuse
-      of the discarded evidence. A same-tip positive or malformed reply is terminal before
-      signing. Nulls pass only the target-read check and supply no retry evidence.
-      (`OPR-68`, `OPR-69`)
 
       Check `OPR-82`'s "At `h = 0`, use the confirming genesis block itself" without a negative
       predecessor-height lookup. Reorg between the scan, parent/header reads and closing tip
@@ -1782,10 +1600,10 @@ before. They are pointers, not the requirement.
       reported only by count").
 
       At 2-of-3, supply 621 eligible coins, one more than an all-input shape with one output can
-      hold within 100 000 vB (`BtcPolicy.Exhibits.Feasibility.vsize_capacity`). Assert that
-      every scanned coin is validated, that no size refusal occurs, and that twenty-five batches
-      of 24 and one of 21 are composed from one accepted pass in age order: `OPR-35` says "the
-      number of scanned or eligible coins is not measured against it".
+      hold within 100 000 vB (`CHN-34`). Assert that every scanned coin is validated, that no size
+      refusal occurs, and that twenty-five batches of 24 and one of 21 are composed from one
+      accepted pass in age order: `OPR-35` says "the number of scanned or eligible coins is not
+      measured against it".
 
       The zero-eligible no-op is exercised in `CNF-116`, batch outcomes and stopping in
       `CNF-122`, and fault-list independence in `CNF-150`.
@@ -1807,20 +1625,23 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-129** Two independent builds of the sealed node image are identical; the image has
       no SSH, no package manager and no operator program; the residual-capability enumeration
       exists; the stage readiness check fails when the reviewed binary is replaced. (`OPS-53`)
-- [ ] **CNF-130** A regtest migration from a five-node vault with one dead node completes; the
-      successor check refuses a shorter timelock and a reused key; the audit record reconstructs
-      the event unaided; exercise duress and disclosure of a compromised node release as
-      separate triggers for `OPS-30`'s "sweeps FIRST and builds the successor after", and an
-      ordinary patch without a compromise signal for "verifies the successor FIRST". Check the
-      guidance for every rotation against `OPS-30`: "the Operator MUST enroll successor PINs such
-      that neither new PIN verifies against either predecessor digest", including a role swap, and
-      "neither is enrolled in any other vault, in either role". Verify that enrollment performs no
-      predecessor-digest comparison, adds no ceremony refusal for PIN reuse and requires no old PINs
-      for rotation; `OPS-30` says "Enrollment tooling does not check this duty" and "the rotation
-      does not require the old PINs". Check a rollout stage's two vaults against `OPS-34`: "MUST NOT
-      share recovery keys" and "MUST NOT share either PIN, in either role, with each other or with
-      any other vault"; `OPS-34` says "enrollment tooling does not check this". Nothing provisioned
-      under the waiver, the coordinator host included, is carried into stage 6. (`OPS-30`, `OPS-32`,
+- [ ] **CNF-130** A regtest migration from a five-node vault with one dead node completes by
+      the routes of `OPS-30`. Before the first request the tool states which route it takes, which
+      coins that route cannot move and whether it locks the predecessor down; a tool that reports a
+      non-terminal route for the whole vault fails (`F71`). The successor check refuses a shorter
+      timelock and a reused key; the audit record reconstructs the event unaided; exercise duress
+      and disclosure of a compromised node release as separate triggers for `OPS-30`'s "sweeps FIRST
+      and builds the successor after", and an ordinary patch without a compromise signal for
+      "verifies the successor FIRST". Check the guidance for every rotation against `OPS-30`: "the
+      Operator MUST enroll successor PINs such that neither new PIN verifies against either
+      predecessor digest", including a role swap, and "neither is enrolled in any other vault, in
+      either role". Verify that enrollment performs no predecessor-digest comparison, adds no
+      ceremony refusal for PIN reuse and requires no old PINs for rotation; `OPS-30` says
+      "Enrollment tooling does not check this duty" and "the rotation does not require the old
+      PINs". Check a rollout stage's two vaults against `OPS-34`: "MUST NOT share recovery keys" and
+      "MUST NOT share either PIN, in either role, with each other or with any other vault"; `OPS-34`
+      says "enrollment tooling does not check this". Nothing provisioned under the waiver, the
+      coordinator host included, is carried into stage 6. (`OPS-30`, `OPS-32`,
       `OPS-34`, `OPS-59`)
 - [ ] **CNF-153** Check the Operator guidance against `OPS-73`: "An Operator's vaults MUST NOT share
       either PIN, in either role, with one another, regardless of enrollment order, rotation,
@@ -1853,7 +1674,7 @@ before. They are pointers, not the requirement.
       losing document it supersedes. (`OPS-62`, `OPS-63`)
 - [ ] **CNF-133** The freeze's artifact set names one commit and contains the matrix run, the
       fresh public-chain spend and the commit statement; the Path suite is invocable,
-      parameterised by network and vault, and returns pass or fail; no rung is climbed with a
+      parameterised by network and vault, and returns pass or fail; no stage is entered with a
       gate of the stage table unmet, and each stage has written abort criteria, descent rules
       and a ratified, observed cap. (`OPS-55`, `OPS-56`, `OPS-64`, `OPS-65`, `OPS-66`)
 - [ ] **CNF-134** The launch gate runs on every push under a commit-specific concurrency group,
@@ -1879,24 +1700,25 @@ with no human in the loop?
 **BLOCKING** — "no" to the first; "no" to the second where the hidden harm is irreversible; or
 "yes" to the third for anything that moves a partial or a coin. The irreversible families are
 **a coerced partial released** (`CNF-37`, `CNF-45`–`CNF-49`, `CNF-53`, `CNF-56`, `CNF-143`,
-`CNF-144`, `CNF-155`, `CNF-156`, `CNF-158`), **silence broken** (`CNF-40`–`CNF-44`,
-`CNF-55`, `CNF-63`, `CNF-66`, `CNF-150`, `CNF-152`), **a wrong
-transaction agreed** (`CNF-5`–`CNF-12`, `CNF-50`–`CNF-52`, `CNF-59`, `CNF-76`, `CNF-77`,
-`CNF-102`–`CNF-106`, `CNF-108`–`CNF-112`, `CNF-136`–`CNF-138`, `CNF-141`, `CNF-142`), **a theft
-admitted** (`CNF-13`–`CNF-25`, `CNF-27`–`CNF-30`, `CNF-34`, `CNF-38`, `CNF-58`, `CNF-139`,
-`CNF-146`), **a
+`CNF-144`, `CNF-158`, `CNF-159`), **silence broken** (`CNF-40`–`CNF-44`, `CNF-63`, `CNF-66`,
+`CNF-150`, `CNF-152`, `CNF-160`, `CNF-161`, `CNF-164`, `CNF-167`), **a wrong
+transaction agreed** (`CNF-5`–`CNF-12`, `CNF-51`, `CNF-59`, `CNF-76`, `CNF-77`,
+`CNF-102`–`CNF-106`, `CNF-108`, `CNF-109`, `CNF-112`, `CNF-136`–`CNF-138`, `CNF-141`, `CNF-142`,
+`CNF-163`, `CNF-168`), **a theft admitted** (`CNF-13`–`CNF-25`, `CNF-27`–`CNF-30`, `CNF-34`, `CNF-38`,
+`CNF-58`, `CNF-139`, `CNF-165`), **a
 secret escaped** (`CNF-78`, `CNF-83`–`CNF-85`, `CNF-95`, `CNF-116`, `CNF-117`), **the chain
-misread** (`CNF-87`–`CNF-92`, `CNF-151`, `CNF-154`), **the exit lost** (`CNF-96`, `CNF-126`, `CNF-140`, `CNF-149`), **a coin spent
+misread** (`CNF-87`–`CNF-92`, `CNF-151`, `CNF-154`), **the exit lost** (`CNF-96`, `CNF-126`,
+`CNF-140`, `CNF-166`), **a coin spent
 twice or a sweep under-covered by the coordinator** (`CNF-118`–`CNF-122`), the ingress and claim
 invariants (`CNF-107`, `CNF-110`, `CNF-111`), and the epistemic pair without which every other
 tick is testimony (`CNF-1`, `CNF-3`, `CNF-4`).
 
 **PRE-SCALE** — failures the Operator absorbs at one-vault scale by watching every request and
 reading every alert by hand: `CNF-26`, `CNF-31`–`CNF-33`, `CNF-35`, `CNF-36`, `CNF-39`,
-`CNF-54`, `CNF-57`, `CNF-60`–`CNF-62`, `CNF-64`, `CNF-65`, `CNF-67`–`CNF-75`, `CNF-79`–`CNF-82`,
-`CNF-86`, `CNF-93`, `CNF-94`, `CNF-97`, `CNF-99`, `CNF-100`, `CNF-101`, `CNF-108`, `CNF-109`,
-`CNF-112`–`CNF-115`, `CNF-123`–`CNF-125`, `CNF-127`, `CNF-128`, `CNF-130`–`CNF-132`, `CNF-145`,
-`CNF-147`, `CNF-148`, `CNF-153`, `CNF-157`.
+`CNF-54`, `CNF-57`, `CNF-60`–`CNF-62`, `CNF-64`, `CNF-65`, `CNF-67`–`CNF-75`, `CNF-79`,
+`CNF-81`, `CNF-82`, `CNF-86`, `CNF-93`, `CNF-94`, `CNF-97`, `CNF-99`, `CNF-100`, `CNF-101`,
+`CNF-113`–`CNF-115`, `CNF-123`–`CNF-125`, `CNF-127`, `CNF-128`, `CNF-130`–`CNF-132`, `CNF-145`,
+`CNF-147`, `CNF-148`, `CNF-153`, `CNF-157`, `CNF-162`.
 The trigger is whichever comes first: a second vault; a vault the Operator does not personally
 watch; or a second independent implementation, at which point the wire items (`CNF-59`,
 `CNF-70`–`CNF-75`, `CNF-145`) and the replay items (`CNF-147`, `CNF-148`) graduate to BLOCKING
@@ -1904,7 +1726,7 @@ because the wire contract and the trace both implementations replay against the 
 are then the only things shared.
 
 **DEFERRED** — `CNF-2`, `CNF-98`, `CNF-129`, `CNF-133`–`CNF-135`: real, and gating the sealed
-rungs, the lift of the dust caps and the alpha rather than the first sealed vault.
+stages, the lift of the dust caps and the alpha rather than the first sealed vault.
 
 **The blocking count** is derived from the lists above, not written here; a number in prose is
 wrong the first time either end moves.

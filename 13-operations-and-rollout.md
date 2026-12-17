@@ -10,21 +10,22 @@ Operator and on the operator program; node behaviour is cited, never restated.
 **OPS-1** Once a vault is sealed, nothing an Operator can do reconfigures it. There is no
 reset, no upgrade in place and no key rotation. Recovery is the only exit after Lockdown for
 coins no other permitted Normal-path spend can still move (`SEC-54`).
-Every remedy below is one of: wait, sweep to the escape wallet, or rotate to a successor vault.
+Every remedy below is one of: wait, refresh, freeze the vault and let its Escape sweep (`OPS-74`),
+recover, or rotate to a successor vault.
 
 ## Routine
 
 **OPS-2** The Operator MUST poll every node — not a quorum, never through the coordinator alone —
 on `/healthz` for liveness and the Lockdown latch, on `/pending` to diff accepted candidates
-against what they authorized, and on `/events` for watchtower alerts, keeping the returned
-cursor per node. A node that stops answering is presumed dead and counted against the
-federation budget (`OPS-5`). The operator program's `status` command is that poll (`OPR-52`).
-These polling and cursor duties end for a predecessor at `OPR-66`'s retirement boundary:
-"MUST stop polling the predecessor's nodes"; live-vault duties continue.
+against what they authorized (an id they did not authorize is `OPS-19`), and on `/events` for
+watchtower alerts, keeping the returned cursor per node. A node that stops answering is presumed
+dead and counted against the federation budget (`OPS-5`). The operator program's `status` command is
+that poll (`OPR-52`). These polling and cursor duties end for a predecessor at `OPR-66`'s retirement
+boundary: "MUST stop polling the predecessor's nodes"; live-vault duties continue.
 
 **OPS-3** A `RECOVERY_PATH_SPEND` alert means recovery keys are being used. If the Operator did
-not do it, the keys are stolen: race every remaining coin to the escape wallet through the
-Normal path immediately, then rotate. The real defence was refresh discipline; a refreshed coin
+not do it, the keys are stolen: refresh every remaining coin immediately (`OPR-65`), which restarts
+its timelock, then rotate (`OPS-30`). The real defence was refresh discipline; a refreshed coin
 was never exposed.
 
 **OPS-4** An `UNRECOGNIZED_SPEND` alert means a vault coin moved without this node accepting the
@@ -74,9 +75,9 @@ from the descriptor backup and the auth secret, with no funds at risk.
 
 ## Lockdown
 
-**OPS-10** A locked-down federation answers `FRAUD_SUSPECTED` to every spend, refresh and claw-back and
+**OPS-10** A locked-down federation answers `FRAUD_SUSPECTED` to every spend and refresh and
 reports `locked_down: true` on `/healthz`. It cannot be unlocked. Coins no already-signed payment,
-in-flight Escape or claw-back, user-signed refresh, or other permitted Normal-path spend can
+in-flight Escape, user-signed refresh, or other permitted Normal-path spend can
 still move exit only through Recovery after the timelock (`OPS-26`, `SEC-54`). Verify Lockdown by reading `/healthz` on every
 node — NEVER by submitting a spend or a refresh, because on a node that is not locked down a
 refresh can release and reset the recovery timelock the procedure depends on.
@@ -112,24 +113,14 @@ signing quorum for a coerced hot spend. Recovery is the only exit for coins no o
 Normal-path spend can still move (`SEC-54`). If fewer than `n` report it, whether the others answer
 `locked_down: false` or do not answer, the Carrier may not have reached `t`, a node that does not
 report it may not have armed, and a coerced hot spend can still finalize once it is due (`SPN-38`).
-`hold_secs` has no positive lower bound, so this branch IS time-critical. Race the coins to the
-escape wallet with a claw-back (`OPS-15`) if a quorum of not-locked-down nodes will still sign one.
+`hold_secs` has no positive lower bound, so this branch IS time-critical. Send the second-PIN freeze
+again (`OPS-74`) from a clean coordinator (`OPS-14`), so that its Carrier reaches the nodes that have
+not armed.
 
 **OPS-14** Do not send anything through the possibly hostile relay, including a migration spend.
 A request the attacker's coordinator relays is one it can censor, delay or downgrade
 (`SEC-21`). Stand up a fresh coordinator from the descriptor backup and the auth secret on a
 clean host first.
-
-**OPS-15** `SPN-50` says a claw-back arrives “only as a ClawbackRequest, pin-less, and fires
-at ingress”. It sweeps the named coins to the escape wallet and defeats a pending Hot spend
-if it spends those inputs first. Fresh signing needs valid user signatures, coordinator
-authentication and `t` nodes that are not locked down and that pass the applicable gates,
-including retained-history admission. `SPN-50` says “`HISTORY_CAPACITY` propagates without
-staging and is never cached.” An online node at this ceiling can still serve a retained exact
-key where the replay gates pass, and an older authorized row still follows its release gates.
-If no qualifying quorum remains, follow `OPS-22`. `CHN-35` requires “one escape-class
-transaction” over “any non-empty set of vault coins”. The operator program's command is
-`clawback` (`OPR-67`).
 
 **OPS-16** After a successful sweep the coins sit in the escape wallet. That is an
 incident destination, not a resting place: fund a successor vault from it at leisure
@@ -148,13 +139,52 @@ it is relied on (`F21`, `SEC-40`).*
 
 **OPS-19** A commitment id on `/pending` that the Operator did not authorize means the user key
 and the normal PIN are in someone else's hands (A3), or the coordinator auth key too (A7). Before
-it is due (`SPN-38`), claw it back (`OPS-15`); the Hold exists to give
-this window. `OPS-15` requires “`t` nodes that are not locked down and that pass the applicable
-gates”. If history exhaustion prevents that emergency quorum, the pending spend can still
-complete under its own gates. Track earlier spends and defenses under their applicable release
-and confirmation conditions. Rotate after a successful sweep. For funds that cannot be swept,
-`OPS-26` requires maturity coin by coin, and a successor needs funds actually recovered or
-swept under `OPS-30`.
+it is due (`SPN-38`), freeze it (`OPS-74`); the Hold exists to give this window. The freeze ends the
+vault, so first check the id against the authorization record (`OPR-54`). Without the freeze the
+spend completes under its own gates, and the thief keeps every later spend the Hot budget admits
+(`POL-20`). Track earlier spends and defenses under their applicable release and confirmation
+conditions. Rotate after a successful sweep. For funds that cannot be swept, `OPS-26` requires
+maturity coin by coin, and a successor needs funds actually recovered or swept under `OPS-30`.
+
+**OPS-74** **The second-PIN freeze.** To stop a pending Hot spend they did not authorize, the
+Operator submits a SpendRequest under the Duress PIN before that spend is due. The freeze is
+terminal: a node it arms enters Lockdown at `T` unconditionally (`DUR-7`), and nothing cancels it.
+No request stops a pending spend and leaves the vault open.
+
+The request takes either of two forms:
+
+1. **The exact saved pair.** The Spend and Escape the Operator already holds signed, with the same
+   `expiry`, not yet passed, a fresh coordinator nonce and fresh coordinator authentication. A node
+   that accepted the pair answers from its replay log and stages the new request under its own
+   verdict on the PIN (`SPN-23`). The operator program keeps no signed pair once a command's
+   delivery returns (`OPR-51`), so this form needs a pair saved outside it.
+2. **A fresh pair.** Composed and checked now, and signed with the current user key. Its inputs may
+   overlap the pending spend's. The operator program's `spend` command (`OPR-42`), given the Duress
+   PIN, is this form.
+
+**Quorum condition.** A node freezes all new Hot authority at the holder decision that arms it: the
+node has staged the request itself and counts `t` distinct holders, itself included, while the
+Carrier is still actionable (`NCH-34`). An accepted request stages. So does a refusal that `SPN-5`
+marks as staging, an exhausted Hot budget included. A refusal at any other gate freezes nothing.
+`S25.law2` carries the freeze at one node: for every step from a reachable node state, an armed node
+emits no effect that authorizes a Hot transaction.
+
+**Limits.** The freeze revokes no signature a node has already released (`DUR-8`). It stops the
+target only if at least `n − t + 1` distinct honest nodes withhold authority for the target's
+signing messages through its Hold, none of them having given usable authority earlier, and the
+Carrier reaches them on time. `t` holders do not prove that many honest nodes froze. No theorem
+carries this.
+
+**What is left.** At `T` the Escape can sweep the coins its Spend names. That needs compatible,
+funded inputs, timely local acceptance and selection, a quorum on every input, and the current
+fire-time checks at a finalizer (`DUR-10`, `DUR-22`, `DUR-37`); a CPFP Escape also needs the escape
+wallet's child (`OPR-86`). A refused request opens no Escape (`DUR-5`). If an Escape cannot
+complete, each vault output still unspent exits by cold Recovery once its own timelock matures,
+given two recovery keys and current chain evidence (`OPS-26`).
+
+Before `T` no response shows whether the freeze took hold (`DUR-1`), and the `spend` watch ends
+inconclusive, because the new Hot spend is frozen too. After `T`, read `locked_down` on every node
+(`OPS-13`), then rotate in the sweep-first order (`OPS-30`).
 
 ### The coordinator auth key is lost
 
@@ -213,11 +243,11 @@ different failure modes and MUST NOT be merged into one harness.
 timelock matures (`CHN-4`, `CHN-10`): no user key, no node quorum, no coordinator, no PIN. It
 needs only the descriptor backup (`OPS-23`) and the recovery keys. It is the only exit from Lockdown, from
 permanent loss of the user key or federation, and for inheritance only for coins no already-signed
-payment, in-flight Escape or claw-back, user-signed refresh, or other permitted Normal-path spend
+payment, in-flight Escape, user-signed refresh, or other permitted Normal-path spend
 can still move (`SEC-54`). User-key loss blocks fresh user signatures, not earlier user-signed
 refreshes that an unlocked quorum can still complete (`CHN-12`, `API-11`). A Recovery spend is
 visible on-chain as such (`SEC-41`) and every surviving node alerts on it.
-If exhaustion under `SEC-21` leaves too few eligible nodes for a fresh sweep, the same per-coin
+If exhaustion under `SEC-21` leaves too few eligible nodes for a fresh Escape, the same per-coin
 Recovery conditions apply. Measure maturity from each coin's confirmation history, including
 any refresh that completes. Earlier authorized Normal-path spends can still affect which coins
 remain available to recover.
@@ -227,8 +257,8 @@ manifest, recovery keys, no live federation — and MUST demonstrate that a spen
 is refused by the network as non-final, that one recovery key does not satisfy the branch, and
 that two do after the median-time-past crosses the lock. On regtest the drill runs against
 mocked time; on a public chain a vault sealed with the production timelock takes 180 days to
-rehearse, which is why a Sacrificial vault seals a short one (`OPR-78`). There is NO hard
-floor on the timelock: the choice is the Operator's (`OPR-78`). A Survivor or production vault
+rehearse, which is why a Sacrificial vault seals a short one (`OPR-78`). Any lock `CHN-4` admits is
+allowed: the choice is the Operator's (`OPR-78`). A Survivor or production vault
 SHOULD keep the default; on mainnet a below-default timelock requires the typed confirmation
 `OPR-78` specifies, because unit confusion is the actual failure mode. That control is for
 mistakes, not tampering (`MAN-37`).
@@ -252,8 +282,13 @@ node load (`POL-8`).
 manifest, and a new vault. A sealed host keeps computing its own revision's bytes with the
 binary it was sealed with; there is no migration.
 
-**OPS-30** **Rotation** is: sweep everything to the escape wallet through the Normal path (a
-claw-back, `OPS-15`), run a fresh ceremony, and fund the successor from the escape wallet. A
+**OPS-30** **Rotation** is: run a fresh ceremony, move the predecessor's coins out and fund the
+successor. The coins leave by these routes only: Hot spends within the sealed budget to an
+allowlisted destination (`POL-10`, `POL-16`); the Escape of a Duress-PIN spend, which pays the
+escape wallet and is terminal for the predecessor (`OPS-74`); and cold Recovery of each coin once it
+matures (`OPS-26`). No non-terminal route moves a whole vault to the escape wallet or to a successor;
+that is open as `F71`. In this requirement a sweep is the Escape of the second route, and it funds
+the successor from the escape wallet. A forgotten PIN closes the route that needs it. A
 rotation is the routine response to a patch, a dead node, a compromised key, a forgotten PIN
 (`SEC-54` rows L4 and L5: the PIN digests are sealed and there is no reset), a recovery key
 known lost or a recovery holder unreachable at the drill (`SEC-54` row L7: two of three is the
@@ -373,9 +408,10 @@ savings.
 
 **OPS-38** A stage is complete when its Path suite has run against both of its vaults, never
 when its code merely compiles. Every stage runs two vaults because two paths are terminal: the
-**Survivor** exercises an honest hot spend, a refresh, a theft refusal (allowlist and cap), and a
-claw-back, then stays funded and running; the **Sacrificial** is driven through a duress arm to
-`T`, unconditional Lockdown and a best-effort sweep, then to Recovery from cold artifacts.
+**Survivor** exercises an honest hot spend, a refresh and a theft refusal (allowlist and cap), then
+stays funded and running; the **Sacrificial** is driven through a duress arm that freezes a pending
+hot spend (`OPS-74`) to `T`, unconditional Lockdown and a best-effort sweep, then to Recovery from
+cold artifacts.
 
 **OPS-39** The Sacrificial drill MUST verify Lockdown and the sweep **independently**: Lockdown
 at `T` regardless of the sweep's outcome (`FRAUD_SUSPECTED` on every node, `locked_down: true`
@@ -408,10 +444,10 @@ Bitcoin cannot refuse a deposit.
 permissionless path to re-fund a vault whose waiver has expired.
 
 **OPS-43** Stages 3 and 5 accept unrepresentative fee data: at true dust, fees dominate and the
-ladder, ancestor pressure and relay evidence do not represent production. Representative fee
-behaviour is acquired at stage 8. Anyone proposing to raise a waived stage's cap for better fee
-data is proposing to void `ADR-0015`, not to tune it; if the cap is raised on a waived stage the
-ladder MUST be reordered to reach diversity first.
+Escape's delivery form, ancestor pressure and relay evidence do not represent production.
+Representative fee behaviour is acquired at stage 8. Anyone proposing to raise a waived stage's cap
+for better fee data is proposing to void `ADR-0015`, not to tune it; if the cap is raised on a
+waived stage the ladder MUST be reordered to reach diversity first.
 
 **OPS-44** Sealing does not make one provider safe (`SEC-28`). Stage 4 exists for
 MEASUREMENT, not only hardening: it records how long five sealed nodes actually survive
@@ -502,7 +538,7 @@ in the stage's artifacts; be unavailable from stage 6 (`OPS-40`); and write the 
 non-promotable marker into every artifact of a waived run. A federation MUST publish an honest,
 attested statement of the diversity actually achieved — provider, region, operating system,
 operator — and no compliance claim dates from before stage 6. Verification: five separate
-hosts complete an honest spend, a claw-back and a duress arm to Lockdown; a co-located
+hosts complete an honest spend, a refresh and a duress arm to Lockdown; a co-located
 federation is REFUSED at deploy time unless the recorded bypass is set.
 
 **OPS-53** The **sealed node image** MUST contain the node binary and its declared runtime
@@ -578,14 +614,14 @@ and the drill proves the code path rather than the human arrangement it depends 
 **OPS-59** A migration MUST be driven by tooling that performs the following steps, with their
 order subject to `OPS-30` ("The order depends on the trigger"): (1) create and VERIFY
 a successor vault — a fresh ceremony whose output is checked against the predecessor's, REFUSING
-a shorter timelock, a smaller federation, or a reused key; (2) move the funds by a claw-back
-through the Normal path — never the recovery branch, never a path that
-needs the duress subsystem; (3) retire the predecessor — deposit addresses dead (`OPR-59`),
-burned secrets recorded, reuse of the old descriptor detectable; (4) assert that no key in the
-successor appeared in the predecessor, which is what makes `OPS-32` checkable; (5) write an
-audit record of what moved, when, from which vault to which, sufficient to reconstruct the
-event without the Operator's memory. Before relying on the sweep the tool MUST verify the
-predecessor can still compose a claw-back (`OPR-68`). Migration is
+a shorter timelock, a smaller federation, or a reused key; (2) move the funds by the routes of
+`OPS-30`, stating before the first request which route it takes, which coins that route cannot move
+and whether it locks the predecessor down (`F71`); (3) retire the predecessor — deposit addresses
+dead (`OPR-59`), burned secrets recorded, reuse of the old descriptor detectable; (4) assert that no
+key in the successor appeared in the predecessor, which is what makes `OPS-32` checkable; (5) write
+an audit record of what moved, when, from which vault to which, sufficient to reconstruct the event
+without the Operator's memory. Before relying on a Normal-path route the tool MUST verify that a
+Spend over the predecessor's coins can still be composed (`OPR-33`, `OPR-83`). Migration is
 also the response to a compromise signal, so it MUST work when the predecessor is degraded,
 stating the minimum live-node count it needs — the protocol floor is `t` not-locked-down nodes,
 below which Recovery is the only freshly constructible exit; earlier signatures may still
@@ -655,8 +691,8 @@ decoder-robustness suites; a FRESH public-chain spend against those exact binari
 regenerating the spend record (`OPS-65`) at that commit; and the commit hash with an explicit
 statement that the matrix and the record describe THAT commit and not the head of the branch.
 A freeze MUST NOT be taken against a commit lacking the stage-1 code set — the operator
-program's live commands (`OPR-42`, `OPR-67`, `OPR-72`), the configurable timelock (`OPR-78`),
-the fee-ladder composer (`OPR-40`), the reproducible pipeline (`OPS-47`) — because a freeze
+program's live commands (`OPR-42`, `OPR-72`), the configurable timelock (`OPR-78`), the Escape's two
+delivery forms (`DUR-37`, `OPR-86`), the reproducible pipeline (`OPS-47`) — because a freeze
 with no blockers closes today against a commit that silently stops describing the code.
 
 **OPS-65** A public-chain spend record MUST state: the network, explicitly the default global
@@ -671,7 +707,7 @@ and fee cap, the recovery timelock, policy version, max
 derivation index; and the environment — commit, compiler and build tool versions, backend
 version with `txindex=1`, the hash of each binary, the chain tip at the run. It MUST state its
 own scope and staleness: which build profile the hashes describe, what it does NOT claim
-(duress, claw-back, reorg and refusal behaviour on that chain), and that it describes one
+(duress, reorg and refusal behaviour on that chain), and that it describes one
 commit and does not travel forward. It MUST demonstrate five properties: `n` separate node
 processes each with its own keygen-born key against a live backend; the coordinator relayed
 to exactly ONE node and that node propagated it, each peer re-running its gates; a real
@@ -679,7 +715,7 @@ non-zero Hold elapsed; the federation combined and broadcast — zero broadcast 
 operator program; confirmation in a real block under real relay policy.
 
 **OPS-66** The Path suite (`OPS-38`) MUST be re-runnable: invocable, returning pass or fail,
-parameterised by network and by which vault — the Survivor's four non-destructive paths or the
+parameterised by network and by which vault — the Survivor's non-destructive paths or the
 Sacrificial pair — and MUST NOT be a sequence of hand-driven commands recorded in a log,
 because eight later rungs each say "full Path suite on both vaults" and without this the
 phrase means something different every time.
@@ -715,8 +751,8 @@ the Path suite MUST be expected to find things there.
 
 **OPS-69** The coercion procedure MUST NOT be closed by an automated review pass. It closes when
 every step names a real operator command (`17-operator-program.md`) and the section agrees
-with `ADR-0016` as checked at review time. The root cause of its history — prose describing
-operations that did not exist has no implementation to be checked against — is why each
+with `ADR-0016` and `ADR-0030` as checked at review time. The root cause of its history — prose
+describing operations that did not exist has no implementation to be checked against — is why each
 careful rewrite produced a new plausible-but-wrong instruction, and the eight defects those
 rewrites produced are the prohibitions `OPS-10`–`OPS-17` now carry.
 
@@ -737,14 +773,15 @@ scripted backend faults, and is explicitly future hardening that gates no stage:
 then two — mid-Hold, at `T`, after partial release, after Lockdown — and asymmetric partitions;
 clock skew, rollback and forward jumps against `fire_at` and the HotClock Hold, `T`, request expiry and channel
 freshness; reorgs of hot spends, refreshes, escapes and recovery spends including below the
-settled block of every completion marker the wallet holds; the whole escape ladder under fee
-escalation, eviction and backend disagreement; coordinator crash and restart between fan-out, acceptance, polling and
-retry; cold-artifact restore, coordinator-key loss, migration, recovery with fewer than `t`
-live nodes; a deposit or refresh confirming during a Hold followed by a reorg; degraded
-quorum — spend from four of five, and two of five refusing everything with Recovery the only
-exit for coins no other permitted Normal-path spend can still move (`SEC-54`); coordinator restore onto a fresh machine; a stuck broadcast hot spend under a fee spike,
-which has no bump path; and that alerts actually surface. Live reorg testing on a public chain
-is not worth chasing, being unschedulable.
+settled block of every completion marker the wallet holds; standalone and CPFP Escape delivery under
+fee escalation, eviction and backend disagreement; coordinator crash and restart between fan-out,
+acceptance, polling and retry; cold-artifact restore, coordinator-key loss, migration, recovery with
+fewer than `t` live nodes; a deposit or refresh confirming during a Hold followed by a reorg;
+degraded quorum — spend from four of five, and two of five refusing everything with Recovery the
+only exit for coins no other permitted Normal-path spend can still move (`SEC-54`); coordinator
+restore onto a fresh machine; a stuck broadcast hot spend under a fee spike, whose fee nothing can
+raise; and that alerts actually surface. Live reorg testing on a public chain is not worth chasing,
+being unschedulable.
 
 **OPS-72** A merged implementation change is never a rollout authorization. Closing the
 tracker for a feature — the sealed network byte, the ingress cookie cap, any of the commands

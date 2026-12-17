@@ -37,11 +37,7 @@ descriptor `d`, a script `s` and a bound `max`:
 The scan is inclusive of `max` and stops at the first match. An index the library cannot derive
 is skipped. A definite descriptor ignores `max`.
 
-The formal homes are `BtcPolicy.Membership.matchesScript_iff` for successful derivation and
-failure skipping, and `BtcPolicy.Membership.matchesScript_local` for locality through the
-inclusive bound. `BtcPolicy.Membership.not_matches_beyond_max` covers a wildcard path's
-successful script at `max + 1` when it differs from every derivation scanned in this descriptor;
-it assumes no global injectivity or path separation. BIP32 derivation, script construction and
+The formal layer takes the set of derived scripts as given. BIP32 derivation, script construction and
 cryptography remain an external boundary. Runtime evidence belongs to `CNF-15`.
 
 **POL-5** Allowlist descriptors and the escape descriptor MUST use the public descriptor
@@ -54,23 +50,17 @@ fixed template (`CHN-1`).
 ## Evaluation order
 
 **POL-6** Evaluation MUST run these checks in this order and return the first failure. The order
-is load-bearing: `DEST_NOT_ALLOWED` outranks `HOT_BUDGET_EXCEEDED`, and `HOT_BUDGET_EXCEEDED`
-outranks `FEE_EXCEEDS_CAP`, so that a theft to a stranger is named as such and an over-cap spend
-takes the propagation path `SPN-19` gives it.
+is load-bearing: `DEST_NOT_ALLOWED` outranks `FEE_EXCEEDS_CAP`, and `FEE_EXCEEDS_CAP` outranks
+`HOT_BUDGET_EXCEEDED`, so that a theft to a stranger is named as such and only a spend that passes
+every earlier check takes the propagation path `SPN-19` gives an over-cap spend.
 
 | # | Check | Refusal code | `check` string |
 |---|---|---|---|
 | 1 | PSBT consistency | `PSBT_INCONSISTENT` | `psbt_consistency` |
 | 2 | Input ownership | `UNKNOWN_INPUT` | `input_ownership` |
 | 3 | Destinations | `DEST_NOT_ALLOWED` or `CHANGE_NOT_DERIVABLE` | `destination_allowlist` / `verified_change` |
-| 4 | Hot budget, per transaction | `HOT_BUDGET_EXCEEDED` | `hot_budget` |
-| 5 | Fee cap | `PSBT_INCONSISTENT` or `FEE_EXCEEDS_CAP` | `fee_cap` |
-
-The formal homes are `BtcPolicy.Evaluate.evaluate`,
-`BtcPolicy.Evaluate.acceptance_exact` for exact acceptance,
-`BtcPolicy.Evaluate.hints_never_admit` and
-`BtcPolicy.Evaluate.hints_acceptance_iff` for hint independence, and
-`BtcPolicy.Evaluate.first_failing_output` for the first failing destination.
+| 4 | Fee cap | `FEE_EXCEEDS_CAP` | `fee_cap` |
+| 5 | Hot budget, per transaction | `HOT_BUDGET_EXCEEDED` | `hot_budget` |
 
 **POL-7** **PSBT consistency** MUST refuse, in order: a transaction with no inputs; one with no
 outputs; an input-map count that differs from the transaction's input count; an output-map
@@ -115,15 +105,9 @@ since over-counting can only refuse. Several hot outputs are summed, never cappe
 The fee is excluded — it pays miners, is already bounded by `POL-12`, and is not
 attacker-extractable. `hot_max_per_tx` is mandatory sealed configuration with no default.
 
-`BtcPolicy.Exhibits.non_hot_class_zero_outflow` proves zero saturating hot outflow for every
-output list classified as escape or refresh, without an allowlist premise. Its abstract output
-kinds retain the descriptor-membership boundary of `BtcPolicy.Classification.member`;
-`BtcPolicy.Exhibits.non_hot_positive_outputs` supplies nonempty, positive-valued cases,
-including escape with vault change. The recorded-class boundary lives at `SPN-28`.
-
 **POL-12** **Fee cap**: with `total_in = Σ witness_utxo values` and `total_out = Σ output
 values` in arithmetic that cannot overflow, `total_out > total_in` MUST be refused
-`PSBT_INCONSISTENT` / `fee_cap`; otherwise `fee = total_in − total_out`, and `fee × 100 > 10 ×
+`PSBT_INCONSISTENT` / `psbt_consistency`; otherwise `fee = total_in − total_out`, and `fee × 100 > 10 ×
 total_in` MUST be refused `FEE_EXCEEDS_CAP`. Equality passes. The 10% is a fixed constant for
 every class, not configuration, and it is a bug guard rather than a security control
 (`ADR-0006`): the Hold and the PIN carry the burn defence for hot-class, and refresh has its own
@@ -155,8 +139,8 @@ half stays pure and the stateful half stays where its state is:
   oracle;
 - no node state: no replay log, no candidate registry, no velocity window, no refresh interval
   or feerate, no subordination, no capacity;
-- no feerate, weight, size, dust, standardness, input or output count, `nVersion`, `nLockTime`,
-  `nSequence` or ladder rule — those are `CHN-14`–`CHN-19` and `SPN-27`;
+- no feerate, weight, size, dust, standardness, input or output count, `nVersion`, `nLockTime` or
+  `nSequence` rule — those are `CHN-14`, `CHN-15`, `CHN-18`, `CHN-19`, `SPN-26` and `SPN-27`;
 - no descriptor template or network-flavour check per request — those are startup checks.
 
 ## The Hot budget
@@ -206,12 +190,15 @@ sample has passed its expiry, and `POL-19`'s release can come first: `POL-19` sa
 only at `POL-16`'s admission check of a hot request". The refund is not that release, of which
 `POL-19` says "a reservation is released when both disjuncts are false". A partial that has left the
 node is finalizable authority in `t − 1` compromised hands and meters exactly as a broadcast does.
+A charge becomes exposed when this node authorizes its own partial for the candidate (`DUR-29`), and
+also when it hands the finalized transaction to its backend, even if the whole quorum came from
+peers and even if the backend then rejects the transaction.
 Exposure here is read off this commitment's own candidate, not off the world-level authority
 `ADR-0023` decision 9 keys by sighash message, input and signer: where two commitments name one
 transaction, the one whose partial never left the node is refundable under this rule after the
 other has released, and the released one's charge stands until `POL-19` releases it. A node can
 then charge nothing for a transaction its own signature still finalizes, a state `POL-19`'s
-release reaches with one commitment as well (`BtcPolicy.Exhibits.HotLedger.f63_twins_end_charging_nothing`).
+release reaches with one commitment as well (`F63`).
 Mempool eviction and reorg are deliberately not tracked: over-counting refuses a later spend,
 netting could admit a coerced one.
 
@@ -228,7 +215,7 @@ effective time is at or above its wall sample (`SPN-13`: "`effective_now = max(h
 raw_now)`"), which is past the released reservation's expiry. So that expiry is strictly below
 the ratchet, and the candidate the reservation charged — whose close `SPN-38` reads "at
 `max(ratchet, effective)`" — is never due again while its expiry is unchanged, though a later wall
-sample may fall back to or below that expiry (`BtcPolicy.Ledger.released_never_due`). A forward
+sample may fall back to or below that expiry. A forward
 wall step would otherwise erase a whole window's reservations while their spends were still
 broadcastable; a backward step would stretch a candidate past the monotonic window. The union can
 only over-count.
@@ -241,94 +228,29 @@ the cohort of hot spends each of which at least `t − c` honest nodes accepted 
 time inside that node's own interval, counting only reservations not refunded while unexposed
 by the cut. Its admitted outflow is at most `((n − c) / (t − c)) × cap`: at the cut each honest
 ledger still charges its counted reservations, each ledger holds at most `cap`, and every
-counted spend charges at least `t − c` honest ledgers. The accounting theorem is
-`BtcPolicy.Ledger.bridge`, at one cut, with `hnd : (cohort.map (·.1)).Nodup`,
-`hamt : ∀ k ∈ cuts, ∀ s ∈ cohort, ∀ r ∈ k.led, r.cid = s.1 → r.amount = s.2`,
-`hinv : ∀ k ∈ cuts, liveSum k.led ≤ cfg.cap` and
-`hcohort : ∀ s ∈ cohort, q ≤ cohortCount cfg.window cuts s.1`; its conclusion is
-`q * Ledgers.outflow cohort ≤ cuts.length * cfg.cap`.
-Identifying `cfg.cap` with `cap`, `cfg.window` with `hot_window_secs`, `q` with `t − c`,
-and `cuts` with exactly one entry for each honest node, of length `n − c`, remain the
-caller's premises about the federation. The cap invariant is `BtcPolicy.Ledger.liveSum_le_cap`:
-for every finite `tr` of composed steps from `sys`, under `liveSum sys.led ≤ cfg.cap`,
-it concludes `liveSum (sysRun g cfg r sys tr).1.led ≤ cfg.cap`.
-For one node's count at the last sample, `BtcPolicy.Ledger.countsAt_of_sysRun` takes
-`hs : g.settlement = .retainOnMempool`, `hr : g.release = .acceptedAdmission`,
-`hm : MonotoneHotClock (pre ++ [last])`,
-`hsplit : pre ++ [last] = a ++ (envR, .accept cid d E sp es) :: b`,
-`ha : admitted (sysRun g cfg r sys a).1.world (sysStep g cfg r envR (sysRun g cfg r sys a).1 (.accept cid d E sp es)).1.world (.accept cid d E sp es) = true`,
-`hfresh : holds (checked g.release envR cfg.window (sysRun g cfg r sys a).1.led (.accept cid d E sp es)) sp.id = false`,
-`hwin : Mono.withinWindow envR.mono last.1.mono cfg.window = true` and
-`hprune : pruneKeeps g cfg r sp.id envR.mono sys (pre ++ [last]) = true`;
-it concludes `countsAt cfg.window sp.id { led := (sysRun g cfg r sys (pre ++ [last])).1.led, now := last.1.mono } = true`.
-This is one node's count, not the federation's `hcohort`: which nodes are honest and that
-at least `q` of them meet these premises remain the caller's claim.
-Over a ledgered federation run, `BtcPolicy.Admission.fed_bridge` concludes
-`q * Ledgers.outflow cohort ≤ honest.length * cfg.cap` at the honest nodes' ledgers at the end of one
-schedule, with `hamt`, `hinv` and `hcohort` derived from the run. It takes `hs`, `hr`,
-`h0 : ∀ i ∈ honest, F.leds i = []`, `hc : Ingress.CheckedTrace ctx (ltrace g cfg r t F ss)`,
-`hid : ∀ a b, ctx.commitId a = ctx.commitId b → a = b`, `hnd`,
-`hval : ∀ s ∈ cohort, ∃ fits qr sp es, Ingress.check ctx fits qr = .accepted sp es ∧ sp.id = s.1 ∧ sp.tx.outflow = s.2`,
-`hclock : ∀ i ∈ honest, ∀ x ∈ nodeTrace i ss, x.1.mono.notAfter (now i) = true` and
-`hcount : ∀ s ∈ cohort, ∃ acc : List Nat, acc.Nodup ∧ q ≤ acc.length ∧ ∀ i ∈ acc, i ∈ honest ∧ Counted g cfg r F ss i s.1 (now i)`.
-`BtcPolicy.Admission.Counted` reads a spend's count at a node off the run: an admitted acceptance
-over a check ledger not holding its commitment, at a HotClock sample inside the node's interval,
-kept through every later prune pass. Which nodes are honest, and that `q` of them count each spend
-so, stay the caller's.
-Over supplied cuts, no theorem carries the rest of "at the cut each honest ledger still charges its counted reservations";
-for a spend `Counted` at a node, `BtcPolicy.Admission.counts_at_cut` carries it, under `hs`, `hr` and that node's `hclock`.
-`BtcPolicy.Ledger.cohortCount_le_charging` then proves, for every `window`, `cuts` and `id`,
-`cohortCount window cuts id ≤ Ledgers.charging (cuts.map fun k => holds k.led) id`, at that cut.
-Over supplied cuts, no theorem carries the rest of "every counted spend charges at least `t − c` honest ledgers"; `BtcPolicy.Admission.cohort_count` gives the count over a ledgered run. The intervals are per node and no two
+counted spend charges at least `t − c` honest ledgers. The intervals are per node and no two
 are ever compared: each node ages its ledger against its own HotClock (`POL-22`), and this set
 states no bound on how far two HotClocks' rates may differ, so one interval of physical time
-across the federation is not an object this bound has (`F61`). The per-node representation
-is given by the definitions `BtcPolicy.Ledger.NodeCut`, `BtcPolicy.Ledger.countsAt` and
-`BtcPolicy.Ledger.cohortCount`; aging is defined by `BtcPolicy.Ledger.ageOut`.
-No theorem carries "The intervals are per node and no two are ever compared".
-No theorem carries "each node ages its ledger against its own HotClock".
-No theorem carries "one interval of physical time across the federation is not an object this bound has". For the production shape
+across the federation is not an object this bound has (`F61`). For the production shape
 `n = 2t − 1`, the coefficient at `c = 0` is `(2 − 1/t)`, below `2 × cap` in outflow, and the
-full `c = t − 1` tolerance admits at most `t × cap` for that cohort. The coefficient identity
-is `BtcPolicy.Budget.coef_c0` under `ht : 1 ≤ t` and `h : n + 1 = 2 * t`;
-`BtcPolicy.Budget.coef_c0_lt_two`, under those same premises, proves only
-`coef n t 0 < upperMultiple`. At one cut, `BtcPolicy.Ledger.bridge_c0` proves
-`t * Ledgers.outflow cohort ≤ (2 * t - 1) * cfg.cap` under
-`hn : cuts.length + 1 = 2 * t`, the bridge's `hnd`, `hamt` and `hinv` above, and
-`hcohort : ∀ s ∈ cohort, t ≤ cohortCount cfg.window cuts s.1`.
-No theorem carries the rest of "below `2 × cap` in outflow".
-The full-tolerance outflow conclusion is `BtcPolicy.Ledgers.full_tolerance_bound`,
-under `hn : ledgers.length = t`, `hcap : ∀ l ∈ ledgers, charge cohort l ≤ cap` and
-`hq : ∀ s ∈ cohort, 1 ≤ charging ledgers s.1`, at one cut; identifying these with the
-honest ledgers charging this cohort remains the caller's premises.
+full `c = t − 1` tolerance admits at most `t × cap` for that cohort.
 
-Acceptance, first partial release and completion can occur in different windows. No theorem carries this. This formula
-MUST NOT be presented as a bound on funds completing or lost in an arbitrary rolling window,
-and `cap ≤ tolerable per-window loss ÷ t` MUST NOT be offered as a sufficient loss-sizing rule. The completion counterexample is
-`BtcPolicy.Exhibits.HotLedger.adr0014_refutes_completion_bound`: for the fixed
-`BtcPolicy.Exhibits.HotLedger.adr0014` trace from `BtcPolicy.Exhibits.HotLedger.sys0`,
-with `BtcPolicy.Exhibits.HotLedger.plain`, `BtcPolicy.Exhibits.HotLedger.cfg`,
-`BtcPolicy.Exhibits.HotLedger.V`, `BtcPolicy.Budget.params`, `BtcPolicy.Kernel.current`
-and `BtcPolicy.Ledger.current`, it shows a completion window exceeding the withdrawn
-`n / t` bound. It does not refute the separate loss-sizing rule:
-`BtcPolicy.Exhibits.HotLedger.adr0014_hits_exactly_t_cap` shows only that the fixed trace's
-completions in the window starting at `BtcPolicy.Budget.intervalStart`, whose length is the
-value of `BtcPolicy.Budget.Params.window` applied to `BtcPolicy.Budget.params`, amount to
-`t × cap` at its fixed `t`.
-No replacement rolling completion-loss formula is specified. Already exposed signatures also
-remain valid after their reservations age out; detection and Recovery are still necessary.
-`BtcPolicy.Kernel.exposure_monotone` proves only
-`∀ x ∈ w.exposure, x ∈ (step r env w e).1.exposure`, across one kernel step, for every
-`r`, `env`, `w` and `e`. `BtcPolicy.Exhibits.HotLedger.f63_exposure_outlives_the_charges`
-shows only `exposedQuorum twinExposure s1 = true` for the fixed
-`BtcPolicy.Exhibits.HotLedger.twinExposure` and `BtcPolicy.Exhibits.HotLedger.s1`;
-`BtcPolicy.Kernel.exposedQuorum` is a definition, not a theorem of signature validity.
-For signature validity, the remainder starts at one state and continues through a kernel
-or composed step to either kind of run.
-No theorem carries the rest of "Already exposed signatures also remain valid after their reservations age out".
-No theorem carries "detection and Recovery are still necessary".
-The delayed-holder counterexample and the retained-accounting decision live in `ADR-0014`;
-`CNF-58` exercises the distinction.
+`S25.law5` carries the bound at the end of any run: for a list of distinct honest member nodes,
+distinct commitment ids and `0 < q`, if each commitment is charged at `q` or more of those nodes in
+their trailing windows, then `q × (sum of outflows) ≤ (number of honest nodes) × hot_max_per_window`.
+A commitment is charged at a node whose ledger holds a reservation for it, at its outflow, placed
+inside that node's trailing window. `S25.hotCoefficient` is the case of `2t − 1 − c` honest nodes,
+`c < t` and `q = t − c`. `S25.hotCoefficientC0` is the case with no compromised node and `0 < t`:
+the cohort's outflow is at most `(2 − 1/t) × hot_max_per_window`.
+
+The bound counts locally charged commitments. It is not a bound on confirmed outflow, and a node
+restart loses that node's ledger. Acceptance, first partial release and completion can occur in
+different windows. This formula MUST NOT be presented as a bound on funds completing or lost in an
+arbitrary rolling window, and `cap ≤ tolerable per-window loss ÷ t` MUST NOT be offered as a
+sufficient loss-sizing rule. No replacement rolling completion-loss formula is specified. Already
+exposed signatures also remain valid after their reservations age out; detection and Recovery are
+still necessary. The delayed-holder counterexample and the retained-accounting decision live in
+`ADR-0014`; `CNF-58` exercises the distinction.
 
 **POL-21** The ledger lives under the channel store lock beside the candidate registry (`DOM-21`) so
 that a candidate's terminal removal and the refund it makes due are one atomic step. The duress
@@ -339,12 +261,6 @@ first later prune pass at which it meets `POL-18`. Apply this even before Lockdo
 check can use the resulting admission headroom. `DUR-11` says a frozen candidate "cannot
 authorize a new partial or finalize, and is refused at the broadcast authorization even after
 mempool acceptance passed".
-
-`BtcPolicy.Ledger.prune_refunds_only_collected` takes `g.release = .acceptedAdmission`,
-`g.refund = .onCollection`, a starting row and the absence of its charge after a prune. It
-proves the row was unexposed, its raw expiry strictly passed and no candidate with that
-commitment remains. `BtcPolicy.ReceiptExpiry.refund_only_permitted` takes the same guards, a
-starting row and the absence of its charge after a receipt. It also proves eviction.
 
 **POL-22** The monotonic clock of `POL-19` is the node's **HotClock**: elapsed seconds since the
 channel was constructed, never wall time, pinnable only in tests. It is the same clock that fixes

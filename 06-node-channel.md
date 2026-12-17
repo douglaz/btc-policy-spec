@@ -62,16 +62,14 @@ a transport error waits the next backoff step and advances it. The backoff steps
 left before the deadline plus one. The wall clock is re-read after every attempt and a message
 past its deadline is given up. The schedule is a constant, not a ceremony knob.
 
-**NCH-9** Fan-out MUST use one sending task per peer, with messages to one peer sent in order
-so that a base rung wins the recipient's quota before its bumps.
+**NCH-9** Fan-out MUST use one sending task per peer, with messages to one peer sent in order.
 
 ## Size and freshness
 
 **NCH-10** The envelope body is bounded by `max_msg_bytes`, a federation-uniform manifest-sealed
 value (default 1 048 576). A larger body MUST be refused as a tagged `REJECTED` /
 `OVERSIZED_BODY` — an HTTP 400 with the channel's own body, deliberately not a 413 — and a
-sending node MUST preflight the worst case (all-zero identity fields, maximum node ids, maximum
-timestamp, 144-character signature) before acknowledging any request it could not relay
+sending node MUST check `NCH-43`'s fit before acknowledging any request it could not relay
 (`SPN-8`).
 
 **NCH-11** The **envelope** is a JSON object with exactly these members, all required:
@@ -79,7 +77,7 @@ timestamp, 144-character signature) before acknowledging any request it could no
 | member | JSON | encoding | preimage form |
 |---|---|---|---|
 | `msg_type` | string | `"partial"` or `"request"` | `var` |
-| `protocol_version` | number | `4` | `u32` |
+| `protocol_version` | number | `5` | `u32` |
 | `wallet_id` | string | 64 lowercase hex | 32 raw bytes |
 | `manifest_hash` | string | 64 lowercase hex | 32 raw bytes |
 | `sender_node_id` | number | u16 | `u16` |
@@ -115,7 +113,7 @@ excursion is `F3`.*
 **NCH-14** A `request` envelope that fails freshness MUST NOT be rejected outright. After
 authentication and quota charging it MAY be bounded-decoded solely to recognise an exact
 resident Spend Carrier; only that case continues into `NCH-36`'s receipt-only path, and every
-other stale outcome — any other message type, a Refresh or a Clawback, malformed or unknown content — answers
+other stale outcome — any other message type, a Refresh, malformed or unknown content — answers
 `STALE_TIMESTAMP`. Every stale outcome calls the same freshness diagnostic and consumes no
 nonce.
 
@@ -129,12 +127,15 @@ and no one-window delivery bound is claimed.
 
 **NCH-16** Every stale envelope MUST increment a monotonic per-peer reject count and publish a
 `CHANNEL_FRESHNESS_REJECT` event (`API-18`) carrying `peer_node_id`, `reject_count` and
-`skew_secs = timestamp − now`. Publication is keyed on the ingress high-water: a lower
-concurrent observation is dropped; an equal high-water updates the retained entry in place at
-its existing sequence and never resurrects a cap-evicted one; only a strictly higher high-water
-appends. A latched-high-water outage therefore publishes at most once per peer, and unrelated
-on-chain watchtower evidence is never displaced by diagnostics. The event is published after
-the guard lock is released.
+`skew_secs = timestamp − now`. Publication is keyed on the ingress high-water: a lower concurrent
+observation is dropped; an equal high-water updates the retained entry in place at its existing
+sequence and never resurrects a cap-evicted one; only a strictly higher high-water appends. A
+latched-high-water outage therefore publishes at most once per peer, and unrelated on-chain
+watchtower evidence is never displaced by diagnostics. At queue capacity (`WTC-20`) a new diagnostic
+evicts the oldest retained diagnostic; when every retained event is a watchtower alert the new
+diagnostic is dropped, and the sequence number it took stays spent. The peer's new high-water is
+recorded in the same update, dropped or not. The count starts at 0 with the process and saturates at
+the `u64` maximum. The event is published after the guard lock is released.
 
 ## Replies
 
@@ -163,9 +164,9 @@ which silently ends partial-signature delivery between two conforming implementa
 
 | reason | produced by |
 |---|---|
-| `MALFORMED_JSON` | envelope not JSON; `wallet_id`/`manifest_hash` not 32-byte hex; `nonce` not 16-byte hex; `channel_sig` not hex |
+| `MALFORMED_JSON` | envelope not JSON, not in `NCH-43`'s canonical form or not of its exact length; `wallet_id`/`manifest_hash` not 32-byte hex; `nonce` not 16-byte hex; `channel_sig` not hex |
 | `OVERSIZED_BODY` | body larger than `max_msg_bytes` |
-| `BAD_PROTOCOL_VERSION` | `protocol_version ≠ 4` |
+| `BAD_PROTOCOL_VERSION` | `protocol_version ≠ 5` |
 | `WRONG_WALLET` | `wallet_id` is not this vault's |
 | `WRONG_MANIFEST` | `manifest_hash` is not this vault's |
 | `WRONG_RECIPIENT` | `recipient_node_id` is not this node |
@@ -173,22 +174,23 @@ which silently ends partial-signature delivery between two conforming implementa
 | `BAD_CHANNEL_SIG` | signature not DER, or does not verify against the sender's channel key |
 | `STALE_TIMESTAMP` | outside the freshness window and not the `NCH-14` exception |
 | `REPLAYED_NONCE` | `(sender, nonce)` already seen |
-| `MALFORMED_PAYLOAD` | base64 fails; a `request` that is not a tagged request; a partial whose fields do not parse |
+| `MALFORMED_PAYLOAD` | base64 fails; a `request` that is not a tagged request; a partial whose fields do not parse; a payload not in its canonical bytes and exact padding (`NCH-43`) |
 | `UNKNOWN_MSG_TYPE` | `msg_type` is neither `partial` nor `request` |
 | `PAYLOAD_WALLET_MISMATCH` | a partial's `wallet_id` differs from the envelope's |
 | `SIGNER_MISMATCH` | a partial's `signer_node_id` differs from the sender, or is not a member |
 | `WRONG_SIGHASH_TYPE` | a partial's `sighash_type ≠ 1` |
-| `WRONG_TXID` | a partial's `txid` matches no rung of the named candidate |
-| `WRONG_USER_SIG_HASH` | a partial's `user_sig_hash` differs from the variant's |
+| `WRONG_TXID` | a partial's `txid` is not the named candidate's |
+| `WRONG_USER_SIG_HASH` | a partial's `user_sig_hash` differs from the candidate's |
 | `WRONG_INPUT` | a partial's `input` is out of range |
 | `BAD_PARTIAL_SIG` | not DER, or does not verify against the recomputed sighash and the signer's key |
 
 After the pre-authentication concurrency, read and size bounds (`NCH-19`, `NCH-10`), envelope
-validation MUST run in this order: structural decoding (`MALFORMED_JSON`), protocol version,
-wallet, manifest, recipient, sender membership, channel signature. Each failure uses its table
-reason. Only an authenticated envelope enters the freshness, replay and quota guard (`NCH-13`,
-with the receipt exception in `NCH-14`). Dispatch is owned by `NCH-20`; partial validation order,
-including the `UNKNOWN_CANDIDATE` branches, by `NCH-24`.
+validation MUST run in this order: structural decoding, canonical form and exact length
+(`MALFORMED_JSON`), protocol version, wallet, manifest, recipient, sender membership, channel
+signature. Each failure uses its table reason. Only an authenticated envelope enters the freshness,
+replay and quota guard (`NCH-13`, with the receipt exception in `NCH-14`). The payload's canonical
+bytes and padding are checked after that guard and before dispatch (`NCH-43`). Dispatch is owned by
+`NCH-20`; partial validation order, including the `UNKNOWN_CANDIDATE` branches, by `NCH-24`.
 
 **NCH-19** Before authentication the receiver MUST bound concurrency at
 `max_concurrent_channel_requests` (default 64), answering `RATE_LIMITED{1}` when saturated with
@@ -201,17 +203,36 @@ locked down with a poisoned critical lock answers HTTP 500 before parsing (`API-
 **NCH-20** There are exactly two message types, `request` and `partial`. Dispatch happens
 AFTER the quota is charged and the nonce consumed.
 
-**NCH-21** A `request` payload is the padded JSON of the tagged request (`API-9`). The relaying
-node MUST pad every request to one fixed length so that PIN length is not observable: serialise
-the request with `pin`, `nonce` and `coord_sig` cleared to obtain the shape length, add a fixed
-budget — `6 × (64 + 64) + 144` bytes for a Spend, `6 × 64 + 144` for a Refresh and for a
-Clawback, which has a Refresh's shape (`API-24`) — and pad the
-real serialisation with trailing ASCII spaces to that target. The payload buffer MUST be
-allocated at its final size before the PIN is copied into it, so a secret-bearing buffer never
-reallocates.
+**NCH-21** A `request` payload is the canonical JSON of the tagged request (`API-9`, `WIR-7`),
+padded. The relaying node MUST pad every request to one fixed length so that PIN length is not
+observable: serialise the request with `pin`, `nonce` and `coord_sig` cleared to obtain the shape
+length `S`, and pad the real serialisation with ASCII spaces after its closing `}` to `S + 912` for
+a Spend and `S + 528` for a Refresh. The budgets are `6 × (64 + 64) + 144` and `6 × 64 + 144` bytes
+(`S25.Figures.padsDerived`). The payload buffer MUST be allocated at its final size before the PIN
+is copied into it, so a secret-bearing buffer never reallocates.
 
-**NCH-22** The serialised envelope MUST likewise be padded with trailing spaces to
-`len + (144 − channel_sig length)`, hiding the DER signature's variable length.
+**NCH-22** The serialised envelope MUST likewise be padded with ASCII spaces after its closing `}` to
+`NCH-43`'s exact length, hiding the DER signature's variable length.
+
+**NCH-43** **Canonical envelope sizes.** An envelope and its payload are compact JSON, with no
+insignificant whitespace: the envelope's members in `NCH-11`'s table order, a request in `WIR-7`'s
+canonical form, a partial in `NCH-23`'s table order. Every pad is ASCII spaces placed strictly after
+the closing `}`. With `S` the length of a request's canonical JSON when its `pin`, `nonce` and
+`coord_sig` are empty, a relay's padded payload is `P = S + 912` for a Spend and `P = S + 528` for a
+Refresh, in bytes (`NCH-21`). A Partial payload is 562 bytes. The envelope's non-payload part is
+padded to 511 bytes, so an emitted envelope is `511 + 4 × ⌈P / 3⌉` bytes and a Partial envelope 1
+263 bytes, whatever the PIN, nonce and signature lengths.
+
+For a sealed `max_msg_bytes = B`, `B ≥ 511`, a payload fits iff `P ≤ 3 × ⌊(B − 511) / 4⌋`; the
+default `B = 1 048 576` admits 786 048. A Spend's two PSBTs share that one budget. The check MUST
+use checked arithmetic and run before any decoded or padded buffer is allocated.
+`S25.Figures.payloadFits` proves, for `B ≥ 511`, that this test holds exactly when the emitted
+envelope is at most `B` bytes, and `S25.Figures.wireFigures` evaluates the Partial envelope and the
+default.
+
+A receiver MUST check the route's byte bound (`NCH-10`), the canonical envelope form and the exact
+outer length before authentication, and the canonical payload bytes and the class's exact inner
+padding after it, before dispatch. `NCH-18` names the refusals.
 
 **NCH-23** A `partial` payload is a JSON object:
 
@@ -219,38 +240,33 @@ reallocates.
 |---|---|---|
 | `commitment_id` | string | the candidate (`CHN-26`) |
 | `wallet_id` | string, 64 hex | must equal the envelope's |
-| `txid` | string, display-order txid | selects the rung within the candidate |
+| `txid` | string, display-order txid | the candidate's non-witness txid |
 | `input` | u32 | input index |
 | `signer_node_id` | u16 | must equal the envelope's sender |
 | `sighash_type` | u32 | must be 1 |
-| `spend_purpose` | string | `"spend"` or `"escape"`; a hint the receiver ignores |
+| `spend_purpose` | string | `"spend"` for a hot spend or a Refresh, `"escape"` for an Escape; a hint the receiver ignores |
 | `user_sig_hash` | string, 64 hex | `CHN-29` |
 | `partial_sig` | string | lowercase hex DER ECDSA |
 
-The sender is a node whose candidate fired; it sends one message per released rung per signed
-input to every peer, with deadline = the candidate's window deadline. The first dispatch,
-each endpoint attempt and each retry use `DUR-29`'s recorded authority and original queue entry.
+The sender is a node whose candidate fired; it sends one message per signed input to every peer,
+with deadline = the candidate's window deadline. `NCH-43` fixes the payload's length. The first
+dispatch, each endpoint attempt and each retry use `DUR-29`'s recorded authority and original queue
+entry.
 
 **NCH-24** On a `partial` the receiver MUST, in order: check wallet equality, signer equals
 sender, sighash type; then under the store lock: the candidate exists, else `UNKNOWN_CANDIDATE`;
 it is not expired (`expiry < now`, except the delayed-slot exemption of `SPN-41`), else evict it,
 refund its unexposed reservation when `POL-18` makes it refundable (`POL-18`: "whether `SPN-41`'s
-prune pass collected it or `NCH-24`'s lookup evicted it"), and answer `UNKNOWN_CANDIDATE`; the rung is
-found by txid; the user-signature hash matches; the input and signer are in range; the signature
-verifies against this node's own recomputed sighash for that rung and input and the signer's
+prune pass collected it or `NCH-24`'s lookup evicted it"), and answer `UNKNOWN_CANDIDATE`; the
+`txid` is the candidate's; the user-signature hash matches; the input and signer are in range; the
+signature verifies against this node's own recomputed sighash for that input and the signer's
 descriptor key (`CHN-11`); then store it. This lookup reads effective time for frozen and
 ordinary Hot candidates alike. Eviction removes the candidate only. The accounting
 history and authority journal follow `DUR-22` and `DUR-29`.
 
-`BtcPolicy.Exhibits.EscapeAccounting.frozen_and_ordinary_receipts_agree_before_T` checks the
-same authenticated receipt for a pair outside the expiry exemption, with both latches clear
-and effective time past expiry. Both runs evict the named Hot spend and return
-`UNKNOWN_CANDIDATE`. Its charge stays at raw expiry equality and is refunded when the raw
-sample is strictly past expiry.
-
-**NCH-25** The store holds at most one partial per `(rung, input, signer)`. A duplicate is an
+**NCH-25** The store holds at most one partial per `(candidate, input, signer)`. A duplicate is an
 idempotent `ACCEPTED` and never displaces the first. Storing inserts the signature into this
-node's canonical PSBT for that rung; a node MUST NOT merge a peer's PSBT wholesale. Receiving
+node's canonical PSBT for that candidate; a node MUST NOT merge a peer's PSBT wholesale. Receiving
 or holding a peer partial does not authorize any local signature export. `DUR-29` owns the
 binding between the outgoing payload, the journaled authority and the original queue entry.
 
@@ -262,7 +278,7 @@ authentication. The receiver MUST re-run every gate itself. Every decodable outc
 `NONCE_REPLAYED`, which is the common case for a request this node already processed — answers
 `ACCEPTED`; an undecodable payload answers `MALFORMED_PAYLOAD`. A copy that has passed every
 check before it reaches the pipeline (`NCH-18`'s envelope validation, `NCH-13`'s guard and
-decoding as a tagged request) and then fails this node's own `SPN-5` gate 17 or 18 decode,
+decoding as a tagged request) and then fails this node's own `SPN-5` gate 17 decode,
 because a PSBT does not decode or carries a `non_witness_utxo` (`SPN-8`), is such a decodable
 outcome and answers `ACCEPTED`: that gate neither stages nor propagates, `NCH-40` (1) retires the
 intent and memo at that non-staged exit, and `NCH-29`'s lookup then finds a vacant or settled
@@ -306,8 +322,7 @@ nonce's tombstone lives.
 digest (`WIR-21`), which commits to the plaintext PIN; the stretch is Argon2id with the stronger
 version and the element-wise maximum of the two enrolled PIN slots' parameters, a 32-byte
 output, and a fresh per-boot random 32-byte salt (`MAN-22`). A Refresh's identity is the same
-tag over the digest directly, with no stretch, because it carries no PIN, and a Clawback's
-identity is formed the same way (`SPN-51`). A node MUST NOT retain
+tag over the digest directly, with no stretch, because it carries no PIN. A node MUST NOT retain
 any fast digest, MAC, full signature or request body that would let later process-memory capture
 cheaply test the plaintext PIN.
 
@@ -342,30 +357,23 @@ confirmation-pending Carrier while `mono_now < D`. At or past `D` the outcome is
 opaque and non-mutating.
 
 **NCH-36** At the memo lookup, the post-derivation lookup, and the final confirmation, an
-authenticated, quota-admitted, **exact** receipt whose wall sample is at or past `E` MUST answer
-the fixed `RATE_LIMITED{30}` — mutating no nonce, capacity, holder, gate, commit, arm, candidate,
-eviction or lifetime state — while: the resident nonce and signed expiry match, `mono_now < D`,
-the generation is active, ruling or staged, the holder decision is uncommitted, and the sender
-is not already counted. One second is reserved for the short owner-in-flight and KDF-busy
-states. Retries end at `E` or `D`, whichever ends actionability first. Every recovery claim
-for a clock-refused exact receipt carries the premise of the outer-stale path (`NCH-37`):
-recovery is possible only while the coordinator-nonce high-water is below `E`, because
-the in-window path reads the same `effective_now` (`SPN-12`) and an unrelated later-expiry
-entry can latch it past a live Carrier (`F4`); retries are bounded by `E` and `D`, never
-unbounded. One shared high-water stays (`SPN-12`), so a claim that a relay arms the node carries
-`BtcPolicy.Progress.armed_within`'s premises in full: relays of that Carrier delivered within `B`
-slots of every instant and, across that window, `BtcPolicy.Progress.deciding` for every envelope
-granted, whatever its sender or Carrier. `BtcPolicy.Progress.deciding` holds when the envelope
-passes the ingress guard (`BtcPolicy.Progress.envelopeFits`), the Carrier is
-resident, `D` has not passed on the HotClock sample, `E` has not passed on the effective sample
-(so the coordinator-nonce high-water and the raw sample are both below `E`), the sender completes
-`t`, and the pair's duress bit is set. The quota of `NCH-15` must also admit the envelope, and the
-model leaves it out. Slots are critical sections, not seconds. No theorem bounds a holder
-decision whose pair duress bit is clear. Once an accept has advanced the coordinator-nonce
-high-water to or past `E`, the premise is false for the rest of the Carrier's life and no recovery
-is claimed: `BtcPolicy.Exhibits.Progress.f4_no_arming_run` delivers a relay at every slot and the
-node never arms, and `BtcPolicy.Exhibits.Progress.f4_sibling_without_excursion` arms on the same
-relay without the excursion.
+authenticated, quota-admitted, **exact** receipt whose wall sample is at or past `E` MUST answer the
+fixed `RATE_LIMITED{30}` — mutating no nonce, capacity, holder, gate, commit, arm, candidate,
+eviction or lifetime state — while: the resident nonce and signed expiry match, `mono_now < D`, the
+generation is active, ruling or staged, the holder decision is uncommitted, and the sender is not
+already counted. One second is reserved for the short owner-in-flight and KDF-busy states. Retries
+end at `E` or `D`, whichever ends actionability first. Every recovery claim for a clock-refused
+exact receipt carries the premise of the outer-stale path (`NCH-37`): recovery is possible only
+while the coordinator-nonce high-water is below `E`, because the in-window path reads the same
+`effective_now` (`SPN-12`) and an unrelated later-expiry entry can latch it past a live Carrier
+(`F4`); retries are bounded by `E` and `D`, never unbounded. One shared high-water stays (`SPN-12`),
+so a claim that a relay arms the node carries every one of these premises: relays of that Carrier
+keep arriving across the window claimed; each passes the ingress guard (`NCH-13`) and the quota of
+`NCH-15`; the Carrier is resident; `D` has not passed on the HotClock sample; `E` has not passed on
+the effective sample, so the coordinator-nonce high-water and the raw sample are both below `E`; the
+sender completes `t`; and the pair's duress bit is set. No theorem carries this. Once an accept has
+advanced the coordinator-nonce high-water to or past `E`, the premise is false for the rest of the
+Carrier's life and no recovery is claimed.
 
 **NCH-37** **The outer-stale receipt exception** (`NCH-14`) MUST: verify the coordinator
 signature and the nonce length; check propagatability; under the sign lock refuse if locked
@@ -388,20 +396,14 @@ sender recovers only when elapsed real time brings its timestamps back inside th
 window before `E` and `D`; a larger excursion can make the authenticated channel unavailable for
 unbounded real time (`F3`). `E`, `D`, capacity, the Hot budget and Recovery bound the retained
 state and the loss consequence, not the outage duration. Recovery is claimed only under named
-premises. `BtcPolicy.Progress.received_within` takes the sender's envelopes delivered within `B`
-slots of every instant and, across that window, `BtcPolicy.Progress.envelopeFits` for every
-envelope granted, whatever its sender: the stamp no further below the larger of the high-water and
-the raw sample than `NCH-12`'s past bound, no further above it than the future bound, and a nonce
-the guard has not seen from that sender. It concludes only that
-the guard took one envelope's nonce, not that a holder was counted. The quota of `NCH-15` must also
-admit the envelope, and the model leaves it out. Counting that relay toward a holder decision
+premises: the sender's envelopes keep arriving across the window claimed, and each carries a stamp
+inside `NCH-12`'s window of the larger of the high-water and the raw sample, a nonce the guard has
+not seen from that sender, and room in the quota of `NCH-15`. Under them the guard takes one
+envelope's nonce; that counts no holder. Counting that relay toward a holder decision
 further needs `NCH-34`'s "attempt time `< E` AND `mono_now < D`" and the coordinator-nonce
-high-water below `E`, and arming from it takes `BtcPolicy.Progress.armed_within`'s premises
-(`NCH-36`). After a forward excursion `BtcPolicy.Progress.envelopeFits` is false until honest
-stamps come within the past bound of the latch, while delivery can hold: `BtcPolicy.Progress.f3_blackhole` delivers at every slot and the
-guard takes nothing, `BtcPolicy.Exhibits.Progress.f3_recovers_before_expiry` arms below `E` once
-the stamps come within it in time, and `BtcPolicy.Exhibits.Progress.f3_outlasts_expiry` takes the
-envelope after `E` and arms nothing.
+high-water below `E`, and arming from it takes `NCH-36`'s premises. No theorem carries this. After a
+forward excursion the stamp premise is false until honest stamps come within the past bound of the
+latch, even while every envelope is delivered.
 
 **NCH-39** **Alternate signatures.** Strict-DER low-S ECDSA still lets a hostile coordinator sign
 one body many ways. An exact, already-verified signature tag is a KDF-free fast path. One
@@ -436,35 +438,21 @@ retirement. Candidate expiry is independent of all of this.
 **NCH-41** The clock of `NCH-33`–`NCH-40` is the **HotClock**: seconds elapsed since the channel was
 built, monotonic, never wall time, process-lifetime, pinnable only under test. A suspend makes it
 lag real time, which can only over-count residency — the safe direction. For a hot spend's Hold the
-same lag stays on the safe side of theft but can deny the spend. `SPN-38` adds the HotClock check
-"`now_mono − reserved_at ≥ hold_secs`" beside the fire window, whose close it reads "at
-`max(ratchet, effective)`", and `SPN-30` says "Its fire window is `[fire_at, min(expiry, fire_at +
-combine_slack_secs)]`". So a suspend, or a forward wall step, longer than `combine_slack_secs`
-before the HotClock Hold matures closes the window first, and the spend does not fire while the wall
-stays ahead (`BtcPolicy.Exhibits.HotClockHold.beyond_slack_fires_with_withdrawn_only`,
-`BtcPolicy.Exhibits.HotClockHold.beyond_slack_never_due`). After a suspend the wall is right, so the
-spend never fires, and the operator must request it again. A forward step whose wall is later set back
-can reopen the window, because a fire pass does not move the time ratchet (`DUR-7`: "Nothing else
-moves it — not a fire pass, a prune, a tick of this driver or of the store prune driver, nor a
-refused request of any kind"). The spend can fire again only while it is resident, its HotClock Hold
-has matured, and its window is open as `SPN-38` reads it, whose opening "is read at effective time
-and its close at `max(ratchet, effective)`": effective time back at or after `fire_at`, and
-`max(ratchet, effective)` back at or before the close.
-`BtcPolicy.Exhibits.HotClockHold.corrected_wall_reopens_window` is that trace. Once the ratchet
-passes the close, the spend is `SPN-30`'s residual, a spend whose close is "below the time ratchet
-(`DUR-7`) that `SPN-38` reads the close against: it is accepted, charged (`POL-16`) and listed in
-`/pending` but never fires". The window also shuts for good once the nonce-log high-water passes the
-close, since `SPN-12` says "one shared non-decreasing high-water mark" and `SPN-13` says
-"`effective_now = max(high_water, raw_now)`": while the wall is ahead, an accepted claw-back that
-prunes an entry expiring past the close lifts it there, because `SPN-13` says the high-water is
-"advanced, on an accept only, to the greatest expiry of every entry that accept pruned", and leaves
-the ratchet where it was, because `DUR-7` says the ratchet is the greatest effective time read "at a
-holder decision (`DUR-5`), a refused Carrier's included, or at a hot acceptance". And it shuts for
-good once the candidate is pruned: `SPN-41` says "The registry MUST prune every candidate whose
-`expiry < now` on each pass". In every case it is denial, never theft: a reopened spend fires only
-inside its window as `SPN-38` reads it, with its Hold matured on the HotClock. The same forward step
-also brings `T` earlier through `DUR-7`'s comparison "`armed ∧ max(ratchet, effective) ≥ T`", which
-reads the wall through effective time; the HotClock check leaves that unchanged.
+same lag stays on the safe side of theft but can deny the spend: `SPN-38` reads the Hold's age on
+the HotClock and the fire window on wall time, the window's close at `max(ratchet, effective)`. So a
+suspend, or a forward wall step, longer than `combine_slack_secs` before the HotClock Hold matures
+closes the window first, and the spend does not fire while the wall stays ahead. After a suspend the
+wall is right, so the spend never fires, and the operator must request it again. A forward step
+whose wall is later set back can reopen the window, because a fire pass does not move the time
+ratchet (`DUR-7`). The spend can then fire only while it is resident, its HotClock Hold has matured,
+and its window is open as `SPN-38` reads it. The window shuts for good once the ratchet (`DUR-7`) or
+the nonce-log high-water (`SPN-13`) passes the close, or the candidate is pruned (`SPN-41`). In
+every case it is denial, never theft: a reopened spend fires only inside its window, with its Hold
+matured on the HotClock. `S25.hotEffectsMature` proves the Hold half: for every step that emits an
+effect authorizing a hot transaction, a candidate with that transaction was reserved at least
+`hold_secs` earlier on that step's HotClock sample. The same forward step also brings `T` earlier
+through `DUR-7`'s comparison, which reads the wall through effective time; the HotClock check leaves
+that unchanged.
 
 **NCH-42** **The claim is guarded across unwinding.** Both alternate-signature paths — the
 ordinary one and the outer-stale one of `NCH-37` — write a per-`(nonce, sender)` pending

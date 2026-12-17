@@ -1,5 +1,9 @@
 # The escape class is pin-less, and the two-leg shape goes
 
+**Decisions 1–3 superseded by [ADR-0030](0030-protocol-v2-simplification.md) (2026-12-16).** Protocol
+v2 has no claw-back, so decision 4's third signer arm has nothing to carry. The withdrawal of the
+escape-class Spend stands. The record below describes Protocol v1.
+
 Status: accepted 2026-09-14, decided with the Operator in one session. Specification-repository
 decision; moves `SEC-54` row 6 to Theft as accepted by `ADR-0021` and repairs rows L4 and L5. The
 requirement edits landed the same day: `CHN-35`, `SPN-50`, `SPN-51`, `DUR-36`, `API-24`,

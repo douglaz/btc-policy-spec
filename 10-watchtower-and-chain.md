@@ -7,11 +7,11 @@ that independence is part of the security claim.
 
 ## The backend contract
 
-**WTC-1** Each node MUST run against its OWN chain backend and MUST fail closed when it cannot
-read the chain. Use confirmed-chain data for consensus quantities such as the fee target.
-For an Escape use the node's checked view and applicable local facts. `OVR-9` says “A common tip
-alone does not promise agreement between nodes on admissibility, release or the actual rung.”
-The coherent view of `WTC-10` belongs to one backend.
+**WTC-1** Each node MUST run against its OWN chain backend and MUST fail closed when it cannot read
+the chain. Use confirmed-chain data for consensus quantities such as a coin's age (`SPN-46`). For an
+Escape use the node's checked view and applicable local facts. `OVR-9` says “A common tip alone does
+not promise agreement between nodes on admissibility or release.” The coherent view of `WTC-10`
+belongs to one backend.
 
 **WTC-2** The backend MUST provide these operations, each with the stated contract. The
 reference backend is Bitcoin Core over JSON-RPC and the table names the calls it uses; another
@@ -22,38 +22,16 @@ backend interoperates if it provides the same contract.
 | broadcast | push a fully signed transaction; malformed input is an error, never a panic | `sendrawtransaction` |
 | tip height | the active chain's height | `getblockcount` |
 | block hash at height | the ACTIVE chain's hash, or none if no block occupies it (Core error −8 ⇒ none) | `getblockhash` |
-| block median feerate | the **weight-weighted** 50th-percentile feerate of that block in sat/vB, by the algorithm below, or none (Core −8 ⇒ none) | `getblockstats` `feerate_percentiles[2]` |
+| standalone relay requirement | the lowest feerate at which this node's mempool currently accepts a transaction on its own, in sat/kvB: the larger of its mempool minimum and its relay minimum; what `WTC-15` reads | `getmempoolinfo` `mempoolminfee` |
 | spends of scripts in a height range | every spend of the watched scripts, with witness and prevout, plus the proven `(height, hash)` chain (`WTC-12`) | `getblockhash` + `getblock` verbosity 3 |
 | prevout | an unspent output INCLUDING this node's mempool, with a confirmed flag; batched | `gettxout` with `include_mempool = true` |
 | vault unspent | confirmed vault outputs plus unconfirmed outputs whose parent is vault-authorized (`WTC-10`) | cache + `gettxout` + `getrawmempool` |
 | mempool transaction | raw bytes iff resident in this node's mempool; batched "first resident of these" from one snapshot | `getrawmempool`, `getrawtransaction` |
-| mempool spender | for each outpoint, the txid of the transaction in this node's mempool that spends it, or none; batched; what `SPN-50`'s ingress replacement test reads | `gettxspendingprevout` |
+| mempool spender | for each outpoint, the txid of the transaction in this node's mempool that spends it, or none; batched; names the resident that `WTC-25` tests | `gettxspendingprevout` |
 | transaction confirmed | in the active chain (Core −5 ⇒ false) | `getrawtransaction` verbose |
 | package acceptance | mempool-acceptance test of a package | `testmempoolaccept` |
 | confirming block of a transaction | the ACTIVE chain's `(height, hash)` in which the transaction confirmed, or none if unconfirmed or not on the active chain | `getrawtransaction` verbose (`blockhash`) + `getblockheader` (active check) |
 | block median-time-past | the BIP113 median-time-past of the active block at a hash, or none if not active; what `SPN-46` reads for both the tip and a coin's confirming block | `getblockheader` `mediantime` |
-
-The **block median feerate** MUST be computed by exactly this algorithm, because "the
-50th-percentile feerate" alone names three different functions of the same block — a
-transaction-count median, a weight-weighted median, and a median over `⌊fee / vsize⌋` scores —
-whose answers on a block of many small high-feerate payments beside a few large consolidations
-differ by orders of magnitude, far past the five-unit quantisation `DUR-30` applies afterwards.
-Two honest nodes on backends that disagree here select different rungs. Over the **non-coinbase**
-transactions of the block:
-
-1. score each transaction `⌊fee_sat × 4 / weight_wu⌋`, integer division, where `weight_wu` is its
-   BIP141 weight — never `⌊fee / vsize⌋`, which rounds the divisor up first and therefore reads
-   **lower** or equal (fee 503 over weight 401 scores 5 here and 4 that way);
-2. let `total_weight` be the sum of those same transactions' weights — the coinbase is excluded
-   from the denominator as well as from the population;
-3. sort by score ascending and accumulate weight in that order;
-4. the median is the score of the first transaction at which `2 × cumulative_weight ≥
-   total_weight`; no interpolation between neighbouring scores;
-5. an empty population — a coinbase-only block — is `0`, which `DUR-30` reads as no pressure.
-
-A backend other than Bitcoin Core interoperates only if it reproduces these five steps; the
-reference RPC column names where Core implements them, and the column is a pointer, not the
-contract.
 
 **WTC-3** At startup, before any bind and before the generation claim, a node MUST verify in this
 order: the sealed network is supported; the backend's reported chain equals the sealed
@@ -189,20 +167,9 @@ usable evidence. A partial scan, a missing or inactive reply, mismatched txid or
 mixed links or timeout MUST supply no retirement. Required sweep data follows the whole-view
 retry and closed failure above.
 
-`BtcPolicy.Retirement.transaction_on_named_chain` takes the checked scan, authenticated
-parent links, an active named tip and block-local inclusion for the exact txid. It derives
-inclusion at `h` on that tip's chain by following the links back from `t`. Coherence of the
-vault-unspent read is the contract of this requirement. The theorem covers the link and
-inclusion check, with production snapshot acquisition and scan byte accounting outside its
-scope. `BtcPolicy.Retirement.drive_enumeration_budget` proves that both call plans use the
-original distinct capped enumeration and fit the shared allowance, including failed callbacks.
-`BtcPolicy.Retirement.range_reservation_bound` bounds the sum of the reserved hash shares.
-The call bound takes the existing backend recipe and the per-operation bounds above as premises.
-Actual RPC internals, scan buffers and the acquisition and coherence of each `WTC-10` view
-remain backend obligations. `BtcPolicy.EscapeAccounting.retire` consumes the typed preflight
-result, matches its accepted observation and exact confirmation and scan observations, and
-checks the original pass's admission against the current checked view before commit. It checks
-the named-tip links and final active hash on the captured range.
+`S25.NodeState.checkRetirement` takes the certificate's chain link and view stamp as inputs. No
+theorem carries the scan, its links, its byte accounting or the coherence of each view: they are
+obligations of the backend and of the node that reads it.
 
 ## Reorgs
 
@@ -241,17 +208,18 @@ harmless.
 
 ## The fee signal
 
-**WTC-15** The only fee reading the federation acts on is `DUR-30`'s bump target: the
-50th-percentile feerate of the block at `tip − (tip mod 6)`, as the backend reports it for that
-block's transactions excluding the coinbase, quantised down to a multiple of 5 sat/vB. A node
-MUST NOT read its mempool minimum fee, a fee estimator, or arrival order for any decision the
-federation must agree on. An error or absent reading means no pressure.
+**WTC-15** The only fee reading a node acts on is its own backend's current standalone relay
+requirement (`WTC-2`), which it reads for `DUR-37`'s standalone and CPFP checks. The reading is
+local evidence: nodes at the same tip can read different values, and each decides only its own
+authority (`OVR-9`). A node MUST NOT use a fee estimator or arrival order for any decision. An error
+or an absent reading is inconclusive evidence, which grants no partial authority (`DUR-37`).
 
-**WTC-16** The coordinator's composer (`CHN-20`) MAY use a fee estimator for the RATE it
-composes at, because composition is the coordinator's and the user signs the result; the
-reference uses the larger of the backend's conservative six-block estimate and the mempool's
-minimum and incremental-relay floors, in sat/vB rounded up. That rate never enters a node
-decision.
+**WTC-16** The coordinator's composer (`CHN-20`) MAY use a fee estimator for the RATE it composes
+at, because composition is the coordinator's and the user signs the result; the reference uses the
+larger of the backend's conservative six-block estimate and the mempool's minimum and
+incremental-relay floors, in sat/vB rounded up. The backend quotes its floors in sat/kvB; the
+composer MUST convert each quote to integer sat/vB by rounding up, so that a converted rate is never
+below the quote. That rate never enters a node decision.
 
 ## Watchtower
 
@@ -263,12 +231,11 @@ the authorized set; otherwise a txid NOT in the node's vault-authorized set is a
 recovery keys are otherwise silent and that detection is the watchtower's most important job.
 
 **WTC-18** Recognition is by **validation and acceptance**, never by co-signing and never by
-evaluation. Only `t` of `n` nodes sign a legitimate spend, so "I did not sign it" false-alarms on
-`n − t` honest nodes; and a spend a node REFUSED was evaluated, so "I evaluated it" would let an
-attacker fanning a theft to honest nodes suppress its own alert. The authorized set is the txids
-of every spend, Escape, rung, refresh and claw-back this node accepted (`SPN-33`). A legitimate spend is
-accepted by all `n` and alerts nowhere; a theft the honest nodes refuse is in nobody's set and
-alerts everywhere.
+evaluation. Only `t` of `n` nodes sign a legitimate spend, so "I did not sign it" false-alarms on `n
+− t` honest nodes; and a spend a node REFUSED was evaluated, so "I evaluated it" would let an
+attacker fanning a theft to honest nodes suppress its own alert. The authorized set is the txids of
+every spend, Escape and refresh this node accepted (`SPN-33`). A legitimate spend is accepted by all
+`n` and alerts nowhere; a theft the honest nodes refuse is in nobody's set and alerts everywhere.
 
 **WTC-19** Recovery-branch identification MUST read the witness, not the script: both branches
 share one scriptPubKey. A witness with fewer than two elements reads as non-recovery, which is
@@ -296,79 +263,64 @@ unconfirmed ancestors are already in this node's mempool and Bitcoin Core's pack
 rejects a package that re-lists present ancestry, while a singleton acceptance test still
 evaluates the candidate against its full in-mempool ancestor set.
 
-**WTC-24** Before assembling, a node MUST validate the candidate's ancestry: for a candidate,
-every prevout MUST exist (unknown or spent is an error), and an unconfirmed parent MUST be
-resident in the mempool AND in the vault-authorized set — an unconfirmed external deposit is
-excluded because its parent can be replaced out from under the spend; for a candidate that
-replaces a mempool-resident vault-authorized transaction (`WTC-25`) — a higher rung over a
-resident rung, a refresh over a resident refresh, or a claw-back over a resident claw-back — a
-parent absent from the mempool is
-confirmed, and the resident's own inputs are read as unspent for the replacement. Diamond ancestry is
-deduplicated, and more than 24 distinct ancestors is an error, one below Bitcoin Core's default
-ancestor limit. Every parent MUST be resolved against ONE mempool snapshot — a batched
-membership read — and never by one full mempool query per parent: with a resident rung every
-one-second fire tick re-runs this validation, so an escape sweeping `K` coins would otherwise
-pay `K` full mempool pulls per tick, worst under exactly the congestion that makes the combine
-window tightest, and `N` successive snapshots are also less coherent than one. A parent absent
-from the snapshot still means confirmed.
+**WTC-24** Before assembling, a node MUST validate the candidate's ancestry: for a candidate, every
+prevout MUST exist (unknown or spent is an error), and an unconfirmed parent MUST be resident in the
+mempool AND in the vault-authorized set — an unconfirmed external deposit is excluded because its
+parent can be replaced out from under the spend; for a candidate that replaces a mempool-resident
+vault-authorized transaction (`WTC-25`) — a refresh over a resident refresh — a parent absent from
+the mempool is confirmed, and the resident's own inputs are read as unspent for the replacement.
+Diamond ancestry is deduplicated, and more than 24 distinct ancestors is an error, one below Bitcoin
+Core's default ancestor limit. Every parent MUST be resolved against ONE mempool snapshot — a
+batched membership read — and never by one full mempool query per parent: every one-second fire tick
+inside an Escape's window can re-run this validation, so an Escape sweeping `K` coins would
+otherwise pay `K` full mempool pulls per tick, worst under exactly the congestion that makes the
+combine window tightest, and `N` successive snapshots are also less coherent than one. A parent
+absent from the snapshot still means confirmed.
 
-**WTC-25** A replacement — a higher rung over a resident lower rung, a refresh over a resident
-refresh of the same coins, or a claw-back over a resident claw-back of the same coins
-(`CHN-35`) — MUST spend exactly the same ordered outpoints as the
-resident transaction, and its ancestry MUST be walked over the resident transaction with inputs
-treated as spent, because a prevout read including the mempool hides what the resident already
-spends. The resident MUST be in this node's vault-authorized set (`WTC-18`); a resident the node
-never accepted is not something it replaces. Without this clause a refresh could never be
-fee-bumped: its first attempt, resident, would make its own inputs read as spent on every node.
+**WTC-25** Refresh is the only class that replaces. A replacement — a refresh over a resident
+refresh of the same coins — MUST spend exactly the same ordered outpoints as the resident
+transaction, and its ancestry MUST be walked over the resident transaction with inputs treated as
+spent, because a prevout read including the mempool hides what the resident already spends. The
+resident MUST be in this node's vault-authorized set (`WTC-18`); a resident the node never accepted
+is not something it replaces. Without this clause a refresh could never be fee-bumped: its first
+attempt, resident, would make its own inputs read as spent on every node.
 
 **WTC-26** Package acceptance MUST require every entry allowed, tolerating exactly one rejection
-reason — `txn-already-in-mempool` — because a vault-authorized unconfirmed parent already present
-is what the package needs. Any other rejection is a verdict the sweep treats as inadmissible for
-this pass (`DUR-32`).
+reason — `txn-already-in-mempool` — because a vault-authorized unconfirmed parent already present is
+what the package needs. Any other rejection is a verdict the sweep treats as inadmissible for this
+pass (`DUR-32`). A `Broadcast` Escape needs this verdict on the exact witnessed transaction. An
+`ExportEscapeParent` needs the checked below-floor result instead, and a fee rejection from this
+test is not by itself the pre-witness evidence for either (`DUR-37`).
 
-Formal scope: for `WTC-24` to `WTC-26` at assembly, `BtcPolicy.Assembly.checkAt` reads them for each class the
-formal model admits, by the class registration writes (`BtcPolicy.Assembly.classOf`): a Hot spend, a selected
-Escape, and a claw-back, which keeps its own class and is never read in the Escape role
-(`BtcPolicy.Assembly.clawbackBorn_class`). Only a claw-back replaces here: its replacement target is a resident
-claw-back this node registered that spends one of its inputs (`BtcPolicy.Assembly.target_registered`), and a
-resident it never registered as one is no target (`BtcPolicy.Exhibits.Assembly.unregistered_not_target`).
-A higher rung's replacement of a resident lower rung is `BtcPolicy.Assembly.rungCheck`'s, over the ladder: the
-resident must be in the node's set, so, at an honest node of an execution, a member of a ladder one of that node's
-acceptances or claw-backs registered (`BtcPolicy.AcceptedSet.replaced_origin`); a reachable run replaces one
-(`BtcPolicy.Exhibits.AcceptedSet.lower_to_higher`).
-`BtcPolicy.Assembly.accepts_iff` is the node's reading of the backend's verdict, which the model takes as an input
-and does not prove correct. Refresh is not modelled.
-
-**WTC-27** Broadcast MUST deserialise locally first, so malformed bytes are a clean error, then
-send the canonical serialisation. Idempotency is not the backend's: the fire path recognises an
-already-broadcast or already-mined candidate through the mempool-resident and confirmed reads
-before it sends (`SPN-39`).
+**WTC-27** Broadcast MUST deserialise locally first, so malformed bytes are a clean error, then send
+the canonical serialisation. Idempotency is not the backend's: the fire path recognises an
+already-broadcast or already-mined candidate through the mempool-resident and confirmed reads before
+it sends (`SPN-39`). An Escape absent from the mempool and the chain after an eviction or a reorg is
+attempted again on each pass inside its window (`DUR-31`). A below-floor Escape parent is never
+broadcast: it leaves only by `ExportEscapeParent` (`DUR-38`).
 
 ## The composer's view of the chain
 
-**WTC-28** The coordinator's confirmed inventory of spendable coins is every confirmed, mature (at least
-100 confirmations for a coinbase), mempool-unspent output paying the vault script at one
-consistent tip, in canonical outpoint order. An immature coinbase is left out of it, not
-refused, and is counted by `OPR-38`'s second coverage check (`OPR-33`). A scanned coin absent
-from the UTXO set at the same tip follows `OPR-34`'s "MUST refuse the WHOLE inventory" outside
-the Spend and claw-back cases in `OPR-39`, `OPR-68` and `OPR-69`. The named confirmed
-claw-back checks liveness only for its named inputs. A replacement uses the full confirmed
-scan and checks both null reads only for its recorded inputs. Both unconfirmed paths prove the
-one resident parent's unspent change output by a positive same-tip observation, and read every
-other mature coin individually at that tip. The Spend selects its inputs from this inventory
-and that change under `OPR-83`; a coin it leaves out is still validated and counted in its floor.
-`OPR-39` says a positive leaf tagged to a different tip “MUST invalidate
-the entire bracket and trigger the shared fresh-bracket rule of `OPR-82`”.
-The node's own view and floor remain under `WTC-10` and `DUR-22`.
+**WTC-28** The coordinator's confirmed inventory of spendable coins is every confirmed, mature (at
+least 100 confirmations for a coinbase), mempool-unspent output paying the vault script at one
+consistent tip, in canonical outpoint order. An immature coinbase is left out of it, not refused,
+and is counted by `OPR-38`'s second coverage check (`OPR-33`). A scanned coin absent from the UTXO
+set at the same tip follows `OPR-34`'s "MUST refuse the WHOLE inventory" outside the Spend case in
+`OPR-39`. That path proves the one resident parent's unspent change output by a positive same-tip
+observation, and reads every other mature coin individually at that tip. The Spend selects its
+inputs from this inventory and that change under `OPR-83`; a coin it leaves out is still validated
+and counted in its floor. `OPR-39` says a positive leaf tagged to a different tip “MUST invalidate
+the entire bracket and trigger the shared fresh-bracket rule of `OPR-82`”. The node's own view and
+floor remain under `WTC-10` and `DUR-22`.
 
 **WTC-29** The composer MUST bound what it retains: the projected size of retained full parent
 transactions at most 64 MiB, refused before allocation; each composed shape's maximum finalized
 vsize at most 100 000 vB. The coordinator's HTTP client for the backend MUST create one monotonic
-deadline before connecting (60 seconds; 600 for the full scan), cap the entire raw response
-(16 MiB), frame strictly at end of stream, and hold the response in one zeroizing allocation
-that never grows (`DEF-8`). That cap bounds the wire, not the heap a decoded reply costs
-(`F1`). The Spend composition and the named unconfirmed claw-back also run within `OPR-84`'s
-per-invocation budgets, which do bound decoded data and peak live memory.
+deadline before connecting (60 seconds; 600 for the full scan), cap the entire raw response (16
+MiB), frame strictly at end of stream, and hold the response in one zeroizing allocation that never
+grows (`DEF-8`). That cap bounds the wire, not the heap a decoded reply costs (`F1`). The Spend
+composition also runs within `OPR-84`'s per-invocation budgets, which do bound decoded data and peak
+live memory.
 
 **WTC-30** The composer MUST verify the backend's chain identity exactly as a node does
 (`WTC-3`) before it reads anything, refuse during initial block download, and read the backend's

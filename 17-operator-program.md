@@ -2,7 +2,7 @@
 
 The coordinator-side program an Operator runs: what it may and may not do, how it loads a
 sealed vault, the user-signer seam that a hardware device replaces, the composer and its
-read-only chain view, and each command — `spend`, `clawback`, `refresh`, `status`, `pending`,
+read-only chain view, and each command — `spend`, `refresh`, `status`, `pending`,
 `receive`, `balance`, `recover`, `rotate` — with its delivery and watch semantics. Node
 behaviour is cited, never restated. Nothing here is interoperability-critical except what it
 sends on the wire (`08-wire-contract.md`); the rest is what a coordinator must do to be safe
@@ -13,7 +13,7 @@ to hold the user key and hear the PIN.
 **OPR-1** The operator program is the coordinator (`DOM-3`). It composes transactions,
 operates the user key, authenticates its requests to the federation, and pulls from the node
 read surfaces. It MUST NOT combine partial signatures, finalize, or broadcast; no broadcast
-call MAY be reachable from any production path rooted at a spend, clawback or refresh command
+call MAY be reachable from any production path rooted at a spend or refresh command
 (`OVR-2`). Recovery is the one command that legitimately broadcasts (`OPR-75`).
 
 **OPR-2** No HTTP response from a node is success, quorum proof, or proof that the exact
@@ -113,14 +113,14 @@ outright (`MAN-3`: "No vault was ever sealed at revision 1, 2 or 3"). A later re
 program keeps operating a revision-4 vault's cold path (`OPS-31`), and the descriptor backup
 (`OPS-23`), including its network, suffices for it (`OPR-74`).
 
-**OPR-13** Live-vault construction MUST refuse unless all of the following hold, checked
-before any network I/O: (1) `descriptor.txt` parses as a definite descriptor whose canonical
-rendering equals the manifest's `vault_descriptor`; (2) it parses as a vault template
-(`CHN-1`); (3) the wallet id recomputed from it (`CHN-6`) equals both `wallet-id.txt` and the
-manifest's; (4) the manifest's `t`, `n`, `recovery_timelock` and node-entry count equal the
-template's — the descriptor is authority, the manifest the claim; (5) `network` is one of the
-three accepted values (`MAN-14`) and the escape and every hot-allowlist descriptor carry that
-network's key flavour (`POL-8`); (6) `coordinator-auth.pubkey` parses as a compressed point and
+**OPR-13** Live-vault construction runs the endorsed phase of `MAN-41`'s shared validator. It MUST
+refuse unless all of the following hold, checked before any network I/O: (1) `descriptor.txt` parses
+as a definite descriptor whose canonical rendering equals the manifest's `vault_descriptor`; (2) it
+parses as a vault template (`CHN-1`); (3) the wallet id recomputed from it (`CHN-6`) equals both
+`wallet-id.txt` and the manifest's; (4) the manifest's `t`, `n`, `recovery_timelock` and node-entry
+count equal the template's — the descriptor is authority, the manifest the claim; (5) `network` is
+one of the three accepted values (`MAN-14`) and the escape and every hot-allowlist descriptor carry
+that network's key flavour (`POL-8`); (6) `coordinator-auth.pubkey` parses as a compressed point and
 equals the manifest's; (7) every node entry's `node_id` equals its index, its signing key
 equals the descriptor's key at that position, and it pins at least one endpoint that parses as
 a socket address; (8) the manifest hash recomputed from the manifest's own fields (`MAN-2`)
@@ -136,11 +136,11 @@ from the object the signer consumes.
 **OPR-15** A live vault retains, and only retains: `wallet_id`; the recomputed `manifest_hash`;
 the definite descriptor and its parsed template; the policy parameters (vault descriptor,
 allowlist with the escape descriptor appended, escape descriptor, `max_derivation_index`,
-`hot_max_per_tx`); `network`; `escape_bump_max_fee_pct`; `escape_feerate_floor`;
-`escape_coverage_pct`; the authenticated `max_msg_bytes` through a checked width conversion;
-`policy_version`, `refresh_min_interval_secs` and `refresh_max_feerate`, each hash-authenticated
-by check (8) like every other preimage field (`MAN-2`); the coordinator public key; the pinned
-endpoints in node and endpoint order. It holds no secret.
+`hot_max_per_tx`); `network`; `escape_feerate_floor`; `escape_coverage_pct`; the authenticated
+`max_msg_bytes` through a checked width conversion; `policy_version`, `refresh_min_interval_secs`
+and `refresh_max_feerate`, each hash-authenticated by check (8) like every other preimage field
+(`MAN-2`); the coordinator public key; the pinned endpoints in node and endpoint order. It holds no
+secret.
 
 **OPR-16** Every secret file — the coordinator credential, the user key, the backend cookie —
 MUST be opened without following a final symlink and without blocking on a FIFO, then proved a
@@ -172,23 +172,20 @@ before the first request byte (`OPR-47`).
 ## The user-signer seam
 
 **OPR-20** Authorization crosses one labelled object with the arms split by request type, and
-it is frozen at these three arms — no renaming, no fourth arm, no extra method, no PIN
+it is frozen at these two arms — no renaming, no third arm, no extra method, no PIN
 material:
 
 ```
-UserAuthorization     = Spend    { wallet_id, SpendAuthorization }
-                      | Refresh  { wallet_id, RefreshAuthorization }
-                      | Clawback { wallet_id, ClawbackAuthorization }
-SpendAuthorization    = { spend, escape, escape_bumps[] }     // PSBTs
-RefreshAuthorization  = { refresh }                            // one PSBT
-ClawbackAuthorization = { clawback }                           // one PSBT
+UserAuthorization    = Spend   { wallet_id, SpendAuthorization }
+                     | Refresh { wallet_id, RefreshAuthorization }
+SpendAuthorization   = { spend, escape }     // two PSBTs
+RefreshAuthorization = { refresh }           // one PSBT
 UserSigner.authorize(&UserAuthorization) -> Signed | Error
 ```
 
-Every arm ships with every other even where its command does not exist yet, because an
+Both arms ship together even where a command does not exist yet, because an
 interface missing an arm needs a method later and that retrofit is what the seam exists to
-prevent. The Clawback arm was the third (`ADR-0022`): reusing the Refresh arm for a
-transaction that empties the vault would have been the unlabelled-PSBT problem `OPR-40` names.
+prevent.
 
 **OPR-21** No PIN and nothing PIN-dependent crosses this interface. Silence is structural
 here: the seam never receives the input a signer would have to branch on.
@@ -199,13 +196,10 @@ transaction class and every role it can derive from the sealed state it loaded i
 MUST refuse a PSBT whose inputs are not that vault's, whatever the label says.
 
 **OPR-23** A signer MUST validate the whole group before the first signature exists, in this
-order: (1) the ladder length against the cap of 3 (`CHN-16`); (2) each member (`OPR-24`);
-(3) the group shape and each member's `nSequence` form (`OPR-25`); (4) reserved — it was the
-withdrawn `OPR-26`, and the numbering is kept so later steps stand; (5) the ladder
-relation and the sealed ceiling (`OPR-27`); (6) the display (`OPR-29`); (7) every sighash
-message for every input of every member; only then (8) the signatures. No error path returns
-a partially signed group, and the caller's own PSBT objects are left untouched: only
-validated clones are normalized and signed.
+order: (1) each member (`OPR-24`); (2) the group shape and each member's version, `nLockTime` and
+`nSequence` (`OPR-25`); (3) the display (`OPR-29`); (4) every sighash message for every input of
+every member; only then (5) the signatures. No error path returns a partially signed group, and the
+caller's own PSBT objects are left untouched: only validated clones are normalized and signed.
 
 **OPR-24** Per-member validation, all against the full previous transaction (`CHN-22`): input
 and output maps match the unsigned transaction's counts; no input carries a `scriptSig` or a
@@ -226,29 +220,10 @@ and its outpoint set are derived from that one canonical source, and the policy 
 
 Anything else is refused before signing; a self-paired request — the same transaction in both
 positions — and an `(Escape, Escape)` pair are refused shapes (`CHN-23`). A Refresh arm's
-single member must classify `Refresh` and is labelled `vault-refresh transaction`; a Clawback
-arm's single member must classify `Escape` and is labelled `claw-back transaction`. A
-signer MUST check the Escape base and every rung against `CHN-15`'s "every input's `nSequence`
-to `0xfffffffd`", including an empty ladder, and the claw-back against `CHN-35`'s "Every input's
-`nSequence` MUST be `0xfffffffd`"; it refuses a sequence fault in either shape.
-
-**OPR-27** Ladder validation is authorization, not construction. Base and every rung: the
-same `nVersion`, `nLockTime = 0`, every input `nSequence` at `0xfffffffd`. Every rung
-additionally: the base's exact ordered outpoints and output scripts; no output value above the
-same output on the rung below; a STRICTLY greater total fee than the rung below, named as its
-own rule so an equal-fee rung is not blamed on relay; an increase of at least the
-incremental-relay minimum computed from that replacement's own maximum finalized vsize; and
-`rung_fee × 100 ≤ rung_total_input × escape_bump_max_fee_pct` in arithmetic wide enough that
-neither side wraps, equality passing. The base Escape is ceiling-exempt (`CHN-17`); a sealed
-ceiling of `0` refuses every rung that pays any fee.
-
-**OPR-28** The ceiling check is an honest-path composition discipline, not enforcement against
-a hostile coordinator, and MUST be documented as such: a validly signed over-ceiling
-transaction obtained earlier as the ceiling-exempt base, as a claw-back, or in
-another authorization can be replayed later as a rung, because `SIGHASH_ALL` authenticates
-bytes and not the base-or-rung role. A node-verified authorization proof or node-side
-ceiling MUST NOT be added; the hostile-coordinator fee bound is node-side — the 10% ingress
-cap per rung (`POL-12`) and the fire-time coverage guard (`DUR-22`).
+single member must classify `Refresh` and is labelled `vault-refresh transaction`. A
+signer MUST check the Escape against `CHN-15`'s "every input's `nSequence`
+to `0xfffffffd`" and against `CHN-18`'s version 2 and `nLockTime = 0`, and refuses a fault in any of
+them.
 
 **OPR-29** One display function renders the group from the same validated canonical data the
 signer signs, and MUST be callable with the sealed vault alone, before any key file is opened,
@@ -298,8 +273,7 @@ method, no cache, no background work. A `null` result is admissible only for `ge
 design is safe only while the set stays read-only: one mutating method reopens delivery
 semantics.
 
-Only `OPR-39` and the named unconfirmed path of `OPR-68` may call `gettxspendingprevout`.
-Request exactly one outpoint with positional
+Only `OPR-39` may call `gettxspendingprevout`. Request exactly one outpoint with positional
 parameters `[[{"txid": txid, "vout": vout}], {"mempool_only": true, "return_spending_tx": true}]`.
 The txid is 64 hex digits and vout is an unsigned 32-bit integer. Require a result array of
 exactly one object echoing that outpoint. It has either only `txid` and `vout` (no resident
@@ -314,36 +288,24 @@ signing or PIN collection with an unavailable, over-limit or malformed spender-l
 Do not try weaker options or another method for that evidence.
 
 **OPR-33** Every composer validates the **whole** stable confirmed inventory in canonical
-outpoint order, and no composer omits a scanned coin from that validation. `clawback --all`
-spends every coin of it. The other claw-back contracts are in `OPR-68` ("the transaction's inputs are exactly `T`") and `OPR-69`
-("exactly those recorded inputs"). The Spend composer chooses its inputs by the bounded
-selection of `OPR-83`, over this inventory and the one resident parent's change of `OPR-39`;
-a coin it leaves out is still validated and still counts in its floor. Refresh instead applies `OPR-65`'s age filter:
-"Only coins meeting this inequality are eligible; equality passes." The entire stable confirmed
-inventory MUST be validated before any refresh filtering; age filtering MUST NOT narrow a
-spend's or its mandatory Escape's inputs. `DUR-22` says "Apply the protected-value rule
-independently of which coins the coordinator includes (`OPR-33`)." Each inventory pass
-invokes `OPR-82`'s "over a caller-supplied coin set
-inside one tip bracket", including "at most three brackets per invocation, with no sleep,
-backoff or scheduler" and "The chain info MUST NOT report initial block download". Before other chain reads, the composer validates chain identity as a
-node does (`WTC-3`: "the backend's reported chain equals the sealed `network`, and on signet
-its `signet_challenge` equals the default public signet's"). It sorts the scan and rejects
-duplicates, off-script records and an empty set, runs the zero-amount two-shape preflight
-subject to the named claw-back rule below and, for a Spend, to `OPR-35`'s per-candidate rule
-(for a Refresh, to its per-batch rule; for `clawback --all`, to its rule over `U`), opens the
-candidates that path requires, resolves
-grouped block-qualified full parents through the evidence contract, and closes the required
-confirmed-path candidates before the bracket closes. That path accepts only if
-every closing value and script equals its opening read. A confirmed-path coin needs more than
-zero confirmations.
-
-For named confirmed claw-back inputs, `OPR-68` limits the opening and closing
-mempool-inclusive reads to the named set. Chain identity, the complete scan and independent
-block-qualified evidence for every scanned coin still apply. For a named claw-back, the
-zero-amount preflight under `OPR-35` checks the one sweep shape over its named inputs.
-The replacement path in `OPR-69` likewise uses the full scan and independent chain evidence
-for every scanned coin. It preflights the one sweep shape and uses its own opening and closing
-rules over the recorded inputs.
+outpoint order, and no composer omits a scanned coin from that validation. The Spend composer
+chooses its inputs by the bounded selection of `OPR-83`, over this inventory and the one resident
+parent's change of `OPR-39`; a coin it leaves out is still validated and still counts in its floor.
+Refresh instead applies `OPR-65`'s age filter: "Only coins meeting this inequality are eligible;
+equality passes." The entire stable confirmed inventory MUST be validated before any refresh
+filtering; age filtering MUST NOT narrow a spend's or its mandatory Escape's inputs. `DUR-22` says
+"Apply the protected-value rule independently of which coins the coordinator includes (`OPR-33`)."
+Each inventory pass invokes `OPR-82`'s "over a caller-supplied coin set inside one tip bracket",
+including "at most three brackets per invocation, with no sleep, backoff or scheduler" and "The
+chain info MUST NOT report initial block download". Before other chain reads, the composer validates
+chain identity as a node does (`WTC-3`: "the backend's reported chain equals the sealed `network`,
+and on signet its `signet_challenge` equals the default public signet's"). It sorts the scan and
+rejects duplicates, off-script records and an empty set, runs the zero-amount two-shape preflight
+subject, for a Spend, to `OPR-35`'s per-candidate rule (for a Refresh, to its per-batch rule), opens
+the candidates that path requires, resolves grouped block-qualified full parents through the
+evidence contract, and closes the required confirmed-path candidates before the bracket closes. That
+path accepts only if every closing value and script equals its opening read. A confirmed-path coin
+needs more than zero confirmations.
 
 An **immature coinbase** is an output of a coinbase transaction with fewer than 100 confirmations
 at the accepted tip; one confirmed at height `h` has 100 at tip height `h + 99`. It lies outside
@@ -354,20 +316,17 @@ requires mempool-inclusive reads for it, a failure in its reads or evidence refu
 whole inventory as any coin's does; only a coin that passes is left out.
 Whether a coin is a coinbase's output is read from the creating transaction `OPR-82` already
 obtains. Spend and its mandatory Escape do not spend it, and `OPR-38` counts its value in a
-second coverage check; a claw-back does not spend it (`OPR-68`); refresh never selects it
-(`OPR-65`). An immature coinbase refuses no command by being present: spend refuses only on
-`OPR-38`'s second check, and a claw-back only when `T` names the coin. When leaving them out
-empties the inventory, a spend refuses with that check's report and `clawback --all` refuses
-because `OPR-68`'s `T` "MUST be non-empty". The node's denominator still
+second coverage check; refresh never selects it (`OPR-65`). An immature coinbase refuses no command
+by being present: spend refuses only on `OPR-38`'s second check. When leaving them out empties the
+inventory, a spend refuses with that check's report. The node's denominator still
 counts it (`DUR-22`).
 
 For each confirmed coin with a required positive opening read, the composer MUST compare its
 opening value and script to the creating transaction's referenced output. These comparisons
-are composer preconditions, separate from the independent evidence contract. For an unnamed
-coin in a named confirmed claw-back, compare against the complete scan under `OPR-82`.
-For an unconfirmed path's root whose opening read is null, also use the complete scan's value
-and script under `OPR-82`. Include verified immature coins in the opening comparisons
-where the path requires their positive opening reads.
+are composer preconditions, separate from the independent evidence contract. For an unconfirmed
+path's root whose opening read is null, also use the complete scan's value and script under
+`OPR-82`. Include verified immature coins in the opening comparisons where the path requires their
+positive opening reads.
 
 **OPR-82** The program MUST validate independent chain evidence over a caller-supplied coin set
 inside one tip bracket. The caller supplies each coin's scanned outpoint, confirmation height,
@@ -401,31 +360,25 @@ Chain-info time, wall time and height estimates MUST NOT substitute for header M
 Missing, stale, inactive, malformed, mismatched or failed evidence invalidates the whole
 evidence set, never a reason to skip a coin or call it too young. Observed tip movement
 invalidates the bracket; only observed tip movement permits a fresh bracket and new evidence.
-This includes movement in the chain reads governed here, the positive leaf tip mismatch
-specified by `OPR-39`, and a well-formed positive replacement read tagged to a different tip
-under `OPR-69`. A same-tip positive replacement read is terminal. A null provides no
-evidence of tip movement. Discard the entire invalidated bracket, including all inventory and
-evidence. Start any next bracket from fresh reads. Every other error is terminal. An erroneous
-header alone is not observed tip movement and does not authorize a retry. For every caller,
-the limit is at most three brackets per invocation, with no sleep, backoff or scheduler.
-This count includes the first bracket and all retries from these triggers. The existing
+This includes movement in the chain reads governed here and the positive leaf tip mismatch specified
+by `OPR-39`. A null provides no evidence of tip movement. Discard the entire invalidated bracket,
+including all inventory and evidence. Start any next bracket from fresh reads. Every other error is
+terminal. An erroneous header alone is not observed tip movement and does not authorize a retry. For
+every caller, the limit is at most three brackets per invocation, with no sleep, backoff or
+scheduler. This count includes the first bracket and all retries from these triggers. The existing
 `OPR-50` deadlines apply per call without an additional invocation deadline. Exhaustion is a
 local refusal with exit `1`, not an inconclusive watch. The program MUST report the evidence
 failure; it MUST NOT omit a coin, report success or present exhaustion as a no-nag-due maturity result.
 
-**OPR-34** Subject to the `OPR-39` Spend case, the named-input rules of `OPR-68` and the
-replacement rules of `OPR-69`, a scanned confirmed vault coin absent from the UTXO set at the same tip MUST refuse
-the WHOLE inventory — never silently omit it, never diagnose "wait for confirmation" on absence alone, because
-the conflicting spend may never confirm — and MUST tell the Operator not to reissue until
-independent chain reconciliation accounts for that coin. Selection under `OPR-83` leaves out
-only coins whose reads passed; a coin that reads null is never left out, and under `OPR-39` it
-is either an input of the proved parent or a refusal. `clawback --replace` uses the
-complete confirmed scan and independent evidence under `OPR-69`. For that mode only,
-the recorded inputs must read null at both mempool-inclusive reads. The replacement verdict
-belongs to the nodes (`WTC-25`). A Spend composed over only the remainder can leave
-an under-covered Escape. A coin mempool-spent by a prior vault spend is the common case, has
-no protocol time bound, and lasts as long as that spend stays resident; eviction does not
-prove the already-authorized bytes cannot return (`F2`).
+**OPR-34** Subject to the `OPR-39` Spend case, a scanned confirmed vault coin absent from the UTXO
+set at the same tip MUST refuse the WHOLE inventory — never silently omit it, never diagnose "wait
+for confirmation" on absence alone, because the conflicting spend may never confirm — and MUST tell
+the Operator not to reissue until independent chain reconciliation accounts for that coin. Selection
+under `OPR-83` leaves out only coins whose reads passed; a coin that reads null is never left out,
+and under `OPR-39` it is either an input of the proved parent or a refusal. A Spend composed over
+only the remainder can leave an under-covered Escape. A coin mempool-spent by a prior vault spend is
+the common case, has no protocol time bound, and lasts as long as that spend stays resident;
+eviction does not prove the already-authorized bytes cannot return (`F2`).
 
 **OPR-35** Two size bounds, both refused BEFORE allocation: the projected total of retained
 full parent transactions — parent size × candidate multiplicity × both PSBT input maps, in
@@ -438,27 +391,12 @@ read before selection. For a Refresh, the vsize bound applies to each batch of `
 never to one shape over the whole scan: the number of scanned or eligible coins is not measured
 against it, and the whole inventory is still validated before any refresh filtering (`OPR-33`).
 At every shape `CHN-2` permits, a batch of at most `SPN-44`'s 24 inputs with one output paying
-the vault script measures under `CHN-34` at most `BtcPolicy.Feasibility.refreshBatchCeiling`,
-which is below the bound (`BtcPolicy.Feasibility.refresh_batch_fits`), so no refresh batch
-reaches it. This
-Refresh rule leaves unchanged how the retained-parent bound counts a Refresh. For
-`clawback --all`, the vsize bound applies to its one sweep over `U` (`OPR-68`) instead, never to
-one shape over the scan: the preflight before any candidate or parent read measures no shape for
-it, and the bound is checked once the accepted pass has fixed `U`, before signing, so an
-immature coinbase left out of `U` (`OPR-33`) is not measured against it. The whole scan is still
-validated (`OPR-33`), and how the retained-parent bound counts `clawback --all` is unchanged.
+the vault script measures under `CHN-34` at most 8 994 vB, which is below the bound, so no refresh
+batch reaches it. This Refresh rule leaves unchanged how the retained-parent bound counts a Refresh.
 
-The vsize bound is a limit on what the composer builds, not on what a node releases. Release is
-`SPN-38`'s per-node budget: a node releases nothing of a candidate for which
-`affordable_rungs = rung_budget ÷ inputs_per_variant` is `0` at its own `per_peer_quota_per_min`,
-which `NCH-15` says "is per node, not sealed". At `NCH-15`'s default quota of 600 that is every
-candidate over 598 inputs per variant (`SPN-38`'s boundary rows at 598 and 599). A Spend and its
-Escape are screened at 598 under `OPR-83`, and a refresh batch has at most `SPN-44`'s 24 inputs;
-a claw-back has neither screen. At 2-of-3 with a 34-byte escape output script, a claw-back over
-599 to 620 inputs therefore passes the vsize bound
-(`BtcPolicy.Exhibits.Feasibility.vsize_capacity`) while a node at the default quota
-releases none of its partials on any pass. The fee cap, the request and envelope byte limits and
-the retained-history bound are separate checks and can refuse first.
+The vsize bound is a limit on what the composer builds, not on what a node releases. The fee cap,
+the request and envelope byte limits and the retained-history bound are separate checks and can
+refuse first.
 
 **OPR-36** Fee signals are read only after the inventory is accepted and are a liveness
 snapshot, not part of the consistency proof. The rate is `max(estimate if present,
@@ -468,14 +406,25 @@ zero rate; that is a named non-relay residual of what the backend reported, and 
 MUST NOT invent a positive floor it has no authority to set.
 
 **OPR-37** Composition order: parse the destination and bind it to the sealed network BEFORE
-any chain read; derive the change script from the sealed descriptor; derive the base Escape
+any chain read; derive the change script from the sealed descriptor; derive the Escape
 script at derivation index 0 of the first canonical branch of the sealed escape descriptor,
 with no address-index state; a caller-supplied change script is a check, not an input —
 mismatch is terminal before any chain read and the internally derived value is used
 thereafter.
 
-**OPR-38** The primary's fee is `rate × its own preflighted vsize`; the Escape's rate is
-`max(rate, escape_feerate_floor)` and its fee that rate × ITS OWN vsize (`CHN-20`). The
+**OPR-38** The primary's fee is `rate × its own preflighted vsize`. The Spend carries exactly one
+Escape, priced for one of `DUR-37`'s two delivery forms. The composer selects the form once per
+invocation, before `OPR-83` compares candidates:
+
+- *standalone*: the Escape's rate is `max(rate, escape_feerate_floor)` and its fee that rate × ITS
+  OWN vsize (`CHN-20`);
+- *CPFP*: the Escape's rate is an integer sat/vB rate at or above `escape_feerate_floor` whose fee
+  over its own vsize falls strictly below the current standalone requirement, as `DUR-37` measures
+  it. The composer also estimates the child fee that brings parent and child together to `rate`
+  (`OPR-86`). If no such rate exists, the form is refused.
+
+This set fixes no criterion for choosing between them; `OPR-85`'s notice names the one chosen. The
+request carries no field for it: at fire time each node applies `DUR-37` to the signed fee. The
 requested amount is preserved exactly; change and sweep are what is left by checked
 subtraction, never absorbed into a fee (`CHN-19`). Each concrete output is checked against its
 own script's default dust minimum, equality passing, which establishes nothing about a backend
@@ -506,8 +455,7 @@ composer MUST take one bounded backend view, prove authorization from the vault-
 never merely from a script paying the vault — exclude external unconfirmed deposits, obey
 `WTC-24`, `OPR-35` and `OPR-84`, and leave the node's coverage denominator unchanged. A second
 resident parent and change of unconfirmed change are outside the supported shape. `OPR-33`
-remains the confirmed inventory path. Refresh does not use this path. The named unconfirmed
-claw-back path in `OPR-68` reuses the proof below, with the specified named-output check.
+remains the confirmed inventory path. Refresh does not use this path.
 
 1. Use `OPR-33`'s chain identity, opening tip and complete successful confirmed scan, with its
    scan tag equal to the opening tip. Read every scanned coin at opening with mempool included.
@@ -540,7 +488,7 @@ claw-back path in `OPR-68` reuses the proof below, with the specified named-outp
    nor agreement between separate leaf reads can witness this view. Each other coin is read
    individually at the same tip: its reads witness that coin alone, and the reads do not prove
    that the coins were live together.
-4. Use the pending change in both members and every rung, with the same exact input set,
+4. Use the pending change in both members, with the same exact input set,
    together with the optional coins `OPR-83` selects, even when the confirmed coins alone would
    cover the floor. Give every full verified parent to the signer under `CHN-22` and apply the
    existing fee, size, coverage, preview and wire checks.
@@ -548,7 +496,7 @@ claw-back path in `OPR-68` reuses the proof below, with the specified named-outp
    reads prove that coin alone at its own instant. Neither guarantees later residency,
    admission, release, assembly or confirmation. A different later view or retained floor can
    leave the Escape inadmissible. In that case `DUR-7` still governs Lockdown and Recovery. If
-   the parent is replaced, evicted or conflicted, neither member nor any rung can confirm unless
+   the parent is replaced, evicted or conflicted, neither member can confirm unless
    that exact change output becomes available again; if it confirms, the signed pair stays valid.
 
 The composer proves parent authority from the full Normal witness. That proof does not populate
@@ -635,16 +583,15 @@ all-input set passes:
    parent byte descending, then value descending; and value ÷ (parent bytes + 100 000)
    descending. Ratios compare by checked cross-multiplication, and remaining ties fall in
    canonical outpoint order. A walk skips a coin only when adding it would exceed 598 inputs,
-   100 000 vB in either transaction or the 64 MiB projection of `OPR-35`, or the base pair's
+   100 000 vB in either transaction or the 64 MiB projection of `OPR-35`, or the pair's
    worst-case wire size under `OPR-46`; otherwise it adds the coin, tests the prefix and goes on.
 
 Every candidate MUST pass every check, and a failed check moves on to the other candidates:
 the exact payment, change at or above dust and no value absorbed into a fee (`OPR-38`); the fee
-cap of `POL-12`; at most 598 inputs, the most `SPN-38`'s release budget admits per variant at
-`NCH-15`'s default quota of 600; 100 000 vB and the 64 MiB projection (`OPR-35`); the ladder of
-`OPR-40` derived as specified there, with each rung's coverage of the floor shown before
-signing; the worst-case wire projection of `OPR-46`; and base Escape coverage of the floor
-(`OPR-38`). Passing candidates rank by greatest base Escape delivery, then more inputs, then the
+cap of `POL-12`; at most 598 inputs, so that one transaction's partials, one envelope per input to
+each peer (`NCH-23`), stay two below `NCH-15`'s default quota of 600; 100 000 vB and the 64 MiB
+projection (`OPR-35`); the worst-case wire projection of `OPR-46`; and Escape coverage of the floor
+(`OPR-38`). Passing candidates rank by greatest Escape delivery, then more inputs, then the
 lexicographically smallest canonical outpoint list; the first is composed. Selection uses only
 the bracket's checked chain evidence, the sealed manifest, the amount, the destination and the
 fee snapshot (`OPR-9`), and adds no backend call.
@@ -662,8 +609,8 @@ If no candidate passes, refuse with exactly one of these reasons:
 
 Each carries `OPR-38`'s report of `I`. The bounded search can miss a covering set that exists.
 
-**OPR-84** **Composition budgets.** The Spend composition of `OPR-33`, `OPR-39` and `OPR-83`,
-and the named unconfirmed claw-back path of `OPR-68`, run within these limits per invocation:
+**OPR-84** **Composition budgets.** The Spend composition of `OPR-33`, `OPR-39` and `OPR-83`
+runs within these limits per invocation:
 
 - 1 024 scanned rows per bracket, checked on the scan reply before any per-coin read;
 - 21 524 backend calls: three brackets of at most 7 174 calls each (seven per scanned row and
@@ -672,15 +619,15 @@ and the named unconfirmed claw-back path of `OPR-68`, run within these limits pe
 - 1 GiB of cumulative raw replies and 256 MiB of cumulative decoded data;
 - 128 MiB of unique parent evidence per bracket;
 - 512 MiB of peak live memory, charging every coexisting allocation: reply buffers, decoder
-  work, parent evidence, every PSBT including rung copies, signer clones and serialization.
+  work, parent evidence, every PSBT, signer clones and serialization.
 
 Each budget is charged before the call or allocation it covers. Exhaustion is a local refusal,
 `composition budget exhausted` naming the limit, with exit `1` before the preview, the user
 key, the PIN and ingress; it never yields a truncated view or an omitted coin. These budgets
 are distinct from `OPR-50`'s per-reply cap and `OPR-35`'s bounds and add no invocation deadline
-(`OPR-82`). They do not apply to `clawback --all`, the named confirmed claw-back, `--replace`,
-refresh or the watch after dispatch (`OPR-51`). Under the cumulative decoded limit a third
-bracket after two tip movements can refuse a wallet that the first bracket admitted.
+(`OPR-82`). They do not apply to refresh or the watch after dispatch (`OPR-51`). Under the
+cumulative decoded limit a third bracket after two tip movements can refuse a wallet that the first
+bracket admitted.
 
 **OPR-85** **What the Operator is told.** Help text and the runbook MUST carry this list:
 
@@ -688,16 +635,16 @@ bracket after two tip movements can refuse a wallet that the first bracket admit
    together.
 2. One pending parent only; a second pending parent and change of unconfirmed change are
    refused.
-3. While a parent is pending, its change is required in the payment, the paired Escape and
-   every rung, even when the confirmed coins alone would suffice. If the parent confirms, the
-   signed pair stays valid. If it is replaced, evicted or conflicted, none of them can confirm
+3. While a parent is pending, its change is required in the payment and the paired Escape,
+   even when the confirmed coins alone would suffice. If the parent confirms, the
+   signed pair stays valid. If it is replaced, evicted or conflicted, neither can confirm
    unless that exact change output becomes available again.
 4. A bounded search can miss a covering set that exists. "This search found no covering set",
    "no covering set exists", an exhausted budget and "the payment cannot be funded" are
    different outcomes.
 5. Mature confirmed coins left out and verified immature coinbases still count in the floor.
    The change counts once for the roots its parent spent. Coins left out can later be spent by
-   a Spend or named claw-back, moved by an eligible refresh, or spent through Recovery after
+   a Spend, moved by an eligible refresh, or spent through Recovery after
    their timelock.
 6. While the parent is unconfirmed, a node can assemble the payment only if it accepted the
    parent itself.
@@ -708,8 +655,9 @@ bracket after two tip movements can refuse a wallet that the first bracket admit
    usable if the exact input returns, and the wallet cannot broadcast the parent.
 9. The watch reads only the payment's change. A null is inconclusive (parent gone, payment
    never appeared, another input spent, or the change already spent) and never permits reissue.
-10. A claw-back naming the pending change spends only that output, needs a node that accepted
-    the parent, and its fee bump waits until the parent confirms.
+10. The payment carries one Escape at one signed fee, standalone or CPFP, and nothing raises that
+    fee later. A CPFP Escape needs the escape wallet to build and submit its child (`OPR-86`)
+    before it can confirm.
 11. A node can release an ordinary Hot share and still be unable to assemble. A full quorum
     can complete the exact signed transaction, and an exposed Hot booking is not refunded at
     collection.
@@ -717,8 +665,8 @@ bracket after two tip movements can refuse a wallet that the first bracket admit
     with no later deposit, so a passing preview does not guarantee an emergency exit.
 13. Unconfirmed deposits are outside the wallet's inventory and are never spent or counted
     until they confirm.
-14. Refusals name no coin. Reconcile independently; an input record from an earlier Spend or
-    claw-back (`OPR-54`) can help, and a refused attempt writes none.
+14. Refusals name no coin. Reconcile independently; an input record from an earlier Spend
+    (`OPR-54`) can help, and a refused attempt writes none.
 15. A Spend is refused with the budget reason whenever the scan returns more than 1 024 rows,
     whatever the amount. Anyone who knows the vault address can cause this, for example with
     1 025 deposits of 546 sat (559 650 sat).
@@ -729,7 +677,7 @@ bracket after two tip movements can refuse a wallet that the first bracket admit
     Escape only after the parent has at least ten confirmations at the node's own tip, and
     never if the node released a share of it; the wallet cannot see either condition, so no
     wait makes a new Escape certain to be released.
-18. A claw-back cannot replace a resident Hot payment.
+18. Nothing this program sends can replace a resident Hot payment or raise its fee.
 19. While a payment over pending change is resident, the next Spend is refused; this lasts
     until the first parent confirms, or the first parent or that payment leaves the mempool,
     with no protocol time bound. During the Hold the payment is not resident and this does not
@@ -746,7 +694,8 @@ conditions come only from the final accepted bracket, the one-parent proof, sele
 - item 1 when the final bracket has two or more positive coin reads (mature confirmed coins,
   selected or left out, verified immature coinbases and the change leaf);
 - items 2, 3, 6, 8, 16 and 19 when the Spend requires pending change;
-- items 4, 7, 11, 12 and 13 always;
+- items 4, 7, 10, 11, 12 and 13 always, item 10 naming the form chosen, the Escape's fee and, for
+  CPFP, the estimated child fee (`OPR-38`);
 - item 5 when a mature confirmed coin is left out or verified immature value is present, with a
   separate count and sum for each, and its counts-once sentence only as the next line says;
 - whenever the Spend requires pending change, item 5's counts-once sentence in the words "This
@@ -757,22 +706,7 @@ conditions come only from the final accepted bracket, the one-parent proof, sele
   witness script on every input, exactly one vault output, at least one other output, and
   fewer than 10 confirmations at the accepted tip.
 
-Items 10, 14, 15 and 18 are not on the Spend notice. The named-path notice of `OPR-68` for
-pending change carries items 10, 16 and 18 and the sentence that the claw-back cannot confirm
-if the parent is replaced, evicted or conflicted unless that exact change output becomes
-available again.
-
-**OPR-40** When the sealed ceiling admits rungs, the **ladder composer** derives them from the
-base Escape's own fee at 4×, 16× and 64× (`CHN-17`), never from a second fee source, dropping
-a candidate that breaches the ceiling, the 10 000-satoshi funded-output floor or the relay
-increment; a valid non-zero ceiling yielding an EMPTY ladder is a supported outcome, not a
-failure. Before the user signs it MUST surface how many rungs, at what fees, and what share
-of the swept value the top rung pays: an Operator authorizing rungs they cannot see is the
-unlabelled-PSBT problem the seam's shape was chosen to avoid.
-
-**OPR-41** A request composed by `spend` carries the ladder of `OPR-40`. A claw-back carries no
-ladder (`CHN-35`). Its fee bump requires the same ordered inputs to be confirmed and mature
-at bump time (`OPR-69`).
+Items 14, 15 and 18 are not on the Spend notice.
 
 ## `spend` — authorize, relay, watch
 
@@ -792,7 +726,7 @@ address, and a destination or policy refusal all exit `1` BEFORE any signing sec
 
 ```
 parse → load secret-free artifacts → per-RPC chain snapshot and fee
-→ compose primary + Escape + ladder → describe → checked preview flush
+→ compose primary + Escape → describe → checked preview flush
 → typed confirmation → open user key → authorize
 → bind approved display and ordered txids → drop signer
 → drop the original authorization and every full-parent PSBT
@@ -814,21 +748,21 @@ bytes (`WIR-16`), and only the final PIN may end at newline or end of input.
 
 **OPR-45** After authorization the program MUST require BOTH that the signer's bound display
 is byte-for-byte the approved preview AND that the ordered unsigned txids
-`[primary, escape, rung…]` equal those previewed; a mismatch aborts before the PIN is
+`[primary, escape]` equal those previewed; a mismatch aborts before the PIN is
 collected or any signed byte is relayed. That closes substitution between preview and
 authorization without a display framework. The signer, the original authorization, every
 full-parent PSBT and the preview storage are then dropped, retaining only the expected change
-and txid facts and the fields for the authorization record. For Spend and claw-back, retain
+and txid facts and the fields for the authorization record. For Spend, retain
 the ordered input outpoints of the approved transaction group for `OPR-54`.
 
 **OPR-46** Every `non_witness_utxo` is stripped from the WIRE PSBTs after verification; the
 canonical `witness_utxo` is retained (`CHN-22`). Before the PIN a worst-case request shell —
 maximum PIN length at six bytes per character of escape expansion, maximum expiry, fixed
 nonce and signature placeholders — is encoded, and both the raw `/sign` JSON and its exact
-channel-envelope expansion must fit the HTTP body cap (`API-4`) and the authenticated
+channel envelope (`NCH-43`) must fit the HTTP body cap (`API-4`) and the authenticated
 `max_msg_bytes` (`API-6`); the actual request is rechecked before ingress. Oversize is a
 local typed refusal, never a probe that lets a node answer 413. Before the preview, `OPR-83`
-projects the same worst-case shell over each candidate's pair and ladder, counting every user
+projects the same worst-case shell over each candidate's pair, counting every user
 signature the authorization will add at its maximum length; that projection selects, and this
 check after authorization still refuses.
 
@@ -901,20 +835,19 @@ invocation.
 
 Otherwise it watches through exactly one typed call, `gettxout(txid, vout, true)`, on the
 command's watched output: output 1 of the primary — its vault change — for `spend`, and
-output 0 of the transaction for `clawback` and for `refresh`, neither of which has an output 1
-(`OPR-68`, `OPR-65`). Success is a non-null result matching both that
-output's composed value and script. Polling is sequential at a real 60-second cadence with no jitter, backoff,
-concurrency or catch-up, against the pre-ingress monotonic deadline. A pre-deadline null, a
-wrong value, a wrong script and a backend error are all inconclusive and CONTINUE — an abort
-on any of them is a defect, because a later poll can still return the exact match. At or after
-the deadline exactly one final attempt is made; only an exact match succeeds; a final null,
-mismatch or error is inconclusive and exits `1`. A null or a final error does not prove no
-broadcast. No generic lookup, no new backend method and no direct broadcast may be added to
-the watch. An ordinary Hot share can have left a node even if it could not assemble the child
-locally (`SEC-9`). An exposed Hot reservation is not refunded at collection (`POL-18`). The
-watch supplies neither a statement about released shares nor a reason to reissue on an inconclusive
-result. For a Spend over unconfirmed change, the watched output is the child's change; a null
-can mean the parent vanished, the child never appeared, one of its other inputs was spent, or
+output 0 of the transaction for `refresh`, which has no output 1 (`OPR-65`). Success is a non-null
+result matching both that output's composed value and script. Polling is sequential at a real
+60-second cadence with no jitter, backoff, concurrency or catch-up, against the pre-ingress
+monotonic deadline. A pre-deadline null, a wrong value, a wrong script and a backend error are all
+inconclusive and CONTINUE — an abort on any of them is a defect, because a later poll can still
+return the exact match. At or after the deadline exactly one final attempt is made; only an exact
+match succeeds; a final null, mismatch or error is inconclusive and exits `1`. A null or a final
+error does not prove no broadcast. No generic lookup, no new backend method and no direct broadcast
+may be added to the watch. An ordinary Hot share can have left a node even if it could not assemble
+the child locally (`SEC-9`). An exposed Hot reservation is not refunded at collection (`POL-18`).
+The watch supplies neither a statement about released shares nor a reason to reissue on an
+inconclusive result. For a Spend over unconfirmed change, the watched output is the child's change;
+a null can mean the parent vanished, the child never appeared, one of its other inputs was spent, or
 the watched change was already spent.
 The watch does not read the parent's output. If the parent's change output stays unavailable for
 the sweep window, the dependent Escape misses the window and an armed node still enters
@@ -944,7 +877,7 @@ into one list: one node holding a candidate the others do not is the arm-split s
 across all `n`; divergent; unrecognized — present at nodes, absent from the record.
 
 **OPR-54** The **authorization record** is an append-only local file on the coordinator host
-in which `spend`, `clawback` and `refresh` write the expected commitment id, the ordered txids,
+in which `spend` and `refresh` write the expected commitment id, the ordered txids,
 the display and the time BEFORE the first request byte. One record serves both the `pending`
 diff (`OPR-53`) and the alert correlation of `OPR-60`; a second MUST NOT be defined. Its trust
 limit MUST be stated plainly: nothing protects it from a coordinator that is already hostile,
@@ -953,20 +886,19 @@ not a post-wrench coordinator, whose remedy is the power switch (`OPS-11`).
 The refresh no-op is governed by `OPR-65`: "If no coin is eligible after successful
 whole-inventory validation, refresh MUST send nothing and write no authorization."
 
-Spend and claw-back MUST also write one versioned ordered input outpoint field in that
-same record before the first request byte. Use transaction input order and 36 raw bytes
-per input (32-byte txid and 4-byte output index) plus field framing. Write the field only
-for Spend and claw-back, and include only their ordered outpoints in it. The other
-recorded fields are exactly those specified above. The field is private
+Spend MUST also write one versioned ordered input outpoint field in that same record before the
+first request byte. Use transaction input order and 36 raw bytes per input (32-byte txid and 4-byte
+output index) plus field framing. Write the field only for Spend, and include only its ordered
+outpoints in it. The other recorded fields are exactly those specified above. The field is private
 and MUST NOT appear in diagnostics (`OPR-8`). It gives the Operator a lead for independent
-reconciliation and supplies the input identities for the fresh checks in `OPR-69`.
-It supplies no signing authority. A null watch gives no permission to reissue (`OPR-51`).
+reconciliation. It supplies no signing authority. A null watch gives no permission to reissue
+(`OPR-51`).
 
 **OPR-55** `/pending` exposes opaque commitment ids and nothing else (`API-21`). Help text and
 the runbook MUST state that an unknown pending id is insufficient to identify coins and that
-the Operator MUST NOT guess; the remedy is the known-outpoint claw-back of `OPR-67` against
-coins the Operator independently knows are threatened, or a full sweep. No pending-detail
-API, journal endpoint or automatic threat discovery MAY be added to close that gap.
+the Operator MUST NOT guess; the remedy is the second-PIN freeze of `OPS-74`, which needs no
+knowledge of the coins and is terminal. No pending-detail API, journal endpoint or automatic threat
+discovery MAY be added to close that gap.
 
 ## Funding: `receive` and `balance`
 
@@ -1114,19 +1046,18 @@ remain errors, not successful no-ops.
 
 Each batch is a separate transaction and a separate `RefreshAuthorization` containing one PSBT;
 the program MUST NOT obtain one authorization for several batches. It uses the Refresh arm of
-the seam (`OPR-20`: "RefreshAuthorization  = { refresh }") — no Escape, no ladder — and the
-relay contracts of `OPR-48`–`OPR-50`. The batch PSBT reaches the signer with every input's full
-previous transaction (`CHN-22`, `OPR-24`). After the signer has verified and signed it, every
-`non_witness_utxo` is stripped from the batch's wire PSBT and the canonical `witness_utxo` is
-retained, as `OPR-46` does for spend, and the full-parent PSBT is dropped; a node refuses a refresh
-PSBT that still carries the field (`SPN-8`). `OPR-47`'s expected commitment id is computed over
-that exact stripped wire PSBT. Before the first `/sign` byte of each batch, a worst-case request
-shell for that batch, with no PIN member and with maximum expiry and fixed nonce and signature
-placeholders, and then the actual request must fit the HTTP body cap (`API-4`) and, in their
-exact channel-envelope expansion, the authenticated `max_msg_bytes` (`API-6`); oversize is a
-local typed refusal of that batch, never a probe that lets a node answer 413. Each batch continues through `OPR-51`'s watch on "output 0
-of the transaction for `clawback` and for `refresh`"; this demonstrates broadcast, not
-confirmation.
+the seam (`OPR-20`: "RefreshAuthorization = { refresh }") — no Escape — and the relay contracts of
+`OPR-48`–`OPR-50`. The batch PSBT reaches the signer with every input's full previous transaction
+(`CHN-22`, `OPR-24`). After the signer has verified and signed it, every `non_witness_utxo` is
+stripped from the batch's wire PSBT and the canonical `witness_utxo` is retained, as `OPR-46` does
+for spend, and the full-parent PSBT is dropped; a node refuses a refresh PSBT that still carries the
+field (`SPN-8`). `OPR-47`'s expected commitment id is computed over that exact stripped wire PSBT.
+Before the first `/sign` byte of each batch, a worst-case request shell for that batch, with no PIN
+member and with maximum expiry and fixed nonce and signature placeholders, and then the actual
+request must fit the HTTP body cap (`API-4`) and, in their exact channel envelope (`NCH-43`), the
+authenticated `max_msg_bytes` (`API-6`); oversize is a local typed refusal of that batch, never a
+probe that lets a node answer 413. Each batch continues through `OPR-51`'s watch on "output 0 of the
+transaction for `refresh`"; this demonstrates broadcast, not confirmation.
 
 Batch k+1 MUST be sent only after batch k's watch observed it. The first unobserved batch MUST
 stop the run and leave all later batches unsent, whether it was locally refused before
@@ -1171,156 +1102,43 @@ not a zero predecessor balance; later deposits do not postpone it. No additional
 depth or finality policy is imposed here. Routine rotations and live-vault monitoring retain
 their ordinary polling and retention duties.
 
-Sweep-first rotation MUST NOT itself impose Lockdown on the predecessor's nodes: the claw-back
-route needs `OPS-15`'s “`t` nodes that are not locked down and that pass the applicable gates,
-including retained-history admission.” Retirement MUST preserve the locally
-held artifacts and signing access needed to discover and claw back later deposits and coins
-unconfirmed at the original sweep. Discovery MUST use the program's own chain view through
-`balance` (`OPR-58`: "lists the vault's unspent coins"), independently of predecessor-node
-polling. Claw-back uses `OPR-68`'s "stable confirmed inventory" once those coins qualify;
-retirement does not extend the composer.
+`rotate` moves coins only by the routes `OPS-30` lists, and before the first request it MUST state
+that the sweep is terminal for the predecessor (`OPS-74`) and that no non-terminal route moves the
+whole vault (`F71`). Retirement MUST preserve the locally held artifacts and signing access needed
+to discover later deposits and coins unconfirmed at the original sweep, and to move them by a route
+that remains. Discovery MUST use the program's own chain view through `balance` (`OPR-58`: "lists
+the vault's unspent coins"), independently of predecessor-node polling. On a locked-down predecessor
+the route that remains is cold Recovery once each coin matures (`OPS-26`).
 
 Deletion reaches the program's own state, not backups or notifications already delivered. It
 promises neither forensic erasure nor restoration of SILENCE for previously exposed PINs.
 Locally produced authorization and migration audit records remain local records, not permission
 to retain predecessor node-supplied data in a second container.
 
-**OPR-67** `clawback` is the incident sweep with a **known-outpoint** contract:
+**OPR-86** **The escape wallet's child.** An Escape that finalizes below the standalone
+requirement leaves the federation only as the exact parent that `DUR-38` exports to the escape
+operator's session. What follows is the escape
+wallet's act and no command of this program, so `OPR-1` and `OPR-32` hold unchanged. The escape
+wallet MUST:
 
-```
-btc-vault clawback (--outpoint <txid:vout>... | --all | --replace <txid>)
-  [--fee-rate-sat-vb <POSITIVE_U64>] --request-ttl-secs <POSITIVE_U64>
-  --watch-grace-secs <POSITIVE_U64>
-```
+1. build one child that spends the exported parent's escape output, optionally adds confirmed
+   inputs the escape wallet controls, and pays a non-dust output to the escape wallet;
+2. keep the child's fee at or below a maximum the escape operator chose;
+3. submit the parent, then the child, in one Bitcoin Core 31.0 `submitpackage` call;
+4. verify BOTH per-transaction results against the identities it submitted.
 
-plus the artifact, credential, key and backend arguments of `OPR-42`, minus nothing: there is
-no PIN (`SPN-50`). Exactly one selection mode is required; `--outpoint` is the one repeatable
-flag, exempt from `OPR-5`'s duplicate rule, and a duplicate outpoint VALUE still refuses under
-`OPR-68`. It is free-to-act and coordinator-still-trusted, for vault outpoints the Operator
-independently knows are threatened, for the whole vault under `--all` when rotating (`OPS-30`)
-or when a PIN is forgotten (`SEC-54` rows L4, L5), or under `--replace` to bump one of its own
-earlier claw-backs within `OPR-69`'s scope. The named mode can use confirmed coins or one
-proved unconfirmed change output under `OPR-68`; it does not turn an opaque pending id into coin discovery
-(`OPR-55`).
-
-**OPR-68** The target set `T` MUST be non-empty and each entry unique. With `--all`, `T`
-is the stable confirmed inventory `U`; a null for any scanned coin still refuses the whole
-inventory (`OPR-33`, `OPR-34`). With `--replace`, `T` is the recorded outpoints of an
-eligible earlier claw-back, checked against a fresh confirmed scan under `OPR-69`.
-With `--outpoint`, use the
-complete scan and independent chain evidence of `OPR-33` and `OPR-82`:
-
-1. When every named outpoint is in the confirmed scan, require a positive mempool-inclusive
-   read of each named coin at opening and closing, tagged to the bracket's tip and matching
-   its proved script, value and maturity. An unnamed coin is outside only the mempool-liveness
-   check. A null for a named coin, an immature named coin or invalid evidence refuses the
-   whole request before signing, without a spender lookup or a switch to the unconfirmed
-   path.
-2. An outpoint outside the confirmed scan is eligible only as the sole named input and the
-   pending change of the one resident parent that `OPR-39` steps 1 to 3 prove, including a
-   parent spending several mature roots and a scan holding other mature confirmed coins.
-   Use exactly one targeted spender lookup, on the first root in canonical outpoint order
-   whose opening read is null, and all parent checks in `OPR-39` step 2. Before
-   reading a leaf, require the named outpoint to be the verified parent's sole positive
-   vault output. The claw-back spends only the named leaf and uses the fee cap of `POL-12`.
-   For the leaf, use `OPR-39` step 3: require a positive read at the scan tip with zero
-   confirmations and matching script and value, then close the other reads and read the
-   closing tip. Retain the verified full parent within `OPR-35`'s bound and attach it under
-   `CHN-22`. The budgets of `OPR-84` apply.
-
-For either named path, the program MUST show a separate notice alongside the canonical
-`OPR-29` preview stating that it covers only the named coins. On the unconfirmed path it
-also carries the lines `OPR-85` names for it. Include it in `OPR-43`'s
-checked preview flush before approval. Compare the canonical display under `OPR-45`.
-
-Both paths use `OPR-82`'s shared limit of three fresh brackets in total, including the
-positive leaf tip-mismatch trigger in `OPR-39`. An unidentified named outpoint, invalid
-named evidence or unsupported shape refuses the entire request before signing or dispatch.
-For a missing or invalid named input, report the reason subject to `OPR-8` and direct the
-Operator to reconcile independently before reissuing under `OPR-34`; a null supplies no
-cause. Apply `OPR-32`'s backend refusal reasons and `OPR-39`'s shape, evidence, availability,
-budget and retry refusal reasons on the unconfirmed path. A null, absent spender, malformed evidence or
-other terminal refusal triggers no additional tip read. A retry may move to confirmed
-composition only on a wholly fresh passing confirmed bracket.
-
-Without a mature root whose opening read is null, the named outpoint is unidentified and
-the request refuses. If the parent is replaced, evicted or conflicted, the claw-back cannot
-confirm unless that exact change output becomes available again; it also fails if no node
-that accepted the parent can assemble (`WTC-24`). The claw-back cannot replace a resident Hot spend (`WTC-25`).
-A claw-back over the named leaf can use `OPR-69`'s fee-bump path once the parent has
-confirmed and the leaf passes the recorded-input checks. Before the parent confirms,
-that mode refuses locally (`F2`).
-
-In all modes the transaction's inputs are exactly `T`, it pays exactly one output to the escape descriptor at
-derivation index 0 of the first canonical branch (`CHN-18`), carries no vault change, sets every
-`nSequence` to `0xfffffffd` and `nLockTime` to `0` (`CHN-35`), and pays `rate × its own maximum
-finalized vsize` without pricing the parent's size. Use the explicit rate for `--replace`
-under `OPR-69`. The other modes use the explicit rate or the existing snapshot (`OPR-36`).
-Apply the dust and size checks (`OPR-35`) and `POL-12`'s cap. A one-coin vault and a selection covering every coin are
-ordinary cases. An immature coinbase is not in `U` (`OPR-33`): `--all` leaves it out and reports
-how many it left out. The presence of a proved immature coinbase outside `T` does not itself
-refuse the request. An unknown, off-vault or immature-coinbase input, an unstable scan, a
-dust failure and a fee failure all refuse BEFORE signing and the network. A spent input
-refuses subject to the replacement checks in `OPR-69`.
-
-**OPR-69** The claw-back is composed as a ClawbackRequest (`API-24`), authorized through the
-Clawback arm of the seam (`OPR-20`) with the display of `OPR-29`, and relayed under
-`OPR-48`–`OPR-50` in `OPR-43`'s order with the PIN step absent: the credential is opened only
-after the signer is dropped (`OPR-19`). An `accepted` response is inspected for
-`remaining_secs == 0`; a nonzero anomaly is reported and can make the result nonzero only AFTER
-the conservative watch, never instead of it. The watch is `OPR-51`'s on output 0.
-
-`--replace <txid>` selects one unambiguous earlier claw-back in this wallet's authorization
-record (`OPR-54`) and requires its exact ordered input outpoints and original absolute fee.
-Each bump runs a fresh complete confirmed scan and requires every recorded input to be
-confirmed and mature at the accepted tip, with a null mempool-inclusive read at both
-opening and closing.
-
-If the entry is missing, ambiguous or malformed, or an older entry has no valid input
-list, refuse before signing or dispatch. Use the recorded canonical claw-back display
-(`OPR-29`) for the original fee. A positive explicit `--fee-rate-sat-vb` is required.
-
-In each `OPR-82` bracket, use `OPR-33`'s chain identity, opening tip and complete scan.
-Refuse if any recorded input is absent from the scan, before making any opening target
-read. Preflight the single sweep over exactly those recorded inputs under `OPR-35`.
-Open only the recorded inputs for mempool liveness. Then validate independent
-block-qualified evidence for every scanned coin and require each recorded input to be
-mature at the bracket's tip. Failed evidence or an immature recorded input refuses
-before any closing target read. After those checks, close only the recorded inputs'
-mempool-inclusive reads and take the closing tip read under `OPR-82`.
-
-At either target read, a well-formed positive reply tagged to another tip invalidates
-the bracket and starts fresh subject to the shared three-bracket limit. A same-tip
-positive read or malformed reply refuses before signing, with no diagnostic read or retry.
-A null supplies no spender identity or reason to reissue. Do not call the targeted spender
-lookup.
-
-Supply the full verified previous transactions of the recorded inputs to the signer
-under `CHN-22`. Compose over exactly those recorded inputs and price the one escape
-output under `OPR-68` at the explicit rate. Refuse unless the new absolute fee is strictly
-greater than the recorded fee and passes dust, size and `POL-12`. A bump priced against
-the recorded fee can still fail the backend's replacement test against the actual
-resident. The nodes are the authority on whether it is a replacement (`WTC-25`), and each
-node decides from its own view alone: the request names no earlier transaction, since
-`API-24` gives it "`clawback` (required, base64 PSBT of the user-signed sweep to the escape
-wallet), `nonce`, `expiry`, `policy_version` and `coord_sig`". For an outpoint a resident
-claw-back already spends, `SPN-50` says "the node MUST apply `WTC-25`'s test — the resident
-is a vault-authorized claw-back over exactly these ordered outpoints — or refuse
-`UNKNOWN_INPUT` / `replacement_inputs` (`API-14`)". Where every recorded input reads unspent
-at a node, as when the earlier claw-back never became resident there, that node cannot
-tell the bump from a fresh claw-back: it evaluates the request as one under `SPN-50` and,
-with every other check passing, signs it and answers `accepted`.
-The record provides no defence against a hostile coordinator host. Help text MUST
-describe the scan and fee-bump limits and state that a claw-back is pin-less.
+A failure at any step MUST be reported as the package unavailable. It leaves the federation latched
+(`DUR-7`), and coins the Escape did not move follow `OPS-26`. Local acceptance of the package attests
+neither propagation nor confirmation.
 
 **OPR-72** `recover` runs with NO live federation: it parses the sealed descriptor from the
 cold artifacts, identifies the recovery branch and its relative timelock, verifies maturity
 per coin under `OPR-62` ("from the descriptor backup (`OPS-23`) and a chain view alone"), using `OPR-82`'s
 independent evidence ("This contract makes no mempool-inclusive `gettxout` call and requires
-no composer empty-set refusal or Escape preflight"), composes the 2-of-3 spend with the correct
-`nSequence` (`CHN-10`), and drives signature collection to broadcast. A premature attempt MUST
-fail at composition with a clear message rather than being rejected by the network as non-final.
-Without a manifest, use `OPR-74`'s network source and backend identity check.
+no composer empty-set refusal or Escape preflight"), composes the version-2 2-of-3 spend with the
+correct `nSequence` (`CHN-10`), and drives signature collection to broadcast. A premature attempt
+MUST fail at composition with a clear message rather than being rejected by the network as
+non-final. Without a manifest, use `OPR-74`'s network source and backend identity check.
 
 **OPR-73** The recovery signing artifact is a PSBT file carrying every input's full previous
 transaction. Each recovery-key holder MUST verify, from the descriptor backup they hold
@@ -1355,22 +1173,24 @@ vault's Normal path, which a newer program cannot reach (`OPS-31`).
 
 ## The configurable timelock
 
-**OPR-78** The recovery timelock is per vault, chosen at the ceremony. There is NO hard floor:
-the choice stays the Operator's. On mainnet a below-default value requires a typed
-confirmation containing the VALUE in human units — never a fixed word, because a wrapper
-pipes a constant — and the confirmation is recorded in `ceremony-state.json` (`MAN-29`) so an
-auditor sees deliberateness; the manifest carries only the value, as `MAN-5`'s convenience
-field. Signet and regtest warn only. The ceremony displays the duration and the earliest
-expected maturity in human units, as "earliest maturity for coins confirmed now". The template
-parser's check on the timelock is a range check (`CHN-4`), not equality with a constant;
-equality with the manifest is checked at `finalize` and at live-vault construction (`OPR-13`),
-and every arithmetic that mentions 180 days is a default, not a rule.
+**OPR-78** The recovery timelock is per vault, chosen at the ceremony in 512-second units. The
+choice is the Operator's within `CHN-4`'s canonical form: `0x00400000 | units`, no other bit set, `1
+≤ units ≤ 65535`, default 30375 units (`4224679`, 180 days). On mainnet a below-default value
+requires a typed confirmation containing the VALUE in human units — never a fixed word, because a
+wrapper pipes a constant — and the confirmation is recorded in `ceremony-state.json` (`MAN-29`) so
+an auditor sees deliberateness; the manifest carries only the value, as `MAN-5`'s convenience field.
+Signet and regtest warn only. The ceremony displays the duration and the earliest expected maturity
+in human units, as "earliest maturity for coins confirmed now". The template parser checks the
+canonical form, not equality with a constant (`S25.Figures.canonicalLockIff`, over every raw value);
+equality with the manifest is checked in the phases of `MAN-41`, live-vault construction included
+(`OPR-13`), and every arithmetic that mentions 180 days is a default, not a rule.
 
-**OPR-79** The timelock and the ladder ceiling (`ADR-0016`) are asked as ONE ceremony question
-that displays both resulting values — the lock in days and the ceiling as a percentage with
-its worst-case fee on a stated sweep — while remaining two independent manifest fields; the
-ceremony MUST NOT close the pair with separate prompts, because each is only meaningful
-beside the other.
+Cold artifacts of an older revision keep that revision's own lock parser and stay spendable
+(`OPR-12`). A descriptor backup names no revision, so a reader that has only the backup (`OPR-74`)
+MUST accept every lock one of those parsers accepts.
+
+**OPR-79** The ceremony asks for the timelock as ONE question that displays the resulting lock
+in units and in days, and the raw value it seals, before the Operator confirms it.
 
 ## Ceremony residue
 

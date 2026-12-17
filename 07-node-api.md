@@ -28,10 +28,16 @@ An unknown path answers 404 and a wrong method on a known path answers 405, both
 body. A node MUST refuse to serve at all without channel configuration and MUST claim its
 process generation (`STO-4`) after binding and before accepting its first connection.
 
+A node MUST check a request in this order on every route: method and path, then `API-26`'s header
+bounds, then the route's own checks. On `/sign` those are the body size (`API-4`), the request
+schema (`API-5`), the admission permit (`API-4`), and the gates of `SPN-5` or `SPN-43`. On
+`/channel` they are the poison answer (`API-23`), the concurrency permit and the bounded body read
+(`NCH-19`, `NCH-10`), and the envelope checks (`NCH-18`).
+
 **API-3** A node MUST require no request header, MUST ignore `Content-Type`, and MUST emit
-`Content-Type: application/json` on every response it produces. Every nonempty transport-error body has the one
-shape `{"error": "<detail>"}` except `/channel`'s tagged bodies (`NCH-17`). Unknown members in
-a request body MUST be ignored.
+`Content-Type: application/json` on every response it produces. Every nonempty transport-error body
+has the one shape `{"error": "<detail>"}` except `/channel`'s tagged bodies (`NCH-17`). Unknown
+members in a request body MUST be refused (`API-5`).
 
 **API-4** `/sign` MUST refuse a body larger than 1 048 576 bytes with HTTP 413 before decoding
 it, and MUST read the body through a zeroizing buffer since it carries the PIN. The handler
@@ -60,16 +66,19 @@ Lockdown (`DUR-15`). The value is 2 because permits above 1 buy no memory-hard t
 single work lock serialises it — while the handler's own contract invites exactly one overlap:
 an honest coordinator's idempotent resubmit after a 408 races its still-running predecessor.
 
-**API-5** `/sign` MUST answer HTTP 400 with an error body for: a body that cannot be read; a
-body that does not decode as the tagged request; a `spend`, `escape`, `escape_bumps` entry,
-`refresh` or `clawback` that is not a decodable base64 PSBT. A PSBT that carries a `non_witness_utxo`
-in any input map is not decodable as a node request, however consistent its parent, and takes this
-HTTP 400 with an error body at its existing decode step (`SPN-8`); no detail text is specified for it. Everything decodable that is refused is a policy
-outcome at HTTP 200 (`API-12`), including `HISTORY_CAPACITY`.
+**API-5** `/sign` MUST answer HTTP 400 with an error body for: a body that cannot be read; a body
+that does not decode as the tagged request, including one with an unknown outer tag, or with an
+unknown or duplicate member at any depth; a `spend`, `escape` or `refresh` that is not canonical
+base64 (`WIR-5`) or not a decodable PSBT. A PSBT that carries a `non_witness_utxo` in any input map
+is not decodable as a node request, however consistent its parent, and takes this HTTP 400 with an
+error body at its existing decode step (`SPN-8`); no detail text is specified for it. Everything
+decodable that is refused is a policy outcome at HTTP 200 (`API-12`), including `HISTORY_CAPACITY`.
 
-**API-6** `/sign` MUST answer HTTP 400 when the request, once wrapped in a channel envelope,
-would exceed the federation-uniform `max_msg_bytes` (`NCH-10`), with the detail naming the bound.
-The check runs after the nonce is consumed (`SPN-8`) and before retained-history reservation.
+**API-6** `/sign` MUST answer HTTP 400 when the request's padded canonical form does not fit a
+channel envelope under the federation-uniform `max_msg_bytes` (`NCH-43`), with the detail naming the
+bound. The check runs after the nonce is consumed (`SPN-8`) and before the relay's fan-out is
+reserved (`STO-16`) and any retained-history reservation. A failed fan-out reservation is a policy
+outcome at HTTP 200: `HISTORY_CAPACITY` / `relay_outbox_capacity`.
 
 **API-7** `/sign` answers HTTP 500 for an internal encoding failure or a panicked job; a panic
 also forces the fail-closed Lockdown of `DUR-9` where a critical lock is poisoned.
@@ -78,20 +87,25 @@ also forces the fail-closed Lockdown of `DUR-9` where a critical lock is poisone
 oversize, a 5-second body read under a pre-authentication concurrency permit
 (`NCH-19`), and has no handler deadline of its own.
 
+**API-26** **Connection bounds.** A node MUST hold at most 128 concurrent TCP connections across all
+routes, MUST accept at most 16 KiB of request headers, and MUST allow at most 5 seconds to receive
+them. All three are checked before the body is read and are identical under either PIN. Malformed or
+oversize headers answer HTTP 400 and the header timeout answers HTTP 408, with `API-3`'s error body.
+
 ## `POST /sign`
 
 **API-9** The body is an **externally tagged** union: an object with a single member whose KEY is
-the variant name, `"spend"`, `"refresh"` or `"clawback"`, and whose value is the request object. The decoder
+the variant name, `"spend"` or `"refresh"`, and whose value is the request object. Any other key,
+and any member the variant's table does not list, MUST be refused HTTP 400 (`API-5`). The decoder
 fixtures are in `WIR-7`, [08 — Wire contract](08-wire-contract.md).
 
-**API-10** A `SpendRequest` has these members. Field order on the wire is as listed; a receiver
-MUST accept any order.
+**API-10** A `SpendRequest` has these members and no others. Field order on the wire is as listed; a
+receiver MUST accept any order.
 
 | member | JSON type | required | meaning |
 |---|---|---|---|
-| `spend` | string | yes | base64 PSBT of the user-signed spend; surrounding whitespace tolerated |
+| `spend` | string | yes | base64 PSBT of the user-signed spend (`WIR-5`) |
 | `escape` | string | yes | base64 PSBT of the user-signed mandatory Escape |
-| `escape_bumps` | array of string | no; omitted when empty | base64 PSBTs of the fee ladder, ascending; at most 3 |
 | `pin` | string | no; missing reads as empty and is refused | the plaintext PIN, at most 64 bytes |
 | `nonce` | string | no; missing reads as empty and is refused | 1–64 bytes, any encoding; single-use per logical request |
 | `expiry` | integer | no; missing reads as 0 and is refused | unix seconds |
@@ -103,9 +117,7 @@ schema, so a hostile coordinator cannot strip it.
 
 **API-11** A `RefreshRequest` has `refresh` (required, base64 PSBT of the user-signed
 self-spend), `nonce`, `expiry`, `policy_version` and `coord_sig` with the same semantics, and no
-`pin`, `escape` or `escape_bumps`. A `ClawbackRequest` has the identical shape with `clawback`
-(required, base64 PSBT of the user-signed sweep to the escape wallet, `CHN-35`) in place of
-`refresh` (`API-24`).
+`pin` or `escape`. There is no other request kind.
 
 **API-12** A decodable request answers HTTP 200 with one of two externally tagged bodies:
 
@@ -125,8 +137,7 @@ refusal MUST omit it."
 key returns the commitment's first `Accepted` verbatim until commitment expiry", and "While the pair registered by the commitment's
 first acceptance on this node is still resident, an accepted request for that commitment MUST
 return that first acceptance's `first_seen` and `remaining_secs`"; and `SPN-34` says "For a hot
-spend it is a lower bound on the time until the spend can fire, not that time"; `SPN-34` says
-"It is claimed only when the reservation charged to the spend was placed at that acceptance or a later acceptance."
+spend it is a lower bound on the time until the spend can fire, not that time".
 There is no variant carrying a signature or a PSBT, and a body of the retired `{"signed_psbt": …}` shape MUST NOT decode.
 
 **API-13** The refusal `code` is one of exactly these strings and no other:
@@ -134,57 +145,92 @@ There is no variant carrying a signature or a PSBT, and a body of the retired `{
 | code | produced when |
 |---|---|
 | `WRONG_DESCRIPTOR` | never; declared for completeness |
-| `UNKNOWN_INPUT` | an input is not the vault's (`POL-9`), or a mempool-spent input fails `WTC-25`'s replacement test (`SPN-43`, `SPN-50`) |
+| `UNKNOWN_INPUT` | an input is not the vault's (`POL-9`), or a mempool-spent input fails `WTC-25`'s replacement test (`SPN-43`) |
 | `DEST_NOT_ALLOWED` | an output pays outside the allowlist (`POL-10`) |
 | `CHANGE_NOT_DERIVABLE` | an output labelled change does not derive from the vault (`POL-10`) |
 | `FEE_EXCEEDS_CAP` | fee above 10% of inputs (`POL-12`) |
 | `BAD_SIGHASH` | the user signature is not `SIGHASH_ALL` (`CHN-12`) |
 | `USER_SIG_INVALID` | the user signature is missing or does not verify (`CHN-12`) |
 | `COMMITMENT_EXPIRED` | expiry outside the freshness window (`SPN-10`, `SPN-17`) |
-| `PSBT_INCONSISTENT` | structural, class, ladder, prevout, signing or registration inconsistency |
+| `PSBT_INCONSISTENT` | structural, class, prevout, signing or registration inconsistency |
 | `BAD_PIN` | wrong PIN, or any PIN on a locked-out node (`SPN-18`) |
 | `FRAUD_SUSPECTED` | Lockdown (`DUR-7`) |
 | `COORD_AUTH_INVALID` | coordinator signature or nonce length (`SPN-7`, `SPN-5`) |
 | `NONCE_REPLAYED` | nonce already seen (`SPN-14`) |
 | `COORD_NONCE_CAPACITY` | nonce log full (`SPN-11`) |
-| `CANDIDATE_CAPACITY` | candidate registry cannot admit the request's candidate group (`SPN-32`, `SPN-48`, `SPN-51`) |
+| `CANDIDATE_CAPACITY` | candidate registry cannot admit the request's candidate group (`SPN-32`, `SPN-48`) |
 | `EXPIRY_TOO_SHORT` | delivery horizon (`SPN-9`) or Hold plus slack (`SPN-30`) |
 | `REFRESH_TOO_SOON` | `SPN-46` |
 | `REFRESH_FEE_EXCEEDS_CAP` | `SPN-47` |
 | `REFRESH_SUBORDINATED` | `SPN-45` |
 | `HOT_BUDGET_EXCEEDED` | per-transaction cap (`POL-11`) |
 | `HOT_VELOCITY_EXCEEDED` | rolling window or ledger capacity (`POL-16`) |
-| `HISTORY_CAPACITY` | the node cannot reserve the required retained history before fresh evaluation, or cannot provisionally reserve a missing Escape binding for a recorded Spend refusal (`SPN-23`, `SPN-43`, `SPN-50`) |
+| `HISTORY_CAPACITY` | the node cannot reserve the required retained history before fresh evaluation, or cannot provisionally reserve a missing Escape binding for a recorded Spend refusal (`SPN-23`, `SPN-43`), or cannot reserve the relay's fan-out (`STO-16`) |
 
-**API-14** The `check` member names the gate: `psbt_consistency`, `input_ownership`,
-`destination_allowlist`, `verified_change`, `hot_budget`, `fee_cap`, `transaction_class`,
-`user_signature`, `prevout_ground_truth`, `replacement_inputs`, `signing`,
-`candidate_registration`, `candidate_identity`, `candidate_registry_capacity`, `retained_history_capacity`,
-`commitment_expiry`, `delivery_horizon`, `pin`, `pin_attempt_budget`, `lockdown`,
-`coord_sig`, `policy_version`, `coord_nonce`, `coord_nonce_capacity`, `hot_budget_velocity`,
-`refresh_min_interval`, `refresh_fee_cap`, `refresh_subordination`, plus `escape:` prefixed
-twins of every check the Escape can reach — `escape:user_signature`,
+**API-14** The `check` member names the gate. These are the pairs a decoded request can meet:
+
+<!-- formal: S25.Render.api14Checks -->
+| code | check |
+|---|---|
+| `FRAUD_SUSPECTED` | `lockdown` |
+| `COORD_AUTH_INVALID` | `coord_sig` |
+| `COORD_AUTH_INVALID` | `coord_nonce` |
+| `PSBT_INCONSISTENT` | `policy_version` |
+| `COMMITMENT_EXPIRED` | `commitment_expiry` |
+| `NONCE_REPLAYED` | `coord_nonce` |
+| `COORD_NONCE_CAPACITY` | `coord_nonce_capacity` |
+| `HISTORY_CAPACITY` | `relay_outbox_capacity` |
+| `EXPIRY_TOO_SHORT` | `delivery_horizon` |
+| `BAD_PIN` | `pin` |
+| `BAD_PIN` | `pin_attempt_budget` |
+| `HISTORY_CAPACITY` | `retained_history_capacity` |
+| `PSBT_INCONSISTENT` | `psbt_consistency` |
+| `UNKNOWN_INPUT` | `input_ownership` |
+| `DEST_NOT_ALLOWED` | `destination_allowlist` |
+| `FEE_EXCEEDS_CAP` | `fee_cap` |
+| `HOT_BUDGET_EXCEEDED` | `hot_budget` |
+| `BAD_SIGHASH` | `user_signature` |
+| `USER_SIG_INVALID` | `user_signature` |
+| `PSBT_INCONSISTENT` | `prevout_ground_truth` |
+| `UNKNOWN_INPUT` | `replacement_inputs` |
+| `PSBT_INCONSISTENT` | `transaction_class` |
+| `HOT_VELOCITY_EXCEEDED` | `hot_budget_velocity` |
+| `EXPIRY_TOO_SHORT` | `commitment_expiry` |
+| `PSBT_INCONSISTENT` | `signing` |
+| `PSBT_INCONSISTENT` | `candidate_identity` |
+| `CANDIDATE_CAPACITY` | `candidate_registry_capacity` |
+| `REFRESH_SUBORDINATED` | `refresh_subordination` |
+| `REFRESH_TOO_SOON` | `refresh_min_interval` |
+| `REFRESH_FEE_EXCEEDS_CAP` | `refresh_fee_cap` |
+<!-- /formal -->
+
+Pairs the registry also admits, outside the table: `CHANGE_NOT_DERIVABLE` / `verified_change`, when
+the refused output is labelled change (`POL-10`), and `PSBT_INCONSISTENT` / `candidate_registration`,
+when a candidate cannot be built at registration (`SPN-32`). `WRONG_DESCRIPTOR` is never produced and
+has no check.
+
+A check the Escape can reach has an `escape:` prefixed twin — `escape:user_signature`,
 `escape:prevout_ground_truth`, `escape:psbt_consistency`, `escape:input_ownership`,
-`escape:verified_change`, `escape:destination_allowlist`, `escape:fee_cap`,
-`escape:hot_budget`, `escape:transaction_class`, `escape:bump_ladder`. `detail` is free text a
-client MUST NOT parse. For `HISTORY_CAPACITY`, use `retained_history_capacity`, with fixed detail
-`retained history reservation unavailable` and no input or transaction fault list. This result
-MUST reveal no selection, exposure, retirement or PIN bit. Gate ownership and the handling of a
-refused request follow `SPN-23`, `SPN-43` and `SPN-50`.
+`escape:verified_change`, `escape:destination_allowlist`, `escape:fee_cap`, `escape:hot_budget`,
+`escape:transaction_class`. `detail` is free text a client MUST NOT parse. For `HISTORY_CAPACITY`,
+`retained_history_capacity` has the fixed detail `retained history reservation unavailable` and
+`relay_outbox_capacity` the fixed detail `relay outbox reservation unavailable`, both with no input
+or transaction fault list. Neither result MAY reveal any selection, exposure, retirement or PIN bit.
+Gate ownership and the handling of a refused request follow `SPN-5`, `SPN-23` and `SPN-43`.
 
-**API-15** The request's `policy_version` is bound into the coordinator signature so it cannot
-be tampered with. A node MUST bake its OWN configured `policy_version` into the commitment
-(`CHN-24`), never the request's, and one combined verifier MUST first verify the coordinator
-signature and then require the request's `policy_version` to equal the node's, at all five
-entries: a direct Spend, a direct Refresh and a direct Clawback answer `PSBT_INCONSISTENT` with the locally
-authored check `policy_version`; a fresh relay receipt stays silent to the peer and creates no
-receipt state; an outer-stale receipt stays stale and creates no state. The mismatch is judged
-BEFORE the nonce log records anything and before any PIN, Carrier, claim, intent, holder,
-candidate or preflight mutation, and before the coordinator request memo; envelope replay
-nonces, peer high-water and quota consumption stay outside that invariant (`SPN-5` gate 4). The node's own value is manifest-sealed (`MAN-2`), so every
-honest node holds the same one, the commitment ids agree, and the mismatch refusal is a
-federation-uniform policy refusal under `SPN-19`; a node whose value differs from the
-federation's never reaches serving (`MAN-11`).
+**API-15** The request's `policy_version` is bound into the coordinator signature so it cannot be
+tampered with. A node MUST bake its OWN configured `policy_version` into the commitment (`CHN-24`),
+never the request's, and one combined verifier MUST first verify the coordinator signature and then
+require the request's `policy_version` to equal the node's, at every entry: a direct Spend and a
+direct Refresh answer `PSBT_INCONSISTENT` with the locally authored check `policy_version`; a fresh
+relay receipt stays silent to the peer and creates no receipt state; an outer-stale receipt stays
+stale and creates no state. The mismatch is judged BEFORE the nonce log records anything and before
+any PIN, Carrier, claim, intent, holder, candidate or preflight mutation, and before the coordinator
+request memo; envelope replay nonces, peer high-water and quota consumption stay outside that
+invariant (`SPN-5` gate 4). The node's own value is manifest-sealed (`MAN-2`), so every honest node
+holds the same one, the commitment ids agree, and the mismatch refusal is a federation-uniform
+policy refusal under `SPN-19`; a node whose value differs from the federation's never reaches
+serving (`MAN-11`).
 
 **API-16** A coordinator delivering one request to a federation SHOULD serialise it once, offer
 byte-identical bytes to each endpoint in order under a per-endpoint deadline, parse
@@ -224,18 +270,20 @@ diagnostics and MUST NOT change the refusal's delivery semantics, watch or retry
 ## `GET /events`
 
 **API-17** `/events` takes one query parameter, `since=<u64>`, and answers
-`{"alerts": [...], "cursor": <u64>}` at HTTP 200. The reference parser reads the query string
-as an exact `since=<integer>` prefix and treats anything else — no query, an unparsable value,
-another parameter first or after — as `since=0`; an implementation MUST accept at least the
-exact form and MUST treat an unparsable `since` as 0.
+`{"alerts": [...], "cursor": <u64>}` at HTTP 200, one atomic snapshot of the queue. The reference
+parser reads the query string as an exact `since=<integer>` prefix and treats anything else — no
+query, an unparsable value, another parameter first or after — as `since=0`; an implementation MUST
+accept at least the exact form and MUST treat an unparsable `since` as 0.
 
-**API-18** The queue assigns sequence numbers from 1; a response carries every retained event
-with `seq > since` and `cursor = the highest sequence number the queue has ever assigned` — not
-one less, and not the highest sequence still retained — so a fresh node answers
-`cursor: 0` and the cursor advances even when nothing new is returned. A client that always
-passes back the returned cursor never re-fetches and never misses within the queue's capacity
-of 1 024 events, beyond which the oldest are dropped (`WTC-20`). Each event is one of, with no
-wrapper key and discriminated by `kind`:
+**API-18** The queue assigns sequence numbers from 1; a response carries every retained event with
+`seq > since` and `cursor = the highest sequence number the queue has ever assigned` — not one less,
+and not the highest sequence still retained — so a fresh node answers `cursor: 0` and the cursor
+advances even when nothing new is returned. A client that always passes back the returned cursor
+never re-fetches and never misses an appended event within the queue's capacity of 1 024 events,
+beyond which older ones are evicted (`WTC-20`, `NCH-16`). A diagnostic updated in place keeps its
+sequence number, and a dropped one leaves a gap, so a client can miss either (`NCH-16`). Entries,
+cursor and sequence numbers belong to one process generation. Each event is one of, with no wrapper
+key and discriminated by `kind`:
 
 ```json
 {"kind": "RECOVERY_PATH_SPEND", "spend_txid": "7a1e5c3d9b8f6e4d2c0a1b3d5f7e9c8b6a4d2e0f1c3b5a7d9e8f6c4b2a0d1e3f", "outpoint": "925d90816847313b28865b47847603635729eef69e36b654526385a69d36aa7f:1", "script": "0020a3f1c9e7b5d3f1a9c7e5b3d1f9a7c5e3b1d9f7a5c3e1b9d7f5a3c1e9b7d5f3a1"}
@@ -291,7 +339,7 @@ claim of cross-implementation byte identity: equal pending sets MUST decode to e
 two implementations MAY serialise them with different insignificant whitespace. Nothing in this
 set depends on response bytes matching ACROSS nodes; `DUR-1`'s SILENCE compares one node's bytes
 across the two PIN classes, and a per-implementation serialisation constant is PIN-independent.
-Refreshes and claw-backs are never listed. Nothing else is present: no expiry, fire time, `T`, arm
+Refreshes are never listed. Nothing else is present: no expiry, fire time, `T`, arm
 state, txid, PSBT, amount, destination, fee, signature material or timestamp.
 
 **API-22** `/pending` serves one snapshot at a time. A concurrent request is shed immediately
@@ -307,18 +355,7 @@ creates.
 **API-23** `/channel` is the peer transport of `06-node-channel.md`. Its body is the envelope of
 `NCH-11`, its replies are `NCH-17`, and its bounds are `API-8`. A node that is locked down with
 a poisoned critical lock answers HTTP 500 `{"error":"channel task failed unexpectedly"}` before
-parsing, as does a panicked job.
-
-**API-24** A `ClawbackRequest` is the third `/sign` variant (`API-9`), keyed `clawback`, with
-`API-11`'s shape: `clawback` (required, base64 PSBT of the user-signed sweep to the escape
-wallet), `nonce`, `expiry`, `policy_version` and `coord_sig`, and no `pin`, `escape` or
-`escape_bumps`. It is handled by `SPN-50`, answered by `API-12`'s two bodies, and has no
-refusal codes of its own (`API-13`): `BAD_PIN`, `HOT_VELOCITY_EXCEEDED` and the three
-`REFRESH_*` codes are unreachable on it, `HOT_BUDGET_EXCEEDED` is reachable only on a malformed
-request carrying hot-allowlist outputs, because `POL-6`'s evaluation precedes classification
-(`SPN-26`), and every other code is reachable as on a spend. For `HISTORY_CAPACITY`, `SPN-50`
-specifies that it "propagates without staging and is never cached". The decoder fixture is in
-`WIR-7`.
+taking a concurrency permit, reading the body or parsing, as does a panicked job.
 
 ## Refusal fault lists
 
@@ -332,22 +369,10 @@ validation order:
 | `POL-9` | Inputs failing vault ownership | `UNKNOWN_INPUT` |
 | `POL-10` | Unrecognised outputs | That output's hint-selected `CHANGE_NOT_DERIVABLE` or `DEST_NOT_ALLOWED` |
 | `SPN-25` | Confirmed prevout script/value mismatches | `PSBT_INCONSISTENT` |
-| `SPN-43`, `SPN-50` | Inputs failing the replacement test | `UNKNOWN_INPUT` |
+| `SPN-43` | Inputs failing the replacement test | `UNKNOWN_INPUT` |
 | `SPN-46` | Too-young or unconfirmed refresh inputs | `REFRESH_TOO_SOON` |
 
-The pure-check formal homes are `BtcPolicy.Evaluate.faults_head_code` for verdict agreement,
-`BtcPolicy.Evaluate.missingFaults_reached_empty_iff`,
-`BtcPolicy.Evaluate.ownershipFaults_empty_iff` and
-`BtcPolicy.Evaluate.destinationFaults_empty_iff` for check-local emptiness,
-`BtcPolicy.Evaluate.missingFaults_selected`, `BtcPolicy.Evaluate.ownershipFaults_selected` and
-`BtcPolicy.Evaluate.destinationFaults_selected` for reachability,
-`BtcPolicy.Evaluate.missingFaults_mem_iff`, `BtcPolicy.Evaluate.ownershipFaults_mem_iff` and
-`BtcPolicy.Evaluate.destinationFaults_mem_iff` for complete indexed membership,
-`BtcPolicy.Evaluate.faults_hints_positions` for hint-independent positions,
-`BtcPolicy.Evaluate.faults_ascending`, `BtcPolicy.Evaluate.faults_indices_nodup`,
-`BtcPolicy.Evaluate.faults_one_side` and `BtcPolicy.Evaluate.faults_index_bounds` for list shape,
-and `BtcPolicy.Evaluate.transmitted_prefix`, `BtcPolicy.Evaluate.truncated_exact` and
-`BtcPolicy.Evaluate.truncation_boundary` for transmission.
+`S25.Faults.collect` is the executable list rule.
 
 This complete synthetic fixture shows the member:
 
@@ -355,14 +380,13 @@ This complete synthetic fixture shows the member:
 {"refusal":{"code":"CHANGE_NOT_DERIVABLE","check":"verified_change","detail":"output 1 does not derive from the vault descriptor","faults":{"tx":"spend","entries":[{"output":1,"code":"CHANGE_NOT_DERIVABLE"},{"output":3,"code":"DEST_NOT_ALLOWED"}],"truncated":false}}}
 ```
 
-`faults` is an object with required members: string `tx`, array `entries` and Boolean
-`truncated`. `tx` MUST be `spend`,
-`escape`, `refresh` or `clawback`, naming the transaction whose indices are reported. It is
-explicit because the coordinator does not use `check` to discover an Escape prefix. Each entry
-MUST contain exactly one of `input` or `output`, holding a zero-based nonnegative integer index
-into that transaction, and `code`, a closed refusal code from `API-13`. Entries MUST contain no
-other fields: no `check` and no free text. All entries MUST name the same side and be strictly
-ascending by index, with no duplicates.
+`faults` is an object with required members: string `tx`, array `entries` and Boolean `truncated`.
+`tx` MUST be `spend`, `escape` or `refresh`, naming the transaction whose indices are reported. It
+is explicit because the coordinator does not use `check` to discover an Escape prefix. Each entry
+MUST contain exactly one of `input` or `output`, holding a zero-based nonnegative integer index into
+that transaction, and `code`, a closed refusal code from `API-13`. Entries MUST contain no other
+fields: no `check` and no free text. All entries MUST name the same side and be strictly ascending
+by index, with no duplicates.
 
 The transmitted entries MUST be the first 32 failing items of the first refusing eligible check,
 or all its failing items if fewer; `truncated` MUST be true exactly when more failing items
@@ -372,18 +396,14 @@ the check corresponding to that entry, with the Escape prefix where applicable. 
 entry uses its own output hint; the outer verdict still comes from the earliest failing output.
 The entry shape does not gain a `check` field.
 
-Fee-bump rungs MUST NOT carry a fault list. The base is checked first; `CHN-16` requires "the
-same ordered input set, the same ordered output script set", so the input ownership and output
-recognition failures are already diagnosable on the base. Rung-specific PSBT metadata, signature
-and ladder failures still carry no list. There is no rung selector or additional transaction
-role. Earlier structural rows, signature failures, classification, fees, budgets, capacity and
-ladder-only refusals are outside the inventory even when they use a code also used inside it.
-The prefix bound keeps diagnostics bounded despite `POL-15`'s "no feerate, weight, size, dust,
-standardness, input or output count" boundary, within the exchange cap owned by `OPR-50`.
+Earlier structural rows, signature failures, classification, fees, budgets and capacity are outside
+the inventory even when they use a code also used inside it. The prefix bound keeps diagnostics
+bounded despite `POL-15`'s "no feerate, weight, size, dust, standardness, input or output count"
+boundary, within the exchange cap owned by `OPR-50`.
 
 Honest nodes given identical pure evaluation inputs MUST produce the same pure-check list.
 Chain-dependent lists may differ at different tips, a useful diagnostic of disagreement; no
 serialized byte identity across nodes is required. Within one node this member is covered by
-`DUR-1`'s "response bytes, response timing class": normal-PIN and duress-PIN twins MUST have
-identical members. The listed checks on the PIN-bearing Spend path run after the PIN gate;
-Refresh and Clawback remain pin-less. No gate may move to make a diagnostic reachable.
+`DUR-1`: normal-PIN and duress-PIN twins MUST have identical members. The listed checks on the
+PIN-bearing Spend path run after the PIN gate; Refresh remains pin-less. No gate may move to make a
+diagnostic reachable.

@@ -26,11 +26,10 @@ moment of coercion, holding the coordinator auth key but no history of the norma
 boundary depends on `SEC-10`'s "release-history premise" and "digest premise". A coordinator
 compromised BEFORE coercion is the accepted residual `SEC-42`.
 
-**DOM-3** The coordinator MUST hold no federation key, MUST NOT assemble partial signatures,
-MUST NOT hold a finalizable transaction, and MUST NOT broadcast. What it can do post-wrench is
-enumerated in `SEC-21`: censor, selectively deliver, strip fee-ladder rungs and re-sign. It
-cannot redirect funds, cause arbitrary bytes to be broadcast, or produce a new
-attacker-authorized spend.
+**DOM-3** The coordinator MUST hold no federation key, MUST NOT assemble partial signatures, MUST
+NOT hold a finalizable transaction, and MUST NOT broadcast. What it can do post-wrench is enumerated
+in `SEC-21`: censor, selectively deliver and re-sign requests. It cannot redirect funds, cause
+arbitrary bytes to be broadcast, or produce a new attacker-authorized spend.
 
 **DOM-4** The coordinator MUST NOT persist the PIN. It is entered per request, relayed in the
 request body, and discarded (`SEC-3`).
@@ -107,17 +106,15 @@ no upgrade in place, a new vault.
 
 ## Requests
 
-**DOM-17** There are exactly three request kinds a node accepts from the coordinator:
+**DOM-17** There are exactly two request kinds a node accepts from the coordinator:
 
-- a **SpendRequest** — `{spend, escape, escape_bumps, pin, nonce, expiry, policy_version,
-  coord_sig}`: a user-signed hot spend, a user-signed **mandatory Escape** sweeping the same
-  coins to the escape wallet, an optional pre-signed fee ladder for that Escape, and a PIN;
+- a **SpendRequest** — `{spend, escape, pin, nonce, expiry, policy_version, coord_sig}`: a
+  user-signed hot spend, exactly one user-signed **mandatory Escape** sweeping the same coins to
+  the escape wallet, and a PIN;
 - a **RefreshRequest** — `{refresh, nonce, expiry, policy_version, coord_sig}`: a user-signed
-  self-spend of vault coins back to the vault, with no PIN and no Escape;
-- a **ClawbackRequest** — `{clawback, nonce, expiry, policy_version, coord_sig}`: a user-signed
-  sweep of vault coins to the escape wallet, with no PIN and no Escape (`ADR-0022`).
+  self-spend of vault coins back to the vault, with no PIN and no Escape.
 
-All three are coordinator-signed and fresh (`SPN-10`). The exact shapes are `API-10` and `WIR-7`.
+Both are coordinator-signed and fresh (`SPN-10`). The exact shapes are `API-10` and `WIR-7`.
 
 **DOM-18** A SpendRequest MUST carry the Escape for its spend. A request
 without one is undecodable (`API-10`), so a hostile coordinator cannot strip the Escape to force
@@ -131,7 +128,7 @@ and never from a coordinator label (`CHN-30`):
 | Class | Predicate | Behaviour |
 |---|---|---|
 | **hot** | every destination output pays a hot-allowlist descriptor; vault change permitted | signed at ingress, partial held for the Hold, combined and broadcast once its `fire_at` is reached and its Hold has matured on the HotClock (`SPN-38`); frozen under duress |
-| **escape** | every destination output pays the escape descriptor; vault change permitted | the class of every SpendRequest's mandatory Escape, and of a **claw-back** — submitted only as a ClawbackRequest; instant, pin-less, bounded by `POL-12` alone (`ADR-0022`) |
+| **escape** | every destination output pays the escape descriptor; vault change permitted | the class of every SpendRequest's mandatory Escape and of nothing else: a SpendRequest whose principal transaction is escape-class is refused `PSBT_INCONSISTENT` / `transaction_class`; signed at ingress, partial held until a duress arm selects it and `T` opens its window (`DUR-10`, `DUR-20`) |
 | **refresh** | every output pays the vault | submitted only as a RefreshRequest; instant, pin-less, bounded |
 
 A spend with destination outputs of more than one class, or with any output no descriptor
@@ -155,13 +152,14 @@ than re-describe it.
 
 **DOM-21** A node holds, under one **channel store lock**:
 
-- the **candidate registry** — every signed-but-withheld spend, escape, refresh and claw-back, each with its
-  fire window, its ladder, its partials and its flags (`SPN-36`);
+- the **candidate registry** — every signed-but-withheld spend, escape and refresh, each with its
+  fire window, its partials and its flags (`SPN-36`);
 - the **Armed overlay** — whether the node is armed, the deadline `T`, the selected sweeps
   (`DUR-10`);
 - the **arm intents** and **Carrier memos** keyed by carrier id and coordinator nonce
   (`NCH-32`);
 - the **Hot-budget ledger** of reservations (`POL-21`);
+- the **retained history** and the **authority journal** (`STO-7`, `DUR-29`);
 - the **ingress guards** — the freshness high-water, seen envelope nonces, per-peer quotas
   (`NCH-12`–`NCH-15`).
 

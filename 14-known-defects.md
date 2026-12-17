@@ -136,14 +136,14 @@ with the full scan as cold-start and repair fallback (`WTC-6`); the fire path MU
 *Reference: `btc-policy-hn8`, `btc-policy-nvr`; `vault-node`
 `chain::refresh_vault_unspent_cache_mode`.*
 
-### DEF-10 — The fee-ladder residency check pulled the whole mempool per rung per tick
+### DEF-10 — The Escape residency check pulled the whole mempool on every tick
 
-With no rung resident, a four-rung ladder parsed the entire mempool up to four times per
+With the armed Escape not resident, the residency check parsed the entire mempool on each
 one-second tick, worst under the congestion that makes the combine window tightest.
 
-**Prohibition** — mempool residency of a ladder MUST be read from one snapshot (`WTC-2`,
-"first resident of these"). *The ancestry walk still issues one full mempool read per input
-parent — `btc-policy-zzv`.*
+**Prohibition** — mempool residency MUST be read by txid, batched from one snapshot (`WTC-2`), never
+by one whole-mempool read per transaction. *The ancestry walk still issues one full mempool read per
+input parent — `btc-policy-zzv`.*
 
 *Reference: `btc-policy-nvr`; `vault-node` `chain::mempool_resident`.*
 
@@ -280,22 +280,3 @@ abandoned fork, leaving an output permanently unwatched and inflating apparent c
 above it MUST end at the scan anchor (`WTC-7`).
 
 *Reference: `btc-policy-hn8` review; `vault-node` `chain::import_vault_descriptors`.*
-
-## Escape sequence
-
-### DEF-22 — Stripping every rung made a signalling base fail at fire — *unverified*
-
-The reference behavior recorded in `ADR-0016` composes `0xffffffff` for a ladderless Escape and
-refuses a signalling base with an empty ladder at fire. Removing all already signed rungs could
-therefore suppress the sweep despite leaving the signed base intact. This is the withdrawn
-sequence behavior, not evidence of a reference run here; it has **not been reproduced here**.
-
-**Prohibition** — an implementation MUST NOT retain the withdrawn ladder-dependent sequence
-rule. `CHN-15` owns "every input's `nSequence` to `0xfffffffd`, on the base and on every rung,
-with or without a fee ladder"; `SPN-27` owns its ingress check "even when the ladder is empty".
-Fire-time fee admissibility is `DUR-23`'s "`fee = total_in − Σ outputs`; `vsize` MUST be positive; and
-`fee ≥ escape_feerate_floor × vsize` compared in arithmetic that cannot overflow", with no
-sequence condition. A signalling base is not refused merely because its ladder is empty.
-
-*Reference: `bps-444`; `ADR-0016`'s recorded test
-`a_ladderless_escape_still_requires_a_non_signalling_sequence`. Evidence status: unverified.*

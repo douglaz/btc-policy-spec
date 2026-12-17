@@ -19,7 +19,7 @@ and coordinator trust.
 
 ```
 wallet_id                        32 bytes raw                      (CHN-6)
-protocol_version                 u32                               = 4 (MAN-3)
+protocol_version                 u32                               = 5 (MAN-3)
 coordinator_auth_pubkey          33 bytes raw, compressed
 max_msg_bytes                    u64
 hot_max_per_tx                   u64  sat
@@ -30,9 +30,8 @@ hot_allowlist                    u32 count, then each descriptor as var
                                    each rendered by MAN-39, sorted, deduplicated
 escape_descriptor                var, rendered by MAN-39
 max_derivation_index             u32
-escape_feerate_floor             u64
+escape_feerate_floor             u64  integer sat/vB
 escape_coverage_pct              u8
-escape_bump_max_fee_pct          u8
 network                          u8   1 = bitcoin, 2 = the default public signet, 3 = regtest
 policy_version                   u32
 refresh_min_interval_secs        u64
@@ -44,10 +43,11 @@ nodes                            u32 count, then per node in node_id order:
     endpoints                    u32 count, then each as var (UTF-8)
 ```
 
-`manifest_hash` is the tagged hash `btc-policy/manifest/v0` over these bytes (`WIR-27`
-publishes the vector). Not serialised separately, because `wallet_id` binds them transitively:
-the descriptor, `t`, `n`, the recovery timelock. Hashing the full allowlist, or the
-un-canonicalised descriptor strings, produces a different hash and `WRONG_MANIFEST` at startup.
+`manifest_hash` is the tagged hash `btc-policy/manifest/v0` over these bytes (`WIR-27` publishes the
+vector). Not serialised separately, because `wallet_id` binds them transitively: the descriptor,
+`t`, `n`, the recovery timelock. The six timing values of `MAN-7` are node-local and are not in the
+preimage. Hashing the full allowlist, or the un-canonicalised descriptor strings, produces a
+different hash and `WRONG_MANIFEST` at startup.
 
 `policy_version` is in the preimage because `CHN-24` binds "the node's own `policy_version`
 (never the request's)" into every commitment, which makes it a value the federation must agree on
@@ -69,7 +69,7 @@ because they are shared security policy. `ADR-0006`'s correction states that the
 refresh class is "pin-less AND has no Hold — so neither guard applies to it. The refresh class
 therefore needs its own bounds: a **minimum refresh interval** and a **tight refresh-specific fee
 cap**". They replace two missing guards, and every other burn bound in the set is already sealed
-(`POL-17`, `MAN-13`). Unsealed they were not adjustable either — `OPS-1` states "Once a vault is
+(`POL-17`). Unsealed they were not adjustable either — `OPS-1` states "Once a vault is
 sealed, nothing an Operator can do reconfigures it", and `MAN-36` starts a node exactly once — so
 leaving them out bought no tunability and only made the effective ceiling unreadable: a refresh
 needs `t` signatures, so the operative cap was whichever value the `t`-th most permissive node
@@ -78,21 +78,20 @@ retrying downward could burn each node's acceptance latch without ever reaching 
 number and reading the age from the chain are two separate decisions; the bound holds only with
 both.
 
-**MAN-3** `protocol_version` is the **manifest schema revision**, currently `4`. Each revision
-appends to `MAN-2`'s preimage: revision `2` the `network` byte, revision `3` `policy_version`,
-revision `4` the two refresh bounds. It is inside the preimage, so a revision bump is a new
-manifest and a new vault; the domain tags of `WIR-20` stay `/v0` because they separate domains,
-not revisions. A node MUST refuse at startup a config whose `protocol_version` is not the one it
-implements, as a version error before any other schema check, and MUST send and require `4` in
-every channel envelope (`NCH-18`).
+**MAN-3** `protocol_version` is the **manifest schema revision**, currently `5`. It is inside the
+preimage, so a new revision is a new manifest and a new vault; the domain tags of `WIR-20` stay
+`/v0` because they separate domains, not revisions. A node MUST refuse at startup a config whose
+`protocol_version` is not the one it implements, as a version error before any other schema check,
+and MUST send and require `5` in every channel envelope (`NCH-18`). The same revision is in the
+endorsement (`MAN-6`) and coordinator-request (`WIR-21`) preimages.
 
 **No vault was ever sealed at revision 1, 2 or 3.** Every one of them existed only inside this
 specification's own history, so an implementation MUST refuse them outright rather than carry
-encoders for them. `OPS-31` states "A vault sealed under an older manifest revision is NOT
-operable by a newer coordinator on the live path" and "Recovery from its cold artifacts MUST
-keep working regardless of revision". `OPR-12` states "A manifest of an older revision
-from `4` upward MUST still parse, syntax-tolerantly with every field defaulting, for the cold
-path".
+encoders for them. A live vault sealed at revision `4` stays on its own sealed profile; there is no
+in-place upgrade (`ADR-0030`). `OPS-31` states "A vault sealed under an older manifest revision is
+NOT operable by a newer coordinator on the live path" and "Recovery from its cold artifacts MUST
+keep working regardless of revision". `OPR-12` states "A manifest of an older revision from `4`
+upward MUST still parse, syntax-tolerantly with every field defaulting, for the cold path".
 
 **MAN-4** Every node's **endpoints** are pinned in the manifest and endorsed by that node, so
 nobody — a compromised coordinator, a later config writer — can repoint one node's view of a
@@ -150,7 +149,6 @@ as a fatal error. The top level:
 | `escape_coverage_pct` | u8 | no | 95 | yes |
 | `escape_feerate_floor` | u64 sat/vB | no | 1 | yes |
 | `protocol_version` | u32 | yes | | yes |
-| `escape_bump_max_fee_pct` | u8 | yes | | yes |
 | `network` | `"bitcoin"` / `"signet"` / `"regtest"` | yes | | yes |
 | `policy_version` | u32 | yes | | yes |
 | `pin_normal_hash` | Argon2id PHC string | yes | | no |
@@ -162,12 +160,15 @@ as a fatal error. The top level:
 
 The fixed retained-history limits are owned by `STO-7` and have no configuration keys.
 
-There is no fee-cap field (`POL-12` is a constant) and no `duress_response` toggle (duress is
-one mandatory mechanism). `escape_bump_max_fee_pct` has no default so an omitted field is
-reported as such rather than as an opaque manifest mismatch. `duress_delay_secs` defaults to 0,
-which fires at the earliest `T`. `refresh_min_interval_secs` and `refresh_max_feerate` are
-sealed (`MAN-2`, `ADR-0018`) and ceremony-written (`MAN-35`); `pin_attempt_budget` is
-node-enforced, ceremony-written (`MAN-35`) and node-local by decision (`ADR-0018`).
+Six timing values are node-local, outside the manifest preimage: `hold_secs`, `duress_delay_secs`,
+`epsilon_secs`, `combine_slack_secs`, `delivery_horizon_secs` and `max_commitment_age_secs`. Each
+node checks its own against `MAN-9`'s ranges at startup.
+
+There is no fee-cap field (`POL-12` is a constant) and no `duress_response` toggle (duress is one
+mandatory mechanism). `duress_delay_secs` defaults to 0, which fires at the earliest `T`.
+`refresh_min_interval_secs` and `refresh_max_feerate` are sealed (`MAN-2`, `ADR-0018`) and
+ceremony-written (`MAN-35`); `pin_attempt_budget` is node-enforced, ceremony-written (`MAN-35`) and
+node-local by decision (`ADR-0018`).
 
 `policy_version` is sealed in `MAN-2`'s preimage, which owns why. A node whose configured value
 differs from the federation's fails the `MAN-11` hash check at startup rather than serving and
@@ -193,46 +194,42 @@ Each `[[channel.nodes]]` entry has `node_id`, `signing_pubkey`, `channel_pubkey`
 `channel_endorsement` (hex DER) and `endpoints` (non-empty array), all mandatory.
 
 **MAN-9** Load-time validation MUST refuse, each with a distinct fatal error, at least:
-`node_key_ops < 1`; `node_key_mem_kib < 8`; a coordinator pubkey that is not 66 hex characters
-or does not parse; a descriptor that does not parse or fails `CHN-8`; `hold_secs ≥
-max_commitment_age_secs`; `hot_window_secs < max_commitment_age_secs`; either hot cap zero;
-`hot_max_per_tx > hot_max_per_window`; `combine_slack_secs < 20` (twice the vault cache refresh
-interval); `refresh_min_interval_secs = 0`; `refresh_max_feerate = 0`, which would refuse every
-refresh of even one satoshi and so silently strand the vault toward its recovery timelock; `epsilon_secs > max_commitment_age_secs`;
-`duress_delay_secs > max_commitment_age_secs`; with `[channel]`: `delivery_horizon_secs = 0` or
-`≥ max_commitment_age_secs`; `escape_coverage_pct` outside `51..=100` — at fifty or below two
-input-disjoint Escapes delivering a half each can both cover one common denominator
-(`BtcPolicy.Coverage.fifty_admits_two`). `DUR-28` uses the bound for "this node's two automatic
-authorizations" when both passes restore the two complete compatible cohort records;
-`escape_coverage_pct = 100`
-with a positive `escape_feerate_floor`; `hold_secs + combine_slack_secs >
-max_commitment_age_secs`; an escape descriptor absent from the allowlist; a network flavour
-mismatch (`POL-8`); invalid PIN digests (`MAN-21`); an invalid attempt budget (`MAN-23`); with
-`[channel]`: `t < 2`, `n ≠ 2t − 1`, or no `[chain_backend]`.
+`node_key_ops < 1`; `node_key_mem_kib < 8`; a coordinator pubkey that is not 66 hex characters or
+does not parse; a descriptor that does not parse or fails `CHN-8`;
+`hold_secs ≥ max_commitment_age_secs`; `hot_window_secs < max_commitment_age_secs`; either hot cap
+zero; `hot_max_per_tx > hot_max_per_window`; `combine_slack_secs < 20` (twice the vault cache
+refresh interval); `refresh_min_interval_secs = 0`; `refresh_max_feerate = 0`, which would refuse
+every refresh of even one satoshi and so silently strand the vault toward its recovery timelock;
+`epsilon_secs > max_commitment_age_secs`; `duress_delay_secs > max_commitment_age_secs`; with
+`[channel]`: `delivery_horizon_secs = 0` or `≥ max_commitment_age_secs`, or `max_msg_bytes < 511`
+(`NCH-43`); `escape_coverage_pct` outside `51..=100` — at fifty or below two input-disjoint Escapes
+delivering a half each can both cover one common denominator, and from 51 up
+`S25.Figures.disjointCoverage` proves they cannot, given a positive denominator that the two
+deliveries together do not exceed (where that applies is `DUR-28`'s); `escape_coverage_pct = 100`
+with a positive `escape_feerate_floor`; `hold_secs + combine_slack_secs > max_commitment_age_secs`;
+an escape descriptor absent from the allowlist; a network flavour mismatch (`POL-8`); invalid PIN
+digests (`MAN-21`); an invalid attempt budget (`MAN-23`); with `[channel]`: `t < 2`, `n ≠ 2t − 1`,
+or no `[chain_backend]`.
 
 **MAN-10** Role collision MUST be refused at load, comparing curve points: the coordinator auth
 key equal to the user key, to any node key, or to this node's derived channel key.
 
-**MAN-11** With `[channel]` the node MUST additionally verify at startup, in order: the
-concurrency bound is representable; `per_send_deadline_secs ≠ 0`; `listen_port ≠ 0`; the node
-count equals the descriptor's; canonical node order and ids form a bijection with no gaps or
-duplicates (`CHN-7`); every `signing_pubkey` equals the canonical key at its id; every
-`channel_pubkey` parses and differs from the coordinator key; every endpoint is a canonical
-`host:port` whose round-trip rendering is byte-identical; this node's id is in range and its
-signing key is its own; the recomputed `manifest_hash` equals `expected_manifest_hash`; every
-member's endorsement verifies (`MAN-6`); this node's locally derived channel key equals the
-manifest's for its id; and its own endpoints include `127.0.0.1:<listen_port>`. Any failure is
-fatal before any socket is bound.
+**MAN-11** With `[channel]` the node MUST additionally verify at startup, in this order, the shared
+checks of `MAN-41` over the sealed values its configuration carries and then its local checks.
+
+The shared checks: the node count equals the descriptor's; canonical node order and ids form a
+bijection with no gaps or duplicates (`CHN-7`); every `signing_pubkey` equals the canonical key at
+its id; every `channel_pubkey` parses and differs from the coordinator key; every endpoint is a
+canonical `host:port` whose round-trip rendering is byte-identical; the recomputed `manifest_hash`
+equals `expected_manifest_hash`; and every member's endorsement verifies (`MAN-6`).
+
+The local checks: the concurrency bound is representable; `per_send_deadline_secs ≠ 0`;
+`listen_port ≠ 0`; this node's id is in range and its signing key is its own; this node's locally
+derived channel key equals the manifest's for its id; and its own endpoints include
+`127.0.0.1:<listen_port>`. Any failure is fatal before any socket is bound.
 
 **MAN-12** `max_msg_bytes` is the one `[channel]` value in the preimage. A node whose value
 differs from the sealed one fails the hash check; every other `[channel]` value is per node.
-
-**MAN-13** `escape_bump_max_fee_pct` is sealed and bounded at the ceremony — it MUST NOT exceed
-the 10% fee cap, the coverage headroom `100 − escape_coverage_pct`, or one fifth of that headroom
-— and nodes never enforce it: the ceremony bounds it and the user signer checks composed ladders
-against it (`CHN-17`). A ceremony MUST NOT seal a non-zero ceiling for a vault whose operator
-program cannot compose the rungs it promises (`OPR-40`), because a sealed host cannot be
-upgraded to one; the ceiling and the timelock are asked as one question (`OPR-79`).
 
 **MAN-14** `network` is sealed. It selects address encodings and identifies the backend chain
 (`WTC-3`); it changes no key derivation and no scriptPubKey. Exactly `bitcoin`, `signet` (the
@@ -364,20 +361,20 @@ one-entry array before checking independence. A scalar on a descriptor with more
 cosigner, or a bundle carrying both forms, MUST be refused. `WIR-13` supplies the artifact
 examples.
 
-**MAN-27** `assemble` MUST take a ceremony input naming bundle PATHS — never inline keys — plus
-the hot descriptor, the two PIN digests, the chain backend address and credential, and the
-policy values (`MAN-7`'s sealed set, `hold_secs`, the timing knobs, `policy_version`,
-`max_msg_bytes`, `network`). It MUST ask for every value it seals rather than defaulting one
-silently: a sealed value the Operator never chose is frozen for the vault's life by `OPS-1`,
-and the refresh bounds in particular price a burn ceiling the Operator is the only party able
-to size. It SHOULD ask for `pin_attempt_budget` on the same reasoning even though that one is
-node-local and unsealed (`F15`). It MUST: validate the entire escape bundle against `MAN-26`,
-refusing a wrong role, absent descriptor or invalid cosigner inventory; generate the coordinator
-auth key here and only here; refuse any federation shape but `t ≥ 2, n = 2t − 1`; sort node bundles into canonical order and assign ids
-(`CHN-7`); build and parse the descriptor against the template (`CHN-8`); compute `wallet_id`;
-run the independence check (`MAN-28`) and refuse on any violation; validate endpoints (`MAN-4`);
-bound the ladder ceiling (`MAN-13`) and the key flavour (`POL-8`); compute `manifest_hash`; and
-write its artifacts (`MAN-29`).
+**MAN-27** `assemble` MUST take a ceremony input naming bundle PATHS — never inline keys — plus the
+hot descriptor, the two PIN digests, the chain backend address and credential, and the policy values
+(`MAN-7`'s sealed set, `hold_secs`, the timing knobs, `policy_version`, `max_msg_bytes`, `network`).
+It MUST ask for every value it seals rather than defaulting one silently: a sealed value the
+Operator never chose is frozen for the vault's life by `OPS-1`, and the refresh bounds in particular
+price a burn ceiling the Operator is the only party able to size. It SHOULD ask for
+`pin_attempt_budget` on the same reasoning even though that one is node-local and unsealed (`F15`).
+It MUST: validate the entire escape bundle against `MAN-26`, refusing a wrong role, absent
+descriptor or invalid cosigner inventory; generate the coordinator auth key here and only here;
+refuse any federation shape but `t ≥ 2, n = 2t − 1`; sort node bundles into canonical order and
+assign ids (`CHN-7`); build and parse the descriptor against the template (`CHN-8`); compute
+`wallet_id`; run the independence check (`MAN-28`) and refuse on any violation; validate endpoints
+(`MAN-4`); check the key flavour (`POL-8`); run the unsigned phase of `MAN-41`'s validator; compute
+`manifest_hash`; and write its artifacts (`MAN-29`).
 
 **MAN-28** The **independence check** MUST cover every escape-wallet cosigner in the normalized
 bundle of `MAN-26`, enforcing its precondition: "Every descriptor key MUST be a ranged extended
@@ -407,25 +404,23 @@ are definite (`CHN-3`: "one compressed secp256k1 public key"), so their lack of 
 excuse omitting the public-key comparisons.
 
 **MAN-29** `assemble` writes into its output directory: `descriptor.txt`, `wallet-id.txt`,
-`manifest-hash.txt`, `coordinator-auth.pubkey`, `independence.txt`,
-`descriptor-backup.json` (`OPS-23`, all public);
-`coordinator-auth.secret` and `ceremony-state.json` (owner-only, mode 0600). Its output MUST
-state three things the numbers cannot: that the coordinator secret must be backed up separately
-because losing it bricks the Normal path; that `duress_delay_secs` is a ceiling (`DUR-14`), with
-`SEC-37`'s floor beside it under every condition `SEC-37` attaches to the floor; and that the ladder ceiling governs
-replacement rungs only, never the base Escape, whose fee cannot exist at seal time, printed beside
-the recovery timelock in days because `ADR-0016` requires the two to be reasoned about together.
+`manifest-hash.txt`, `coordinator-auth.pubkey`, `independence.txt`, `descriptor-backup.json`
+(`OPS-23`, all public); `coordinator-auth.secret` and `ceremony-state.json` (owner-only, mode 0600).
+Its output MUST state what the numbers cannot: that the coordinator secret must be backed up
+separately because losing it bricks the Normal path; and that `duress_delay_secs` is a ceiling
+(`DUR-14`), with `SEC-37`'s floor beside it under every condition `SEC-37` attaches to the floor. It
+MUST also print the recovery timelock in days.
 
 **MAN-30** `node-endorse` MUST re-read the preimage on the node host, re-derive the key, refuse
 if it does not equal the published `signing_pubkey`, and sign the endorsement of `MAN-6` over the
 supplied `wallet_id`, `manifest_hash` and `node_id`, writing `endorsement-<node_id>.txt`.
 
-**MAN-31** `finalize` MUST, before writing anything: parse the ids and the coordinator pubkey;
-parse the descriptor and recompute `wallet_id`; read the coordinator secret and require it to
-derive the pinned pubkey; re-run the ladder-ceiling and key-flavour bounds against the state it
-is about to seal, because `assemble`'s gate is not the last word and no node ever bounds the
-ceiling; recompute `manifest_hash` from the state's own fields and require equality, which
-catches any post-assembly edit of a hash-bound field; and verify every endorsement.
+**MAN-31** `finalize` MUST, before writing anything: parse the ids and the coordinator pubkey; parse
+the descriptor and recompute `wallet_id`; read the coordinator secret and require it to derive the
+pinned pubkey; run the endorsed phase of `MAN-41`'s validator against the state it is about to seal,
+because `assemble`'s gate is not the last word; recompute `manifest_hash` from the state's own
+fields and require equality, which catches any post-assembly edit of a hash-bound field; and verify
+every endorsement.
 
 **MAN-32** `finalize` MUST render the entire artifact set in memory and stage it under a
 per-invocation owner-only directory (mode 0700) before ANY of it is published, then publish the
@@ -555,3 +550,19 @@ reports no meaningful mode bits — removable vfat or exfat media in an air-gapp
 ceremony MUST print one warning naming the risk and proceed only under an explicit
 `--allow-shared-parent` flag that is recorded in `ceremony-state.json`; it MUST NOT chmod or
 delete an operator-created path.
+
+**MAN-41** **One ceremony-phase validator.** One deterministic validator of the sealed public values
+MUST run in every phase, so that no phase seals or serves what another refuses.
+
+- The unsigned phase, `assemble` (`MAN-27`), applies the descriptor, policy, network, identity,
+  endpoint and preimage checks: `CHN-1` to `CHN-8`, the sealed ranges of `MAN-9`, `MAN-4`, `MAN-10`,
+  `MAN-11`'s node and key checks, `MAN-14`, `MAN-28` and `MAN-39`. No endorsement exists yet.
+- The endorsed phases, `finalize` (`MAN-31`), offline verification, live-vault construction
+  (`OPR-13`) and node startup, apply the same checks plus every channel endorsement (`MAN-6`) and the
+  recomputed manifest hash (`MAN-2`), before any local check.
+
+A node's local startup checks are a separate closed list and do not change the sealed verdict: PIN
+enrolment (`MAN-21`, `MAN-23`), the timing ranges of `MAN-7`'s six values (`MAN-9`), the match of its
+derived signing and channel keys (`MAN-18`, `MAN-19`), the local items of `MAN-11` and its bind,
+chain-backend access (`WTC-3`), and the configuration file's inode and attribute checks (`STO-4`). A
+sealed set that offline verification accepts MUST pass the shared checks at node startup.

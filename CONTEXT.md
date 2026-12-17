@@ -54,20 +54,17 @@ One wallet with two spend paths defined by one descriptor (`CHN-1`); identified 
 _Avoid_: wallet (alone), safe, cold storage
 
 **Confirmed root and change leaf**:
-In `OPR-39`, a root is a mature confirmed vault outpoint spent by the resident parent; one
-parent may spend several. The leaf is the parent's sole vault output, witnessed unspent at the
-scan's tip. While the parent is unconfirmed it is the **pending parent** and the leaf is
-**pending change**, a required input of the Spend, its paired Escape and every rung. Not a
-Pending spend, which is a node's.
+In `OPR-39`, a root is a mature confirmed vault outpoint spent by the resident parent; one parent
+may spend several. The leaf is the parent's sole vault output, witnessed unspent at the scan's tip.
+While the parent is unconfirmed it is the **pending parent** and the leaf is **pending change**, a
+required input of the Spend and its paired Escape. Not a Pending spend, which is a node's.
 
 **Resident**:
 In `17-operator-program.md`, a transaction is resident while it is in the backend's mempool,
-unconfirmed: a resident parent, a resident payment, a resident claw-back. A payment is not
-resident during its Hold, before any node has broadcast it. Elsewhere a resident candidate is
-one held in a node's registry (`SPN-41`). The resident a replacement replaces is a transaction in
-the node's own mempool (`WTC-24`, `WTC-25`), and so is the resident of the claw-back's ingress
-replacement test (`SPN-50`); a registry that still holds a confirmed claw-back does not make it
-one.
+unconfirmed: a resident parent, a resident payment. A payment is not resident during its Hold,
+before any node has broadcast it. Elsewhere a resident candidate is one held in a node's registry
+(`SPN-41`). The resident a refresh replaces is a transaction in the node's own mempool (`WTC-24`,
+`WTC-25`).
 
 **Whole known value and floor**:
 In `OPR-83`, the whole known value is every mature confirmed coin other than the resident
@@ -76,15 +73,13 @@ once; the floor is the sealed coverage percentage of it. Leaving a coin out of a
 removes it from the floor.
 
 **Inventory bracket**:
-One attempt to validate an inventory from an opening tip through its closing checks
-(`OPR-82`). A well-formed positive change leaf tagged to a different tip invalidates that
-attempt (`OPR-39`), as does a positive replacement input read tagged to a different tip
-(`OPR-69`). A retry takes fresh observations and counts toward the same limit.
+One attempt to validate an inventory from an opening tip through its closing checks (`OPR-82`). A
+well-formed positive change leaf tagged to a different tip invalidates that attempt (`OPR-39`). A
+retry takes fresh observations and counts toward the same limit.
 
 **Authorization record**:
-The private append-only file written before request delivery (`OPR-54`). A Spend or
-claw-back entry includes its ordered input outpoints for reconciliation and fresh
-fee-bump checks. The record confers no signing authority.
+The private append-only file written before request delivery (`OPR-54`). A Spend entry includes its
+ordered input outpoints for reconciliation. The record confers no signing authority.
 
 **Normal path**:
 The branch needing the user key plus a quorum of node signatures; every spend through it is
@@ -159,6 +154,11 @@ The immutable per-vault record, hash-pinned, distributed to every node (`MAN-1`,
 The root of channel and coordinator trust. Any change is a new vault.
 _Avoid_: config (that is Policy config), registry, membership file
 
+**Protocol v2**:
+The protocol this set specifies, sealed into a manifest as numeric schema revision `5` (`MAN-3`). A
+vault sealed at revision 4 stays on its own profile, with no upgrade in place (`ADR-0030`).
+_Avoid_: upgraded vault, new version (of a sealed vault)
+
 **Federation-uniform**:
 A value whose divergence leaves NO request the coordinator could compose that reaches quorum
 across it (`MAN-2`). A value that merely makes some nodes refuse a given request is node-local
@@ -193,22 +193,28 @@ _Avoid_: destination type, output kind, spend purpose (the non-authoritative hin
 
 **Escape**:
 The mandatory second transaction in every SpendRequest: a user-signed sweep of the vault to the
-escape wallet, carried whether or not anything is wrong (`DOM-18`, `CHN-14`).
+escape wallet, carried whether or not anything is wrong (`DOM-18`, `CHN-14`). There is exactly one
+per Spend, at one signed fee.
 _Avoid_: panic tx, sweep (alone), escape wallet (that is where it pays)
 
-**Escape fee ladder**:
-The optional pre-signed set of higher-fee variants of the Escape, at most three rungs
-(`CHN-16`, `CHN-17`); the base Escape is rung 0.
-_Avoid_: fee estimation, RBF policy, panic fee
+**Standalone Escape** / **CPFP Escape**:
+The two delivery forms of the one Escape, chosen at composition (`DUR-37`). A standalone Escape pays
+at least what a node's mempool asks of a transaction on its own, and the federation broadcasts it. A
+CPFP Escape pays less than that, though never less than the sealed floor, and leaves the federation
+only as an exported parent.
+_Avoid_: base Escape, cheap Escape, fee variant
 
-**Rung**:
-One indexed variant in a ladder, separately user-signed over its own bytes.
-_Avoid_: bump (alone), replacement, retry
+**Exported parent**:
+The exact finalized CPFP Escape a node hands to an authenticated, authorized escape-operator
+session, strictly past the concealment horizon (`ExportEscapeParent`, `DUR-38`). The federation
+never broadcasts it.
+_Avoid_: broadcast, leaked transaction
 
-**Bump target**:
-The consensus-observable feerate the sweep aims at: the median of the block at `tip − (tip mod
-6)`, quantised down to 5 sat/vB (`DUR-30`).
-_Avoid_: fee estimate, mempool fee
+**CPFP child**:
+The transaction the escape wallet builds on the exported parent's escape output to pay for both,
+submitted with the parent as one package (`OPR-86`). CPFP is child-pays-for-parent. The federation
+neither signs nor sees it.
+_Avoid_: fee variant, replacement (that is a refresh's, `WTC-25`)
 
 **Refresh**:
 A pin-less Normal-path self-spend that resets the recovery timelock of the coins it spends;
@@ -216,8 +222,8 @@ subordinate to pending spends (`SPN-43`–`SPN-49`).
 _Avoid_: rollover, renewal
 
 **Rotate**:
-The incident response: sweep everything to the escape wallet, then fund a successor vault
-(`OPS-30`).
+Moving to a successor vault after a patch, a dead node, a compromised key or a forgotten PIN
+(`OPS-30`). No non-terminal route moves a whole vault at once (`F71`).
 _Avoid_: key rotation (alone), migration
 
 **Commitment**:
@@ -233,8 +239,8 @@ _Avoid_: wallet backup, seed backup
 ### The spend in flight
 
 **Candidate**:
-One signed-but-withheld commitment in a node's registry — spend, Escape, refresh or claw-back
-— with its fire window, rungs, partials and flags (`SPN-36`).
+One signed-but-withheld commitment in a node's registry — spend, Escape or refresh — with its fire
+window, partials and flags (`SPN-36`).
 _Avoid_: job, pending transaction (that is Pending spend), entry
 
 **Pending spend**:
@@ -266,7 +272,7 @@ candidate.
 _Avoid_: signing gate, fire gate
 
 **Partial**:
-One node's `SIGHASH_ALL` signature on one input of one rung, exchanged over the channel
+One node's `SIGHASH_ALL` signature on one input of one transaction, exchanged over the channel
 (`NCH-23`).
 _Avoid_: signature share, vote
 
@@ -292,6 +298,12 @@ from its earlier release (`SEC-9`, `DUR-29`).
 _Avoid_: exposure (bare — say exposed authority, or the node's exposed bit, and say which),
 leaked signature, compromised partial
 
+**Outbound effect queue**:
+The bounded RAM queue holding each payload a node has yet to deliver to a peer, with a row per
+recipient (`STO-16`). A row in it is not authority: the authority journal records that first
+(`DUR-29`).
+_Avoid_: outbox (alone), retry buffer
+
 **Carrier**:
 The exact coordinator-authenticated Spend request body a node processes and relays; its
 identity is the body, not the signature (`NCH-30`). A peer's relay of it is evidence the peer
@@ -315,9 +327,9 @@ selection slot”.
 _Avoid_: arm, schedule, duress flag
 
 **Provisional history reservation**:
-`STO-7`'s “exclusive provisional reservation until valid user signatures have been verified on
-every input of the principal transaction, which MUST have at least one input”. The principal is
-the spend in a SpendRequest and the sole transaction in a RefreshRequest or ClawbackRequest.
+`STO-7`'s “exclusive provisional reservation until valid user signatures have been verified on every
+input of the principal transaction, which MUST have at least one input”. The principal is the spend
+in a SpendRequest and the sole transaction in a RefreshRequest.
 
 **Pair duress bit**:
 The holder decision's bit (`DUR-5`): "the OR of this intent's duress bit and those of every
@@ -343,22 +355,28 @@ _Avoid_: system clock, wall clock
 _Avoid_: now (unqualified), current time
 
 **Time ratchet**:
-The greatest effective time a node has read at a holder decision or a hot acceptance, under
-both PINs; never lowered and never moved by a fire pass. The Lockdown driver and a hot window's
-close read `max(time ratchet, effective time)`, the hot domain reads that close, and a holder
-decision's start is seeded at it (`DUR-7`, `SPN-38`, `DUR-13`, `ADR-0026`, `ADR-0028`).
-_Avoid_: latch (Lockdown's and the rung's), floor (the release floor), high-water (the nonce
-log's and the channel's), mark (the pair duress bit), clock (it records readings; `DOM-24` names
-the sources)
+The greatest effective time a node has read at a holder decision or a hot acceptance, under both
+PINs; never lowered and never moved by a fire pass. The Lockdown driver and a hot window's close
+read `max(time ratchet, effective time)`, the hot domain reads that close, and a holder decision's
+start is seeded at it (`DUR-7`, `SPN-38`, `DUR-13`, `ADR-0026`, `ADR-0028`).
+_Avoid_: latch (Lockdown's), high-water (the nonce log's and the channel's), mark (the pair duress
+bit), clock (it records readings; `DOM-24` names the sources)
 
 ### Duress
 
 **Duress PIN**:
-The second enrolled PIN; submitting it records an intent (`DUR-4`). A holder decision acts
-on the Pair duress bit (`DUR-5`), including through a later Carrier naming that pair, to freeze
-hot completion, schedule Lockdown and authorize the best-effort sweep (`05-duress-and-lockdown.md`).
-Externally identical to the normal PIN.
+The second enrolled PIN; submitting it records an intent (`DUR-4`). A holder decision acts on the
+Pair duress bit (`DUR-5`), including through a later Carrier naming that pair, to freeze hot
+completion, schedule Lockdown and authorize the best-effort sweep (`05-duress-and-lockdown.md`).
+Externally identical to the normal PIN. Also called the second PIN.
 _Avoid_: panic code, secondary PIN
+
+**Second-PIN freeze**:
+The Operator's way to stop an unauthorized pending hot spend: submit a SpendRequest with the duress
+PIN during the Hold, so that the nodes which arm withhold every hot spend (`OPS-74`). It stops the
+spend only if enough honest nodes freeze before their signatures are out, and it is terminal: the
+vault locks down at `T`.
+_Avoid_: freeze (alone; the rollout's **freeze** is another thing), cancel, veto, undo
 
 **Pin-independent ingress**:
 The rule that every admitted request does identical observable work under either PIN
@@ -389,14 +407,14 @@ permitted Normal-path spend can still move (`DUR-7`, `SEC-54`).
 _Avoid_: freeze (alone), pause, quarantine (the cover story's word, not ours)
 
 **Sweep**:
-The best-effort firing of the Escape at `T` (`DUR-19`–`DUR-33`). May fail; safety never depends
-on it.
-_Avoid_: escape (that is the transaction), claw-back (that is the pin-less request)
+The best-effort firing of the Escape at `T` (`DUR-19`–`DUR-33`). May fail; safety never depends on
+it.
+_Avoid_: escape (that is the transaction)
 
 **Protected value**:
-The coverage denominator for one automatic Escape on one pass. It combines the checked live
-view with deduplicated inputs of the target and its countable compatible retained families,
-under `DUR-22`'s grounding and subtraction rules.
+The coverage denominator for one automatic Escape on one pass. It combines the checked live view
+with deduplicated inputs of the target and its countable compatible retained records, under
+`DUR-22`'s grounding and subtraction rules.
 _Avoid_: vault balance, armed balance, snapshot, the denominator (unscoped)
 
 **Retained Escape accounting**:
@@ -412,24 +430,24 @@ fixed at that authorization.
 
 **Retirement mask**:
 The permanent automatic-authorization ban on a retained transaction envelope with a committed
-retirement certificate (`DUR-22`). A matching ordinary claw-back restores its record to the
-counted floor through the journal and leaves the mask set (`DUR-36`).
-
-**Claw-back**:
-A pin-less request that pays the escape wallet — instant, born open, and able to defeat a
-pending spend by spending its inputs (`CHN-35`, `SPN-50`, `OPS-15`). The operator can name
-confirmed coins or one proved unconfirmed change output (`OPR-68`). Refresh's sibling, not
-a spend; on the wire, `clawback`.
-_Avoid_: cancel, veto, sweep (that is the Escape firing at `T`), escape (that is the transaction), escape-class spend
+retirement certificate (`DUR-22`).
 
 **SILENCE**:
-The invariant that a duress ceremony is indistinguishable from a normal one across every
-observable a node emits, against a coordinator that turns hostile at the wrench (`DUR-1`,
-`SEC-10`). It assumes no node ran a compromised release while the current PINs were in use, that the
-adversary holds no copy of either PIN digest and that neither PIN is enrolled in another vault
-(`SEC-10`), and that it holds no record of either PIN
-from any source (`DUR-1`).
+The invariant that a duress ceremony is indistinguishable from a normal one across every observable
+a node emits, against a coordinator that turns hostile at the wrench (`DUR-1`, `SEC-10`). It is
+claimed in two tiers, below. It assumes no node ran a compromised release while the current PINs
+were in use, that the adversary holds no copy of either PIN digest and that neither PIN is enrolled
+in another vault (`SEC-10`), and that it holds no record of either PIN from any source (`DUR-1`).
 _Avoid_: stealth, privacy, indistinguishability (unscoped)
+
+**Tier 1 silence** / **Tier 2 silence**:
+Tier 1 is the machine-proved part: before the concealment horizon the two PINs give equal semantic
+observations — response code, detail and body, the read surfaces, alert kinds, message kinds,
+destinations and lengths, and ordered effects (`S25.law1`, `DUR-1`). Tier 2 is the engineered and
+measured part: timing, allocation, memory contents and lock counts, kept alike by wiping,
+constant-work PIN evaluation and fixed padding, and measured under `F22`. Tier 2 is outside every
+theorem.
+_Avoid_: silence proved (without the tier), side-channel free
 
 ### Monitoring
 
@@ -444,15 +462,9 @@ channel freshness diagnostic (`WTC-20`, `API-18`). A refusal is not an alert.
 _Avoid_: notification, log line
 
 **Watchtower cursor**:
-The `(height, hash)` anchors of the top of a node's scanned chain range and its next height,
-held in RAM and reconciled against the active chain before every pass (`WTC-13`, `WTC-14`). Not
-the release cursor.
+The `(height, hash)` anchors of the top of a node's scanned chain range and its next height, held in
+RAM and reconciled against the active chain before every pass (`WTC-13`, `WTC-14`).
 _Avoid_: cursor (bare), scan height, chain pointer
-
-**Release cursor**:
-Where a candidate's fire pass releases from: the release floor and the interval of rungs a pass
-releases up to the latch (`SPN-38`). Not the watchtower cursor.
-_Avoid_: cursor (bare), ladder position
 
 **Cache anchor**:
 The `(height, hash)` a node's vault-unspent cache was computed at; a fire-time read is refused
@@ -515,13 +527,13 @@ A later milestone: safe to hold meaningful savings. No earlier than stage 9.
 _Avoid_: core-proven, v0 done
 
 **Stage**:
-One rung of the rollout ladder (`OPS-37`); complete when its Path suite has run against both
-its vaults.
+One entry of the rollout ladder (`OPS-37`); complete when its Path suite has run against both its
+vaults.
 _Avoid_: phase, milestone, step
 
 **Path suite**:
-The behaviours a stage must exercise: honest hot spend, refresh, theft refusal, claw-back, and —
-destructively — duress arm through Lockdown, then Recovery (`OPS-38`).
+The behaviours a stage must exercise: honest hot spend, refresh, theft refusal, and — destructively
+— duress arm through Lockdown, then Recovery (`OPS-38`).
 _Avoid_: test suite, smoke test
 
 **Survivor vault** / **Sacrificial vault**:
@@ -536,10 +548,9 @@ _Avoid_: covenant vault, trustless vault
 
 **Outcome** — **Nothing** / **Bounded** / **Denial** / **Theft** / **Loss**:
 The five words `SEC-54`'s compromise-and-loss matrix allows for what an attacker or a key loss
-achieves. Nothing: no valid request exists. Bounded: hot spends inside the allowlist and budget,
-clawed back inside the Hold. Denial: the coins reach the escape wallet or Recovery, under the
-Operator's keys, later than wanted. Theft: coins reach a wallet the attacker controls. Loss:
-coins reach a wallet nobody can spend.
+achieves. Nothing: no valid request exists. Bounded: hot spends inside the allowlist and budget.
+Denial: the coins reach the escape wallet or Recovery, under the Operator's keys, later than wanted.
+Theft: coins reach a wallet the attacker controls. Loss: coins reach a wallet nobody can spend.
 _Avoid_: compromise (unqualified), breach, exploit, "funds at risk"
 
 **Custody drill**:
@@ -567,35 +578,27 @@ oracle — and, per `OPR-81`, an implementation-diverse tool that checks an arti
 Lean evaluator a signer imports is not an independent oracle for itself)
 
 **Exhibit**:
-A concrete input or trace the formal layer executes that exhibits a property or its failure —
-ADR-0014's delayed-holder trace, one usable rung above the cursor. A negative exhibit, or
-counterexample, is a retained trap made executable; a positive exhibit is an admitted input, and
-a formal model without one for each kind it admits is incomplete, because a rule that refuses
-everything satisfies every prohibition. **Trace** stays the ordinary word for the sequence kind;
-a trace is an exhibit once the formal layer executes it.
+A concrete input or trace the formal layer executes that exhibits a property or its failure — a hot
+spend released once its Hold matures, a closed pair refused a quorum (`S25Exhibits`). A negative
+exhibit, or counterexample, is a retained trap made executable; a positive exhibit is an admitted
+input, and a formal model without one for each kind it admits is incomplete, because a rule that
+refuses everything satisfies every prohibition. **Trace** stays the ordinary word for the sequence
+kind; a trace is an exhibit once the formal layer executes it.
 _Avoid_: witness (that is the segwit witness, `CHN-9`), test vector (that is `WIR`'s frozen bytes)
 
-**Guard parameter**:
-A field of a formal model's rule structure whose `current` value is the requirement as it stands
-and whose other values are the requirement as it stood — `SPN-38`'s anchor on `F` or on the
-cursor, or `DUR-22`'s retained accounting versus the historical restore-all rule. The earlier
-restore-all versus restore-one comparison remains a guard in the historical model. The module holds the refused
-and admitted twins over one trace, and CI flips `current` and requires the named theorem red.
-_Avoid_: guard (bare — `NCH-13`'s ingress guard, `POL-12`'s bug guard and `DUR-9`'s lock guard are
-requirements), flag, feature switch
-
 **Negative control**:
-A deliberate break of one thing a specification gate guards, on a scratch copy, with the run
-failing unless that gate goes red for that reason. One per gate that can be broken;
-`.github/workflows/gates.yml` holds the list.
+A deliberate break of one thing a specification gate guards, on a scratch copy, with the run failing
+unless that gate goes red for that reason. One per gate that can be broken;
+`.github/workflows/gates.yml` holds the list. In the formal layer a control is **planted**: it
+breaks one rule of `S25Core` and names the exhibits that must then fail.
 _Avoid_: control (bare — `OPR-78`'s ceremony controls are a requirement), mutation test (that is
 what an implementation runs)
 
 **Rendered region**:
-The lines between `<!-- formal: BtcPolicy.… -->` and `<!-- /formal -->` in a requirement — or in
-the ADR a declaration names as its home, where a requirement keeps its worked figures — which are
-what the named declaration emits. Compared line for line (*render*) or on the tokens the
-declaration determines (*match*); drift is a red gate.
+The lines between `<!-- formal: S25.… -->` and `<!-- /formal -->` in a requirement — or in the ADR a
+declaration names as its home, where a requirement keeps its worked figures — which are what the
+named declaration emits. Compared line for line (*render*) or on the tokens the declaration
+determines (*match*); drift is a red gate.
 _Avoid_: generated section, snippet
 
 **Emitted value**:
@@ -606,10 +609,10 @@ _Avoid_: constant (says nothing about the comparison), magic number
 
 **Observer projection**:
 What a formal model says a party outside the node can see of one step — the response bytes, the
-pulled surfaces, the peer effects and the ordered work `DUR-1` lists — as a function of the state
-and the step, with everything else omitted on purpose. SILENCE is a statement about two runs'
-projections, so what the projection omits is what the statement does not cover, and the omission
-is named where the projection is defined (`BtcPolicy.Silence`).
+pulled surfaces and the peer effects — as a function of the state and the step, with everything else
+omitted on purpose. SILENCE is a statement about two runs' projections, so what the projection omits
+is what the statement does not cover, and the omission is named where the projection is defined
+(`S25.PublicObs`).
 _Avoid_: view, observable (bare — an observable is one field of a projection), trace (that is the
 sequence), API surface
 
@@ -668,6 +671,9 @@ the requirement), verified (against what?), complete (over which state space?)
   rollout stage 1 and on independent hosts from stage 2 (`OPS-51`). Say which.
 - **"unconditional"** of Lockdown — about the decision, never the latency (`DUR-15`).
 - **"silence"** — always scoped (`SEC-10`); it is not a claim against a compromised node.
+- **"freeze"** — three things: the hot freeze of an armed node (`DUR-11`), the Operator's
+  **second-PIN freeze** that causes it (`OPS-74`), and the rollout's **Freeze** of an artifact set
+  (`OPS-45`). Say which.
 - **"rejected"** — the channel's word for a permanent envelope-level refusal; a policy outcome is
   a **refusal**.
 - **"confirmed"** — a chain fact about a transaction; a Carrier is **committed**, never

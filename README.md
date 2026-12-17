@@ -4,6 +4,9 @@ A language-neutral specification for a self-hosted Bitcoin **soft vault**: a use
 `t`-of-`n` federation of policy-enforcing signer nodes, with a timelocked recovery path, a duress response that is silent within the scope of `SEC-10`, and a node-to-node channel that assembles and broadcasts every spend. It runs on
 today's consensus rules — standard P2WSH Miniscript, no covenants.
 
+The set describes **Protocol v2**, numeric schema revision `5` (`ADR-0030`). Protocol v1, revision
+`4`, is preserved at one commit; `docs/archive/v1-protocol-rev4.md` says where and how to check it.
+
 This directory contains **specifications only**, with one carve-out: `tools/` holds the gates that
 check the specifications, and `.github/workflows/` runs them. Nothing that implements the specified
 system belongs here. The set was extracted on 2026-09-09 from a Rust reference implementation
@@ -53,15 +56,16 @@ nix develop --command python3 tools/control_quick.py
 
 | Gate | What it refuses |
 |---|---|
-| `tools/check_formal.sh` | A formalized clause whose proof does not hold. Runs first; the gates below that read what it writes are named in `check-all.sh`. `tools/formal/` carries formalized clauses as Lean definitions tagged `@[req]` with the identifier each formalizes, their properties as theorems over every input, and the historical defects as executable exhibits (`ADR-0023`); the requirement index `lake exe gate` emits, one line per tagged declaration, is the list of what is carried, and the declaration list it writes beside it, whose contents `ADR-0023` decision 1 states, is what a citation resolves against. `lake build` refuses a theorem that no longer proves; `lake exe gate` refuses, for every constant of every project module, tagged or not, `Explore` included, a dependency on any axiom beyond `propext`, `Classical.choice` and `Quot.sound` — so a `sorry` and a `native_decide` are red anywhere — and an `axiom` written or minted; it refuses a tagged declaration inside `Explore`, a tag that is not an identifier or that names a `CNF` item, and an empty index; `leanchecker --fresh` replays every declaration through the kernel; the wrapper refuses a module the build never imports (reachability read through `lean --deps`), a Lean file outside `BtcPolicy/` and the four roots, an executable root that is not one import and one `main`, a `CNF` identifier anywhere in the tree, and an `implemented_by`, `extern` or `csimp` attribute; `lake exe render` and `lake exe values` write the marked regions and emitted values the last two gates read. *`sorry` is why the axiom check exists: `lake build` stays green over one, which is `DEF-16`'s green check with a `.lean` suffix.* |
-| `tools/check_ids.py` | A duplicate identifier, a citation to an id nothing defines, a gap in a namespace's sequence, an id far above its neighbours, a reference to an ADR that does not exist, a `@[req]` tag naming an id nothing defines |
-| `tools/check_fixtures.py` | A JSON example that does not parse, carries a `...` placeholder, repeats an object member, exceeds the integer bound, or carries a malformed identifier, compressed pubkey, or BIP174 PSBT structure. Parses every descriptor-bearing field: a BIP380 checksum that does not verify, a key that is not 66 lowercase hex or not a point on secp256k1, and Normal-branch keys out of canonical node order. Also structurally checks every Mermaid diagram |
+| `tools/check_formal.sh` | A formalized clause whose proof does not hold. Runs first; the gates below that read what it writes are named in `check-all.sh`. `tools/formal/` carries the rules as one executable Lean layer, `S25Core`, whose definitions are tagged `@[req]` with the identifier each formalizes; `S25Proofs` proves the system laws about it and `S25Exhibits` executes named cases (`ADR-0023`, `ADR-0030`). `lake build` refuses a theorem that no longer proves. `lake exe gate` refuses, for every constant of every project module, a dependency on any axiom beyond `propext`, `Classical.choice` and `Quot.sound` — so a `sorry` and a `native_decide` are red anywhere — and an `axiom` written or minted; it refuses a tag that is not an identifier or that names a `CNF` item, and an empty index; and it writes the requirement index and the declaration list a citation resolves against. `leanchecker --fresh` replays every declaration through the kernel. The wrapper refuses a module the build never imports, a Lean file outside the project libraries and roots, an executable root that is not one import and one `main`, a `CNF` identifier anywhere in the tree, and an `implemented_by`, `extern` or `csimp` attribute. `lake exe render` and `lake exe values` write the marked regions and emitted values the last two gates read. *`sorry` is why the axiom check exists: `lake build` stays green over one, which is `DEF-16`'s green check with a `.lean` suffix.* |
+| `tools/check_formal_controls.py` | Nothing itself: it plants one defect at a time in a scratch copy of the formal layer and fails if the build or an exhibit still passes. CI runs it, not `check-all.sh`; `--list` prints the plants |
+| `tools/check_ids.py` | A duplicate identifier, a citation to an id nothing defines, a gap in a namespace's sequence, an id far above its neighbours, a reference to an ADR that does not exist, a withdrawn id cited as current or defined again, a `@[req]` tag naming an id nothing defines |
+| `tools/check_fixtures.py` | A JSON example that does not parse, carries a `...` placeholder, repeats an object member, exceeds the integer bound, or carries a malformed identifier, compressed pubkey, or BIP174 PSBT structure. Parses every descriptor-bearing field: a BIP380 checksum that does not verify, a key that is not 66 lowercase hex or not a point on secp256k1, and Normal-branch keys out of canonical node order. Refuses a wire member the protocol retired and a revision other than the current one. Also structurally checks every Mermaid diagram |
 | `tools/check_obligations.py` | A duty assigned to another requirement's subject — "`X` MUST write `y`" — where `X`'s own text names none of the machinery |
 | `tools/check_coverage.py` | A fall in the number of requirements exercised by at least one conformance item, against a recorded baseline |
-| `tools/check_citations.py` | A quoted attribution to a requirement that does not contain the quote — verb (`` `X` says "…" ``), possessive (`` `X`'s rule that "…" `` or `` `X`'s "…" ``) or colon (`` `X`: "…" ``) form, with straight or curly quotation marks, each quote held to the attribution it follows; additionally, a paired quotation followed only by whitespace and one parenthesized backticked requirement id (`` "…" (`X`) ``) is held to that id within the same chunk, without replacing a forward attribution's check — and any unquoted "`X` says …", in root Markdown, `docs/adr/*.md`, or a Lean docstring under `tools/formal/`, where a docstring nesting a `/- -/` block comment is refused rather than read past, a colon or direct-possessive quotation with no closing mark in its chunk is refused — join shorter quotes with … (U+2026) within one, a word between an id and its speech verb is read, left unread or refused as the gate's module docstring states — drop a refused word and quote the requirement's own words or use a summary verb (to quote withdrawn wording, see *Requirement conventions*), and a quotation whose nested straight quotes cut it into spans the gate reads outer to outer and finds whole in the body — write the inner quotes curly; and, in the same texts, a backticked `BtcPolicy.*` name, or a short form starting with a module's name (`Kernel.prune` reads as `BtcPolicy.Kernel.prune`), that resolves to no declaration in the declaration list (`ADR-0023` decision 1), nor to a namespace or module holding one, nor to `BtcPolicy.Explore` — a renamed declaration's dangling citation. Every chunk is read under both pairings described in the gate's module docstring; a fault either finds is red. Requirement bodies come from root Markdown; ADRs are attribution sources, never alternative quotation evidence. Explicitly cited root documents retain their existing quotation exception |
-| `tools/check_vectors.py` | A published byte vector whose framing or digest does not reproduce, or a key-derivation, descriptor-normalization, commitment or witness-weight fixture whose fields do not produce its expected bytes. The witness-weight check SERIALIZES the script and a maximum-length witness and measures them, so it catches a framing error rather than agreeing with one. Sources: `08-wire-contract.md` and `tools/protocol-vectors.json` |
-| `tools/check_copies.py` | A figure inline in a requirement — `CHN-4`'s `older(4224679)`, `POL-20`'s `(2 − 1/t)`, `SPN-38`'s cap formula — or restated anywhere else in the set, another requirement, a conformance item, an ADR, this README, that differs from the value its declaration emits (`ADR-0023` decision 5); and a restatement that stops matching, by a hit-count ratchet. Reads every operand out of the owning sentence with the regexes the arithmetic gate used and fails closed on unrecognised wording. *A theorem over Lean-side constants reads nothing of the document; this is what keeps the document bound to the rule the theorem proves.* It replaces `tools/check_arithmetic.py` (2026-09-09 to 2026-09-16), whose derivations are now theorems and whose two tables are now regions |
-| `tools/check_regions.py` | A marked region — the lines between `<!-- formal: BtcPolicy.Render.… -->` and `<!-- /formal -->` — that is not what its declaration emits (`ADR-0023`): `SPN-38`'s boundary table and `ADR-0014`'s timeline, compared line for line, and `--write` regenerates them; `SPN-5`'s gate table, whose three decided columns are compared cell by cell as a `match` region. Also refuses a region naming a declaration the index does not carry, one sitting in a requirement other than the one its declaration is tagged with or in an ADR other than its `home`, and an emitted region no document renders |
+| `tools/check_citations.py` | A quoted attribution to a requirement that does not contain the quote — verb (`` `X` says "…" ``), possessive (`` `X`'s rule that "…" `` or `` `X`'s "…" ``) or colon (`` `X`: "…" ``) form, with straight or curly quotation marks, each quote held to the attribution it follows; additionally, a paired quotation followed only by whitespace and one parenthesized backticked requirement id (`` "…" (`X`) ``) is held to that id within the same chunk, without replacing a forward attribution's check — and any unquoted "`X` says …", in root Markdown, `docs/adr/*.md`, or a Lean docstring under `tools/formal/`, where a docstring nesting a `/- -/` block comment is refused rather than read past, a colon or direct-possessive quotation with no closing mark in its chunk is refused — join shorter quotes with … (U+2026) within one, a word between an id and its speech verb is read, left unread or refused as the gate's module docstring states — drop a refused word and quote the requirement's own words or use a summary verb (to quote withdrawn wording, see *Requirement conventions*), and a quotation whose nested straight quotes cut it into spans the gate reads outer to outer and finds whole in the body — write the inner quotes curly; and, in the same texts, a backticked `S25.*` name that resolves to no declaration in the declaration list (`ADR-0023` decision 1), nor to a module — a renamed declaration's dangling citation. A record written before Protocol v2 is frozen: an ADR through `ADR-0029`, or an evidence file in `docs/research/` other than the proof record. Its v1 Lean names resolve against `docs/archive/v1-cited-declarations.txt`, and its quotations may also match `docs/archive/v1-quoted-requirements.md`. No current document has either allowance. Every chunk is read under both pairings described in the gate's module docstring; a fault either finds is red. Requirement bodies come from root Markdown; ADRs are attribution sources, never alternative quotation evidence. Explicitly cited root documents retain their existing quotation exception |
+| `tools/check_vectors.py` | A published byte vector whose framing or digest does not reproduce, or a key-derivation, descriptor-normalization, commitment or witness-weight fixture whose fields do not produce its expected bytes. The witness-weight check SERIALIZES the script and a maximum-length witness and measures them, so it catches a framing error rather than agreeing with one. Also recomputes the padded channel shapes and refuses a recovery lock outside `CHN-4`'s canonical form. Sources: `08-wire-contract.md` and `tools/protocol-vectors.json` |
+| `tools/check_copies.py` | A figure inline in a requirement — `CHN-4`'s `older(4224679)`, `POL-20`'s `(2 − 1/t)`, `NCH-43`'s padded sizes — or restated anywhere else in the set, another requirement, a conformance item, an ADR, this README, that differs from the value its declaration emits (`ADR-0023` decision 5); and a restatement that stops matching, by a hit-count ratchet. Reads every operand out of the owning sentence with the regexes the arithmetic gate used and fails closed on unrecognised wording. *A theorem over Lean-side constants reads nothing of the document; this is what keeps the document bound to the rule the theorem proves.* It replaces `tools/check_arithmetic.py` (2026-09-09 to 2026-09-16), whose derivations are now theorems and whose two tables are now regions |
+| `tools/check_regions.py` | A marked region — the lines between `<!-- formal: S25.Render.… -->` and `<!-- /formal -->` — that is not what its declaration emits (`ADR-0023`): `API-14`'s check table, compared line for line, which `--write` regenerates; and `SPN-5`'s gate table, whose decided columns are compared cell by cell as a `match` region. The regions inside `ADR-0014` and `ADR-0023` came from v1 declarations, so they are held to a recorded digest. Also refuses a region naming a declaration the index does not carry, one sitting in a requirement other than the one its declaration is tagged with or in an ADR other than its `home`, and an emitted region no document renders |
 
 The workflow also breaks a document deliberately on every run and asserts each gate that can be
 broken rejects it. The reference implementation's launch gate once ran red for dozens of
@@ -78,7 +82,7 @@ is worse than no check.
 | `02-onchain-contract.md` | The descriptor template, the recovery timelock, sighash rules, the commitment, transaction classes |
 | `03-policy-checks.md` | The pure per-node PSBT checks and the Hot budget, in evaluation order, with every refusal |
 | `04-spend-lifecycle.md` | Ingress, the coordinator nonce log, candidates, the Hold, release and combine, refresh, the pending projection |
-| `05-duress-and-lockdown.md` | The two-track duress state machine: arm, confirm, freeze, `T`, Lockdown, the best-effort sweep and its fee ladder |
+| `05-duress-and-lockdown.md` | The two-track duress state machine: arm, confirm, freeze, `T`, Lockdown, the best-effort sweep and the one Escape's fee evidence |
 | `06-node-channel.md` | Identity, envelopes, freshness, quotas, message types, the Carrier and its clock authority |
 | `07-node-api.md` | The node's HTTP surface: `/sign`, `/channel`, `/events`, `/healthz`, `/pending` |
 | `08-wire-contract.md` | JSON bodies, canonical byte encodings, tagged hashes, and the frozen vectors the gate executes |
@@ -93,6 +97,8 @@ is worse than no check.
 | `17-operator-program.md` | The coordinator-side program: the sealed-artifact substrate, the user-signer seam, the composer, and every command with its delivery and watch semantics |
 | `CONTEXT.md` | Glossary. Which word means what, and which words are banned |
 | `docs/adr/` | The decisions, and what was rejected to reach them |
+| `docs/research/proof-boundaries.md` | What each system law states, what it takes as premises, and what no theorem covers |
+| `docs/archive/` | Superseded texts, and where Protocol v1 is preserved. Not normative |
 
 Read `00`, `01`, `05` and `06` first. `05` is the heart of the design — the two-track duress
 machine and its treatment of silence is what distinguishes this from a policy co-signer, and it is
@@ -122,17 +128,17 @@ requirements. For wire-shape precedence, see the introduction to `08-wire-contra
 | `0009` | No correlation class may reach quorum (waived for rollout stages 2–5 by `0015`) |
 | `0010` | The coordinator is a relay; nodes assemble and broadcast (consolidated into `0012`) |
 | `0011` | The node-to-node channel carries signatures and assembly, never policy |
-| `0012` | **Model B**: node-assembled spends, the two-track duress machine, Carrier clock authority, the accepted residuals and their design rationale |
+| `0012` | **Model B**: node-assembled spends, the two-track duress machine, Carrier clock authority, the accepted residuals and their design rationale (silence scope amended by `0030`) |
 | `0013` | Schema decisions and links to the current owners: descriptor template, requests, transaction classes, manifest, config, refresh bounds, the PIN budget |
 | `0014` | The Hot budget: a per-transaction cap and a rolling-window velocity cap, manifest-sealed |
 | `0015` | Rollout funding caps, and a test-only waiver of `0009` for stages 2–5 |
-| `0016` | The escape fee ladder is sealed per vault and opt-in, default zero |
+| `0016` | The escape fee ladder is sealed per vault and opt-in, default zero (ladder removed by `0030`) |
 | `0017` | One external human review, at rollout stage 9, gating the lift of the dust caps |
 | `0018` | The refresh bounds are sealed at schema revision 4; the PIN attempt budget is not |
 | `0019` | Refresh age is read from the chain by median-time-past. A node keeps no refresh-age log. |
 | `0020` | Every confirmed duress Escape is selected and gated on its own; the sweep never picks one |
 | `0021` | The compromise-and-loss matrix (`SEC-54`): five outcome words, and the cases the set does not defend |
-| `0022` | The escape class is pin-less: the claw-back is one request, no vault change, and the two-leg shape goes |
+| `0022` | The escape class is pin-less: the claw-back is one request, no vault change, and the two-leg shape goes (claw-back removed by `0030`) |
 | `0023` | A formalized clause lives in Lean under `tools/formal/`, the Markdown renders it, and a proof is never conformance; the copies gate compares every inline figure to what the declaration emits |
 | `0024` | The wallet import settles ten blocks below the cold scan, a cost setting and not a finality assumption; the scan and the walk above it are one result |
 | `0025` | A claim gets a Lean model when it ranges over executions, its failure costs something, it is about this set's own rules, and it has a control that fails |
@@ -140,6 +146,7 @@ requirements. For wire-shape precedence, see the introduction to `08-wire-contra
 | `0027` | `SPN-41`'s removal runs on an armed node only, and the pending log keeps its entry |
 | `0028` | Only duress-bit records start `T`, and only hot spends still in play cap it |
 | `0029` | The descriptor backup carries the network; readers without a manifest take it from there and check the backend's chain identity |
+| `0030` | **Protocol v2**, schema revision 5: one Escape with CPFP and no fee ladder, no claw-back, two-tier silence, a canonical recovery lock, and one formal layer |
 
 **Read `ADR-0012` before `05-duress-and-lockdown.md`**, and read its "Accepted residuals" section
 before treating any silence or theft claim as settled.
@@ -151,8 +158,8 @@ Every requirement here wears the same costume — a MUST, a stable identifier, a
 
 - **The node protocol (`02`–`12`) was extracted from a running implementation** exercised on
   every push by unit, property and decoder-robustness suites, a live-regtest adversarial harness
-  and a bitcoind-backed leg, and one honest spend on a public chain. Those documents have the
-  most evidence behind them.
+  and a bitcoind-backed leg, and one honest spend on a public chain. That evidence is about
+  Protocol v1. What `ADR-0030` changed rests on the formal layer and the published vectors.
 - **The operator program (`17`) and the deployment half of `13` are written ahead of any
   implementation**, from decisions recorded in the reference project's tracker. They are
   decisions, not observations; an implementer will find gaps and should file them as findings.
@@ -206,7 +213,7 @@ was nearly built, and broke. Withdrawn wording that merely records a fact that c
 outright. The reference project kept every correction inline with a dated tag, and its documents
 became hard to read for exactly that reason. Decisions and retained arguments have their owners
 in `docs/adr/` and the requirements; the history they replaced lives in non-normative
-`docs/archive/`, whose README lists what it holds, and which no gate reads. Finding identifiers remain in the withdrawn
+`docs/archive/`, whose README lists what it holds and names the two files a gate reads. Finding identifiers remain in the withdrawn
 list in `16-open-findings.md`.
 
 **Quoting withdrawn wording.** Where a trap justifies keeping withdrawn wording inline, quote it
@@ -245,12 +252,41 @@ Deleted from the documents. Never reused. Listed so an older citation still reso
 | Identifier | Was | Why it went |
 |---|---|---|
 | `SEC-52` | "One honest signet spend is the extent of real-chain evidence" | Implementation status, which this set no longer records (`OVR-17`); `SEC-51` defines the rule |
-| `CHN-33` | "An escape-class spend's mandatory Escape MUST be a distinct transaction with an input set disjoint from the spend's" | The escape-class spend and its residual went with `ADR-0022`; the claw-back is `CHN-35` |
-| `SPN-40` | "An escape-class spend completes at its ingress time under either PIN" | `ADR-0022`; the claw-back path is `SPN-50` |
-| `DUR-17` | "An escape-class spend completes immediately under either PIN, and under duress the node ADDITIONALLY schedules the residual sweep" | `ADR-0022`; the armed node's treatment of a claw-back is `DUR-36` |
-| `OPR-26` | "A signer MUST approve every otherwise-valid escape-class pair" | `ADR-0022`; the one Spend shape and the Clawback arm are `OPR-25` |
+| `CHN-33` | "An escape-class spend's mandatory Escape MUST be a distinct transaction with an input set disjoint from the spend's" | The escape-class spend and its residual went with `ADR-0022` |
+| `SPN-40` | "An escape-class spend completes at its ingress time under either PIN" | `ADR-0022` |
+| `DUR-17` | "An escape-class spend completes immediately under either PIN, and under duress the node ADDITIONALLY schedules the residual sweep" | `ADR-0022` |
+| `OPR-26` | "A signer MUST approve every otherwise-valid escape-class pair" | `ADR-0022`; the one Spend shape is `OPR-25` |
 | `OPR-70` | "A post-wrench coordinator can swap the two escape-class positions" | `ADR-0022`; there is no pair to swap, and `SEC-21` lists the remaining powers |
-| `OPR-71` | "The ordinary Spend consolidates the vault to exactly one change coin, so after that spend confirms `escape` is structurally unavailable" | `ADR-0022`; a claw-back sweeps one coin (`CHN-35`) |
+| `OPR-71` | "The ordinary Spend consolidates the vault to exactly one change coin, so after that spend confirms `escape` is structurally unavailable" | `ADR-0022` |
+| `CHN-16` | "A fee ladder MUST have at most 3 rungs above the base" | `ADR-0030` decision 1; a Spend carries one Escape (`CHN-14`) |
+| `CHN-17` | "The honest composer's ladder … MUST derive rungs from the base at fee multipliers `4×`, `16×`, `64×`" | `ADR-0030` decision 1; the composer's fee rule is `OPR-38` |
+| `CHN-35` | "A claw-back is one escape-class transaction over any non-empty set of vault coins" | `ADR-0030` decision 2 |
+| `SPN-22` | "The ladder MUST be bounded before its rungs are decoded" | `ADR-0030` decision 1 |
+| `SPN-50` | "A claw-back MUST arrive only as a ClawbackRequest, pin-less, and fires at ingress" | `ADR-0030` decision 2; the replay rules Refresh shared with it are `SPN-43` |
+| `SPN-51` | "a claw-back is registered, relayed and answered exactly as a refresh is" | `ADR-0030` decision 2; the registration identity rule is `SPN-48` |
+| `DUR-26` | "Rung selection MUST be …" | `ADR-0030` decision 1; fee evidence for the one Escape is `DUR-37` |
+| `DUR-27` | "The latch MUST be monotone and bounded by the ladder length" | `ADR-0030` decision 1 |
+| `DUR-30` | "The bump target MUST be a pure function of the confirmed chain" | `ADR-0030` decision 1; the relay-rate reading is `DUR-37` |
+| `DUR-36` | "An armed node MUST sign a claw-back under the same applicable role and registry rules as an idle node" | `ADR-0030` decision 2; the freeze is `DUR-11` |
+| `MAN-13` | "`escape_bump_max_fee_pct` is sealed and bounded at the ceremony" | `ADR-0030` decision 1; the check at finalize is `MAN-41` |
+| `API-24` | "A `ClawbackRequest` is the third `/sign` variant" | `ADR-0030` decision 2; the variants are `API-9` |
+| `OPR-27` | "Ladder validation is authorization, not construction" | `ADR-0030` decision 1; the Escape's shape checks are `OPR-25` |
+| `OPR-28` | "The ceiling check is an honest-path composition discipline, not enforcement against a hostile coordinator" | `ADR-0030` decision 1 |
+| `OPR-40` | "the ladder composer derives them from the base Escape's own fee at 4×, 16× and 64×" | `ADR-0030` decision 1; the escape wallet's child is `OPR-86` |
+| `OPR-41` | "A request composed by `spend` carries the ladder of `OPR-40`" | `ADR-0030` decision 1 |
+| `OPR-67` | "`clawback` is the incident sweep with a known-outpoint contract" | `ADR-0030` decision 2; stopping a pending Hot spend is `OPS-74` |
+| `OPR-68` | "The target set `T` MUST be non-empty and each entry unique" | `ADR-0030` decision 2 |
+| `OPR-69` | "The claw-back is composed as a ClawbackRequest" | `ADR-0030` decision 2 |
+| `OPS-15` | "It sweeps the named coins to the escape wallet and defeats a pending Hot spend if it spends those inputs first" | `ADR-0030` decision 2; the second-PIN freeze is `OPS-74` |
+| `DEF-22` | "Stripping every rung made a signalling base fail at fire" | `ADR-0030` decision 1; there is no rung to strip |
+| `CNF-50` | "The sweep selects the cheapest admissible rung at or above the bump target" | `ADR-0030` decision 1; the fee-evidence item is `CNF-159` |
+| `CNF-52` | "The bump target is `⌊median(block at tip − tip mod 6) / 5⌋ × 5`" | `ADR-0030` decision 1 |
+| `CNF-55` | "exercise the ordinary claw-back at ingress on an armed node and on an idle one" | `ADR-0030` decision 2 |
+| `CNF-80` | "A zero ladder ceiling seals; a non-zero ceiling seals only inside `MAN-13`'s three bounds" | `ADR-0030` decision 1 |
+| `CNF-146` | "The claw-back carries none of refresh's guards and all of a spend's" | `ADR-0030` decision 2; the Spend and Refresh retry checks it held are in `CNF-26` |
+| `CNF-149` | "Start with one common user-signed base and three already signed distinct higher rungs" | `ADR-0030` decision 1 |
+| `CNF-155` | "Register a hot spend and change-free Escape, then submit the Escape's identical complete PSBT as a claw-back" | `ADR-0030` decision 2 |
+| `CNF-156` | "A pair acceptance never answers a singleton claw-back" | `ADR-0030` decision 2 |
 
 ## Language and runtime
 

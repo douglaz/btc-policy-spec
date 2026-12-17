@@ -34,32 +34,44 @@ repository does. Where an implementation and the set disagree, one of them is wr
 
 **The coordinator is trusted until the wrench and untrusted after** (`ADR-0010`, `ADR-0012`). It
 never holds a federation key, never assembles, never broadcasts. What a hostile-at-wrench
-coordinator can do is enumerated — censor, selectively deliver, strip fee-ladder rungs — and none
-of it produces a spend the user did not sign. What a coordinator compromised BEFORE the wrench can
-do is also stated, and it is an accepted conditional-theft residual (§5).
+coordinator can do is enumerated — censor, selectively deliver, re-sign requests — and none of it
+produces a spend the user did not sign. What a coordinator compromised BEFORE the wrench can do is
+also stated, and it is an accepted conditional-theft residual (§5).
 
 **Every spend is a two-transaction ceremony** (`ADR-0008`). The user signs the spend AND a
 mandatory **Escape** — a sweep of the same coins to the escape wallet — every time, as routine, so
 that signing the Escape under coercion raises no suspicion. A **PIN** entered at submission
 decides which one the nodes complete. The normal PIN completes the spend after a **Hold**; the **duress PIN** silently arms the Escape, within the scope of `SEC-10` (§3).
 
+There is one Escape per spend, at one fee. If network fees have left that fee too low for the Escape
+to travel alone, the nodes hand the finished transaction to the escape wallet's operator, and the
+escape wallet can add a second, helper transaction that pays the fee for both (`DUR-38`, `OPR-86`).
+Nothing guarantees that the pair confirms.
+
+The duress PIN is also the **stop button**. During the Hold every node lists the pending spend. If
+the Operator did not authorize it, submitting a request with the duress PIN makes the nodes that arm
+freeze it (`OPS-74`). That works only if enough honest nodes freeze before their signatures are out,
+and it is final: the vault locks down at `T`. There is no gentler way to pull coins back.
+
 **Duress is two independent tracks** (`ADR-0012`). The **safety track** is keyed on the duress PIN
 alone plus confirmation that `t` nodes hold the request: it freezes hot-class completion and enters
 **Lockdown** at a deadline `T` unconditionally — no chain view, no sweep outcome, no further
-authorization can skip it. The **sweep track** is best-effort. From `T` an Escape can fire if
-enough nodes release compatible shares in time and the finalizer passes its checks. One common
-tip can still leave it short of quorum (`SEC-21`). Lockdown is
-irreversible by anyone, including the Operator. The timelocked Recovery path is the only exit
-for coins no already-signed payment, in-flight Escape or claw-back, user-signed refresh, or other
-permitted Normal-path spend can still move (`SEC-54`). The
-victim can truthfully say "I cannot stop it, nobody can."
+authorization can skip it. The **sweep track** is best-effort. From `T` an Escape can fire if enough
+nodes release compatible shares in time and the finalizer passes its checks. One common tip can
+still leave it short of quorum (`SEC-21`). Lockdown is irreversible by anyone, including the
+Operator. The timelocked Recovery path is the only exit for coins no already-signed payment,
+in-flight Escape, user-signed refresh, or other permitted Normal-path spend can still move
+(`SEC-54`). The victim can truthfully say "I cannot stop it, nobody can."
 
 ## 3. Why silence is the centrepiece, and what it costs
 
 Under coercion an observable countermeasure endangers the person. Subject to the scope below,
-**SILENCE** — a duress ceremony indistinguishable from a normal one across every observable a
-node emits — is the design's load-bearing invariant, and most of the set's difficulty is its
-consequences:
+**SILENCE** — a duress ceremony indistinguishable from a normal one across every observable a node
+emits — is the design's load-bearing invariant, and most of the set's difficulty is its
+consequences. It comes in two tiers. **Tier 1** is proved by machine on a model of the nodes: what
+they answer, list and send is the same under both PINs up to the moment `T` arrives. **Tier 2** is
+careful engineering and measurement, for timing and traces in memory, and no proof covers it
+(`DUR-1`).
 
 - both PIN digests are evaluated on every SpendRequest, in fixed order, with a constant-time verdict,
   because a short-circuit costs the duress PIN one extra Argon2 evaluation, which is measurable;
@@ -93,20 +105,22 @@ one armed honest node. Whether a coerced transaction can still reach a quorum is
 its whole release history, and `DUR-8` keeps the cases apart:
 
 - **Authority already out stays out.** Arming revokes no partial an honest node released earlier,
-  and a new commitment over the same transaction revokes none either. The research exhibits in
-  which two earlier honest releases and one compromised key still reach quorum after every honest
-  node has armed are kept as counterexamples.
+  and a new commitment over the same transaction revokes none either. Two earlier honest releases
+  and one compromised key can still reach quorum after every honest node has armed.
 - **The all-history condition.** If no honest node ever opened the target by a normal-PIN holder
   decision, under any commitment, and fewer than `t` keys are compromised, its signatures come
-  only from compromised nodes, which is never a quorum. Those are premises of the theorem, beside
-  the provenance and message-binding premises `DUR-8`'s formal scope names; arming establishes
-  none of them.
+  only from compromised nodes, which is never a quorum. Those are premises of the theorem
+  (`S25.law3`), which also assumes that signatures cannot be forged and that each signing message
+  binds one transaction; arming establishes none of them.
 - **A Hold-protected cohort.** Without that condition, a cohort of at least `n − t + 1` honest
   nodes whose keys were never copied, each armed or stopped before the Hold of any target request
   it accepted unarmed matured, leaves fewer than `t` possible contributors outside it. Nodes outside
-  the cohort may still release. The count is the intuition; the property is the theorem, with the
-  message-binding, key-list and per-node timing premises set out in `DUR-8`'s cohort scope. The
-  earlier-release counterexamples fall outside the cohort's premise; they are not failures of it.
+  the cohort may still release. This is a counting argument, and no theorem carries it. The
+  earlier-release case above falls outside its premise.
+
+The formal layer is small on purpose: one executable model of a node and six laws proved over it,
+`S25.law1` to `S25.law6`. It assumes Bitcoin, cryptography, parsing, honest clocks and the network
+rather than proving them, and it is not evidence about any implementation.
 
 **Clocks.** Three of them: wall time for signed expiries, a rollback-guarded effective time for
 freshness, and a process-monotonic clock for residency. A forward wall-clock step once erased a
@@ -115,9 +129,9 @@ deadline at acceptance from the monotonic clock and makes wall readings attempt 
 receiver's freshness high-water that latches forward can still blackhole an honest peer for
 unbounded real time (`F3`).
 
-**Local Escape decisions.** The fee target uses only confirmed block data. The actual rung and
-admissibility also depend on the node's own observations, release state and retained history.
-Nodes at the same tip can give different answers (`OVR-9`).
+**Local Escape decisions.** Whether an Escape may go out depends on each node's own view of the
+chain and of current relay fees, its release state and its retained history. Nodes at the same tip
+can give different answers (`OVR-9`).
 
 **Reboot-death.** Every node runs from tmpfs and starts exactly once; a reboot leaves a bare
 machine. That single decision is load-bearing for five separate RAM-only security states, and
@@ -132,19 +146,19 @@ gates the lift of the dust caps and the alpha. A harness can be blind to a fault
 construct (`DEF-15`); read any green scorecard as evidence about what its scenarios construct.
 
 **The rollout ladder** (`13-operations-and-rollout.md`) moves value last: ten stages from five
-daemons on one machine to a public alpha, every mainnet rung dust-capped with an independent
+daemons on one machine to a public alpha, every mainnet stage dust-capped with an independent
 observer, and one external human review at stage 9 gating the lift of the caps (`F18`).
 
 **The accepted residuals a reader must know before trusting anything:** a coordinator compromised
 before the wrench reads the normal PIN and nullifies duress — its mitigations are a dedicated
-coordinator host, reproducible builds and hardware user signing, and none addresses a wrench
-that begins mid-spend (`SEC-42`); `t` compromised nodes plus the user key is theft by
-construction; escape-destination theft follows `SEC-54`'s authority boundary: "if the attacker
-retains `E`, a sweep is Theft even when the Operator has lost `E`"; a pending hot
-spend censored from `t` nodes can complete, within the
-acceptance-time admission bound of `POL-20`, which is not a rolling completion-loss bound; the
-delay before Lockdown at `T` has no finite bound, only a bounded consequence (`F13`); no
-external human has reviewed the system (`F18`).
+coordinator host, reproducible builds and hardware user signing, and none addresses a wrench that
+begins mid-spend (`SEC-42`); `t` compromised nodes plus the user key is theft by construction;
+escape-destination theft follows `SEC-54`'s authority boundary: "if the attacker retains `E`, a
+sweep is Theft even when the Operator has lost `E`"; a pending hot spend censored from `t` nodes can
+complete, within the acceptance-time admission bound of `POL-20`, which is not a rolling
+completion-loss bound; the delay before Lockdown at `T` has no finite bound, only a bounded
+consequence (`F13`); a whole vault can be moved at once only by the final duress route or by
+Recovery (`F71`); no external human has reviewed the system (`F18`).
 
 ## 6. How to read the set
 
