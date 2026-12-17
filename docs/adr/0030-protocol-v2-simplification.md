@@ -1,8 +1,10 @@
 # Protocol v2: one Escape, no claw-back, two-tier silence
 
-Status: accepted 2026-12-16 by the specification owner. It amends decisions 2–4 of `ADR-0016`,
-decisions 1–3 of `ADR-0022`, the silence scope of `ADR-0012`, and the recovery-lock rule of `CHN-4`
-and `OPR-78`. Every other ADR decision stands.
+Status: accepted 2026-12-16 by the specification owner; decision 8 accepted 2026-12-17 by the
+specification owner (`bps-vkoc`). It amends decisions 2–4 of `ADR-0016`, decisions 1–3 of
+`ADR-0022`, the silence scope of `ADR-0012`, decision 6 (and its 2026-10-26 re-registration
+addendum) of `ADR-0026`, and the recovery-lock rule of `CHN-4` and `OPR-78`. Every other ADR
+decision stands.
 
 Protocol v1 (schema revision `4`) reached a size at which its rules were hard to review and its
 proofs harder. Its formal layer was 84,460 lines of Lean. Two features accounted for much of that:
@@ -59,6 +61,19 @@ recalled. The RAM latch is set before the persistent write (`STO-4`).
 named cases. `docs/research/proof-boundaries.md` states each law with its premises. `ADR-0023` still
 governs: a formalized clause's home is its declaration, and a proof is not conformance.
 
+**8. No re-registration of a collected Spend commitment** (`D-V2-5`, amends `ADR-0026` decision 6
+and its 2026-10-26 re-registration addendum). Once this process has accepted a Spend commitment and
+its pair has left the registry, a fresh request carrying that same spend commitment is refused
+rather than admitted as a replacement pair. `SPN-32` says "So MUST a spend commitment this process
+has already accepted and whose pair is no longer resident: a removed Hold is never revived, and the
+owner composes a new spend with a new expiry", refusing `PSBT_INCONSISTENT` / `candidate_identity`.
+Exact replay is unchanged: `SPN-23` says "a request whose acceptance key — the spend commitment and
+bytes, and the Escape commitment and bytes — matches an acceptance key the replay log retains for
+that commitment (`SPN-24`) returns the commitment's first `Accepted` on this node verbatim,
+re-applies its schedule, records its own intent (`DUR-4`), and re-stages" without reviving the
+removed pair. `S25.NodeState.registerSpend` enforces this against retained accepted Hot
+commitments. `ADR-0026` decision 6's HotClock Hold check (`SPN-38`, `POL-18`) stands unchanged.
+
 ## Consequences
 
 - A whole vault has no non-terminal route to the escape wallet or to a new vault. `ADR-0022`'s
@@ -69,7 +84,7 @@ governs: a formalized clause's home is its declaration, and a proof is not confo
   session is configured and who holds it.
 - The Operator who is not under coercion has no reversible way to stop a pending Hot spend.
 - A spend commitment a process has accepted is never registered again once its pair has left the
-  registry (`SPN-32`). Revision `4` allowed it.
+  registry (`SPN-32`, decision 8, amending `ADR-0026` decision 6). Revision `4` allowed it.
 - The fee cap now runs before the per-transaction Hot cap (`POL-6`), so a spend that breaks both is
   refused `FEE_EXCEEDS_CAP`, which does not stage.
 - The identifiers of the removed rules are withdrawn (`README.md`, *Withdrawn identifiers*) and are
@@ -93,3 +108,7 @@ signet, or any use of real funds. Each needs its own approval.
   observations beside a separately reported measurement says what each one supports.
 - **Accept a zero-unit recovery lock with a warning.** The recovery keys would then be able to spend
   at any time, which is a different vault.
+- **Keep revision 4's re-registration of a collected Spend commitment.** Allowing a fresh request
+  to re-register an already-accepted spend commitment after collection reopens the replacement-pair
+  response-bound edge cases `ADR-0026`'s 2026-10-26 addendum had to carve out, while composing a
+  new spend with a fresh expiry handles legitimate retries cleanly.
