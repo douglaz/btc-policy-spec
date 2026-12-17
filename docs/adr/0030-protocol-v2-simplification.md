@@ -32,9 +32,10 @@ To stop a pending Hot spend, the Operator submits a Spend under the Duress PIN (
 freeze is terminal.
 
 **3. Two-tier reasonable silence** (`D-V2-3`, amends `ADR-0012` and the scope of `DUR-1`). Tier 1 is
-proved: `S25.law1` and `S25.law1Adaptive` state that a Normal-PIN run and its Duress twin give equal
-observations until either run passes its cutoff. The observations are semantic: response codes and
-fields, `/pending`, `/events`, message kinds, destinations and lengths, and the order of effects.
+proved by `S25.law1` and `S25.law1Adaptive`. Take two initialized federations with nodes pairwise
+related by `S25.ordinaryPinTwin`, driven by the same schedule or adaptive observer. Their semantic
+observations are equal while both runs' `crossedCutoff` is false. `DUR-1` owns the observation
+classes and the cutoff.
 Tier 2 is engineering and measurement: memory wipes, Argon2id work that does not depend on which PIN
 matched, channel payloads padded to fixed shapes (`NCH-43`), and the timing experiment of `F22`.
 No theorem covers Tier 2, and no Tier 2 result may be cited as if one did. `DUR-1` holds the scope.

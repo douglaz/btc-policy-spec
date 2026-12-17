@@ -332,6 +332,17 @@ SHARDS = [
         "      - name: Prove the document gates can fail\n        if: matrix.shard == 1\n",
         "      - name: Prove the document gates can fail\n        if: matrix.shard == 99\n"),
      "has if: 'matrix.shard == 99'"),
+    ("a missing control group", text_control(".github/workflows/gates.yml",
+        "ids obligations coverage copies regions fixtures vectors shards",
+        "ids obligations coverage copies regions fixtures shards"),
+     "control group inventory differs: missing {'vectors': 1}"),
+    ("a missing formal plant shard", text_control(".github/workflows/gates.yml",
+        "tools/check_formal_controls.py --shard 3/3", "tools/check_formal_controls.py --shard 2/3"),
+     "formal plant shard inventory differs"),
+    ("a control whose failure is ignored", text_control(".github/workflows/gates.yml",
+        "      - name: Prove the citation gate can fail\n",
+        "      - name: Prove the citation gate can fail\n        continue-on-error: true\n"),
+     "step 'Prove the citation gate can fail' must fail the job when its control fails"),
 ]
 
 

@@ -13,12 +13,15 @@ archive paths, the full gate runs on shard 0 with its replay, and every other st
 names exactly one shard.
 """
 
+from collections import Counter
 from pathlib import Path
 import re
 import shlex
 import sys
 
 import yaml
+
+from check_gate_controls import GROUPS
 
 ROOT = Path(__file__).resolve().parent.parent
 BUILD_JOB = "build-formal"
@@ -38,6 +41,8 @@ UNCONDITIONAL_USES = (
     "actions/download-artifact@",
 )
 UNCONDITIONAL_NAMES = (DEV_SHELL, ARTIFACT_RESTORE)
+PYTHON_STEP = ["nix", "develop", "--command", "python3"]
+PLANT_SHARDS = ("1/3", "2/3", "3/3")
 
 
 def _extract_shell_paths(script: str, pattern: str) -> list[str]:
@@ -121,6 +126,10 @@ def main():
 
     seen_uses = []
     seen_names = set()
+    controls = Counter()
+    plant_shards = Counter()
+    checked_layout = 0
+    full_gate_idx = None
     dev_shell_idx = download_idx = restore_idx = first_gate_idx = None
     download_artifact_name = None
     download_path = ""
@@ -150,6 +159,7 @@ def main():
             if cond is not None:
                 errors.append(f"step '{name}' has an if: and must run on every shard")
         elif name == ALL_GATES:
+            full_gate_idx = idx
             if first_gate_idx is None:
                 first_gate_idx = idx
             if cond != "matrix.shard == 0":
@@ -164,6 +174,37 @@ def main():
                 errors.append(
                     f"step '{name}' has if: {cond!r}, not 'matrix.shard == N' with N in the shard list"
                 )
+                continue
+            if step.get("continue-on-error", False):
+                errors.append(f"step '{name}' must fail the job when its control fails")
+            command = step.get("run", "").split()
+            if command[:4] != PYTHON_STEP:
+                continue
+            script, *args = command[4:] or [""]
+            if script == "tools/check_gate_controls.py":
+                controls.update(args or GROUPS.keys())
+                if (not args or "quick" in args) and (
+                    full_gate_idx is None or m.group(1) != "0"
+                ):
+                    errors.append("quick controls must run after the full gate on shard 0")
+            elif script == "tools/control_quick.py" and not args:
+                controls["quick"] += 1
+                if full_gate_idx is None or m.group(1) != "0":
+                    errors.append("quick controls must run after the full gate on shard 0")
+            elif script == "tools/check_formal_controls.py" and args[:1] == ["--shard"] and len(args) == 2:
+                plant_shards[args[1]] += 1
+            elif script == "tools/check_shards.py" and not args:
+                checked_layout += 1
+
+    expected_controls = Counter(group for group in GROUPS if group != "plants" or not plant_shards)
+    if controls != expected_controls:
+        errors.append(f"control group inventory differs: missing {dict(expected_controls - controls)}, "
+                      f"unexpected or repeated {dict(controls - expected_controls)}")
+    if plant_shards and plant_shards != Counter(PLANT_SHARDS):
+        errors.append(f"formal plant shard inventory differs: expected {list(PLANT_SHARDS)}, "
+                      f"got {dict(plant_shards)}")
+    if checked_layout != 1:
+        errors.append(f"expected one shard layout check, found {checked_layout}")
 
     for prefix in UNCONDITIONAL_USES:
         if not any(u.startswith(prefix) for u in seen_uses):

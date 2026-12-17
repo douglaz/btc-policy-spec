@@ -558,9 +558,10 @@ The finalized transaction MUST pass `DUR-23`, `DUR-24` and `DUR-37` again at its
 
 `S25.law4`: every Escape handoff from a reachable state has escape class, passes the coverage check
 on that step's chain view and retained history, and carries for every input exactly `t` witnesses
-from distinct signers that verify. It does not state the time window or the fee evidence; those are
-the definitions `S25.Candidate.eligible`, `S25.Candidate.finalHandoff` and
-`S25.CheckedTx.preWitnessFee`.
+from distinct signers that verify in descriptor order. The handoff's exact checked member is
+resident and passes `S25.Candidate.eligible` at the handoff sample after retirement. The exact
+witnessed transaction passes `S25.Candidate.finalHandoff` for the dispatched kind. Those checks
+carry the time window and fee evidence.
 
 **DUR-29** The finalized Escape MUST pass package assembly (`WTC-24`) and, to be broadcast, the
 backend's mempool-acceptance test (`WTC-26`); an exported parent passes `DUR-37`'s below-floor check

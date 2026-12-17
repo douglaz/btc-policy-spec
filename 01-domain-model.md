@@ -173,19 +173,21 @@ and the Lockdown latch, which have exactly the RAM disk's durability (`STO-4`).
 
 ## Time
 
-**DOM-24** Three clocks exist and MUST NOT be confused:
+**DOM-24** Keep four time readings distinct:
 
 - **wall time** — unix seconds from the host clock; the authority for signed expiries and for
   every deadline compared against a coordinator-signed instant;
-- **effective time** — `max(nonce-log high-water, wall)`; the rollback-guarded lower bound every
-  freshness decision uses (`SPN-13`);
+- **effective time** — `max(nonce-log high-water, wall)`; the rollback-guarded coordinator time
+  of `SPN-13`;
 - **monotonic time** — elapsed seconds since the channel was constructed, the **HotClock**; the
-  authority for the Hot-budget window and for Carrier residency (`POL-22`, `NCH-33`).
+  authority for the Hot-budget window and for Carrier residency (`POL-22`, `NCH-33`);
+- **channel freshness time** — the separate high-water in `NCH-13`: "`high_water ← max(high_water,
+  raw_now)`; `now ← high_water`".
 
 A wall reading may refuse an attempt; only monotonic time may retire Carrier state
 (`NCH-35`). Monotonic time is also the authority for a hot spend's Hold beside its wall-domain
 `fire_at`: `SPN-38` says "A hot candidate is due only when, also, its Hold has matured on the
-HotClock". The time ratchet records effective-time readings and is not a fourth clock; `DUR-7`
+HotClock". The time ratchet is a record of effective-time readings. `DUR-7`
 says its driver compares "`armed ∧ max(ratchet, effective) ≥ T`", `SPN-38` says a hot
 candidate's close is read "at `max(ratchet, effective)`, the time ratchet of `DUR-7`", and
 `DUR-13` says a holder decision's start is "the seed `max(ratchet, now)`, read at `DUR-7`'s time
