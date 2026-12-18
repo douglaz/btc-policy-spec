@@ -15,9 +15,9 @@ body of `/channel`. This is the rollout stage-1 transport.
 
 Under the routable form the listener MUST serve TLS 1.3 only, presenting a certificate bound to the
 node's own sealed channel key (`NCH-44`), and the node MUST NOT also serve any route in plaintext.
-The routes and their bodies are the same in both forms. What the routable form adds runs before the
-order `API-2` gives: the transport identity of `NCH-44` on `/channel`, the caller authentication of
-`API-27` on the three read routes, and the coordinator ingress of `OPS-50` in front of `/sign`.
+The routes and their bodies are the same in both forms. The transport check of `NCH-44` on
+`/channel` and the coordinator ingress of `OPS-50` in front of `/sign` precede `API-2`'s request
+checks. The read routes apply caller authentication at the point specified by `API-27`.
 Which local address the listener binds under the routable form has no key in `MAN-7` and is open as
 `F74`.
 
