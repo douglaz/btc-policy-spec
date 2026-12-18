@@ -88,6 +88,13 @@ offline whether a PIN it holds is the one enrolled in that digest's role", so it
 for that PIN; a thief who finds the normal PIN holds row 2's `U` `P`, and one who finds the duress
 PIN holds row 4's `U` `D`.
 
+The escape-operator credential (`MAN-42`, `DOM-10`) and the vault's read credential (`API-27`) also
+have no matrix letter (`ADR-0031`). Neither signs a transaction or authorizes a spend, so neither
+moves any row toward Theft or Loss: leaking the escape-operator credential allows an attacker to
+answer as the escape operator and withhold the child, which is Denial (`DUR-38`, `SEC-34`), and
+leaking the read credential grants read-only polling of `/pending`, `/events` and `/healthz`
+(`SEC-20`).
+
 Outcomes are exactly five words. **Nothing**: no valid request exists. **Bounded**: hot spends
 inside the allowlist and Hot budget, which the Operator can stop inside the Hold with the second-PIN
 freeze, at the cost of the vault and under `OPS-74`'s quorum condition and limits, whose blocking

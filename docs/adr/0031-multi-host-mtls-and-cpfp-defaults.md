@@ -1,10 +1,11 @@
 # Multi-host transport over mutual TLS, authenticated read surfaces, and a default export window
 
-Status: accepted 2026-12-18 by the specification owner. It closes `F37`, `F38`, `F39`, `F72` and
-`F73`, defers `F71`, and amends `MAN-4`, `MAN-7`, `MAN-9`, `MAN-11`, `NCH-2`, `API-1`, `API-3`,
-`SEC-20`, `SEC-34`, `SEC-38`, `DUR-35`, `DUR-38`, `OPS-30`, `OPS-51`, `OPS-60` and `OPR-86`. No
-earlier ADR decision changes. The schema revision stays `5`: no manifest, request, endorsement or
-envelope field changes.
+Status: accepted 2026-12-18 by the specification owner (`bps-eqt9`, `bps-bbay`). It closes `F37`,
+`F38`, `F39`, `F72` and `F73`, defers `F71`, and amends `MAN-4`, `MAN-7`, `MAN-9`, `MAN-11`,
+`NCH-2`, `API-1`, `API-3`, `SEC-20`, `SEC-34`, `SEC-38`, `SEC-54`, `DUR-35`, `DUR-38`, `OPS-30`,
+`OPS-51`, `OPS-60` and `OPR-86`. It adds the non-theft matrix note for the two new credentials to
+`ADR-0021`'s `SEC-54`; no other earlier ADR decision changes. The schema revision stays `5`: no
+manifest, request, endorsement or envelope field changes.
 
 `ADR-0030` left two things between a vault and independent hosts. Its last paragraph says "This
 decision does not open the multi-host transport that `OPS-51` holds (`F37`), the rollout to signet,
@@ -29,12 +30,14 @@ one-machine stage 1 and local testing only, and carries no transport claim; the 
 stages 2–5 is `OPS-40`'s and does not change.
 
 **2. Authenticated read surfaces** (closes `F38`; `SEC-20`, `API-27`). On every listener that is not
-loopback, `/pending`, `/events` and `/healthz` answer only an authenticated caller: one that
-completed the mutually authenticated handshake with a certificate the deployment provisioned for
-reading, or one that presents the vault's read credential. The three-way record `OPS-51` used to ask
-for per route is gone; the answer is "authenticated" for all three. `OPS-2`'s poll of every node
-continues, with the coordinator's or the Operator's credential. The read credential authorizes
-reading and nothing else: it is not the coordinator credential and signs no request.
+loopback, `/pending`, `/events` and `/healthz` answer only an authenticated caller. `API-27` says
+"A caller is authenticated when the connection's client certificate is bound, as `NCH-44` defines
+binding, to the coordinator auth key that `MAN-2` seals, or when the request carries the vault's
+read credential" and requires HTTP 401 with an empty body otherwise. No separate read-only client
+certificate authority is introduced. The three-way record `OPS-51` used to ask for per route is
+gone; the answer is "authenticated" for all three. `OPS-2`'s poll of every node continues, with the
+coordinator's certificate or the Operator's read credential. The read credential authorizes reading
+and nothing else: it is not the coordinator credential and signs no request.
 
 **3. Per-link partition stays accepted, and is made visible** (closes `F39`; `DUR-35`, `DUR-15`,
 `OPS-75`). An adversary who controls delivery per link between hosts can still arm a proper
