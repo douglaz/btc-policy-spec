@@ -77,7 +77,7 @@ load-bearing, not hygiene:
 | Coordinator auth key | the coordinator host | 1 | Signs every request; pinned in the manifest |
 | Channel key | each node, RAM-only, derived from the node key | `n` | Signs every channel envelope |
 | Node preimage | each node's operator, paper, destroyed after start | `n` | Derives the node key |
-| Escape-operator credential | each node provisioned with one, and the escape wallet's custodian; never the coordinator | one per provisioned node | Authenticates the escape-operator session (`MAN-42`, `DUR-38`); authorizes no spend |
+| Escape-operator credential | each node provisioned with one, and the custodian named under `OPS-60` | one per provisioned node | `MAN-42`: "the secret that keys the session's proofs"; session checks in `DUR-38` |
 
 **DOM-11** The escape wallet SHOULD be multisig; single-sig is accepted. Each escape key MUST
 be generated independently on a device that holds no other vault role. Independence is required

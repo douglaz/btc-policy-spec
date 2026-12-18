@@ -63,29 +63,37 @@ the node is armed, the node is not poisoned, and a duress selection names the ca
 the candidate is eligible and the export is offered exactly inside the interval.
 `S25.exportWindowOpen` and `S25.exportInstant` take a configuration that passed `S25.Policy.valid`
 and provisions an escape operator, and give an interval that is not empty.
-`S25.Figures.defaultWindowOpen` evaluates the default interval's length, and `S25.defaultExportLive`
-is `S25.exportLive` at `MAN-7`'s defaults, with no export offered at or before the default horizon.
+`S25.Figures.defaultExportWindow` calculates the default interval's length.
+`S25.Figures.defaultWindowOpen` proves the default horizon is strictly below default slack.
+`S25.defaultExportLive` takes the premises of `S25.exportLive` and equality of the node's slack and
+horizon with their defaults. With those premises, no export is offered at or before the default
+horizon.
 None of them says that a session exists or that the escape operator can be reached.
 
 ## Theorems that feed no law
 
 The transport-identity theorems (`NCH-44`, `ADR-0031` decision 1) feed none of the six laws. They
 are needed because the laws are stated over the messages a node receives and are silent on which
-connection may deliver one. `NCH-44` adds that rule, and these hold it to the step function. All
-four are over one step of `S25.Node.step` from any node state. None is carried over a federation
-run: `S25.Federation.run` delivers every message on the loopback link.
+connection may deliver one. The link the transport authenticates is an input to these checks.
+`S25.Federation.run` delivers every message on the loopback link, so these theorems establish no
+routable federation property.
 
 - `S25.admittedLinkPinned` says what `S25.Policy.admitsLink` accepts, by definition: loopback under
   the loopback form, or TLS at one of this node's pinned endpoints with a certificate bound to the
   channel key sealed for the sender.
-- `S25.linkRefusedInert`: a relay or a partial on a connection that `S25.Policy.pinsLink` refuses
-  gets status 0, emits no effect and no public effect, and leaves the state as it was but for the
-  channel permit the request returns. From a reachable state its body is the drop.
-- `S25.unadmittedChannelInert`: a relay or a partial on a link that does not admit the envelope's
-  sender emits nothing and leaves the state as it was but for that permit, whatever the poison latch
-  and the framing outcome. `S25.unboundEnvelopeRefused` is its envelope step.
-- `S25.channelAdmissionBound` is the contrapositive: a relay or a partial whose step emits an
-  effect, or changes anything but that permit, arrived on an admitted link.
+- `S25.linkRefusedInert` takes an action that `S25.Action.linkRefused` rejects. One
+  `S25.Node.step` from any state has status 0, emits no effects and leaves the state as it was but
+  for the returned channel permit. From a reachable state its body is the drop.
+- `S25.unboundEnvelopeRefused` takes an envelope whose declared sender fails
+  `S25.Policy.bindsSender`. `S25.NodeState.checkChannel` returns a refusal other than stale
+  timestamp with the same state. It may refuse at an earlier check.
+- `S25.unadmittedChannelInert` takes a relay or partial naming a sender and a link that
+  `S25.Policy.admitsLink` refuses for that sender. One `S25.Node.step` from any state emits no
+  effects and changes only the returned channel permit, for all poison and framing outcomes.
+- `S25.channelAdmissionBound` takes a relay or partial naming a sender whose `S25.Node.step`
+  emits an effect or changes anything but that permit. Its link is admitted for that sender.
+  The theorem concerns effects and state. A pinned connection can receive a poison answer
+  before the envelope's sender is read.
 
 ## Observations in law 1
 

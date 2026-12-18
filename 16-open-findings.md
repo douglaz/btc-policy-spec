@@ -21,8 +21,8 @@ moves to the withdrawn list below and its narrative to the non-normative `docs/a
 1. **Is the deployment shape the one the security claims assume?** Every requirement in this set
    is written for `n = 2t − 1` nodes on independent hosts with authenticated transport (`CHN-2`,
    `NCH-1`, `SEC-28`); rollout stage 1 runs on one host with loopback endpoints and stages 2–5
-   under an explicit waiver (`OPS-40`). The transport that makes the claim true from stage 2 is
-   specified (`OPS-50`–`OPS-52`, `NCH-44`, `API-27`; `ADR-0031`) except for its byte-level profiles
+   under an explicit waiver (`OPS-40`). The transport and read perimeter from stage 2 are
+   specified (`OPS-50`–`OPS-52`, `NCH-44`, `API-27`; `ADR-0031`) with byte-level profiles open
    (`F74`). Build the transport or state that you have not.
 2. **Which node lifecycle are you building?** This set specifies immutable one-shot nodes
    (`STO-1`–`STO-4`); the alternative and the procedure for choosing it are `OPS-62` and `F8`.
@@ -366,7 +366,7 @@ Never reused. Listed so an older citation still resolves.
 
 | Finding | Was | Why it went |
 |---|---|---|
-| `F5` | The federation is not independent and the transport is loopback | Implementation status; the design is `OPS-50`–`OPS-52` and the open mechanism is `F37` |
+| `F5` | The federation is not independent and the transport is loopback | Implementation status; the design is `OPS-50`–`OPS-52`. `ADR-0031` decision 1 settled the mechanism, and its profile is `F74` |
 | `F6` | The harness was blind to a mixed hot-plus-escape spend | Implementation status; the prohibition is `DEF-15` and the item is `CNF-22` |
 | `F7` | One harness scenario was load-sensitive | Implementation status; the rules are `CNF-4` and `CNF-112` |
 | `F10` | The operator program was incomplete | Implementation status; the program is `17-operator-program.md` |

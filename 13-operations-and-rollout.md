@@ -523,16 +523,12 @@ confidential, with the manifest-pinned endpoints (`MAN-4`) and the channel-key e
 (`NCH-5`) doing the authentication. It MUST be confidential because, as `NCH-27` says, "The
 relay carries the coordinator's bytes verbatim, PIN included". Verification: the PIN cannot be
 read from a relay captured on a node-to-node link, even with `payload_b64` decoded. Clearnet
-dynamic-IP topologies are unsupported by design. The mechanism is TLS 1.3 with both ends
-authenticated by certificates bound to the sealed channel keys (`NCH-44`, `ADR-0031` decision 1),
-over the routable endpoints of `MAN-4`. Further verification: a peer whose certificate is bound to
-no sealed channel key gets no answer on `/channel`, and one whose certificate is bound to another
-member's key than its envelope names is refused (`NCH-44`). From the moment the nodes are
-reachable, `/pending`, `/healthz` and `/events` MUST answer only an authenticated caller
-(`API-27`); that is the whole perimeter, and `OPS-2`'s poll of every node continues with the
-coordinator's certificate or the vault's read credential on each node directly. The per-link
-partition attack is accepted on real links with the argument written at `DUR-35`, and each node's
-peer-delivery report (`OPS-75`) is what makes a partitioned link visible to the Operator.
+dynamic-IP topologies are unsupported by design. `NCH-44` requires "TLS 1.3 with both ends
+authenticated by certificate" over the routable endpoints of `MAN-4`. Exercise the connection
+and envelope checks with `CNF-169`. Before exposing the nodes, apply `API-27` to the read routes
+and verify the Operator's direct poll of every node (`OPS-2`, `CNF-170`).
+`DUR-35` owns the acceptance argument for partition on real links. `OPS-75` governs its
+operational monitoring.
 
 **OPS-52** A deployment tool MUST enforce correlation diversity (`SEC-28`) at deploy time, so
 that a misprovisioned federation FAILS rather than silently collapsing to one class, reasoning
@@ -652,9 +648,8 @@ set's to require, not to verify.
 
 The plan MUST name the custodian of every escape-operator credential (`MAN-42`). The custodian holds
 the escape wallet's custody role. The credential MUST NOT be held by the coordinator host or by
-anyone who holds the coordinator credential, because that is the party assumed hostile at the wrench
-(`SEC-21`). The credential authorizes no spend: its holder receives a fully signed parent that pays
-the escape wallet (`DUR-38`). The plan MUST state where each copy is kept and how the custodian's
+anyone who holds the coordinator credential. `SEC-21` says "A post-wrench coordinator can censor,
+selectively deliver and compose the Escape". The plan MUST state where each copy is kept and how the custodian's
 side of the session is reached inside the export interval, whose default length is `MAN-7`'s.
 
 The plan MUST state which compromise signal forces which rotation (`OPS-30`), a procedure for

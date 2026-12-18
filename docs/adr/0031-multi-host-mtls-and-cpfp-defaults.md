@@ -18,14 +18,11 @@ about a partitioned link, the default timings, and who holds the escape-operator
 
 **1. Mutual TLS 1.3 over manifest-pinned static endpoints** (closes `F37`; `OPS-51`, `MAN-4`,
 `NCH-44`). From rollout stage 2 every node-to-node connection is TLS 1.3 with both ends
-authenticated. A manifest pins its endpoints in one of two forms, never mixed (`MAN-4`): the
-loopback form of stage 1, or static routable endpoints, each a static IP address, a WireGuard or
-tailnet address, or a pinned `host:port`. A peer's certificate is bound to the channel key that
-`MAN-2` seals for that peer and `NCH-5`'s endorsement vouches for. Nothing outside the manifest is
-trusted: no certificate authority, no trust store, no name lookup result. A node answers no request
-on a connection whose handshake the manifest does not admit, and refuses an envelope whose `sender`
-is not the member the certificate is bound to (`NCH-44`). The envelope signature of `NCH-5` stays;
-the transport adds confidentiality and a second, independent check of the same sealed key.
+authenticated. `MAN-4` requires the manifest to "pin its endpoints in exactly one of two forms":
+the stage-1 loopback form or the static routable form. The certificate binding uses the endorsed
+channel key sealed in the manifest. For peer transport, `NCH-44` says "the manifest is the only
+trust anchor". It governs admission of the connection and the sender check inside the envelope.
+The envelope still carries its own signature.
 
 Clearnet dynamic-IP topologies stay unsupported by design. Plaintext loopback stays, for the
 one-machine stage 1 and local testing only, and carries no transport claim; the laboratory status of
@@ -40,13 +37,11 @@ continues, with the coordinator's or the Operator's credential. The read credent
 reading and nothing else: it is not the coordinator credential and signs no request.
 
 **3. Per-link partition stays accepted, and is made visible** (closes `F39`; `DUR-35`, `DUR-15`,
-`OPS-75`). The set adds no agreement round and no new consensus layer between nodes. An adversary
-who controls delivery per link between hosts can still arm a proper subset of honest nodes while
-the rest keep signing. That is accepted on real links with the argument written at `DUR-35`: mutual
-TLS removes the unauthenticated network observer from that adversary but not whoever controls the
-links; what such an adversary gains is bounded as before, and the exit that remains is `SEC-54`'s
-cold Recovery. The acceptance is paired with visibility: each node reports the health of its
-delivery to every peer, persistently, and the Operator alerts on it (`OPS-75`).
+`OPS-75`). An adversary who controls delivery per link between hosts can still arm a proper
+subset of honest nodes while the rest keep signing. That is accepted on real links. `DUR-35` owns
+the argument, including the premises for Recovery exclusivity. The set adds no agreement round.
+The acceptance is paired with visibility: `OPS-75` requires a "standing report of its channel
+deliveries to that peer" and says "the Operator MUST alert on a link that stays failed".
 
 **4. A default export window of 120 seconds** (closes `F72`; `MAN-7`, `MAN-9`, `DUR-38`). `MAN-7`'s
 default `combine_slack_secs` rises from 60 to 180. `delivery_horizon_secs` keeps its default of 60,
@@ -75,7 +70,8 @@ routes do not meet. The question is reopened by such evidence, not by this recor
 
 The premises stand beside each claim where the claim is made; this section only places them.
 
-- `S25.Figures.defaultWindowOpen` evaluates decision 4's figures from the two defaults.
+- `S25.Figures.defaultExportWindow` calculates the length from the defaults, and
+  `S25.Figures.defaultWindowOpen` proves their strict ordering.
   `S25.defaultExportLive` and `S25.exportLive` carry the interval, and `S25.exportedInWindow` and
   `S25.exportBound` the session binding; their premises are written at `DUR-38`. They feed system
   law 4 (`docs/research/proof-boundaries.md`).
@@ -90,12 +86,9 @@ The premises stand beside each claim where the claim is made; this section only 
 
 - A vault can run on independent hosts once an implementation builds `NCH-44`. This record does not
   approve the rollout to signet or any use of real funds; each still needs its own approval.
-- A vault left at its defaults now has a fire window of 180 seconds where it had 60. Every rule that
-  reads `combine_slack_secs` reads the new default: the hot fire window (`SPN-30`), the selected
-  Escape's window (`DUR-20`) and `MAN-9`'s `hold_secs + combine_slack_secs` refusal. A configuration
-  that sets the key keeps its value.
-- A CPFP Escape still needs the escape operator present inside the window (`SEC-34`), and a node
-  with no `[escape_operator]` never exports. Both are denial, not theft.
+- Every rule that reads `combine_slack_secs` uses the new default when the setting is omitted.
+- `SEC-34` records the residual when "no such operator is present in the window, or the node was
+  provisioned with none".
 - The escape-wallet custodian now holds a second secret beside the escape keys. Losing or leaking
   the credential costs the export, never the coins: the exported parent is fully signed and pays the
   escape wallet.
@@ -112,11 +105,11 @@ The premises stand beside each claim where the claim is made; this section only 
   without configuration. They also add an external daemon to package, start and supervise on every
   node host, and circuit round-trip times vary by seconds, which eats the margins that
   `combine_slack_secs`, `delivery_horizon_secs` and the timing measurement of `F22` depend on.
-- **Leave each read route's exposure to the deployment.** `SEC-20` records what an unauthenticated
-  `/pending` gives any observer. A deployment record does not stop a reachable route from answering.
+- **Leave each read route's exposure to the deployment.** `SEC-20` names the residual "a
+  spend-activity timing channel". Authentication is required on the listener itself.
 - **A consensus round between nodes before a holder decision.** It would close the per-link split
   and would add a protocol whose liveness belongs to the same party that partitions delivery. The
-  holder decision of `DUR-5` would then wait on a round that party can stall.
+  holder decision would then wait on a round that party can stall.
 - **Lower `delivery_horizon_secs` below 60.** That opens the window by shortening the concealment
   horizon. Widening the slack opens it and leaves the horizon alone.
 - **Refuse `delivery_horizon_secs ≥ combine_slack_secs` on every node.** A node with no escape

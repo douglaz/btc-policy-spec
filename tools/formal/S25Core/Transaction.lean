@@ -151,7 +151,7 @@ def Policy.pinsLink (p : Policy) (self : NodeId) : Link → Bool
     | .loopback => false
     | .routable pins =>
       pins.any (fun pin => pin.node == self && pin.endpoints.contains endpoint) &&
-        pins.any (fun pin => pin.channelKey == key)
+        pins.any (fun pin => pin.channelKey == key && p.members.any (fun member => member.node == pin.node))
 
 /-- The envelope half: over TLS the certificate's key is the one sealed for the envelope's sender. -/
 @[req "NCH-44"]

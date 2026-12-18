@@ -41,8 +41,8 @@ schema (`API-5`), the admission permit (`API-4`), and the gates of `SPN-5` or `S
 `/channel` they are the poison answer (`API-23`), the concurrency permit and the bounded body read
 (`NCH-19`, `NCH-10`), and the envelope checks (`NCH-18`).
 
-**API-3** A node MUST require no request header other than the read credential of `API-27` where
-that requirement applies, MUST ignore `Content-Type`, and MUST emit
+**API-3** A node MUST require no request header except as specified for caller authentication
+under `API-27`, MUST ignore `Content-Type`, and MUST emit
 `Content-Type: application/json` on every response it produces. Every nonempty transport-error body
 has the one shape `{"error": "<detail>"}` except `/channel`'s tagged bodies (`NCH-17`). Unknown
 members in a request body MUST be refused (`API-5`).
@@ -107,8 +107,9 @@ coordinator auth key that `MAN-2` seals, or when the request carries the vault's
 The read credential authorizes these three routes and nothing else: it MUST NOT be the coordinator
 auth key, a PIN, a PIN digest or any value that authorizes a request.
 
-An unauthenticated request MUST be answered HTTP 401 with an empty body, before every other check of
-the route. The answer MUST be the same on the three routes, under either PIN, armed or idle, locked
+After the method, path and header checks in `API-2`, an unauthenticated request MUST be answered
+HTTP 401 with an empty body, before the read handler runs. The answer MUST be the same on the
+three routes, under either PIN, armed or idle, locked
 down or not and poisoned or not, and the node MUST NOT wait on the sign lock or take `/pending`'s
 snapshot permit (`API-22`) to give it. An authenticated request is answered exactly as on loopback.
 
@@ -378,7 +379,9 @@ creates.
 ## `POST /channel`
 
 **API-23** `/channel` is the peer transport of `06-node-channel.md`. Its body is the envelope of
-`NCH-11`, its replies are `NCH-17`, and its bounds are `API-8`. A node that is locked down with
+`NCH-11`, its replies are `NCH-17`, and its bounds are `API-8`. This handler runs only after
+the connection check in `NCH-44`, which requires that other connections "get no HTTP response
+at all". A node that is locked down with
 a poisoned critical lock answers HTTP 500 `{"error":"channel task failed unexpectedly"}` before
 taking a concurrency permit, reading the body or parsing, as does a panicked job.
 

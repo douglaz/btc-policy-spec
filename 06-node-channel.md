@@ -170,7 +170,7 @@ which silently ends partial-signature delivery between two conforming implementa
 | `WRONG_WALLET` | `wallet_id` is not this vault's |
 | `WRONG_MANIFEST` | `manifest_hash` is not this vault's |
 | `WRONG_RECIPIENT` | `recipient_node_id` is not this node |
-| `UNKNOWN_SENDER` | sender is this node, or not a member, or under the routable form not the member the connection's certificate is bound to (`NCH-44`) |
+| `UNKNOWN_SENDER` | sender is this node, or not a member, or fails the envelope sender check of `NCH-44` |
 | `BAD_CHANNEL_SIG` | signature not DER, or does not verify against the sender's channel key |
 | `STALE_TIMESTAMP` | outside the freshness window and not the `NCH-14` exception |
 | `REPLAYED_NONCE` | `(sender, nonce)` already seen |
@@ -480,29 +480,28 @@ binding is open as `F74`.
 
 *Receiving.* A node MUST serve `/channel` only on a connection that arrived at one of its own pinned
 endpoints and whose peer certificate is bound to a channel key the manifest seals for a member. On
-any other connection a request for `/channel` MUST get no HTTP response at all — not `API-23`'s
-poison answer, not a refusal of `API-26` or `NCH-18` — and the node closes the connection having
-read no body. On a connection that passed, the checks of `API-2` run in their order, and at
-`NCH-18`'s sender-membership step the node MUST refuse, as `UNKNOWN_SENDER`, an envelope whose
+any other connection a request for `/channel` MUST get no HTTP response at all. The node closes
+the connection before reading a body. On a connection that passed, `API-2` governs the check
+order. At the sender-membership step the node MUST refuse, as `UNKNOWN_SENDER`, an envelope whose
 `sender` is not a member whose sealed channel key the connection's certificate is bound to. The
 envelope signature check that follows is unchanged (`NCH-5`): the transport adds a second check of
 the same sealed key and replaces none.
 
 *Sending.* A node MUST dial only the endpoints the manifest pins for the recipient, and MUST verify
 that the certificate the endpoint presents is bound to the recipient's sealed channel key before it
-sends any byte of a request, because a relay carries the PIN (`NCH-27`). A failed handshake is a
-transport anomaly and is retried as one (`NCH-17`, `NCH-8`).
+sends any byte of a request. `NCH-27` says "The relay carries the coordinator's bytes verbatim,
+PIN included". A failed handshake is a transport anomaly. Retry follows `NCH-8`.
 
 *Loopback.* Under the loopback form a node MUST accept `/channel` only on its loopback listener and
 MUST NOT accept it over TLS. That form carries no transport security and none is claimed for it.
 
-`S25.channelAdmissionBound` proves this for the receiving node, for every step on a relay or a
-partial from any node state: if the step emits any effect, or changes any state other than returning
-the channel permit the request held, then the message arrived on a link the manifest admits for the
-envelope's sender. That is loopback under the loopback form, and under the routable form a TLS
+`S25.channelAdmissionBound` takes an action whose envelope names a sender and whose step emits
+an effect or changes anything besides returning the channel permit. It establishes that the
+message arrived on a link the manifest admits for the sender. That is loopback under the
+loopback form, and under the routable form a TLS
 connection at one of this node's pinned endpoints with a certificate bound to the channel key sealed
-for that sender. `S25.linkRefusedInert` proves that a connection failing the first check gets the
-model's dropped connection, with no effect and no public effect, on a poisoned node too. The link is
-an input of the model, which contains no TLS: that a completed handshake yields the identity its
-certificate claims is a premise. No theorem carries the sending side, nor that a relay is unreadable
-on the wire.
+for that sender. `S25.linkRefusedInert` takes a channel action on a link that
+`S25.Action.linkRefused` rejects. The step leaves the state unchanged except for returning the
+channel permit, emits no effects and has status 0, even when the poison latch is set. Its
+observation body is a drop from a reachable state. Both theorems take the authenticated transport
+identity as an input. No theorem carries the TLS handshake, the sending side or wire confidentiality.

@@ -292,10 +292,9 @@ idle nodes alike; if that ever stopped holding this would need re-analysis. That
 separate, weaker residual: whoever can poll the route can
 infer that a request was being processed, including one that was refused — a spend-activity timing
 channel, not a duress oracle. On a loopback listener the route is unauthenticated and that is any
-process on the machine. On every other listener the route answers only an authenticated caller
-(`API-27`, `ADR-0031` decision 2), which leaves the channel to the holders of the coordinator's
-certificate or the read credential, the Operator's own poll among them (`OPS-2`). No theorem carries
-that perimeter.
+process on the machine. On a non-loopback listener, `API-27` says the node must answer the read
+routes "only to an authenticated caller". A caller able to authenticate can observe this timing,
+including during the Operator's poll (`OPS-2`). No theorem carries that perimeter.
 
 **SEC-21** A post-wrench coordinator can censor, selectively deliver and compose the Escape
 (`SEC-34`). Censoring or selectively delivering requests can suppress the sweep or influence which

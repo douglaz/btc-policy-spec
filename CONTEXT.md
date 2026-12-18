@@ -211,15 +211,13 @@ never broadcasts it.
 _Avoid_: broadcast, leaked transaction
 
 **Escape operator**:
-The escape wallet's custodian in the role of receiving an exported parent and paying for its child
-(`OPR-86`). It holds the credential a node's `[escape_operator]` table provisions (`MAN-42`) and is
-never the coordinator.
+The escape wallet's custodian in the role of receiving an exported parent and paying for its child.
+See `MAN-42` for provisioning, `OPS-60` for custody and `OPR-86` for the child.
 _Avoid_: coordinator, escape wallet (that is the destination, not the party)
 
 **Transport identity**:
-What a TLS connection between two nodes proves under the routable form: that the peer's certificate
-is bound to a channel key the manifest seals (`NCH-44`). It is checked beside the envelope
-signature, not instead of it.
+The binding between the TLS peer and its sealed channel key under the routable form of `MAN-4`.
+`NCH-44` defines when a certificate is "bound to a channel key the manifest seals for a member".
 _Avoid_: channel key (that is the sealed key itself), endorsement (that is `MAN-6`'s signature)
 
 **CPFP child**:

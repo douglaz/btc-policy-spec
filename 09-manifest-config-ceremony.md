@@ -176,11 +176,10 @@ Six timing values are node-local, outside the manifest preimage: `hold_secs`, `d
 `epsilon_secs`, `combine_slack_secs`, `delivery_horizon_secs` and `max_commitment_age_secs`. Each
 node checks its own against `MAN-9`'s ranges at startup.
 
-At the defaults `delivery_horizon_secs` is 60 and `combine_slack_secs` is 180, so the interval in
-which `DUR-38` allows an export is `(T + 60, T + 180]`, which is 120 seconds long.
-`S25.Figures.defaultWindowOpen` evaluates that length from the two defaults; what holds inside the
-interval, and under which premises, is `DUR-38`'s to state. The slack was 60 before `ADR-0031`,
-which left the interval empty.
+At the defaults `delivery_horizon_secs` is 60 and `combine_slack_secs` is 180. `DUR-38` places an
+export "at or before `T + combine_slack_secs` and strictly past `T + delivery_horizon_secs`",
+giving `(T + 60, T + 180]`, which is 120 seconds long. `S25.Figures.defaultExportWindow` calculates
+that length from the two defaults. `S25.Figures.defaultWindowOpen` proves their strict ordering.
 
 There is no fee-cap field (`POL-12` is a constant) and no `duress_response` toggle (duress is one
 mandatory mechanism). `duress_delay_secs` defaults to 0, which fires at the earliest `T`.
@@ -233,8 +232,8 @@ or no `[chain_backend]`.
 `S25.exportWindowOpen` proves that a configuration `S25.Policy.valid` accepts, and that provisions
 an escape operator, has `delivery_horizon_secs < combine_slack_secs`; `S25.exportInstant` adds that
 the second after `T + delivery_horizon_secs` is then inside the interval for every `T`. Both take
-only that the configuration passed the check. A node with no `[escape_operator]` is not refused for
-an empty interval: it exports nothing whatever its timings (`DUR-38`).
+the configuration's validity and an escape-operator entry. A node with no `[escape_operator]`
+is not refused merely for an empty interval.
 
 **MAN-10** Role collision MUST be refused at load, comparing curve points: the coordinator auth
 key equal to the user key, to any node key, or to this node's derived channel key.
@@ -605,8 +604,6 @@ lacks one of the three, or carries anything else, MUST refuse to start (`MAN-9`)
 The table is node-local. No part of it is in `MAN-2`'s preimage, the ceremony MUST NOT write it, and
 no ceremony artifact of `MAN-33` carries it, so adding, replacing or leaving it out changes neither
 `manifest_hash` nor `wallet_id`. It is written into the node's configuration after the ceremony and
-before the node starts, which makes it the one secret there that the generated file of `MAN-35`
-never carries, and from then on it is as fixed as the rest of that configuration (`MAN-36`). The
-credential's other holder is the escape wallet's custodian and never the coordinator (`OPS-60`). A
-node with no table has no session and exports nothing, and the *standalone* form of `DUR-37` is
-unaffected. The table's key names and the credential's encoding are open as `F74`.
+before the node starts. `MAN-36` says "A node starts **exactly once** in its life".
+`OPS-60` governs custody and `DUR-38` governs how the table is used for an export. The table's key
+names and the credential's encoding are open as `F74`.

@@ -11,6 +11,12 @@ namespace S25.Exhibits
     and on a poisoned node it gets the poison answer like any other. -/
 def linkIdentity : Bool :=
   let routable := config false {} .routable
+  let nonmemberPin : Config := {
+    routable with
+    policy := { routable.policy with transport := .routable (⟨6, 26, [106]⟩ :: pins) }
+    valid := routable.valid
+    membership := routable.membership
+  }
   let loopback := config false
   let relay (cfg : Config) (s : NodeState) (link : Link) :=
     Node.step cfg s { timeEnv 100 5 with link } (.receiveRelay (channelHeader 2 80 100) (.spend spend) (token 80 .channel))
@@ -31,6 +37,7 @@ def linkIdentity : Bool :=
     otherSender routable (fresh routable (.mutualTls 101 23)) &&
     dropped routable (fresh routable (.mutualTls 102 22)) &&
     dropped routable (fresh routable (.mutualTls 101 99)) &&
+    dropped nonmemberPin (fresh nonmemberPin (.mutualTls 101 26)) &&
     dropped routable (fresh routable .loopback) &&
     admitted (partialFrom routable (.mutualTls 101 22)) &&
     otherSender routable (partialFrom routable (.mutualTls 101 23)) &&

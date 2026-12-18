@@ -929,10 +929,14 @@ before. They are pointers, not the requirement.
       arm complete over TLS 1.3 with both ends authenticated. A capture of every node-to-node link
       contains no plaintext request and no PIN, even with `payload_b64` decoded. A peer whose
       certificate is bound to no sealed channel key gets no HTTP response on `/channel`, on a
-      healthy node and on a poisoned one, and the node's state, replay log and quotas are unchanged.
+      healthy node and on a poisoned one, without consuming a concurrency permit or changing the
+      replay log or quotas. Exercise the header bounds on an admitted connection to confirm their
+      precedence over the poison answer.
       A member whose certificate is bound to its own sealed key and whose envelope names another
       member as `sender` is refused `UNKNOWN_SENDER`, though the envelope signature is valid for the
-      named sender. A connection that arrives at an address the manifest does not pin for the node,
+      named sender, after the preceding checks pass on a healthy node. With a poisoned critical
+      lock and valid request headers, the same member gets the `API-23` answer before the body is
+      read. A connection that arrives at an address the manifest does not pin for the node,
       and a plaintext connection, are served nothing. A sending node whose peer presents a
       certificate bound to another key sends no request byte. A manifest that mixes loopback and
       routable endpoints is refused by every phase of the validator, and a routable node whose first
@@ -981,8 +985,9 @@ before. They are pointers, not the requirement.
       error body. Each check fires before any body byte is read, consumes no nonce and no PIN
       attempt, and gives the same result whichever PIN the unread body carries. A node that reads
       the body first, or bounds connections per route, fails. (`API-26`, `API-3`)
-- [ ] **CNF-170** Authenticated read surfaces. On a listener that is not loopback, `/pending`,
-      `/events` and `/healthz` each answer HTTP 401 with an empty body to a caller with neither a
+- [ ] **CNF-170** Authenticated read surfaces. For requests that pass the method, path and header
+      checks, `/pending`, `/events` and `/healthz` on a non-loopback listener each answer
+      HTTP 401 with an empty body to a caller with neither a
       certificate bound to the sealed coordinator auth key nor the read credential. The answer is
       byte-identical across the three routes and across a Normal run and a Duress run, an armed node
       and an idle one, a locked-down node, a poisoned node, and a node whose `/pending` snapshot

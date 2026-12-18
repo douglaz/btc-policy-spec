@@ -496,11 +496,14 @@ def formal_controls():
         if result.returncode == 0 or not re.search(r"error: S25Core/Figures\.lean:.*decide", result.stdout):
             raise ValueError(f"a node limit the shapes do not reach: {result.stdout}")
         print("OK the build rejects a node limit the shapes do not reach", flush=True)
-        # A default slack that does not clear the default horizon breaks a proof too.
+        # The length is derived, so only the strict ordering theorem should fail.
         replace_once(figures, "abbrev defaultCombineSlack : Nat := 180", "abbrev defaultCombineSlack : Nat := 60")
         result = run("lake", "build", "S25Core.Figures", cwd=formal)
         figures.write_text(source)
-        if result.returncode == 0 or not re.search(r"error: S25Core/Figures\.lean:.*decide", result.stdout):
+        errors = re.findall(r"^error: .*?\.lean:\d+:\d+:.*$", result.stdout, re.M)
+        if (result.returncode != 1 or len(errors) != 1
+                or not errors[0].startswith("error: S25Core/Figures.lean:")
+                or "defaultDeliveryHorizon < defaultCombineSlack\nis false" not in result.stdout):
             raise ValueError(f"a default export window that is empty: {result.stdout}")
         print("OK the build rejects a default export window that is empty", flush=True)
         # End to end: a real tag on a withdrawn id, through the index the formal gate writes.

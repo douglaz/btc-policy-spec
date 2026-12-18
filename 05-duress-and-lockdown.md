@@ -50,9 +50,10 @@ A copy of fewer than `t` node keys that runs no node is not a node, and the
 claim covers its holder when the adversary also holds no record of either PIN from any source. Such
 a record is excluded whatever its source, because its holder can compare it with the PIN offered at
 the wrench. A key copy can itself be a source: under either form of `MAN-4`, a copy
-that answers as its node before the wrench receives relays that carry the PIN (`NCH-27`), because
-the transport identity of `NCH-44` is bound to the channel key the copy derives, and a copy
-taken from a running host can come with the configuration file that holds both PIN digests
+that answers as its node before the wrench gets the PIN because `NCH-27` says "The relay carries
+the coordinator's bytes verbatim, PIN included". For the routable form, this assumes the copy
+can derive the sealed channel key and present the binding that `NCH-44` requires. A copy taken
+from a running host can come with the configuration file that holds both PIN digests
 (`MAN-33`), which puts its holder outside the digest premise (`SEC-10`). Otherwise the copy can
 receive a peer's partial signature, whose payload names its candidate and its `spend_purpose`
 (`NCH-23`). That a key copy learns nothing more is argued here. No theorem carries this.
@@ -656,17 +657,16 @@ two authorizations.
 (`DUR-37`) leaves the federation only as the exact finalized parent, sent to an **authenticated, authorized escape-operator session bound to the vault and the
 recipient**, at or before `T + combine_slack_secs` and strictly past `T + delivery_horizon_secs`,
 which is past the concealment horizon. That interval is empty unless
-`delivery_horizon_secs < combine_slack_secs`. A node provisioned with an escape operator starts only
-where it is not empty (`MAN-9`), and at `MAN-7`'s defaults it is `(T + 60, T + 180]`. The node
-records the recipient and the result as a
+`delivery_horizon_secs < combine_slack_secs`. The startup check for an empty interval is
+`MAN-9`'s. At the defaults it is `(T + 60, T + 180]` (`MAN-7`). The node records the recipient
+and the result as a
 public post-horizon effect; the `/events` schema is unchanged. It MUST NOT submit a below-floor
 parent standalone or export it to anyone else. Every check of `DUR-29` and `DUR-37` applies at the
 export, and a missing or invalid session refuses it. An export is neither a broadcast nor a
 settlement. What the escape operator does next is `OPR-86`.
 
 **The session.** `[escape_operator]` provisions it node-locally (`MAN-42`), and a node without that
-table has no session and never exports. The credential's other holder is the escape wallet's
-custodian and MUST NOT be the coordinator (`OPS-60`). A session is one connection, which the node
+table has no session and never exports. Custody is governed by `OPS-60`. A session is one connection, which the node
 opens to the link the table pins: loopback on the node's own machine, or anywhere else TLS 1.3 with
 both ends authenticated, to the pinned endpoint and the TLS identity pinned for it. It adds no route
 to `API-2`.
@@ -682,8 +682,9 @@ one. It serves one parent on one connection.
 The node MUST verify the escape operator's proof before it sends any byte of the parent, and MUST
 send the parent only on the connection that carried that proof. It MUST refuse the export when the
 proof is missing or does not verify, when it names another vault, recipient or parent, or when the
-connection is not the provisioned link. A refused or failed session exports nothing, sends the
-parent to nobody and leaves Lockdown latched (`DUR-7`); a further attempt inside the interval uses
+connection is not the provisioned link. A refused or failed session sends no parent. An existing
+Lockdown latch stays set because `DUR-7` says it "survives for the process lifetime with no reset".
+A further attempt inside the interval uses
 fresh nonces. The frames of the exchange are open as `F74`.
 
 `S25.exportedInWindow` proves, for every step of a node from any state, that each
@@ -692,8 +693,8 @@ fresh nonces. The frames of the exchange are open as `F74`.
 through a session that is present, authenticated and authorized and whose proof binds this vault,
 that recipient, the exported parent's txid and the provisioned link. `S25.exportLive` proves the
 other direction at one node. Its premises: an opened Escape candidate that a duress selection names,
-on an armed node that is not poisoned, with such a session present and every other check of `DUR-29`
-and `DUR-37` at the export passing (`S25.ExportReady` lists them). Under them the candidate is
+on an armed node that is not poisoned, with all the checks in `S25.ExportReady` passing, including
+the session binding, coverage, quorum and fee evidence. Under those premises the candidate is
 eligible and the node offers the export exactly when the effective time is in the interval.
 `S25.defaultExportLive` instantiates that at `MAN-7`'s defaults and adds that no export is offered
 at or before the default horizon. In all three the session's flags and bound values are inputs: the
@@ -790,16 +791,21 @@ split; that adversary is stronger than the untrusted relay of `DOM-2` and is out
 exact shape `n = 2t − 1` (`CHN-2`) is what leaves no unfrozen signing quorum outside an armed
 set while tolerating every `t − 1` withholding minority.
 
-**On real links** the acceptance stands, by decision (`ADR-0031` decision 3), and this is its
-argument. Between hosts, whoever controls the network path between two nodes controls delivery on
-that link, so the adversary above is no longer hypothetical. The transport identity of `NCH-44`
-removes one part of it: a party holding no sealed key can neither read a relay nor inject one, so it
-can only drop or delay. What dropping per link gains is the censorship case of `DUR-34`: a pending
-spend whose partials unarmed nodes release before a holder decision arms them can finalize. Such a
-spend is user-authored and pays an allowlisted destination, each was metered by the Hot budget when
-admitted, and that budget does not bound the total that finalizes this way. Every node a holder
-decision does arm still enters Lockdown at `T` (`DUR-7`), and coins no Escape moves leave by cold
-Recovery, which is the exit `SEC-54` names. No agreement round between nodes is added: its liveness
-would belong to the same party that partitions delivery. What is added is visibility: each node
-reports the health of its delivery to every peer, and the Operator alerts on a link that stays
-failed (`OPS-75`). This is an argument, not a theorem: no theorem says that a Carrier arrives.
+**On real links** the acceptance stands (`ADR-0031` decision 3). Assume the adversary controls
+delivery between honest endpoints, holds none of their keys and observes only the link. Under
+`NCH-44`, "every connection between two nodes MUST be TLS 1.3 with both ends authenticated by
+certificate". Given confidentiality and peer authentication on that connection, the adversary can
+drop or delay traffic. Neither property is proved over the wire.
+
+The resulting censorship case is `DUR-34`'s: a "hot spend already pending can finalize once it is
+due" if an unfrozen quorum can still sign it, or if enough partials have already escaped. The
+spend is user-authored and its admission was metered. `POL-20` says "The Hot budget provides an
+**acceptance-time admission bound**, not a rolling completion-loss bound." An armed node latches
+Lockdown on a served tick at or past the cutoff, by definition of the tick (`S25.tickLocks`,
+`DUR-7`). `DUR-15` says "no theorem says that a tick is served". Recovery exclusivity is subject
+to `SEC-54`'s premise: "when no already-signed payment, in-flight Escape, user-signed refresh, or
+other permitted Normal-path spend can still move that coin".
+
+An agreement round would also depend on delivery over the controlled links. The operational
+response is owned by `OPS-75`: "the Operator MUST alert on a link that stays failed". No theorem
+establishes Carrier delivery or the split over real links.
