@@ -126,6 +126,22 @@ theorem disjointCoverage (value first second pct : Nat) (positive : 0 < value) (
   have scaled : value * 51 ≤ value * pct := Nat.mul_le_mul_left _ floor
   omega
 
+/-! ## Node-local timing defaults -/
+
+@[req "MAN-7"] abbrev defaultCombineSlack : Nat := 180
+@[req "MAN-7"] abbrev defaultDeliveryHorizon : Nat := 60
+@[req "MAN-7"] abbrev defaultExportWindow : Nat := 120
+
+/-- The whole seconds of `(T + horizon, T + slack]`, the interval an export may fall in. -/
+@[req "MAN-7"] def exportWindow (horizon slack : Nat) : Nat := slack - horizon
+
+/-- At the defaults the horizon ends before the slack does, and the interval between them is the
+published one. -/
+@[req "MAN-7"]
+theorem defaultWindowOpen :
+    defaultDeliveryHorizon < defaultCombineSlack ∧
+      exportWindow defaultDeliveryHorizon defaultCombineSlack = defaultExportWindow := by decide
+
 @[req "STO-7"] abbrev maxAncestors : Nat := 256
 @[req "STO-7"] abbrev maxEdges : Nat := 16384
 @[req "STO-7"] abbrev maxComparisons : Nat := 1000000

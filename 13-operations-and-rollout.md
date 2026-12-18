@@ -287,7 +287,8 @@ successor. The coins leave by these routes only: Hot spends within the sealed bu
 allowlisted destination (`POL-10`, `POL-16`); the Escape of a Duress-PIN spend, which pays the
 escape wallet and is terminal for the predecessor (`OPS-74`); and cold Recovery of each coin once it
 matures (`OPS-26`). No non-terminal route moves a whole vault to the escape wallet or to a successor;
-that is open as `F71`. In this requirement a sweep is the Escape of the second route, and it funds
+the owner deferred adding one (`ADR-0031` decision 6) and the question stays recorded as `F71`. In
+this requirement a sweep is the Escape of the second route, and it funds
 the successor from the escape wallet. A forgotten PIN closes the route that needs it. A
 rotation is the routine response to a patch, a dead node, a compromised key, a forgotten PIN
 (`SEC-54` rows L4 and L5: the PIN digests are sealed and there is no reset), a recovery key
@@ -522,13 +523,16 @@ confidential, with the manifest-pinned endpoints (`MAN-4`) and the channel-key e
 (`NCH-5`) doing the authentication. It MUST be confidential because, as `NCH-27` says, "The
 relay carries the coordinator's bytes verbatim, PIN included". Verification: the PIN cannot be
 read from a relay captured on a node-to-node link, even with `payload_b64` decoded. Clearnet
-dynamic-IP topologies are unsupported by design. The mechanism — onion addresses derived from
-node key material, or mTLS — is `F37`. Before the nodes are reachable the deployment MUST
-record, for each of `/pending`, `/healthz` and `/events`, exactly one of **public**,
-**firewalled to the coordinator** or **authenticated**, re-ranking `SEC-20` for real links
-(`F38`); "firewalled to the coordinator" is compatible with `OPS-2`'s poll-every-node only if
-the ingress reaches every node. The per-link partition attack accepted on loopback (`DUR-15`)
-MUST be re-analysed for real links and not inherited (`F39`).
+dynamic-IP topologies are unsupported by design. The mechanism is TLS 1.3 with both ends
+authenticated by certificates bound to the sealed channel keys (`NCH-44`, `ADR-0031` decision 1),
+over the routable endpoints of `MAN-4`. Further verification: a peer whose certificate is bound to
+no sealed channel key gets no answer on `/channel`, and one whose certificate is bound to another
+member's key than its envelope names is refused (`NCH-44`). From the moment the nodes are
+reachable, `/pending`, `/healthz` and `/events` MUST answer only an authenticated caller
+(`API-27`); that is the whole perimeter, and `OPS-2`'s poll of every node continues with the
+coordinator's certificate or the vault's read credential on each node directly. The per-link
+partition attack is accepted on real links with the argument written at `DUR-35`, and each node's
+peer-delivery report (`OPS-75`) is what makes a partitioned link visible to the Operator.
 
 **OPS-52** A deployment tool MUST enforce correlation diversity (`SEC-28`) at deploy time, so
 that a misprovisioned federation FAILS rather than silently collapsing to one class, reasoning
@@ -645,6 +649,13 @@ The failure-domain check belongs to `OPS-33`; the ceremony's detection limits be
 `MAN-28`, which states: "The evidence MUST NOT claim seed independence or physical device
 separation". Where the devices and backups live afterwards is this plan's to state and the
 set's to require, not to verify.
+
+The plan MUST name the custodian of every escape-operator credential (`MAN-42`). The custodian holds
+the escape wallet's custody role. The credential MUST NOT be held by the coordinator host or by
+anyone who holds the coordinator credential, because that is the party assumed hostile at the wrench
+(`SEC-21`). The credential authorizes no spend: its holder receives a fully signed parent that pays
+the escape wallet (`DUR-38`). The plan MUST state where each copy is kept and how the custodian's
+side of the session is reached inside the export interval, whose default length is `MAN-7`'s.
 
 The plan MUST state which compromise signal forces which rotation (`OPS-30`), a procedure for
 hardware-key loss once hardware signing lands, and a recovery-holder availability drill on a
@@ -786,3 +797,18 @@ being unschedulable.
 **OPS-72** A merged implementation change is never a rollout authorization. Closing the
 tracker for a feature — the sealed network byte, the ingress cookie cap, any of the commands
 above — authorizes nothing; only a stage's completion evidence (`OPS-38`) climbs the ladder.
+
+**OPS-75** **Peer-delivery health.** Under the routable form of `MAN-4` each node MUST keep, for
+every peer, a standing report of its channel deliveries to that peer: whether the last delivery
+ended with a reply (`NCH-17`), and since when deliveries have been ending without one after every
+retry of `NCH-8`. The report is a condition, not an event: it stays raised while the link is failing
+and clears when a delivery is answered. The node MUST make it readable by the Operator's poll of
+that node (`OPS-2`), and the Operator MUST alert on a link that stays failed, because from inside
+the federation a failed link is all that the partition of `DUR-35` shows.
+
+The report MUST be derived from transport outcomes alone. A delivery's outcome MUST NOT be recorded
+differently by PIN class, by arm state or by what the message carries, and wherever the report is
+exposed it MUST pass the test for a new field, of which `API-20` says "if a pre-`T` duress carrier
+could change it, it does not belong here". The report changes nothing between nodes: no node signs,
+arms, releases or refuses because of it. Its schema, the route or event that carries it and the
+alert's threshold are open as `F74`. No theorem carries this requirement.

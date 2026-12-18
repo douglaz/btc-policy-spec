@@ -22,16 +22,16 @@ moves to the withdrawn list below and its narrative to the non-normative `docs/a
    is written for `n = 2t − 1` nodes on independent hosts with authenticated transport (`CHN-2`,
    `NCH-1`, `SEC-28`); rollout stage 1 runs on one host with loopback endpoints and stages 2–5
    under an explicit waiver (`OPS-40`). The transport that makes the claim true from stage 2 is
-   specified (`OPS-50`–`OPS-52`) except for its mechanism (`F37`). Build the transport or state
-   that you have not.
+   specified (`OPS-50`–`OPS-52`, `NCH-44`, `API-27`; `ADR-0031`) except for its byte-level profiles
+   (`F74`). Build the transport or state that you have not.
 2. **Which node lifecycle are you building?** This set specifies immutable one-shot nodes
    (`STO-1`–`STO-4`); the alternative and the procedure for choosing it are `OPS-62` and `F8`.
    If you build the other, five RAM-only security states must become durable first (`F9`).
 3. **What does the operator program leave undecided?** `17-operator-program.md` specifies every
    command. Its open questions are recorded in `F45` (alert delivery), `F46` (the safety margin),
    `F1` (input topology for the fast exits), `F69` (an immature coinbase), `F71` (moving a whole
-   vault without ending it), `F72` (the export window of a CPFP Escape) and `F73` (who receives that
-   export).
+   vault without ending it, which the owner has deferred) and `F74` (the bytes of the
+   escape-operator exchange).
 
 ## Findings
 
@@ -218,40 +218,6 @@ the release signing key.** (`btc-policy-oy3`; `OPS-47`.) A CI runner or a second
 and a named key holder with a stated distribution path for the public half. "A signature
 nobody can check is decoration."
 
-**F37. OPEN — the authenticated transport mechanism.** (`btc-policy-imb`; `OPS-51`, `MAN-4`,
-`NCH-2`.) Onion addresses derived deterministically from node key material, or mTLS; either way
-endpoints stay manifest-pinned and endorsed, and clearnet dynamic-IP topologies are unsupported.
-Nobody has chosen, and the selection is currently homeless between the runtime work and the
-hardening it excludes. The owner decided on 2026-12-13 not to choose yet: a node run before the
-choice uses only the loopback endpoints `MAN-4` already requires, and nothing is claimed about
-authentication or confidentiality on a real link: `OPS-50` and `OPS-51` are unsupported on such a
-run. The mechanism is chosen, with
-its own record, before any run on more than one machine.
-
-**F38. OPEN — the read-surface perimeter on real links.** (`OPS-51`, `SEC-20`.) For each of
-`/pending`, `/healthz` and `/events`: public, firewalled to the coordinator, or authenticated;
-recorded at stage 2 before the nodes are reachable. `/pending` is a spend-activity timing oracle
-for any peer holding no keys, ranked when nodes were unreachable on loopback. "Firewalled to
-the coordinator" and `OPS-2`'s poll-every-node are compatible only if the ingress reaches all
-`n`. The owner decided on 2026-12-13 that nothing a node built under this decision serves is
-reachable from outside the machine, whatever has been recorded: its routes stay on loopback
-(`API-1`). The choice for each route is recorded before rollout stage 2; `OPS-51` on its own requires
-it before the nodes are reachable. The admitted residual:
-`SEC-20`'s spend-activity timing channel stays open to whoever can reach `/pending`, which on
-loopback is the local machine only.
-
-**F39. OPEN — the per-link partition attack on real links.** (`DUR-15`, `OPS-51`.) Arming one node
-while an unfrozen quorum remains was accepted with every link on one box; on real links it is live
-attack surface. Re-accept with a written argument, add a mechanism, or change the release-gate
-analysis; none is preferred in the record. The owner decided on 2026-12-13 to keep the acceptance
-for links on one machine, where `DUR-35` places such an adversary out of model, and to redo the
-analysis before real links, as `OPS-51` requires; the choice among the three courses above is made
-then. The admitted residual: if the attack happened on one machine, any pending spend, admitted
-before or after the duress entry, whose partial an unarmed node releases before a holder decision
-arms it could finalize; each was metered by the Hot budget when admitted, which does not bound the
-total that finalizes this way (`DUR-34`). Real links stay unsupported until that re-analysis is
-done.
-
 **F40. OPEN — how a sealed image reaches a host that has no SSH, and its format.**
 (`btc-policy-nwd`; `OPS-53`.) The image's contents and prohibitions are specified; the delivery
 mechanism, the image type, and how a provider console is used at provisioning time without
@@ -365,52 +331,34 @@ maturity; or add a route in a future protocol version, whose authority and effec
 cells would have to be decided with it. This needs an owner decision, and nothing here recommends
 one.
 
-**F72. OWNER DECISION — at the default timing a CPFP Escape can never be exported.** (`DUR-38`,
-`MAN-7`, `MAN-9`, `OPR-86`.) `DUR-38` allows `ExportEscapeParent` "at or before `T +
-combine_slack_secs` and strictly past `T + delivery_horizon_secs`". `MAN-7` gives both keys a
-default of 60, so at the defaults the interval is empty, and it is empty whenever
-`delivery_horizon_secs ≥ combine_slack_secs`. `MAN-9` refuses no such configuration. A configuration
-the ceremony writes can land there: `MAN-35` says "only the unsealed optional keys are left to their
-defaults", and both keys are unsealed. `WIR-15`'s example sets a slack of 3600 beside a horizon of
-60, where the interval is not empty. `S25.Candidate.finalHandoff` has the same strict comparison
-with the delivery horizon, and the export case among the formal layer's executed cases,
-`S25.Exhibits.cpfpExport`, passes with a horizon of 4 and a slack of 8, not with equal values.
+The owner decided on 2026-12-18 to defer it (`ADR-0031` decision 6). No route is added, the three
+routes of `OPS-30` stay the only ones, and the finding stays open so that the gap stays recorded.
+Evidence from runs on independent hosts that an Operator needs a route the three do not give reopens
+it.
 
-The consequence: on a vault left at the defaults no honest node ever exports a CPFP Escape, though
-it is accepted, selected and signed. It can leave only if the standalone requirement falls far
-enough inside the fire window for the backend to accept it alone, which is `DUR-37`'s `Broadcast`
-test. Nothing warns the Operator when it is composed. A coordinator hostile at the wrench can choose
-that form and so prevent the sweep while the requirement stays above the signed fee (`SEC-34`).
-Lockdown still lands and the coins wait for Recovery: denial, not theft.
+**F74. OPEN — the byte-level profiles of `ADR-0031`'s mechanisms.** (`NCH-44`, `API-27`, `API-1`,
+`MAN-42`, `DUR-38`, `OPS-75`.) `ADR-0031` decided the mechanisms and not their encodings. Until each
+is settled, an implementer builds the decided behaviour, states which encoding it chose, and claims
+no interoperation with another implementation for it:
 
-The options, in no order of preference: make `MAN-9` refuse `delivery_horizon_secs ≥
-combine_slack_secs` and change the defaults in `MAN-7`, within the existing refusal of `hold_secs +
-combine_slack_secs > max_commitment_age_secs`; or give the export a lower limit other than `T +
-delivery_horizon_secs`, which has to stay past the concealment horizon (`DUR-1`). This needs an
-owner decision, and nothing here recommends one.
+1. **The certificate profile.** The TLS key type; whether the certificate is X.509 or a raw public
+   key; the bytes a channel key signs to bind a TLS key, and the tag that separates that signature
+   from an envelope signature (`NCH-11`) and from an endorsement (`MAN-6`); and the same for the
+   coordinator auth key (`API-27`).
+2. **The read credential.** Its length and generation, who provisions it and when, the node
+   configuration key that holds it or its digest, given that `MAN-7` refuses unknown keys, and the
+   request header that carries it.
+3. **`[escape_operator]`.** The table's key names and types, the credential's length and encoding,
+   how the link's endpoint and TLS identity are written, and the frames of the exchange: the nonce
+   lengths, the order and encoding of the five bound values in each HMAC message, the two direction
+   labels, and how the parent's bytes follow the proofs.
+4. **The listener's bind address** under the routable form, for which `MAN-7` has no key.
+5. **The peer-delivery report.** Its schema, the route or event kind that carries it, and the
+   threshold at which the Operator's alert fires (`OPS-75`).
 
-**F73. OWNER DECISION — the escape-operator session has no configuration home.** (`DUR-38`, `MAN-7`,
-`OPR-86`, `OPS-60`.) `DUR-38` sends a CPFP Escape only to an "authenticated, authorized
-escape-operator session bound to the vault and the recipient", and says "a missing or invalid
-session refuses it". Nothing in this set provisions that session. No requirement names the key that
-authenticates it, the address it is reached at, or the ceremony step that records either. `MAN-7`
-refuses "unknown top-level keys" and has no key for it, and `API-1` gives a node one loopback port
-with no authentication header on any route. `DOM-10`'s key roles and `OPS-60`'s custody plan do not
-say who holds the credential. `S25.Candidate.finalHandoff` takes an authenticated, authorized
-session for the vault's escape wallet as an input and says nothing about where it comes from.
-
-Until this is settled two implementations can differ on how an export is received, and a conforming
-configuration can name no recipient, so a CPFP Escape has no way out even where `F72`'s window is
-open. The same limit applies as there: denial, not theft, and a *standalone* Escape is unaffected.
-Whoever holds the credential receives a fully signed parent that pays the escape wallet; that gives
-no authority over the coins.
-
-What has to be decided: the credential and its holder, which may be the escape wallet's own
-custodian, a separate role, or the coordinator, whose hostility at the wrench `SEC-21` assumes;
-whether it is sealed in the manifest, written node-locally, or provisioned after the ceremony; and
-how the session reaches a node, which depends on `F37` beyond one machine. The alternative is to
-support only the *standalone* form until then. This needs an owner decision, and nothing here
-recommends one.
+None of these changes what a node may sign or release, so none is a safety question; each is an
+interoperation question, and each needs a published vector before two implementations can be checked
+against each other. Who settles: the specification owner.
 
 ## Withdrawn findings
 
@@ -452,4 +400,9 @@ Never reused. Listed so an older citation still resolves.
 | `F65` | a receipt named no sender, so a duplicate relay counted twice, and the package test read world-level availability, so a node could assemble from partials it never received; both corrected. The exposure key names no recipient, and that half is deliberate. | A defect of the former formal model, not of a rule; the rules are `DUR-5`, `DUR-6` and `DUR-29`; [archived narrative](docs/archive/closed-findings.md) |
 | `F66` | a compromised node release can leave PIN history for a later coercer on an otherwise honest coordinator. | Corrected at `SEC-10`, `OVR-13`, `DOM-2`, `DUR-1`, `SEC-54`, `OPS-30`, `OPR-66`, `OPS-2`, `OPR-52`, `OPR-60`, `OPR-8`, `CNF-122`, `CNF-130`, `ADR-0021`; [archived narrative](docs/archive/closed-findings.md) |
 | `F67` | the network trust source without a manifest was unspecified. | Decided: record the network next to the descriptor in its backup; no-manifest balance, maturity reporting and recovery take it from there and check backend identity, refusing a missing or unsupported network and a backend mismatch. `OPS-23`, `OPR-74`, `WTC-3`, `MAN-14`, `MAN-29`, `MAN-33`; `ADR-0029` |
+| `F37` | the authenticated transport mechanism was not chosen. | Decided: TLS 1.3 with both ends authenticated by certificates bound to the sealed channel keys, over manifest-pinned static endpoints; onion services rejected. `OPS-51`, `NCH-44`, `MAN-4`, `NCH-2`, `API-1`; `ADR-0031` decision 1. The encodings are `F74` |
+| `F38` | the read-surface perimeter on real links was not chosen. | Decided: `/pending`, `/events` and `/healthz` answer only an authenticated caller on every listener that is not loopback. `API-27`, `SEC-20`, `OPS-51`; `ADR-0031` decision 2 |
+| `F39` | the per-link partition attack had not been re-analysed for real links. | Decided: accepted on real links with a written argument, paired with a standing peer-delivery report; no agreement round is added. `DUR-35`, `OPS-75`, `OPS-51`; `ADR-0031` decision 3 |
+| `F72` | at the default timing a CPFP Escape could never be exported. | Decided: the default `combine_slack_secs` is raised so the default interval is open, and a node provisioned with an escape operator refuses an empty one. `MAN-7`, `MAN-9`, `DUR-38`; `ADR-0031` decision 4 |
+| `F73` | the escape-operator session had no configuration home. | Decided: provisioned node-locally in `[escape_operator]`, held by the escape wallet's custodian and never the coordinator, authenticated on one connection. `MAN-42`, `DUR-38`, `OPS-60`, `OPR-86`, `DOM-10`; `ADR-0031` decision 5. The encodings are `F74` |
 | `F68` | a coercer holding the coordinator could make Lockdown due at a moment it chose, through an old ordinary record, a replay of an old hot spend after the arm, or an old hot spend whose window shut unfired at the first arm. | Corrected at `DUR-13`, `DUR-14`, `DUR-7`, `SPN-23`, `SPN-32`, `SEC-37`, `CNF-47`, `ADR-0028`; [archived narrative](docs/archive/closed-findings.md) |

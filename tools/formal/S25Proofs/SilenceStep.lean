@@ -213,6 +213,7 @@ theorem stepTwin {cl cr : Config} (twinCfg : ordinaryPinTwin cl cr) {l r : NodeS
       (Node.step cl l input action).effects = (Node.step cr r input action).effects ∧
       (Node.step cl l input action).obs = (Node.step cr r input action).obs := by
   have policy : cl.policy = cr.policy := twinCfg.1
+  have member : cl.member = cr.member := twinCfg.2.1
   have envEq : input.effective l = input.effective r := twin.field (fun s => input.effective s) (fun _ => rfl)
   have poisoned : l.poisoned = r.poisoned := twin.field NodeState.poisoned (fun _ => rfl)
   rw [envEq] at beforeL
@@ -230,7 +231,7 @@ theorem stepTwin {cl cr : Config} (twinCfg : ordinaryPinTwin cl cr) {l r : NodeS
     · exact h
   revert afterL afterR
   unfold Node.step Node.stepWith
-  simp only [envEq, poisoned, policy]
+  simp only [envEq, poisoned, policy, member]
   split
   · intro _ _
     have limit' : l.ledger.limit = cl.policy.hotMaxWindow := by rw [limitL, policy]

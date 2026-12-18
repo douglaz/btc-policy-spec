@@ -19,14 +19,25 @@ def Action.finishedChannelTokens (action : Action) (s : NodeState) : List SpendT
     if token.surface == .channel then (s.releaseToken token).inFlightTokens else s.inFlightTokens
   | _ => s.inFlightTokens
 
+/-- The envelope sender a channel action names. -/
+def Action.sender : Action → Option NodeId
+  | .receiveRelay header .. | .receivePartial header .. => some header.peer
+  | _ => none
+
+/-- A channel message on a connection whose handshake the manifest does not admit. -/
+@[req "NCH-44"]
+def Action.linkRefused (policy : Policy) (self : NodeId) (link : Link) (action : Action) : Bool :=
+  action.channel && !policy.pinsLink self link
+
 @[req "NCH-18"]
-def ChannelHeader.envelopeRefusal (h : ChannelHeader) (cfg : Config) : Option Refusal :=
+def ChannelHeader.envelopeRefusal (h : ChannelHeader) (cfg : Config) (link : Link) : Option Refusal :=
   if !h.canonical || h.nonce.length != 16 then some .malformed
   else if h.revision != 5 then some .protocolVersion
   else if !h.walletOk then some .channelWallet
   else if !h.manifestOk then some .channelManifest
   else if !h.recipientOk then some .channelRecipient
-  else if h.peer == cfg.member.node || !cfg.policy.members.any (fun m => m.node == h.peer) then
+  else if h.peer == cfg.member.node || !cfg.policy.members.any (fun m => m.node == h.peer) ||
+      !cfg.policy.bindsSender h.peer link then
     some .channelSender
   else if !h.authOk then some .channelAuth
   else none
@@ -59,7 +70,7 @@ def NodeState.checkAuthenticatedChannel (s : NodeState) (capacity : Nat) (env : 
 
 def NodeState.checkChannel (cfg : Config) (s : NodeState) (env : StepEnv)
     (h : ChannelHeader) : Except (Transition Empty) NodeState :=
-  match h.envelopeRefusal cfg with
+  match h.envelopeRefusal cfg env.link with
   | some reason => .error (.refuse s reason)
   | none => s.checkAuthenticatedChannel cfg.limits.alerts env h
 
@@ -155,7 +166,8 @@ def stepWith (cfg : Config) (s : NodeState) (input : StepEnv) (action : Action)
     (advance : StepEnv → Transition Effect) : StepResult :=
   let env := input.effective s
   let early :=
-    if action.channel && s.poisoned then
+    if action.linkRefused cfg.policy cfg.member.node env.link then some (0, .drop)
+    else if action.channel && s.poisoned then
       match env.framing with
       | .invalidHeader => some (400, .refused .headerFraming)
       | .headerTimeout => some (408, .timeout)

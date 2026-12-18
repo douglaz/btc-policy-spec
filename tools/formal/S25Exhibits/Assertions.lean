@@ -2,6 +2,7 @@ prelude
 import S25Exhibits.Checkpoint
 import S25Exhibits.Boundaries
 import S25Exhibits.CarrierCases
+import S25Exhibits.LinkCases
 import S25Exhibits.GateTable
 
 namespace S25.Exhibits
@@ -32,6 +33,14 @@ theorem silentPrefixPasses : silentPrefix = true := by decide +kernel
 theorem standaloneEscapePasses : standaloneEscape = true := by decide
 
 theorem cpfpExportPasses : cpfpExport = true := by decide
+
+theorem custodianExportPasses : custodianExport = true := by decide
+
+theorem closedWindowRefusedPasses : closedWindowRefused = true := by decide
+
+theorem defaultWindowExportPasses : defaultWindowExport = true := by decide
+
+theorem linkIdentityPasses : linkIdentity = true := by decide +kernel
 
 theorem receiptBoundariesPasses : receiptBoundaries = true := by decide
 

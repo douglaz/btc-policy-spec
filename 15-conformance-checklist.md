@@ -781,10 +781,24 @@ before. They are pointers, not the requirement.
       `T + combine_slack_secs`, with no session, with an unauthenticated or unauthorized one, with
       one bound to another vault or recipient, or when a `DUR-29` or `DUR-37` check fails at the
       export. In every case the node submits the parent to no backend and sends it to no peer, the
-      `/events` schema is unchanged, and a failed export leaves Lockdown latched. With
-      `delivery_horizon_secs ≥ combine_slack_secs` no export ever happens. Opening or closing a
+      `/events` schema is unchanged, and a failed export leaves Lockdown latched. A node with no
+      `[escape_operator]` never exports, whatever its timings. Opening or closing a
       session before `T` changes no response, `/pending`, `/healthz` or `/events` read. A node that
       exports before the concealment horizon fails. (`DUR-38`, `DUR-29`, `DUR-37`, `DUR-7`)
+- [ ] **CNF-172** The escape-operator session is one mutually authenticated connection to the
+      custodian. With the credential held by a party that holds no coordinator credential, the node
+      opens one connection to the provisioned link, both sides prove possession of the credential
+      with HMAC-SHA-512 over the vault's `wallet_id`, the recipient, the parent's txid and both
+      nonces, and the parent crosses only after the escape operator's proof verifies, on that same
+      connection. No export happens, and no byte of the parent is sent, when the proof is absent, is
+      computed with another credential, names another vault, another recipient or another parent,
+      replays the node's own proof, reuses a nonce pair from an earlier connection, or arrives on
+      any connection other than the provisioned link, including a loopback connection where the link
+      is TLS and a TLS peer with another identity. Off the node's own machine the connection is TLS
+      1.3 with both ends authenticated and the parent is unreadable in a capture. The escape
+      operator refuses a parent whose txid is not the one its proof named. Each refusal leaves
+      Lockdown latched and a later valid session inside the interval still exports. The
+      coordinator's credential opens no session. (`DUR-38`, `MAN-42`, `OPS-60`, `OPR-86`, `DOM-10`)
 - [ ] **CNF-165** The second-PIN freeze stops a pending Hot spend. Accept a Hot spend under the
       Normal PIN, then before it is due submit under the Duress PIN, in separate runs, its exact
       saved pair with a fresh nonce and fresh coordinator authentication, and a freshly composed
@@ -910,6 +924,20 @@ before. They are pointers, not the requirement.
       node while the federation is whole. A relayed coordinator-authenticated request executes
       local ingress and may sign only after local acceptance. (`NCH-3`, `SPN-2`, `NCH-27`)
       *(reference: `wiretap_positive_control`; request-relay case requires separate evidence)*
+- [ ] **CNF-169** Transport identity on routable endpoints. With five nodes on distinct non-loopback
+      addresses and a manifest in `MAN-4`'s routable form, an honest spend, a refresh and a duress
+      arm complete over TLS 1.3 with both ends authenticated. A capture of every node-to-node link
+      contains no plaintext request and no PIN, even with `payload_b64` decoded. A peer whose
+      certificate is bound to no sealed channel key gets no HTTP response on `/channel`, on a
+      healthy node and on a poisoned one, and the node's state, replay log and quotas are unchanged.
+      A member whose certificate is bound to its own sealed key and whose envelope names another
+      member as `sender` is refused `UNKNOWN_SENDER`, though the envelope signature is valid for the
+      named sender. A connection that arrives at an address the manifest does not pin for the node,
+      and a plaintext connection, are served nothing. A sending node whose peer presents a
+      certificate bound to another key sends no request byte. A manifest that mixes loopback and
+      routable endpoints is refused by every phase of the validator, and a routable node whose first
+      endpoint's port is not its `listen_port` refuses to start. (`NCH-44`, `NCH-2`, `MAN-4`,
+      `MAN-11`, `NCH-5`, `OPS-51`, `API-1`)
 
 ## The HTTP API
 
@@ -953,6 +981,16 @@ before. They are pointers, not the requirement.
       error body. Each check fires before any body byte is read, consumes no nonce and no PIN
       attempt, and gives the same result whichever PIN the unread body carries. A node that reads
       the body first, or bounds connections per route, fails. (`API-26`, `API-3`)
+- [ ] **CNF-170** Authenticated read surfaces. On a listener that is not loopback, `/pending`,
+      `/events` and `/healthz` each answer HTTP 401 with an empty body to a caller with neither a
+      certificate bound to the sealed coordinator auth key nor the read credential. The answer is
+      byte-identical across the three routes and across a Normal run and a Duress run, an armed node
+      and an idle one, a locked-down node, a poisoned node, and a node whose `/pending` snapshot
+      permit is held; its latency does not depend on the sign lock being held. A caller with either
+      credential gets the loopback answer on every node directly, which is the poll of `OPS-2`. The
+      read credential is refused as a coordinator signature and as a PIN, and a member's channel
+      certificate does not authenticate a read. On a loopback listener the three routes answer with
+      no credential. (`API-27`, `API-1`, `API-3`, `SEC-20`, `OPS-2`)
 - [ ] **CNF-145** Every refusal `code` the implementation can emit is one of exactly `API-13`'s
       set and every `check` one of exactly `API-14`'s, asserted by enumerating the
       implementation's emitters against the two lists — a string either side does not name is a
@@ -1078,6 +1116,17 @@ before. They are pointers, not the requirement.
       `REFRESH_TOO_SOON` and has made the verdict depend on its own mempool. Any transaction
       with more vault-derived outputs than inputs is refused as having no class (`CHN-30`), and a
       refresh with more than 24 inputs is refused (`SPN-44`). (`SPN-46`, `SPN-47`, `WTC-1`, `ADR-0019`, `F52`)
+- [ ] **CNF-171** The default export window. A configuration that omits `combine_slack_secs` and
+      `delivery_horizon_secs` runs with `MAN-7`'s defaults. With `[escape_operator]` configured, a
+      node whose `delivery_horizon_secs` equals or exceeds its `combine_slack_secs` refuses to start
+      with its own distinct fatal error, at equality too; the same timings with no
+      `[escape_operator]` start. A table that lacks the recipient, the credential or the link, or
+      carries anything else, refuses to start. Adding, replacing or removing the table changes
+      neither `manifest_hash` nor `wallet_id`, no ceremony artifact carries it, and a sealed set
+      verifies offline with or without it. On a default-configured vault with the table the interval
+      is `(T + 60, T + 180]`: a finalized CPFP Escape is exported one second past its open end and
+      at its closed end, and is not exported at its open end or one second past its closed end.
+      (`MAN-7`, `MAN-9`, `MAN-42`, `MAN-41`, `DUR-38`)
 
 ## Chain and watchtower
 
@@ -1271,6 +1320,13 @@ before. They are pointers, not the requirement.
       (`OPS-27`, `CHN-10`) *(reference: `demo recovery-drill`, `recovery`)*
 - [ ] **CNF-97** The stage drill asserts Lockdown and the sweep independently, and Recovery runs
       against a fresh deposit to the locked-down vault. (`OPS-39`)
+- [ ] **CNF-173** Peer-delivery health. Block one node-to-node link in one direction: the sending
+      node's report for that peer is raised once its retries are exhausted, stays raised for as long
+      as the link is blocked, is readable by the Operator's poll of that node, and clears on the
+      first answered delivery. The Operator's alert fires on the raised report. The report is
+      identical across a Normal run and a Duress run on one schedule and across an armed pre-`T`
+      node and an idle one, and no node signs, arms, releases or refuses differently because of it.
+      (`OPS-75`, `DUR-35`, `API-20`)
 - [ ] **CNF-98** A named commit rebuilds byte-identically on a different machine, the release is
       signed with a key whose verification path is stated, and CI gates the dependency graph
       with a vulnerability audit. (`OPS-47`)
@@ -1701,14 +1757,14 @@ with no human in the loop?
 "yes" to the third for anything that moves a partial or a coin. The irreversible families are
 **a coerced partial released** (`CNF-37`, `CNF-45`–`CNF-49`, `CNF-53`, `CNF-56`, `CNF-143`,
 `CNF-144`, `CNF-158`, `CNF-159`), **silence broken** (`CNF-40`–`CNF-44`, `CNF-63`, `CNF-66`,
-`CNF-150`, `CNF-152`, `CNF-160`, `CNF-161`, `CNF-164`, `CNF-167`), **a wrong
+`CNF-150`, `CNF-152`, `CNF-160`, `CNF-161`, `CNF-164`, `CNF-167`, `CNF-172`), **a wrong
 transaction agreed** (`CNF-5`–`CNF-12`, `CNF-51`, `CNF-59`, `CNF-76`, `CNF-77`,
 `CNF-102`–`CNF-106`, `CNF-108`, `CNF-109`, `CNF-112`, `CNF-136`–`CNF-138`, `CNF-141`, `CNF-142`,
 `CNF-163`, `CNF-168`), **a theft admitted** (`CNF-13`–`CNF-25`, `CNF-27`–`CNF-30`, `CNF-34`, `CNF-38`,
 `CNF-58`, `CNF-139`, `CNF-165`), **a
-secret escaped** (`CNF-78`, `CNF-83`–`CNF-85`, `CNF-95`, `CNF-116`, `CNF-117`), **the chain
+secret escaped** (`CNF-78`, `CNF-83`–`CNF-85`, `CNF-95`, `CNF-116`, `CNF-117`, `CNF-169`), **the chain
 misread** (`CNF-87`–`CNF-92`, `CNF-151`, `CNF-154`), **the exit lost** (`CNF-96`, `CNF-126`,
-`CNF-140`, `CNF-166`), **a coin spent
+`CNF-140`, `CNF-166`, `CNF-171`), **a coin spent
 twice or a sweep under-covered by the coordinator** (`CNF-118`–`CNF-122`), the ingress and claim
 invariants (`CNF-107`, `CNF-110`, `CNF-111`), and the epistemic pair without which every other
 tick is testimony (`CNF-1`, `CNF-3`, `CNF-4`).
@@ -1718,7 +1774,7 @@ reading every alert by hand: `CNF-26`, `CNF-31`–`CNF-33`, `CNF-35`, `CNF-36`, 
 `CNF-54`, `CNF-57`, `CNF-60`–`CNF-62`, `CNF-64`, `CNF-65`, `CNF-67`–`CNF-75`, `CNF-79`,
 `CNF-81`, `CNF-82`, `CNF-86`, `CNF-93`, `CNF-94`, `CNF-97`, `CNF-99`, `CNF-100`, `CNF-101`,
 `CNF-113`–`CNF-115`, `CNF-123`–`CNF-125`, `CNF-127`, `CNF-128`, `CNF-130`–`CNF-132`, `CNF-145`,
-`CNF-147`, `CNF-148`, `CNF-153`, `CNF-157`, `CNF-162`.
+`CNF-147`, `CNF-148`, `CNF-153`, `CNF-157`, `CNF-162`, `CNF-170`, `CNF-173`.
 The trigger is whichever comes first: a second vault; a vault the Operator does not personally
 watch; or a second independent implementation, at which point the wire items (`CNF-59`,
 `CNF-70`–`CNF-75`, `CNF-145`) and the replay items (`CNF-147`, `CNF-148`) graduate to BLOCKING

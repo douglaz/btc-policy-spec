@@ -32,7 +32,7 @@ A status uses three terms. *Carried*: proved over the run or state named, under 
 | 1. Silence (`DUR-1`, `SEC-10`) | `S25.law1`: two federations run on one action list give equal observations. `S25.law1Adaptive`: the same when an observer picks each action from the observations so far, for any number of steps | Nodes are related pairwise by `S25.ordinaryPinTwin`: the same policy, member, limits and cryptographic functions, with the Normal and Duress verdicts of every PIN swapped and an invalid PIN invalid in both. Neither run has passed its cutoff (`crossedCutoff` is false in both) | Carried over every federation run |
 | 2. Freeze and Lockdown (`DUR-7`, `DUR-9`, `DUR-11`) | `S25.law2`: over one step, Lockdown, poison and the arm stay set. An armed node emits no effect that authorizes a Hot transaction. A poisoned node emits no effect | The node state is reachable | Carried. `S25.tickLocks`, that a tick at or past the cutoff latches Lockdown, and `S25.poisonLocks`, that a poisoned commit does, hold by definition |
 | 3. Threshold safety (`SPN-37`, `SEC-2`) | `S25.law3`: for a transaction with an output outside the vault and the escape wallet, no list of `t` distinct signers is counted on every input, and no node hands it off | A positive threshold; at least one input; no Normal opening at an honest node covers one of its signing messages; every node uses the same signing-message function; that function is injective on transactions | Carried over every federation run. `S25.extractedBelow` keeps the copied keys of a run below `t`, which is a rule of the model |
-| 4. Escape destination (`DUR-28`, `DUR-22`) | `S25.law4`: every Escape handoff uses a resident with the same checked member. At that handoff's effective-time sample and after retirement, the resident passes `S25.Candidate.eligible` and the exact handed-off transaction passes `S25.Candidate.finalHandoff` for the emitted handoff kind. The transaction has escape class, passes the coverage check on the step's chain view and retained history, and carries exactly `t` verifying witnesses per input from distinct signers in descriptor order (`S25.Finalized.quorumOk`) | The node state is reachable | Carried at each Escape handoff of a reachable run of `S25.Node.step`. The eligibility and final handoff checks carry the window and fee evidence premises |
+| 4. Escape destination (`DUR-28`, `DUR-22`) | `S25.law4`: every Escape handoff uses a resident with the same checked member. At that handoff's effective-time sample and after retirement, the resident passes `S25.Candidate.eligible` and the exact handed-off transaction passes `S25.Candidate.finalHandoff` for the emitted handoff kind. The transaction has escape class, passes the coverage check on the step's chain view and retained history, and carries exactly `t` verifying witnesses per input from distinct signers in descriptor order (`S25.Finalized.quorumOk`) | The node state is reachable | Carried at each Escape handoff of a reachable run of `S25.Node.step`. The eligibility and final handoff checks carry the window and fee evidence premises. For an `ExportEscapeParent` handoff they also carry the export interval and the session binding, which `S25.exportedInWindow` states over one step from any state |
 | 5. Hot admission bound (`POL-20`) | `S25.law5`: if each of a list of commitments is charged at `q` or more of a list of nodes inside their trailing windows, `q` times their total outflow is at most the number of nodes times `hot_window_max`. `S25.hotCoefficient` and `S25.hotCoefficientC0` give the published coefficient | Distinct member nodes, distinct commitment ids, `0 < q`. The coefficient also takes `n = 2t − 1` and fewer than `t` compromised nodes | Carried over every federation run. It counts local charges, not confirmed outflow, and a restart loses the ledger |
 | 6. Witness before authority (`CHN-12`, `SPN-26`) | `S25.law6`: every transaction a node authorizes or hands off was accepted by that node earlier and carries a verifying user signature on every input, and a handoff carries those same signatures | The node state is reachable | Carried |
 
@@ -47,6 +47,45 @@ check to `STO-7`'s limits by definition.
 
 For law 4, `S25.law4` uses `S25.stepAuthorityHasOrigin` over a step from reachable state to carry
 the eligible resident and witnessed handoff check through to each emitted Escape in the run.
+
+The export theorems open up law 4's handoff check for `ExportEscapeParent` (`DUR-38`, `MAN-9`,
+`MAN-7`; `ADR-0031` decisions 4 and 5). They feed law 4, over one step of `S25.Node.step`.
+`S25.exportBound` reads the session binding and the lower end of the interval out of
+`S25.Candidate.finalHandoff`, and `S25.escapeWindow` reads the two ends of the fire window out of
+`S25.Candidate.eligible`; both hold by definition. `S25.exportedInWindow` joins them through
+`S25.stepAuthorityHasOrigin`: every `ExportEscapeParent` a step emits lies strictly past `T +
+delivery_horizon_secs` and at or before `T + combine_slack_secs` at the step's effective-time
+sample, and names a present, authenticated, authorized session bound to the vault, the provisioned
+recipient, the exported parent's txid and the provisioned link. It takes any node state.
+`S25.exportLive` is the other direction at one node. It takes `S25.ExportReady`, which lists every
+check of the export other than the clock, and four facts about the state: the candidate is opened,
+the node is armed, the node is not poisoned, and a duress selection names the candidate. Under them
+the candidate is eligible and the export is offered exactly inside the interval.
+`S25.exportWindowOpen` and `S25.exportInstant` take a configuration that passed `S25.Policy.valid`
+and provisions an escape operator, and give an interval that is not empty.
+`S25.Figures.defaultWindowOpen` evaluates the default interval's length, and `S25.defaultExportLive`
+is `S25.exportLive` at `MAN-7`'s defaults, with no export offered at or before the default horizon.
+None of them says that a session exists or that the escape operator can be reached.
+
+## Theorems that feed no law
+
+The transport-identity theorems (`NCH-44`, `ADR-0031` decision 1) feed none of the six laws. They
+are needed because the laws are stated over the messages a node receives and are silent on which
+connection may deliver one. `NCH-44` adds that rule, and these hold it to the step function. All
+four are over one step of `S25.Node.step` from any node state. None is carried over a federation
+run: `S25.Federation.run` delivers every message on the loopback link.
+
+- `S25.admittedLinkPinned` says what `S25.Policy.admitsLink` accepts, by definition: loopback under
+  the loopback form, or TLS at one of this node's pinned endpoints with a certificate bound to the
+  channel key sealed for the sender.
+- `S25.linkRefusedInert`: a relay or a partial on a connection that `S25.Policy.pinsLink` refuses
+  gets status 0, emits no effect and no public effect, and leaves the state as it was but for the
+  channel permit the request returns. From a reachable state its body is the drop.
+- `S25.unadmittedChannelInert`: a relay or a partial on a link that does not admit the envelope's
+  sender emits nothing and leaves the state as it was but for that permit, whatever the poison latch
+  and the framing outcome. `S25.unboundEnvelopeRefused` is its envelope step.
+- `S25.channelAdmissionBound` is the contrapositive: a relay or a partial whose step emits an
+  effect, or changes anything but that permit, arrived on an admitted link.
 
 ## Observations in law 1
 
@@ -78,6 +117,16 @@ implementation sends them.
 - `SPN-32`'s `candidate_registration` refusal, for a candidate that cannot be built from its
   accepted specification, cannot arise in the model: a member that passed ingress is already built.
 - The relay-rate reading that `DUR-37` compares fees against is an input to the model.
+- The link a message arrives on (`NCH-44`) and the escape-operator session (`DUR-38`) are inputs to
+  the model. It contains no TLS handshake, certificate, HMAC or nonce. That the peer on an admitted
+  link holds the sealed key, and that a session's proof verifies only over the values it binds, are
+  premises.
+- The model decides the handshake once per message and has no connection that carries several
+  requests. It does not model the sending side of `NCH-44`, the caller authentication of `API-27` or
+  the peer-delivery report of `OPS-75`: a read action carries no caller.
+- `MAN-7`'s timings and `[escape_operator]` are node-local in the text. In a federation of the model
+  every node reads them from one policy, so the federation laws are stated for nodes that share
+  them.
 
 ## Changing a theorem
 

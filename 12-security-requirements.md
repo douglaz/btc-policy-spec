@@ -289,9 +289,13 @@ duress and across armed-pre-`T` and idle twins (`S25.law1`, under the premises o
 structurally isolated from arm-dependent work: the release pass holds the same lock. What keeps its
 timing pin-uniform is dynamic `T` (`DUR-14`), which keeps the pre-`T` due set empty on armed and
 idle nodes alike; if that ever stopped holding this would need re-analysis. That timing is Tier 2. A
-separate, weaker residual: the route is unauthenticated, so any network observer can poll it and
+separate, weaker residual: whoever can poll the route can
 infer that a request was being processed, including one that was refused — a spend-activity timing
-channel, not a duress oracle.
+channel, not a duress oracle. On a loopback listener the route is unauthenticated and that is any
+process on the machine. On every other listener the route answers only an authenticated caller
+(`API-27`, `ADR-0031` decision 2), which leaves the channel to the holders of the coordinator's
+certificate or the read credential, the Operator's own poll among them (`OPS-2`). No theorem carries
+that perimeter.
 
 **SEC-21** A post-wrench coordinator can censor, selectively deliver and compose the Escape
 (`SEC-34`). Censoring or selectively delivering requests can suppress the sweep or influence which
@@ -421,10 +425,10 @@ conformance case is `CNF-58`. No theorem bounds completed outflow.
 crippled Escape; the coverage threshold and feerate floor bound it, and it can still strand up to
 `100 − escape_coverage_pct` percent of the vault in Recovery limbo. It can also compose an Escape
 below the current standalone fee requirement, which leaves the federation as an export to the escape
-operator (`DUR-38`), whose session has no configuration home (`F73`). If no such operator is present
-in the window, the sweep does not happen unless the requirement falls far enough inside the fire
-window for standalone acceptance (`DUR-37`). At the default timing the export window is empty
-(`F72`). Denial, not theft. `S25.law4` carries the coverage check at each Escape handoff from a
+operator (`DUR-38`), whose session the escape wallet's custodian holds (`MAN-42`). If no such
+operator is present in the window, or the node was provisioned with none, the sweep does not happen
+unless the requirement falls far enough inside the fire window for standalone acceptance
+(`DUR-37`). The window's default length is `MAN-7`'s. Denial, not theft. `S25.law4` carries the coverage check at each Escape handoff from a
 reachable node state; no theorem carries the stranded share.
 
 **SEC-35** **Post-Lockdown stragglers versus stolen recovery keys.** After Lockdown a locked node
@@ -468,7 +472,7 @@ arguments. No theorem carries this.
 the coins frozen for Recovery, unless a child from the escape wallet pays for both (`OPR-86`). That
 child needs the escape operator, package acceptance at its own backend and a fee inside the
 operator's cap; a CPFP Escape that is not exported inside its window has no child to build on
-(`DUR-38`), and at the default timing that window is empty (`F72`). The spike interacts badly with
+(`DUR-38`), and the window's default length is `MAN-7`'s. The spike interacts badly with
 the 10% fee cap on small vaults.
 
 **SEC-39** **A pre-positioned vault-authorized replacement of an Escape's unconfirmed parent**,

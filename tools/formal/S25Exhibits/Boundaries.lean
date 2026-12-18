@@ -40,13 +40,14 @@ def standaloneEscape : Bool :=
     ((stateAt sent).effectJournal.handoffs.map Prod.snd) == [.broadcast] &&
     lastBody late == some (.reply (.error .eligibility))
 
-def cpfpFixture : Federation × StepEnv :=
-  let cfg := federation true
-  let atCutoff := latchAtCutoff cfg (openSpend cfg)
-  let ready := localQuorum cfg atCutoff escapeId (timeEnv 117 22 (chain 2))
-  let session : OperatorSession := ⟨policy.wallet, 70, true, true⟩
-  let env := withFinal ready escapeId (timeEnv 122 27 (chain 2)) false (some session)
-  let preWitness := (Candidate.find (stateAt ready) escapeId).map (fun c => ⟨c.gen, c.checked, env.preflight.stamp⟩)
+def cpfpFixture (deployment : Deployment := .fixture) (req : SpendRequest := spend) (wall := 122) :
+    Federation × StepEnv :=
+  let cfg := federation true {} deployment
+  let atCutoff := latchAtCutoff cfg (openSpend cfg req)
+  let id := escapeId req
+  let ready := localQuorum cfg atCutoff id (timeEnv 117 22 (chain 2))
+  let env := withFinal ready id (timeEnv wall (wall - 95) (chain 2)) false (custodianSession cfg ready req)
+  let preWitness := (Candidate.find (stateAt ready) id).map (fun c => ⟨c.gen, c.checked, env.preflight.stamp⟩)
   (ready, { env with preflight := { env.preflight with preWitness } })
 
 def cpfpExport : Bool :=
@@ -60,9 +61,11 @@ def cpfpExport : Bool :=
   let stale := tryAction cfg proposal 1 { env with preflight := { env.preflight with stamp := 2 } } (.handoffEffect id)
   let invalid := tryAction cfg proposal 1 { env with preflight := { env.preflight with operator := none } } (.handoffEffect id)
   let forged := tryAction cfg proposal 1
-    { env with preflight := { env.preflight with operator := some ⟨policy.wallet, 70, false, true⟩ } } (.handoffEffect id)
+    { env with preflight := { env.preflight with
+      operator := env.preflight.operator.map ({ · with authenticated := false }) } } (.handoffEffect id)
   let otherVault := tryAction cfg proposal 1
-    { env with preflight := { env.preflight with operator := some ⟨policy.wallet + 1, 70, true, true⟩ } } (.handoffEffect id)
+    { env with preflight := { env.preflight with
+      operator := env.preflight.operator.map ({ · with wallet := policy.wallet + 1 }) } } (.handoffEffect id)
   let unproven := tryAction cfg proposal 1 { env with preflight := { env.preflight with preWitness := none } } (.handoffEffect id)
   let exported := tryAction cfg proposal 1 env (.handoffEffect id)
   noHeldQuorum atCutoff escapeId && ready.exposedAuthority.length == 3 &&
@@ -75,6 +78,58 @@ def cpfpExport : Bool :=
     lastBody otherVault == some (.reply (.error .evidence)) &&
     lastBody unproven == some (.reply (.error .evidence)) && (stateAt unproven).effectJournal.handoffs.isEmpty &&
     ((stateAt exported).effectJournal.handoffs.map Prod.snd) == [.exportParent 70]
+
+/-- `DUR-38`: the session's proof has to name the provisioned recipient and the exact parent, and
+    it has to have run on the provisioned link. One that does not is refused like a missing one. -/
+def custodianExport : Bool :=
+  let cfg := federation true
+  let (ready, env) := cpfpFixture
+  let proposal := tryAction cfg ready 1 env (.proposeAssemble escapeId)
+  let id := (stateAt proposal).effectJournal.cursor
+  let handoff (edit : OperatorSession → OperatorSession) :=
+    tryAction cfg proposal 1
+      { env with preflight := { env.preflight with operator := env.preflight.operator.map edit } } (.handoffEffect id)
+  let refused (world : Federation) :=
+    lastBody world == some (.reply (.error .evidence)) && (stateAt world).effectJournal.handoffs.isEmpty
+  let exported := handoff (fun session => session)
+  let parent := (Candidate.find (stateAt ready) escapeId).map (·.checked.txid)
+  env.preflight.operator.isSome &&
+    refused (handoff ({ · with parent := 0 })) &&
+    refused (handoff ({ · with recipient := 71 })) &&
+    refused (handoff ({ · with link := .mutualTls 170 71 })) &&
+    ((stateAt exported).effectJournal.handoffs.map Prod.snd) == [.exportParent 70] &&
+    (exported.observations.getLast?).any (fun obs => obs.2.effects.any (fun effect =>
+      match effect with
+      | .exportParent 70 txid _ => some txid == parent
+      | _ => false))
+
+/-- `MAN-9`: a node provisioned with an escape operator is refused at load unless its delivery
+    horizon ends strictly before its combine slack does. Without one the same timings load. -/
+def closedWindowRefused : Bool :=
+  let closed := { policy with deliveryHorizon := policy.slack }
+  policy.valid && !closed.valid && { closed with escapeOperator := none }.valid
+
+/-- A Spend that lives long enough to be registered under the default combine slack. -/
+def lateSpend : SpendRequest := spending 1 7 800 300
+
+/-- `MAN-7`: at the default timings a below-floor Escape is exported from the first second past
+    the delivery horizon to the last second of the combine slack, and at no other second. -/
+def defaultWindowExport : Bool :=
+  let cfg := federation true {} .defaults
+  let (ready, env) := cpfpFixture .defaults lateSpend 178
+  let id := escapeId lateSpend
+  let T := (stateAt ready).overlayDeadline
+  let clock (wall : Nat) := { env with rawWall := wall }
+  let atHorizon := tryAction cfg ready 1 (clock (T + Figures.defaultDeliveryHorizon)) (.proposeAssemble id)
+  let proposal := tryAction cfg ready 1 (clock (T + Figures.defaultDeliveryHorizon + 1)) (.proposeAssemble id)
+  let effect := (stateAt proposal).effectJournal.cursor
+  let handoff (wall : Nat) := tryAction cfg proposal 1 (clock wall) (.handoffEffect effect)
+  let exported (world : Federation) := ((stateAt world).effectJournal.handoffs.map Prod.snd) == [.exportParent 70]
+  let late := handoff (T + Figures.defaultCombineSlack + 1)
+  T == 117 && lastBody atHorizon == some (.reply (.error .evidence)) &&
+    exported (handoff (T + Figures.defaultDeliveryHorizon + 1)) &&
+    exported (handoff (T + Figures.defaultCombineSlack)) &&
+    lastBody late == some (.reply (.error .eligibility)) && (stateAt late).effectJournal.handoffs.isEmpty
 
 def receiptBoundaries : Bool :=
   let cfg := federation true

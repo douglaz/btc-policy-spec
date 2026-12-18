@@ -273,9 +273,13 @@ structure FinalEvidence where
   spendableEscapeOutput : Bool
   deriving DecidableEq, BEq, Repr
 
+/-- One escape-operator session on one connection. `wallet`, `recipient` and `parent` are what its
+proof names, and `link` is the connection the proof ran on and the export is written to. -/
 structure OperatorSession where
   wallet : Digest
   recipient : Nat
+  parent : Digest
+  link : Link
   authenticated : Bool
   authorized : Bool
   deriving DecidableEq, BEq, Repr
@@ -424,6 +428,7 @@ structure StepEnv where
   registration : Option Clocks := none
   pinBudgetOk : Bool := true
   transport : Delivery := .sent
+  link : Link := .loopback
   relayWorkerOwnsRows : Bool := false
   serving : Bool := true
   generationClaimed : Bool := true

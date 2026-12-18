@@ -1117,8 +1117,13 @@ to retain predecessor node-supplied data in a second container.
 
 **OPR-86** **The escape wallet's child.** An Escape that finalizes below the standalone
 requirement leaves the federation only as the exact parent that `DUR-38` exports to the escape
-operator's session. What follows is the escape
-wallet's act and no command of this program, so `OPR-1` and `OPR-32` hold unchanged. The escape
+operator's session. The escape operator is the escape wallet's custodian, who holds the credential
+that `[escape_operator]` provisions (`MAN-42`) and proves possession of it to the node before
+receiving the parent (`DUR-38`). The coordinator host MUST NOT hold that credential (`OPS-60`), and
+this program neither stores it nor opens the session. What follows is the escape
+wallet's act and no command of this program, so `OPR-1` and `OPR-32` hold unchanged. Before it
+builds anything the escape wallet MUST check that the parent it received has the txid its own proof
+named and pays the escape wallet. The escape
 wallet MUST:
 
 1. build one child that spends the exported parent's escape output, optionally adds confirmed

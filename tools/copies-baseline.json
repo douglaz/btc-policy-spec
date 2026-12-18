@@ -85,6 +85,12 @@
     },
     "up to (\\d+)-of-(\\d+)": {
       "02-onchain-contract.md": 1
+    },
+    "\\(T \\+ (\\d+), T \\+ (\\d+)\\]": {
+      "05-duress-and-lockdown.md": 1,
+      "09-manifest-config-ceremony.md": 1,
+      "15-conformance-checklist.md": 1,
+      "docs/adr/0031-multi-host-mtls-and-cpfp-defaults.md": 1
     }
   },
   "note": "Hit count per corpus-wide pattern, per file. Ratchet: may rise (a new copy, recorded with `check_copies.py --write`), never fall (a copy that stopped matching)."

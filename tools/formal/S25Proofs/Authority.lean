@@ -243,8 +243,10 @@ theorem poisonQuiet (cfg : Config) (s : NodeState) (env : StepEnv) (action : Act
   · repeat' split
     all_goals first | rfl | exact run channel
   · simp only [poison, Bool.and_self, if_true]
-    cases framing : env.framing <;> simp only [StepEnv.effective, framing]
-    repeat' split
+    cases refused : action.linkRefused cfg.policy cfg.member.node env.link <;>
+      cases framing : env.framing <;>
+      simp only [StepEnv.effective, framing, refused, if_true, Bool.false_eq_true, if_false]
+    all_goals repeat' split
     all_goals rfl
 
 @[req "DUR-11"]

@@ -163,6 +163,9 @@ Every requirement here wears the same costume — a MUST, a stable identifier, a
 - **The operator program (`17`) and the deployment half of `13` are written ahead of any
   implementation**, from decisions recorded in the reference project's tracker. They are
   decisions, not observations; an implementer will find gaps and should file them as findings.
+- **The multi-host transport and the escape-operator session are decisions too** (`ADR-0031`:
+  `NCH-44`, `API-27`, `MAN-42`, `OPS-75`). No implementation has run them, their encodings are open
+  (`F74`), and the formal layer takes the link and the session as inputs.
 - **Any harness can be blind to a fault it does not construct** (`DEF-15`). Read a green
   scorecard as evidence about the properties its scenarios construct, not about the ones they
   do not.

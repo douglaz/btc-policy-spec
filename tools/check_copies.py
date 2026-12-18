@@ -41,6 +41,7 @@ F = V + "Figures."
 L = V + "Limits."
 
 ADR_0024 = "docs/adr/0024-the-wallet-import-settles-ten-blocks-below-the-scan.md"
+ADR_0031 = "docs/adr/0031-multi-host-mtls-and-cpfp-defaults.md"
 
 # (file, requirement or None for a whole ADR, regex, emitted value names for the groups[, the
 # owner this entry copies -- absent when the requirement IS the owner])
@@ -117,6 +118,19 @@ NUMBERS = [
     (ADR_0024, None, r"carry the cache (\d+) blocks further", [F + "deltaWindow"], "WTC-6"),
     (ADR_0024, None, r"more than (\d+) blocks behind", [F + "deltaWindow"], "WTC-6"),
     (ADR_0024, None, r"at most (\d+) blocks each", [F + "deltaWindow"], "WTC-6"),
+    # MAN-7's two node-local timing defaults and the export interval they give. The interval's
+    # copies in DUR-38, the checklist and ADR-0031 are held by the ANYWHERE pattern below.
+    ("09-manifest-config-ceremony.md", "MAN-7", r"`combine_slack_secs` \| u64 \| no \| (\d+) \|",
+     [F + "defaultCombineSlack"]),
+    ("09-manifest-config-ceremony.md", "MAN-7", r"`delivery_horizon_secs` \| u64 \| no \| (\d+) \|",
+     [F + "defaultDeliveryHorizon"]),
+    ("09-manifest-config-ceremony.md", "MAN-7",
+     r"`delivery_horizon_secs` is (\d+) and `combine_slack_secs` is (\d+)",
+     [F + "defaultDeliveryHorizon", F + "defaultCombineSlack"]),
+    ("09-manifest-config-ceremony.md", "MAN-7", r"which is (\d+) seconds long", [F + "defaultExportWindow"]),
+    (ADR_0031, None, r"rises from \d+ to (\d+)", [F + "defaultCombineSlack"], "MAN-7"),
+    (ADR_0031, None, r"keeps its default of (\d+)", [F + "defaultDeliveryHorizon"], "MAN-7"),
+    (ADR_0031, None, r"A default export window of (\d+) seconds", [F + "defaultExportWindow"], "MAN-7"),
 ]
 
 # (file, owner id, emitted text name): the emitted string must appear in the owner's body.
@@ -158,6 +172,8 @@ ANYWHERE = [
     (r"\bn ≤ (\d+)", [[F + "nodeLimit"]]),
     (r"\bn > (\d+)", [[F + "nodeLimit"]]),
     (r"up to (\d+)-of-(\d+)", [[F + "maxT"], [F + "maxN"]]),
+    # The default export interval, wherever the set writes it with its figures.
+    (r"\(T \+ (\d+), T \+ (\d+)\]", [[F + "defaultDeliveryHorizon"], [F + "defaultCombineSlack"]]),
 ]
 
 # The corpus scan fails closed on ZERO hits; a known copy that stops matching while another

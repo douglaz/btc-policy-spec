@@ -179,6 +179,11 @@ def Finalized.quorumOk (cfg : Config) (tx : Finalized) : Bool :=
         share.inputIdx == inputIdx && share.signingMessage == message &&
           cfg.crypto.verifyShare share.signer message share.signature))
 
+/-- The session's proof names the provisioned recipient and this parent, on the provisioned link. -/
+@[req "DUR-38"]
+def OperatorSession.bound (session : OperatorSession) (operator : EscapeOperator) (parent : Digest) : Bool :=
+  session.recipient == operator.recipient && session.parent == parent && decide (session.link = operator.link)
+
 @[req "DUR-37"]
 def Candidate.finalHandoff (cfg : Config) (s : NodeState) (env : StepEnv)
     (c : Candidate) (final : FinalEvidence) : Option Handoff :=
@@ -192,10 +197,12 @@ def Candidate.finalHandoff (cfg : Config) (s : NodeState) (env : StepEnv)
     else if final.standaloneAccepted then some .broadcast
     else
       let session ← v.operator
+      let operator ← cfg.policy.escapeOperator
       if final.belowFloor && final.spendableEscapeOutput &&
           v.preWitness == some ⟨c.gen, c.checked, v.stamp⟩ && c.checked.preWitnessFee cfg v &&
           v.standaloneRate.any (fun rate => c.checked.fee < rate * final.size) &&
           session.wallet == cfg.policy.wallet && session.authenticated && session.authorized &&
+          session.bound operator c.checked.txid &&
           env.nowEff > s.overlayDeadline + cfg.policy.deliveryHorizon then
         some (.exportParent session.recipient)
       else none

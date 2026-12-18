@@ -10,7 +10,8 @@ Every plant compiles the mutated core and the exhibits in a package of its own u
 checked by `check_formal.sh`.
 
 `check_formal_controls.py [--shard I/N] [LAW...]` runs the plants of one shard, or of the laws
-named. With neither, every plant runs. Run under `nix develop`.
+named. With neither, every plant runs. Run under `nix develop`. A plant's first field is the
+system law its rule feeds; `TR` marks the transport-identity rules of `NCH-44`, which feed none.
 
 Exit 0 = every plant was caught as named, 1 = one was not.
 """
@@ -131,7 +132,7 @@ PLANTS = (
     Plant("L4", "DUR-38 export strictly past the local horizon", "Release",
           "env.nowEff > s.overlayDeadline + cfg.policy.deliveryHorizon",
           "env.nowEff ≥ s.overlayDeadline + cfg.policy.deliveryHorizon",
-          "cpfpExport"),
+          "cpfpExport", related=("defaultWindowExportPasses",)),
     Plant("L4", "DUR-38 authenticated escape-operator session", "Release",
           "session.wallet == cfg.policy.wallet && session.authenticated && session.authorized",
           "session.authorized",
@@ -176,6 +177,7 @@ PLANTS = (
               "hotArmRacePasses", "remoteOnlySubmissionPasses",
               "localHoldPremisesPasses", "handoffChecksHoldPasses",
               "separateBackendResultPasses", "retriesStayBoundedPasses",
+              "custodianExportPasses", "defaultWindowExportPasses",
           )),
     Plant("L1", "NCH-40 ruling owner stops at the monotonic deadline", "Ingress",
           "(env.registrationSample s).nowMono ≥ i.deadlineMono",
@@ -231,6 +233,55 @@ PLANTS = (
           "if holders.length ≥ cfg.policy.threshold then some",
           "if holders.length + 1 ≥ cfg.policy.threshold then some",
           "alternateDecision"),
+    Plant("L4", "DUR-38 session names the provisioned recipient", "Release",
+          "session.recipient == operator.recipient && session.parent == parent &&",
+          "session.parent == parent &&",
+          "custodianExport"),
+    Plant("L4", "DUR-38 session names the exported parent", "Release",
+          "session.parent == parent && decide (session.link = operator.link)",
+          "decide (session.link = operator.link)",
+          "custodianExport"),
+    Plant("L4", "DUR-38 session runs on the provisioned link", "Release",
+          " && decide (session.link = operator.link)",
+          "",
+          "custodianExport"),
+    Plant("L4", "DUR-38 export through the last second of the combine slack", "Release",
+          "s.overlayDeadline ≤ env.nowEff && env.nowEff ≤ s.overlayDeadline + cfg.policy.slack",
+          "s.overlayDeadline ≤ env.nowEff && env.nowEff < s.overlayDeadline + cfg.policy.slack",
+          "defaultWindowExport", related=("standaloneEscapePasses",)),
+    Plant("L4", "MAN-9 a provisioned escape operator needs an open export window", "Transaction",
+          "(p.escapeOperator = none ∨ p.deliveryHorizon < p.slack))",
+          "True)",
+          "closedWindowRefused"),
+    Plant("TR", "NCH-44 an unpinned connection is dropped before the poison answer", "Node",
+          "    if action.linkRefused cfg.policy cfg.member.node env.link then some (0, .drop)\n"
+          "    else if action.channel && s.poisoned then",
+          "    if action.channel && s.poisoned then",
+          "linkIdentity"),
+    Plant("TR", "NCH-44 the envelope's sender is the certificate's member", "Node",
+          " ||\n      !cfg.policy.bindsSender h.peer link then",
+          " then",
+          "linkIdentity"),
+    Plant("TR", "NCH-44 certificate bound to the sender's sealed channel key", "Transaction",
+          "pin.node == sender && pin.channelKey == key",
+          "pin.channelKey == key",
+          "linkIdentity"),
+    Plant("TR", "NCH-44 certificate bound to a sealed channel key at the handshake", "Transaction",
+          " &&\n        pins.any (fun pin => pin.channelKey == key)",
+          "",
+          "linkIdentity"),
+    Plant("TR", "NCH-44 connection ends at this node's pinned endpoint", "Transaction",
+          "pin.node == self && pin.endpoints.contains endpoint",
+          "pin.endpoints.contains endpoint",
+          "linkIdentity"),
+    Plant("TR", "NCH-44 no loopback message on routable endpoints", "Transaction",
+          "| .loopback => decide (p.transport = .loopback)",
+          "| .loopback => true",
+          "linkIdentity"),
+    Plant("TR", "NCH-44 no TLS message on loopback endpoints", "Transaction",
+          "    | .loopback => false\n",
+          "    | .loopback => true\n",
+          "linkIdentity"),
 )
 
 

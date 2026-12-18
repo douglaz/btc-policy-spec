@@ -21,7 +21,22 @@ def policy : Policy := {
   hotMaxTx := 850, hotMaxWindow := 1700
   refreshAge := 10, refreshRate := 2
   escapeCoverage := 95, escapeFloor := 1, dust := 1
+  escapeOperator := some ⟨70, .loopback⟩
 }
+
+/-- The fixture's own timings on loopback, the default node-local timings, or the fixture on
+routable endpoints. -/
+inductive Deployment where
+  | fixture | defaults | routable
+  deriving DecidableEq, BEq, Repr
+
+def pins : List PeerPin := members.map (fun m => ⟨m.node, 20 + m.node, [100 + m.node]⟩)
+
+def policyOf : Deployment → Policy
+  | .fixture => policy
+  | .defaults =>
+    { policy with slack := Figures.defaultCombineSlack, deliveryHorizon := Figures.defaultDeliveryHorizon }
+  | .routable => { policy with transport := .routable pins, escapeOperator := some ⟨70, .mutualTls 170 71⟩ }
 
 def out (script : Bytes) (amount : Nat) : Output := ⟨script, amount⟩
 
@@ -63,21 +78,24 @@ def crypto (swapped : Bool) : Crypto := {
     else .invalid
 }
 
-def mkConfig (m : Member) (hm : m ∈ members) (swapped : Bool) (limits : Limits) : Config :=
-  ⟨policy, m, limits, crypto swapped, by decide, hm⟩
+def mkConfig (m : Member) (hm : m ∈ members) (swapped : Bool) (limits : Limits)
+    (deployment : Deployment := .fixture) : Config :=
+  ⟨policyOf deployment, m, limits, crypto swapped, by cases deployment <;> decide,
+    by cases deployment <;> exact hm⟩
 
-def federation (swapped := false) (limits : Limits := {}) : FederationConfig := {
-  policy
-  nodes := members.attach.map (fun m => mkConfig m.val m.property swapped limits)
-  membership := by rfl
+def federation (swapped := false) (limits : Limits := {}) (deployment : Deployment := .fixture) :
+    FederationConfig := {
+  policy := policyOf deployment
+  nodes := members.attach.map (fun m => mkConfig m.val m.property swapped limits deployment)
+  membership := by cases deployment <;> rfl
   sealed := by
     intro c h
     obtain ⟨m, _, rfl⟩ := List.mem_map.mp h
     rfl
 }
 
-def config (swapped := false) (limits : Limits := {}) : Config :=
-  mkConfig ⟨1, 11⟩ (by simp [members]) swapped limits
+def config (swapped := false) (limits : Limits := {}) (deployment : Deployment := .fixture) : Config :=
+  mkConfig ⟨1, 11⟩ (by simp [members]) swapped limits deployment
 
 def point (txid : Digest) : Outpoint := ⟨txid, 0⟩
 def coin (txid amount : Nat) : InputFact := ⟨point txid, amount, vaultScript, witnessScript⟩
@@ -209,6 +227,13 @@ def withFinal (world : Federation) (member : Digest) (env : StepEnv)
     let finalized ← state.finalize config c
     some (⟨env.preflight.stamp, finalized, 50, true, standalone, !standalone, true⟩ : FinalEvidence)
   { env with preflight := { env.preflight with finalEvidence := evidence, operator := session, result } }
+
+/-- The escape operator's session for `req`'s Escape, as the node authenticated it. -/
+def custodianSession (cfg : FederationConfig) (world : Federation) (req : SpendRequest := spend) :
+    Option OperatorSession := do
+  let c ← Candidate.find (stateAt world) (escapeId req)
+  let operator ← cfg.policy.escapeOperator
+  some ⟨cfg.policy.wallet, operator.recipient, c.checked.txid, operator.link, true, true⟩
 
 def proposeAndSend (cfg : FederationConfig) (world : Federation) (member : Digest)
     (env : StepEnv) : Federation :=

@@ -7,12 +7,19 @@ protocol behind `/channel` is `06-node-channel.md`; what each gate decides is
 
 ## Transport
 
-**API-1** A node MUST bind `127.0.0.1:<listen_port>` only, with one port for every route, no
-TLS, and no authentication header on any route: authentication is the coordinator signature in
-the body of `/sign` and the envelope signature in the body of `/channel`. `listen_port` is
-mandatory configuration and MUST NOT be 0. This is the rollout stage-1 transport; from stage 2
-the listener is reachable over the transport of `OPS-51` and the
-coordinator ingress of `OPS-50`, which wrap these routes without changing them.
+**API-1** A node has one listener and one port for every route. `listen_port` is mandatory
+configuration and MUST NOT be 0. Under the loopback form of `MAN-4` the node MUST bind
+`127.0.0.1:<listen_port>` only, with no TLS and no authentication header on any route:
+authentication is the coordinator signature in the body of `/sign` and the envelope signature in the
+body of `/channel`. This is the rollout stage-1 transport.
+
+Under the routable form the listener MUST serve TLS 1.3 only, presenting a certificate bound to the
+node's own sealed channel key (`NCH-44`), and the node MUST NOT also serve any route in plaintext.
+The routes and their bodies are the same in both forms. What the routable form adds runs before the
+order `API-2` gives: the transport identity of `NCH-44` on `/channel`, the caller authentication of
+`API-27` on the three read routes, and the coordinator ingress of `OPS-50` in front of `/sign`.
+Which local address the listener binds under the routable form has no key in `MAN-7` and is open as
+`F74`.
 
 **API-2** A node MUST serve exactly these routes:
 
@@ -34,7 +41,8 @@ schema (`API-5`), the admission permit (`API-4`), and the gates of `SPN-5` or `S
 `/channel` they are the poison answer (`API-23`), the concurrency permit and the bounded body read
 (`NCH-19`, `NCH-10`), and the envelope checks (`NCH-18`).
 
-**API-3** A node MUST require no request header, MUST ignore `Content-Type`, and MUST emit
+**API-3** A node MUST require no request header other than the read credential of `API-27` where
+that requirement applies, MUST ignore `Content-Type`, and MUST emit
 `Content-Type: application/json` on every response it produces. Every nonempty transport-error body
 has the one shape `{"error": "<detail>"}` except `/channel`'s tagged bodies (`NCH-17`). Unknown
 members in a request body MUST be refused (`API-5`).
@@ -91,6 +99,23 @@ oversize, a 5-second body read under a pre-authentication concurrency permit
 routes, MUST accept at most 16 KiB of request headers, and MUST allow at most 5 seconds to receive
 them. All three are checked before the body is read and are identical under either PIN. Malformed or
 oversize headers answer HTTP 400 and the header timeout answers HTTP 408, with `API-3`'s error body.
+
+**API-27** **Authenticated read surfaces.** On every listener that is not loopback a node MUST
+answer `/pending`, `/events` and `/healthz` only to an authenticated caller. A caller is
+authenticated when the connection's client certificate is bound, as `NCH-44` defines binding, to the
+coordinator auth key that `MAN-2` seals, or when the request carries the vault's read credential.
+The read credential authorizes these three routes and nothing else: it MUST NOT be the coordinator
+auth key, a PIN, a PIN digest or any value that authorizes a request.
+
+An unauthenticated request MUST be answered HTTP 401 with an empty body, before every other check of
+the route. The answer MUST be the same on the three routes, under either PIN, armed or idle, locked
+down or not and poisoned or not, and the node MUST NOT wait on the sign lock or take `/pending`'s
+snapshot permit (`API-22`) to give it. An authenticated request is answered exactly as on loopback.
+
+On a loopback listener the three routes stay unauthenticated (`API-1`). `OPS-2`'s poll of every node
+uses one of the two credentials on each node directly. How the read credential is provisioned to a
+node and carried in a request is open as `F74`. No theorem carries this requirement: the model has
+no caller identity on a read.
 
 ## `POST /sign`
 

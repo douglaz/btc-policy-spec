@@ -93,13 +93,24 @@ NOT operable by a newer coordinator on the live path" and "Recovery from its col
 keep working regardless of revision". `OPR-12` states "A manifest of an older revision from `4`
 upward MUST still parse, syntax-tolerantly with every field defaulting, for the cold path".
 
-**MAN-4** Every node's **endpoints** are pinned in the manifest and endorsed by that node, so
-nobody — a compromised coordinator, a later config writer — can repoint one node's view of a
-peer. In this release every endpoint MUST be `127.0.0.1:<port>` with a nonzero port, no two
-nodes may pin the same port, and a node's bind port is its own first endpoint's. That is the
-rollout stage-1 form; the routable authenticated form of `OPS-51` replaces the loopback rule
-rather than coexisting with it, clearnet dynamic-IP topologies are unsupported by design, and
-the mechanism is `F37`.
+**MAN-4** Every node's **endpoints** are pinned in the manifest and endorsed by that node, so nobody
+— a compromised coordinator, a later config writer — can repoint one node's view of a peer. A
+manifest MUST pin its endpoints in exactly one of two forms, and one that mixes them MUST be refused
+wherever `MAN-41`'s validator runs:
+
+- **Loopback.** Every endpoint is `127.0.0.1:<port>` with a nonzero port, no two nodes pin the same
+  port, and a node's bind port is its own first endpoint's. This is the rollout stage-1 form, for
+  one machine and for local testing only. It carries no transport security and none is claimed for
+  it.
+- **Routable.** Every endpoint is a static `host:port` with a nonzero port. The host is an IP
+  address literal that is neither a loopback nor an unspecified address, which includes a WireGuard
+  or tailnet address, or a host name pinned as written. No two nodes pin the same endpoint, and a
+  node's bind port is its own first endpoint's. Every connection to such an endpoint runs under
+  `NCH-44`.
+
+The routable form replaces the loopback form rather than coexisting with it. Clearnet dynamic-IP
+topologies are unsupported by design: an endpoint that changes is a different manifest. The
+mechanism was decided in `ADR-0031`.
 
 **MAN-5** The manifest is published as `manifest.json` (`MAN-33`) with its fields ordered so
 that the file alone suffices to recompute `manifest_hash`. It carries `t`, `n` and
@@ -139,7 +150,7 @@ as a fatal error. The top level:
 | `hot_max_per_tx` | u64 | yes | | yes |
 | `hot_max_per_window` | u64 | yes | | yes |
 | `hot_window_secs` | u64 | yes | | yes |
-| `combine_slack_secs` | u64 | no | 60 | no |
+| `combine_slack_secs` | u64 | no | 180 | no |
 | `max_commitment_age_secs` | u64 | yes | | no |
 | `refresh_min_interval_secs` | u64 | no | 2 592 000 | yes |
 | `refresh_max_feerate` | u64 sat/vB | no | 100 | yes |
@@ -157,12 +168,19 @@ as a fatal error. The top level:
 | `coordinator_auth_pubkey` | 66-hex compressed pubkey | yes | | yes |
 | `chain_backend` | table | required with `[channel]` | | no |
 | `channel` | table | required to serve | | partly |
+| `escape_operator` | table | no | | no (`MAN-42`) |
 
 The fixed retained-history limits are owned by `STO-7` and have no configuration keys.
 
 Six timing values are node-local, outside the manifest preimage: `hold_secs`, `duress_delay_secs`,
 `epsilon_secs`, `combine_slack_secs`, `delivery_horizon_secs` and `max_commitment_age_secs`. Each
 node checks its own against `MAN-9`'s ranges at startup.
+
+At the defaults `delivery_horizon_secs` is 60 and `combine_slack_secs` is 180, so the interval in
+which `DUR-38` allows an export is `(T + 60, T + 180]`, which is 120 seconds long.
+`S25.Figures.defaultWindowOpen` evaluates that length from the two defaults; what holds inside the
+interval, and under which premises, is `DUR-38`'s to state. The slack was 60 before `ADR-0031`,
+which left the interval empty.
 
 There is no fee-cap field (`POL-12` is a constant) and no `duress_response` toggle (duress is one
 mandatory mechanism). `duress_delay_secs` defaults to 0, which fires at the earliest `T`.
@@ -202,7 +220,8 @@ refresh interval); `refresh_min_interval_secs = 0`; `refresh_max_feerate = 0`, w
 every refresh of even one satoshi and so silently strand the vault toward its recovery timelock;
 `epsilon_secs > max_commitment_age_secs`; `duress_delay_secs > max_commitment_age_secs`; with
 `[channel]`: `delivery_horizon_secs = 0` or `≥ max_commitment_age_secs`, or `max_msg_bytes < 511`
-(`NCH-43`); `escape_coverage_pct` outside `51..=100` — at fifty or below two input-disjoint Escapes
+(`NCH-43`); with `[escape_operator]`: `delivery_horizon_secs ≥ combine_slack_secs`, which leaves
+`DUR-38`'s export interval empty, or a table that does not carry exactly what `MAN-42` lists; `escape_coverage_pct` outside `51..=100` — at fifty or below two input-disjoint Escapes
 delivering a half each can both cover one common denominator, and from 51 up
 `S25.Figures.disjointCoverage` proves they cannot, given a positive denominator that the two
 deliveries together do not exceed (where that applies is `DUR-28`'s); `escape_coverage_pct = 100`
@@ -210,6 +229,12 @@ with a positive `escape_feerate_floor`; `hold_secs + combine_slack_secs > max_co
 an escape descriptor absent from the allowlist; a network flavour mismatch (`POL-8`); invalid PIN
 digests (`MAN-21`); an invalid attempt budget (`MAN-23`); with `[channel]`: `t < 2`, `n ≠ 2t − 1`,
 or no `[chain_backend]`.
+
+`S25.exportWindowOpen` proves that a configuration `S25.Policy.valid` accepts, and that provisions
+an escape operator, has `delivery_horizon_secs < combine_slack_secs`; `S25.exportInstant` adds that
+the second after `T + delivery_horizon_secs` is then inside the interval for every `T`. Both take
+only that the configuration passed the check. A node with no `[escape_operator]` is not refused for
+an empty interval: it exports nothing whatever its timings (`DUR-38`).
 
 **MAN-10** Role collision MUST be refused at load, comparing curve points: the coordinator auth
 key equal to the user key, to any node key, or to this node's derived channel key.
@@ -220,13 +245,15 @@ checks of `MAN-41` over the sealed values its configuration carries and then its
 The shared checks: the node count equals the descriptor's; canonical node order and ids form a
 bijection with no gaps or duplicates (`CHN-7`); every `signing_pubkey` equals the canonical key at
 its id; every `channel_pubkey` parses and differs from the coordinator key; every endpoint is a
-canonical `host:port` whose round-trip rendering is byte-identical; the recomputed `manifest_hash`
+canonical `host:port` whose round-trip rendering is byte-identical; the endpoints take exactly one
+of `MAN-4`'s two forms; the recomputed `manifest_hash`
 equals `expected_manifest_hash`; and every member's endorsement verifies (`MAN-6`).
 
 The local checks: the concurrency bound is representable; `per_send_deadline_secs ≠ 0`;
 `listen_port ≠ 0`; this node's id is in range and its signing key is its own; this node's locally
-derived channel key equals the manifest's for its id; and its own endpoints include
-`127.0.0.1:<listen_port>`. Any failure is fatal before any socket is bound.
+derived channel key equals the manifest's for its id; and, under the loopback form, its own
+endpoints include `127.0.0.1:<listen_port>`, or, under the routable form, its own first endpoint's
+port is `listen_port`. Any failure is fatal before any socket is bound.
 
 **MAN-12** `max_msg_bytes` is the one `[channel]` value in the preimage. A node whose value
 differs from the sealed one fails the hash check; every other `[channel]` value is per node.
@@ -562,7 +589,23 @@ MUST run in every phase, so that no phase seals or serves what another refuses.
   recomputed manifest hash (`MAN-2`), before any local check.
 
 A node's local startup checks are a separate closed list and do not change the sealed verdict: PIN
-enrolment (`MAN-21`, `MAN-23`), the timing ranges of `MAN-7`'s six values (`MAN-9`), the match of its
+enrolment (`MAN-21`, `MAN-23`), the timing ranges of `MAN-7`'s six values (`MAN-9`), the
+`[escape_operator]` table where one is configured (`MAN-42`, `MAN-9`), the match of its
 derived signing and channel keys (`MAN-18`, `MAN-19`), the local items of `MAN-11` and its bind,
 chain-backend access (`WTC-3`), and the configuration file's inode and attribute checks (`STO-4`). A
 sealed set that offline verification accepts MUST pass the shared checks at node startup.
+
+**MAN-42** **`[escape_operator]`.** The optional top-level table of `MAN-7` that provisions the
+escape-operator session of `DUR-38`. It carries exactly three things: the **recipient**, the
+identifier the node binds into every session and records with every export; the **credential**, the
+secret that keys the session's proofs; and the **link**, which is either loopback on the node's own
+machine or one static endpoint together with the TLS identity pinned for it. A node whose table
+lacks one of the three, or carries anything else, MUST refuse to start (`MAN-9`).
+
+The table is node-local. No part of it is in `MAN-2`'s preimage, the ceremony MUST NOT write it, and
+no ceremony artifact of `MAN-33` carries it, so adding, replacing or leaving it out changes neither
+`manifest_hash` nor `wallet_id`. It is written into the node's configuration after the ceremony and
+before the node starts, and from then on it is as fixed as the rest of that configuration
+(`MAN-36`). The credential's other holder is the escape wallet's custodian and never the coordinator
+(`OPS-60`). A node with no table has no session and exports nothing, and the *standalone* form of
+`DUR-37` is unaffected. The table's key names and the credential's encoding are open as `F74`.

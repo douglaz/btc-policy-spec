@@ -67,6 +67,34 @@ structure Member where
   signer : Digest
   deriving DecidableEq, BEq, Repr
 
+/-- The connection a request arrives on, as the transport authenticated it: plaintext loopback, or
+TLS 1.3 with mutual authentication, named by the endpoint it terminates at and the key its
+peer's certificate is bound to. -/
+inductive Link where
+  | loopback
+  | mutualTls (endpoint peerKey : Digest)
+  deriving DecidableEq, BEq, Repr
+
+/-- What the manifest seals for one node's link: its endorsed channel key and its endpoints. -/
+structure PeerPin where
+  node : NodeId
+  channelKey : Digest
+  endpoints : List Digest
+  deriving DecidableEq, BEq, Repr
+
+/-- The two endpoint forms a manifest may pin. -/
+inductive Transport where
+  | loopback
+  | routable (pins : List PeerPin)
+  deriving DecidableEq, BEq, Repr
+
+/-- `[escape_operator]` as one node holds it: the recipient its credential names and the link it
+is reached on. -/
+structure EscapeOperator where
+  recipient : Nat
+  link : Link
+  deriving DecidableEq, BEq, Repr
+
 structure Policy where
   wallet : Digest
   policyVersion : Nat
@@ -90,6 +118,8 @@ structure Policy where
   escapeFloor : Nat
   maxMessage : Nat := Figures.defaultMaxMessage
   dust : Nat := 330
+  transport : Transport := .loopback
+  escapeOperator : Option EscapeOperator := none
   deriving DecidableEq, BEq, Repr
 
 abbrev maxU64 : Nat := 2^64 - 1
@@ -102,7 +132,36 @@ def Policy.valid (p : Policy) : Bool :=
     p.members.length = Figures.coefficient * p.threshold - Figures.offset ∧ p.members.length ≤ Figures.nodeLimit ∧
     p.policyVersion < 2^32 ∧ 0 < p.hotMaxTx ∧ p.hotMaxTx ≤ p.hotMaxWindow ∧
     p.maxAge ≤ p.hotWindow ∧ Figures.coverageFloor ≤ p.escapeCoverage ∧ p.escapeCoverage ≤ Figures.coverageCeiling ∧
-    (p.escapeCoverage < Figures.coverageCeiling ∨ p.escapeFloor = 0) ∧ Figures.envelopeBytes ≤ p.maxMessage)
+    (p.escapeCoverage < Figures.coverageCeiling ∨ p.escapeFloor = 0) ∧ Figures.envelopeBytes ≤ p.maxMessage ∧
+    (p.escapeOperator = none ∨ p.deliveryHorizon < p.slack))
+
+def Transport.pinned : Transport → List PeerPin
+  | .loopback => []
+  | .routable pins => pins
+
+/-- The handshake half of a link's admission, decided before any request byte is read. Loopback
+is admitted only where the manifest pins the loopback form. TLS is admitted only where the
+connection ends at an endpoint pinned for this node and the peer's certificate is bound to a
+channel key the manifest seals. -/
+@[req "NCH-44"]
+def Policy.pinsLink (p : Policy) (self : NodeId) : Link → Bool
+  | .loopback => decide (p.transport = .loopback)
+  | .mutualTls endpoint key =>
+    match p.transport with
+    | .loopback => false
+    | .routable pins =>
+      pins.any (fun pin => pin.node == self && pin.endpoints.contains endpoint) &&
+        pins.any (fun pin => pin.channelKey == key)
+
+/-- The envelope half: over TLS the certificate's key is the one sealed for the envelope's sender. -/
+@[req "NCH-44"]
+def Policy.bindsSender (p : Policy) (sender : NodeId) : Link → Bool
+  | .loopback => true
+  | .mutualTls _ key => p.transport.pinned.any (fun pin => pin.node == sender && pin.channelKey == key)
+
+@[req "NCH-44"]
+def Policy.admitsLink (p : Policy) (self sender : NodeId) (link : Link) : Bool :=
+  p.pinsLink self link && p.bindsSender sender link
 
 @[req "STO-7"]
 structure Limits where

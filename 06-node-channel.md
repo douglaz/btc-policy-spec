@@ -15,12 +15,12 @@ arrival — holder receipts. It MUST NOT carry policy decisions, shared counters
 or any gossip; each node still evaluates every request against its own policy and its own
 chain view.
 
-**NCH-2** Transport is HTTP POST to `http://<endpoint>/channel` at each peer's manifest-pinned
-endpoints (`MAN-4`). A sending node MUST disable ambient proxies and MUST refuse to follow any
-redirect: a 3xx is a misbehaving peer, never a hop, because a redirect could exfiltrate a
-partial. The response read MUST be bounded by `max_response_bytes` (default 65 536). At
-rollout stage 1 every endpoint is `127.0.0.1:<port>` and the ceremony refuses anything else;
-from stage 2 the transport follows `OPS-51`, and the choice of mechanism is `F37`.
+**NCH-2** Transport is HTTP POST to `/channel` at each peer's manifest-pinned endpoints (`MAN-4`):
+`http://<endpoint>/channel` under the loopback form, and the same request inside the TLS 1.3
+connection of `NCH-44` under the routable form. A sending node MUST disable ambient proxies and MUST
+refuse to follow any redirect: a 3xx is a misbehaving peer, never a hop, because a redirect could
+exfiltrate a partial. The response read MUST be bounded by `max_response_bytes` (default 65 536). At
+rollout stage 1 every endpoint is `127.0.0.1:<port>`; from stage 2 the transport follows `OPS-51`.
 
 **NCH-3** **The signing-oracle prohibition.** A peer assertion or partial MUST NEVER authorize
 a new signature. A relayed coordinator-authenticated request may enter the shared ingress
@@ -170,7 +170,7 @@ which silently ends partial-signature delivery between two conforming implementa
 | `WRONG_WALLET` | `wallet_id` is not this vault's |
 | `WRONG_MANIFEST` | `manifest_hash` is not this vault's |
 | `WRONG_RECIPIENT` | `recipient_node_id` is not this node |
-| `UNKNOWN_SENDER` | sender is this node, or not a member |
+| `UNKNOWN_SENDER` | sender is this node, or not a member, or under the routable form not the member the connection's certificate is bound to (`NCH-44`) |
 | `BAD_CHANNEL_SIG` | signature not DER, or does not verify against the sender's channel key |
 | `STALE_TIMESTAMP` | outside the freshness window and not the `NCH-14` exception |
 | `REPLAYED_NONCE` | `(sender, nonce)` already seen |
@@ -470,3 +470,39 @@ counting the sender as a holder — the silent loss of holder evidence of `DEF-1
 unreachable for as long as nothing request-controlled can fail inside it — the KDF parameters,
 salt and output shape are fixed and an allocation failure aborts rather than unwinds — and the
 guard exists for the moment a fallible operation enters it.
+
+**NCH-44** **Transport identity.** Under the routable form of `MAN-4` every connection between two
+nodes MUST be TLS 1.3 with both ends authenticated by certificate, and the manifest is the only
+trust anchor. A certificate is **bound** to a sealed public key when it carries proof, checkable
+with that key alone, that the key's holder issued the certificate's TLS key. No certificate
+authority, trust store or name-resolution result takes part in that check. The encoding of the
+binding is open as `F74`.
+
+*Receiving.* A node MUST serve `/channel` only on a connection that arrived at one of its own pinned
+endpoints and whose peer certificate is bound to a channel key the manifest seals for a member. On
+any other connection a request for `/channel` MUST get no HTTP response at all — not `API-23`'s
+poison answer, not a refusal of `API-26` or `NCH-18` — and the node closes the connection having
+read no body. On a connection that passed, the checks of `API-2` run in their order, and at
+`NCH-18`'s sender-membership step the node MUST refuse, as `UNKNOWN_SENDER`, an envelope whose
+`sender` is not a member whose sealed channel key the connection's certificate is bound to. The
+envelope signature check that follows is unchanged (`NCH-5`): the transport adds a second check of
+the same sealed key and replaces none.
+
+*Sending.* A node MUST dial only the endpoints the manifest pins for the recipient, and MUST verify
+that the certificate the endpoint presents is bound to the recipient's sealed channel key before it
+sends any byte of a request, because a relay carries the PIN (`NCH-27`). A failed handshake is a
+transport anomaly and is retried as one (`NCH-17`, `NCH-8`).
+
+*Loopback.* Under the loopback form a node MUST accept `/channel` only on its loopback listener and
+MUST NOT accept it over TLS. That form carries no transport security and none is claimed for it.
+
+`S25.channelAdmissionBound` proves this for the receiving node, for every step on a relay or a
+partial from any node state: if the step emits any effect, or changes any state other than returning
+the channel permit the request held, then the message arrived on a link the manifest admits for the
+envelope's sender. That is loopback under the loopback form, and under the routable form a TLS
+connection at one of this node's pinned endpoints with a certificate bound to the channel key sealed
+for that sender. `S25.linkRefusedInert` proves that a connection failing the first check gets the
+model's dropped connection, with no effect and no public effect, on a poisoned node too. The link is
+an input of the model, which contains no TLS: that a completed handshake yields the identity its
+certificate claims is a premise. No theorem carries the sending side, nor that a relay is unreadable
+on the wire.

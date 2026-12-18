@@ -237,6 +237,11 @@ COPIES = [
     ("a new copy without the baseline", text_control("00-overview.md", "**OVR-11** Covenants are out of scope.", "**OVR-11** Covenants are out of scope; the federation is `n = 2t − 1`."), "new copies found, not recorded"),
     ("equality turned into a refusal in DOM-8", text_control("01-domain-model.md", "exactly `n = 2t − 1` members", "exactly `n ≠ 2t − 1` members"), "copies of n = (\\d+)t − (\\d+) stopped matching"),
     ("an example lock without its type flag", text_control("08-wire-contract.md", "older(4224679)", "older(30375)"), "08-wire-contract.md publishes 30375 where Figures.defaultNSequence emits [4224679]"),
+    ("default combine slack", text_control("09-manifest-config-ceremony.md", "| `combine_slack_secs` | u64 | no | 180 | no |", "| `combine_slack_secs` | u64 | no | 60 | no |"), "MAN-7 publishes 60 where S25.Figures.defaultCombineSlack emits 180"),
+    ("default export window length", text_control("09-manifest-config-ceremony.md", "which is 120 seconds long", "which is 121 seconds long"), "MAN-7 publishes 121 where S25.Figures.defaultExportWindow emits 120"),
+    ("export interval copy in DUR-38", text_control("05-duress-and-lockdown.md", "defaults it is `(T + 60, T + 180]`", "defaults it is `(T + 60, T + 60]`"), "05-duress-and-lockdown.md publishes 60 where Figures.defaultCombineSlack emits [180]"),
+    ("export interval copy in CNF-171", text_control("15-conformance-checklist.md", "the interval is `(T + 60, T + 180]`", "the interval is `(T + 61, T + 180]`"), "15-conformance-checklist.md publishes 61 where Figures.defaultDeliveryHorizon emits [60]"),
+    ("default slack copy in ADR-0031", text_control("docs/adr/0031-multi-host-mtls-and-cpfp-defaults.md", "rises from 60 to 180", "rises from 60 to 120"), "0031-multi-host-mtls-and-cpfp-defaults.md publishes 120 where S25.Figures.defaultCombineSlack emits 180"),
     ("emitted value with no tagged declaration", untagged_value, "emitted value S25.Nowhere.stray is not a tagged declaration"),
 ]
 
@@ -491,6 +496,13 @@ def formal_controls():
         if result.returncode == 0 or not re.search(r"error: S25Core/Figures\.lean:.*decide", result.stdout):
             raise ValueError(f"a node limit the shapes do not reach: {result.stdout}")
         print("OK the build rejects a node limit the shapes do not reach", flush=True)
+        # A default slack that does not clear the default horizon breaks a proof too.
+        replace_once(figures, "abbrev defaultCombineSlack : Nat := 180", "abbrev defaultCombineSlack : Nat := 60")
+        result = run("lake", "build", "S25Core.Figures", cwd=formal)
+        figures.write_text(source)
+        if result.returncode == 0 or not re.search(r"error: S25Core/Figures\.lean:.*decide", result.stdout):
+            raise ValueError(f"a default export window that is empty: {result.stdout}")
+        print("OK the build rejects a default export window that is empty", flush=True)
         # End to end: a real tag on a withdrawn id, through the index the formal gate writes.
         with planted(formal, {ROOT_MODULE: '\n@[req "CHN-16"] def S25.onWithdrawn : Nat := 1\n'}):
             indexed = run("bash", "tools/check_formal.sh", "--no-replay", cwd=repo)

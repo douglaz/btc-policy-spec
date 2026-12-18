@@ -134,7 +134,7 @@ to change its allowlist, caps, timelock, keys or membership. Changing any of the
 a successor vault and moving the coins by the routes that exist: Hot spends within the budget to an
 allowlisted destination, the terminal duress-PIN Escape, or Recovery after maturity
 (`13-operations-and-rollout.md` §Upgrade and rotation). A non-terminal route for a whole vault is
-open as `F71`.
+deferred by decision (`ADR-0031` decision 6) and stays recorded as `F71`.
 
 **OVR-13** Silence against a compromised node is out of scope. A node sees the submitted PIN in
 plaintext and can tell which one was used; the guarantee is silence against an adversary who holds
