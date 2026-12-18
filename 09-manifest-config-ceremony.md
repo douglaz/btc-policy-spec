@@ -605,7 +605,8 @@ lacks one of the three, or carries anything else, MUST refuse to start (`MAN-9`)
 The table is node-local. No part of it is in `MAN-2`'s preimage, the ceremony MUST NOT write it, and
 no ceremony artifact of `MAN-33` carries it, so adding, replacing or leaving it out changes neither
 `manifest_hash` nor `wallet_id`. It is written into the node's configuration after the ceremony and
-before the node starts, and from then on it is as fixed as the rest of that configuration
-(`MAN-36`). The credential's other holder is the escape wallet's custodian and never the coordinator
-(`OPS-60`). A node with no table has no session and exports nothing, and the *standalone* form of
-`DUR-37` is unaffected. The table's key names and the credential's encoding are open as `F74`.
+before the node starts, which makes it the one secret there that the generated file of `MAN-35`
+never carries, and from then on it is as fixed as the rest of that configuration (`MAN-36`). The
+credential's other holder is the escape wallet's custodian and never the coordinator (`OPS-60`). A
+node with no table has no session and exports nothing, and the *standalone* form of `DUR-37` is
+unaffected. The table's key names and the credential's encoding are open as `F74`.

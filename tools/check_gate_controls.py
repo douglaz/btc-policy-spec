@@ -240,7 +240,7 @@ COPIES = [
     ("default combine slack", text_control("09-manifest-config-ceremony.md", "| `combine_slack_secs` | u64 | no | 180 | no |", "| `combine_slack_secs` | u64 | no | 60 | no |"), "MAN-7 publishes 60 where S25.Figures.defaultCombineSlack emits 180"),
     ("default export window length", text_control("09-manifest-config-ceremony.md", "which is 120 seconds long", "which is 121 seconds long"), "MAN-7 publishes 121 where S25.Figures.defaultExportWindow emits 120"),
     ("export interval copy in DUR-38", text_control("05-duress-and-lockdown.md", "defaults it is `(T + 60, T + 180]`", "defaults it is `(T + 60, T + 60]`"), "05-duress-and-lockdown.md publishes 60 where Figures.defaultCombineSlack emits [180]"),
-    ("export interval copy in CNF-171", text_control("15-conformance-checklist.md", "the interval is `(T + 60, T + 180]`", "the interval is `(T + 61, T + 180]`"), "15-conformance-checklist.md publishes 61 where Figures.defaultDeliveryHorizon emits [60]"),
+    ("export interval copy in CNF-171", text_control("15-conformance-checklist.md", "`(T + 60, T + 180]`: a finalized", "`(T + 61, T + 180]`: a finalized"), "15-conformance-checklist.md publishes 61 where Figures.defaultDeliveryHorizon emits [60]"),
     ("default slack copy in ADR-0031", text_control("docs/adr/0031-multi-host-mtls-and-cpfp-defaults.md", "rises from 60 to 180", "rises from 60 to 120"), "0031-multi-host-mtls-and-cpfp-defaults.md publishes 120 where S25.Figures.defaultCombineSlack emits 180"),
     ("emitted value with no tagged declaration", untagged_value, "emitted value S25.Nowhere.stray is not a tagged declaration"),
 ]
