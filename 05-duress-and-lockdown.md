@@ -784,12 +784,13 @@ before the duress Carrier's holder decision on that node, since `DUR-8` says
 by a direct user-to-node path.
 
 **DUR-35** **Forged receipts** can over-arm a proper subset of honest nodes — an admitter plus
-`t − 1` forged holders — which is fund-identical to censorship and lands on the same residual:
-Lockdown at `T`, then Recovery, never theft. An adversary who can partition delivery per link,
+`t − 1` forged holders. The armed nodes follow the Lockdown rule of `DUR-7`, under the served-tick
+premise below. An adversary who can partition delivery per link,
 passing `t − 1` relays to one node while blocking the links among the rest, obtains a genuine
 split; that adversary is stronger than the untrusted relay of `DOM-2` and is out of model. The
-exact shape `n = 2t − 1` (`CHN-2`) is what leaves no unfrozen signing quorum outside an armed
-set while tolerating every `t − 1` withholding minority.
+shape `n = 2t − 1` (`CHN-2`) leaves at most `t − 1` nodes outside a set of at least `t` armed
+nodes. This count also leaves a quorum when at most `t − 1` nodes withhold and every other node
+can sign. These counts establish neither delivery nor liveness under partition.
 
 **On real links** the acceptance stands (`ADR-0031` decision 3). Assume the adversary controls
 delivery between honest endpoints, holds none of their keys and observes only the link. Under

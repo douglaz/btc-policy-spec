@@ -44,11 +44,10 @@ The acceptance is paired with visibility: `OPS-75` requires a "standing report o
 deliveries to that peer" and says "the Operator MUST alert on a link that stays failed".
 
 **4. A default export window of 120 seconds** (closes `F72`; `MAN-7`, `MAN-9`, `DUR-38`). `MAN-7`'s
-default `combine_slack_secs` rises from 60 to 180. `delivery_horizon_secs` keeps its default of 60,
-so nothing changes before the horizon, and the interval `DUR-38` allows an export in becomes `(T +
-60, T + 180]` on a vault left at its defaults. A node configured with `[escape_operator]` whose
-`delivery_horizon_secs` is not strictly below its `combine_slack_secs` refuses to start (`MAN-9`):
-it would hold a session it can never use.
+default `combine_slack_secs` rises from 60 to 180. `delivery_horizon_secs` keeps its default of 60.
+`DUR-38` places the export "at or before `T + combine_slack_secs` and strictly past `T +
+delivery_horizon_secs`", which gives `(T + 60, T + 180]` at the defaults. `MAN-9` refuses the
+configuration "with `[escape_operator]`: `delivery_horizon_secs ≥ combine_slack_secs`".
 
 **5. The escape-wallet custodian holds the escape-operator session** (closes `F73`; `DUR-38`,
 `MAN-42`, `OPR-86`). The session's credential is provisioned node-locally in `[escape_operator]`.
@@ -84,14 +83,13 @@ The premises stand beside each claim where the claim is made; this section only 
 
 ## Consequences
 
-- A vault can run on independent hosts once an implementation builds `NCH-44`. This record does not
-  approve the rollout to signet or any use of real funds; each still needs its own approval.
+- Rollout to signet and use of real funds each still require approval.
 - Every rule that reads `combine_slack_secs` uses the new default when the setting is omitted.
 - `SEC-34` records the residual when "no such operator is present in the window, or the node was
   provisioned with none".
-- The escape-wallet custodian now holds a second secret beside the escape keys. Losing or leaking
-  the credential costs the export, never the coins: the exported parent is fully signed and pays the
-  escape wallet.
+- The escape-wallet custodian now holds a session secret as well. Loss of that secret can prevent
+  an export. A holder of the session secret alone can receive the fully signed parent, whose
+  destination remains the escape wallet.
 - The byte-level profiles these decisions need are not decided here and are open as `F74`: the
   certificate profile and how its binding to the channel key is encoded, how the read credential is
   carried and configured, the key names of `[escape_operator]` and the bytes of its exchange, and
