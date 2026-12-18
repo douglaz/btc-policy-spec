@@ -228,7 +228,7 @@ PLANTS = (
     Plant("L2", "DUR-9 the poison latch is sticky and stops effects", "Node",
           "  let poisoned := match action with\n    | .poisonLatch => true",
           "  let poisoned := match action with\n    | .poisonLatch => false",
-          "hotArmRace", related=("channelHeaderPrecedencePasses",)),
+          "hotArmRace", related=("channelHeaderPrecedencePasses", "linkIdentityPasses")),
     Plant("L3", "DUR-5 holder quorum", "Lifecycle",
           "if holders.length ≥ cfg.policy.threshold then some",
           "if holders.length + 1 ≥ cfg.policy.threshold then some",
