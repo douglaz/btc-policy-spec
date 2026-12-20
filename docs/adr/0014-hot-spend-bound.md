@@ -1,5 +1,12 @@
 # ADR-0014: Hot-spend bound (per-tx cap + velocity ledger)
 
+> **Amended 2026-12-20 by the specification owner (bead `bps-mwwj`).** Decisions 1, 2 and 4 now meter
+> a Hot spend's outflow plus its miner fee, not its outflow alone: `POL-11` caps that sum per
+> transaction, `POL-16` books it in the ledger, and `POL-20`'s bound is stated over it. A fee is
+> value leaving the vault to a destination the allowlist cannot see, and `ADR-0006`'s 10% cap alone
+> let up to a tenth of every Hot input leave outside the budget. The rest of this record, its
+> velocity design and its counterexample, stands as written, and its "outflow" reads as that sum.
+
 Status: accepted 2026-07-20 (office-hours design + grill pass; design doc:
 `~/.gstack/projects/btc-policy/user-douglaz-design-hot-spend-bound-20260720.md`).
 Companion to [ADR-0012](0012-model-b-spend-and-duress-architecture.md) — bounds the

@@ -324,7 +324,8 @@ structure EffectJournal where
   proposals : List Proposal := []
   handoffs : List (Nat × Handoff) := []
   results : List (Nat × BackendResult) := []
-  settlements : List Digest := []
+  /-- Effect ids of the live proposals whose exact transaction was checked present. -/
+  settlements : List Nat := []
   cursor : Nat := 0
   relays : List RelayReservation := []
   integrityFault : Bool := false

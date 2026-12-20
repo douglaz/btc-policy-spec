@@ -46,24 +46,17 @@ theorem lineageBounded (s : NodeState) (bounds : LineageBounds) (member : Checke
     · intro _
       simpa using ready
 
-/-- The records the sweep keeps when the target's walk is incomplete: every
-    selected record the retirement mask leaves countable. -/
-def NodeState.unmasked (s : NodeState) (f : CheckedTx) : Bool :=
-  !(s.retainedHistory.retiredEnvelopes.contains f.envelope &&
-    !s.effectJournal.rows.any (fun row => row.member.envelope == f.envelope))
-
-/-- An incomplete target walk supplies no exclusion: every unmasked selected
-    record stays counted. -/
+/-- The sweep supplies no exclusion for an incomplete target walk: every unmasked
+    selected record stays counted. -/
 @[req "DUR-22"]
-theorem countableIncomplete (s : NodeState) (bounds : LineageBounds) (c : CheckedTx) (lc : Lineage)
+theorem sweepIncomplete (s : NodeState) (bounds : LineageBounds) (c : CheckedTx) (lc : Lineage)
     (selected : List CheckedTx) (incomplete : lc.complete = false) :
-    s.countable bounds c lc selected = selected.filter s.unmasked := by
-  unfold NodeState.countable
+    s.sweep bounds c lc selected = selected.filter s.unmasked := by
+  unfold NodeState.sweep
   simp only [incomplete, Bool.false_and, Bool.false_eq_true, if_false]
   suffices fold : ∀ (kept : List CheckedTx) (budget : Nat),
       (selected.foldl (fun (acc : List CheckedTx × Nat) f =>
-        if s.retainedHistory.retiredEnvelopes.contains f.envelope &&
-            !s.effectJournal.rows.any (fun row => row.member.envelope == f.envelope) then acc
+        if (!s.unmasked f) = true then acc
         else (acc.1 ++ [f], acc.2 - lc.edges * (s.lineage bounds f).edges)) (kept, budget)).1 =
         kept ++ selected.filter s.unmasked by
     simpa using fold [] bounds.comparisons
@@ -71,16 +64,30 @@ theorem countableIncomplete (s : NodeState) (bounds : LineageBounds) (c : Checke
   | nil => intro kept _; simp
   | cons f rest ih =>
     intro kept budget
-    simp only [List.foldl_cons, List.filter_cons, NodeState.unmasked]
-    split
-    · rename_i masked
-      simp only [masked, Bool.not_true, Bool.false_eq_true, if_false]
+    cases mask : s.unmasked f
+    · simp only [List.foldl_cons, List.filter_cons, mask, Bool.not_false, if_true, Bool.false_eq_true, if_false]
       exact ih kept budget
-    · rename_i open_
-      simp only [Bool.not_eq_true] at open_
-      simp only [open_, Bool.not_false, if_true]
+    · simp only [List.foldl_cons, List.filter_cons, mask, Bool.not_true, Bool.false_eq_true, if_false, if_true]
       rw [ih]
       simp
+
+/-- Skipping the other walks changes no denominator. -/
+theorem countableIsSweep (s : NodeState) (bounds : LineageBounds) (c : CheckedTx) (lc : Lineage)
+    (selected : List CheckedTx) : s.countable bounds c lc selected = s.sweep bounds c lc selected := by
+  unfold NodeState.countable
+  split
+  · rfl
+  · rename_i incomplete
+    exact (sweepIncomplete s bounds c lc selected (by simpa using incomplete)).symm
+
+/-- An incomplete target walk supplies no exclusion: every unmasked selected
+    record stays counted. By definition of `S25.NodeState.countable`; `S25.sweepIncomplete`
+    proves the same of the sweep itself. -/
+@[req "DUR-22"]
+theorem countableIncomplete (s : NodeState) (bounds : LineageBounds) (c : CheckedTx) (lc : Lineage)
+    (selected : List CheckedTx) (incomplete : lc.complete = false) :
+    s.countable bounds c lc selected = selected.filter s.unmasked := by
+  simp [NodeState.countable, incomplete]
 
 /-- `H_e` is empty for an incomplete walk, so it excludes no live output. -/
 @[req "DUR-22"]

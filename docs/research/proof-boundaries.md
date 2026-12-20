@@ -33,8 +33,15 @@ A status uses three terms. *Carried*: proved over the run or state named, under 
 | 2. Freeze and Lockdown (`DUR-7`, `DUR-9`, `DUR-11`) | `S25.law2`: over one step, Lockdown, poison and the arm stay set. An armed node emits no effect that authorizes a Hot transaction. A poisoned node emits no effect | The node state is reachable | Carried. `S25.tickLocks`, that a tick at or past the cutoff latches Lockdown, and `S25.poisonLocks`, that a poisoned commit does, hold by definition |
 | 3. Threshold safety (`SPN-37`, `SEC-2`) | `S25.law3`: for a transaction with an output outside the vault and the escape wallet, no list of `t` distinct signers is counted on every input, and no node hands it off | A positive threshold; at least one input; no Normal opening at an honest node covers one of its signing messages; every node uses the same signing-message function; that function is injective on transactions | Carried over every federation run. `S25.extractedBelow` keeps the copied keys of a run below `t`, which is a rule of the model |
 | 4. Escape destination (`DUR-28`, `DUR-22`) | `S25.law4`: every Escape handoff uses a resident with the same checked member. At that handoff's effective-time sample and after retirement, the resident passes `S25.Candidate.eligible` and the exact handed-off transaction passes `S25.Candidate.finalHandoff` for the emitted handoff kind. The transaction has escape class, passes the coverage check on the step's chain view and retained history, and carries exactly `t` verifying witnesses per input from distinct signers in descriptor order (`S25.Finalized.quorumOk`) | The node state is reachable | Carried at each Escape handoff of a reachable run of `S25.Node.step`. The eligibility and final handoff checks carry the window and fee evidence premises. For an `ExportEscapeParent` handoff they also carry the export interval and the session binding, which `S25.exportedInWindow` states over one step from any state |
-| 5. Hot admission bound (`POL-20`) | `S25.law5`: if each of a list of commitments is charged at `q` or more of a list of nodes inside their trailing windows, `q` times their total outflow is at most the number of nodes times `hot_window_max`. `S25.hotCoefficient` and `S25.hotCoefficientC0` give the published coefficient | Distinct member nodes, distinct commitment ids, `0 < q`. The coefficient also takes `n = 2t − 1` and fewer than `t` compromised nodes | Carried over every federation run. It counts local charges, not confirmed outflow, and a restart loses the ledger |
+| 5. Hot admission bound (`POL-20`) | `S25.law5`: if each of a list of commitments is charged at `q` or more of a list of nodes inside their trailing windows, `q` times their total charge is at most the number of nodes times `hot_window_max`. `S25.law5HotCharge` states it over checked Hot members, each charged at its outflow plus its miner fee, and `S25.federationSpendBound` divides it out to `honest / q` window budgets. `S25.hotCoefficient` and `S25.hotCoefficientC0` give the published coefficient | Distinct member nodes, distinct commitment ids, `0 < q`. The coefficient also takes `n = 2t − 1` and fewer than `t` compromised nodes | Carried over every federation run. It counts local charges, not confirmed outflow, and a restart loses the ledger |
 | 6. Witness before authority (`CHN-12`, `SPN-26`) | `S25.law6`: every transaction a node authorizes or hands off was accepted by that node earlier and carries a verifying user signature on every input, and a handoff carries those same signatures | The node state is reachable | Carried |
+
+Law 5's charge is `POL-11`'s, outflow plus fee. `S25.checkedHotCharge` proves that a checked Hot
+member's charge is within `hot_max_per_tx`, and `S25.registerSpendCharge` that registration books a
+Hot member at exactly that charge or books nothing; both take any state and feed law 5 over one
+step. `S25.threeOfFiveSpendBound` and `S25.twoExtractedSpendBound` instantiate
+`S25.federationSpendBound` at five honest ledgers and three signers, and at three honest ledgers
+and one signer. They take `law5HotCharge`'s premises with those counts.
 
 Two more theorems support the claims around law 5: `S25.eligibleHotMature`, that an eligible Hot
 candidate has aged `hold_secs` on the HotClock, and `S25.hotEffectsMature`, that every effect
@@ -42,7 +49,9 @@ authorizing a Hot transaction has such a candidate behind it. The first takes a 
 whose `eligible` check returns true. The second takes an emitted effect whose authorized member
 is Hot. Law 4's coverage check rests on
 `S25.lineageBounded`, `S25.countableIncomplete` and `S25.consumedIncomplete`: a lineage walk stays
-inside its limits, and one that stops early excludes nothing. `S25.protectedValueNormative` ties the
+inside its limits, and one that stops early excludes nothing. `S25.sweepIncomplete` proves that
+the sweep itself returns every unmasked selected record when the target walk is incomplete, and
+`S25.countableIncomplete` gives the same of the count, by definition of `S25.NodeState.countable`. `S25.protectedValueNormative` ties the
 check to `STO-7`'s limits by definition.
 
 For law 4, `S25.law4` uses `S25.stepAuthorityHasOrigin` over a step from reachable state to carry
@@ -69,6 +78,40 @@ and provisions an escape operator, and give an interval that is not empty.
 horizon with their defaults. With those premises, no export is offered at or before the default
 horizon.
 None of them says that a session exists or that the escape operator can be reached.
+
+The deadline theorems feed law 2 (`DUR-9`, `DUR-11`), over one step and over any list of steps of
+`S25.Node.step`. `S25.ratchetMonotone` says that no step lowers the deadline ratchet or either
+high-water mark, from any state and under any reported clocks. `S25.dueStaysDue` takes an armed
+node whose ratchet has reached its deadline and keeps both facts after every step, and
+`S25.dueTickLocks` takes the same and gives a deadline tick that sets Lockdown after any further
+steps, a rolled-back wall clock included. Neither covers a wall clock rolled back before the ratchet
+or a tick reached the deadline, which is `ADR-0026`'s clock-fault family.
+`S25.residentScheduleImmutable` and `S25.holdNeverShortened` take a reachable state: a candidate
+resident under the same generation keeps its member, fire time, reservation time, pair and shares
+across a step, and no list of steps after a registration makes its Hot candidate eligible before a
+full Hold. They support law 5's maturity claim beside `S25.eligibleHotMature`.
+
+The freeze theorems feed laws 2 and 3 (`DUR-11`, `SPN-39`, `SPN-37`) over a composed federation run
+`pre ++ post`. `S25.duressFreezeBlocksQuorum` takes a blocking list of distinct members, armed at
+every state of `pre`, whose keys are not extracted over the whole run and whose authority for the
+signing message was not exposed in `pre`, large enough that it and `t` exceed the membership, with
+the law 3 premises on the signing-message function and an output outside the vault and the escape
+wallet. Under them no `t` distinct signers are counted for that message after `post`.
+`S25.holderQuorumBlocks` derives the size premise from `S25.Policy.valid` for a blocking list of
+exactly `t`. `S25.duressFreezeBlocksHandoff` extends it to handoffs under one more premise,
+`unforged`: every stored peer share is counted, by exposed authority or an extracted key. It stands
+for the unforgeability of the signature scheme. `S25.peerCannotCloseEscapeWindow` takes any state
+and a peer message, and keeps an armed node's opened, duress-selected Escape resident and armed
+across the step while every clock sample of the step lies inside the window held before it.
+`S25.refusedDuressDecisionArms` gives a refused request under the Duress PIN that arms and opens
+nothing, from any state. `S25.lockdownEscapePaysSealed` restates law 4 for a locked-down reachable
+node: every handoff it emits is an Escape that pays the sealed escape descriptor, covers the
+protected value and carries a full quorum.
+
+`S25.settleBounded` and `S25.proposeKeepsSettlementBound` feed no law. They are needed because a
+node's state must stay bounded however often a transaction is settled: a settlement leaves its
+journal listing no more settled effect ids than there are live proposals, from any journal, and a
+new proposal keeps that bound from a state that holds it.
 
 ## Theorems that feed no law
 
@@ -113,8 +156,11 @@ implementation sends them.
 - Wall-clock honesty, the network, the disk, the operating system and process isolation.
 - Progress. No theorem says that a Carrier arrives, that a quorum forms, or that a transaction is
   relayed or confirmed.
-- Recovery. The recovery lock's canonical form is `S25.Figures.canonicalLockIff`. That a recovery
-  spend is valid after its lock and invalid before it is a matter of script execution.
+- Recovery. The recovery lock's canonical form is `S25.Figures.canonicalLockIff`, and
+  `S25.recoverySequenceMatchesLock` proves that a Recovery transaction the model composes is
+  version 2 and carries the descriptor's canonical lock as every input's sequence. It feeds no
+  law: Recovery is outside the federation the laws are stated over. That a recovery spend is valid
+  after its lock and invalid before it is a matter of script execution.
 
 ## Where the model is narrower than the text
 

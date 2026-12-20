@@ -6,31 +6,32 @@ namespace S25
 
 structure Reservation where
   member : Digest
-  outflow : Nat
+  /-- The amount booked against the window: a Hot spend's `hotCharge`. -/
+  charge : Nat
   expiry : Nat
   reservedAt : Nat
   exposed : Bool := false
   deriving DecidableEq, BEq, Repr
 
-def ledgerOutflow (entries : List Reservation) : Nat := (entries.map Reservation.outflow).sum
+def ledgerCharge (entries : List Reservation) : Nat := (entries.map Reservation.charge).sum
 
-theorem filteredOutflowLe (entries : List Reservation) (keep : Reservation → Bool) :
-    ledgerOutflow (entries.filter keep) ≤ ledgerOutflow entries := by
+theorem filteredChargeLe (entries : List Reservation) (keep : Reservation → Bool) :
+    ledgerCharge (entries.filter keep) ≤ ledgerCharge entries := by
   induction entries with
-  | nil => simp [ledgerOutflow]
+  | nil => simp [ledgerCharge]
   | cons entry rest ih =>
-    cases h : keep entry <;> simp [ledgerOutflow, h] at ih ⊢ <;> omega
+    cases h : keep entry <;> simp [ledgerCharge, h] at ih ⊢ <;> omega
 
 def Reservation.withExposure (r : Reservation) (id : Digest) : Reservation :=
   if r.member == id then { r with exposed := true } else r
 
-theorem exposedKeepsOutflow (entries : List Reservation) (id : Digest) :
-    ledgerOutflow (entries.map (fun r => r.withExposure id)) = ledgerOutflow entries := by
+theorem exposedKeepsCharge (entries : List Reservation) (id : Digest) :
+    ledgerCharge (entries.map (fun r => r.withExposure id)) = ledgerCharge entries := by
   induction entries with
   | nil => rfl
   | cons row rest ih =>
-    change (row.withExposure id).outflow + ledgerOutflow (rest.map (fun r => r.withExposure id)) =
-      row.outflow + ledgerOutflow rest
+    change (row.withExposure id).charge + ledgerCharge (rest.map (fun r => r.withExposure id)) =
+      row.charge + ledgerCharge rest
     rw [ih]
     unfold Reservation.withExposure
     split <;> rfl
@@ -39,7 +40,7 @@ theorem exposedKeepsOutflow (entries : List Reservation) (id : Digest) :
 structure HotLedger where
   limit : Nat
   rows : List Reservation
-  bound : ledgerOutflow rows ≤ limit
+  bound : ledgerCharge rows ≤ limit
   deriving DecidableEq, Repr
 
 instance : BEq HotLedger where
@@ -49,13 +50,13 @@ def HotLedger.empty (limit : Nat) : HotLedger := ⟨limit, [], Nat.zero_le limit
 
 @[req "POL-16"]
 def HotLedger.check (limit : Nat) (rows : List Reservation) : Option HotLedger :=
-  if bound : ledgerOutflow rows ≤ limit then some ⟨limit, rows, bound⟩ else none
+  if bound : ledgerCharge rows ≤ limit then some ⟨limit, rows, bound⟩ else none
 
 def HotLedger.filter (ledger : HotLedger) (keep : Reservation → Bool) : HotLedger :=
-  ⟨ledger.limit, ledger.rows.filter keep, Nat.le_trans (filteredOutflowLe ledger.rows keep) ledger.bound⟩
+  ⟨ledger.limit, ledger.rows.filter keep, Nat.le_trans (filteredChargeLe ledger.rows keep) ledger.bound⟩
 
 def HotLedger.markExposed (ledger : HotLedger) (id : Digest) : HotLedger :=
   ⟨ledger.limit, ledger.rows.map (fun r => r.withExposure id),
-    by rw [exposedKeepsOutflow]; exact ledger.bound⟩
+    by rw [exposedKeepsCharge]; exact ledger.bound⟩
 
 end S25

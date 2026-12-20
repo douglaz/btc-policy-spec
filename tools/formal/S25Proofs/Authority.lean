@@ -218,7 +218,7 @@ theorem poisonQuiet (cfg : Config) (s : NodeState) (env : StepEnv) (action : Act
         unfold NodeState.endRuling NodeState.endRulingWith
         have refuses : s.refusesSigning = true := by simp [NodeState.refusesSigning, poison]
         cases unwind <;> simp only [Id.run, refuses, Bool.not_true, Bool.and_false, Bool.false_and,
-          if_true] <;> (split <;> try rfl) <;> split <;> rfl
+          if_false, if_true] <;> (split <;> try rfl) <;> split <;> rfl
       cases phase
       · exact begin
       · exact finish false

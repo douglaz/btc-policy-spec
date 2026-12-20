@@ -368,3 +368,48 @@ def channelRefusalDetails : Bool :=
   agrees env { header with payloadOk := false } 400 (.rejected .MALFORMED_PAYLOAD)
 
 end S25.Exhibits
+
+namespace S25.Exhibits
+
+/-- A Hot spend that pays a dust destination and gives a tenth of its input to the miner. -/
+def feeBurn (nonce : UInt8) (source : InputFact) : SpendRequest :=
+  let fee := source.amount / 10
+  { auth := auth nonce 150, pin := [7],
+    hot := member [source] [out hotScript policy.dust, out vaultScript (source.amount - fee - policy.dust)] nonce,
+    escape := member [source] [out escapeScript (source.amount - source.amount / 20)] (nonce + 1) }
+
+def feeBurnCoins : List InputFact := [coin 30 9000, coin 31 8000, coin 32 8000, coin 33 8000]
+
+def feeBurnEnv : StepEnv :=
+  timeEnv 100 5 { chain with prevouts := feeBurnCoins.map (fun fact => ⟨fact, some 80⟩) }
+
+/-- One dust-destination spend whose fee alone passes the per-transaction cap. Its outflow is
+    one unit, and it is refused `HOT_BUDGET_EXCEEDED` with nothing reserved. -/
+def hotFeeBurnRefused : Bool :=
+  let cfg := federation false
+  let req := feeBurn 50 (coin 30 9000)
+  let tried := doSpend cfg (Federation.initial cfg) 1 feeBurnEnv req
+  let refusal := Refusal.signView .hotBudget
+  outputValue (policy.destinations req.hot.tx) == policy.dust &&
+    inputValue req.hot.facts - outputValue req.hot.tx.outputs == 900 &&
+    policy.dust + 900 > policy.hotMaxTx && refusal.code == .HOT_BUDGET_EXCEEDED &&
+    lastBody tried == some (.reply (.refused refusal)) &&
+    (stateAt tried).hotLedger.isEmpty && (stateAt tried).candidates.isEmpty
+
+/-- Three such spends, each within the per-transaction cap. The window books destination
+    plus fee for the first two, so the third is refused although their outflows sum to three
+    units. -/
+def hotFeeBurnWindow : Bool :=
+  let cfg := federation false
+  let request := fun (n : Nat) => feeBurn (52 + 2 * n).toUInt8 (coin (31 + n) 8000)
+  let two := [0, 1].foldl (fun w n => doSpend cfg w 1 feeBurnEnv (request n)) (Federation.initial cfg)
+  let third := doSpend cfg two 1 feeBurnEnv (request 2)
+  let refusal := Refusal.signView .hotVelocity
+  ledgerCharge (stateAt two).hotLedger == 2 * (policy.dust + 800) &&
+    (stateAt two).candidates.length == 4 &&
+    2 * (policy.dust + 800) ≤ policy.hotMaxWindow && 3 * (policy.dust + 800) > policy.hotMaxWindow &&
+    refusal.code == .HOT_VELOCITY_EXCEEDED &&
+    lastBody third == some (.reply (.refused refusal)) &&
+    (stateAt third).hotLedger == (stateAt two).hotLedger && (stateAt third).candidates.length == 4
+
+end S25.Exhibits

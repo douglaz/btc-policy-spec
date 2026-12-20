@@ -59,13 +59,12 @@ def cpfpExport : Bool :=
   let proposal := tryAction cfg ready 1 env (.proposeAssemble escapeId)
   let id := (stateAt proposal).effectJournal.cursor
   let stale := tryAction cfg proposal 1 { env with preflight := { env.preflight with stamp := 2 } } (.handoffEffect id)
-  let invalid := tryAction cfg proposal 1 { env with preflight := { env.preflight with operator := none } } (.handoffEffect id)
-  let forged := tryAction cfg proposal 1
-    { env with preflight := { env.preflight with
-      operator := env.preflight.operator.map ({ · with authenticated := false }) } } (.handoffEffect id)
-  let otherVault := tryAction cfg proposal 1
-    { env with preflight := { env.preflight with
-      operator := env.preflight.operator.map ({ · with wallet := policy.wallet + 1 }) } } (.handoffEffect id)
+  let withSession := fun (change : OperatorSession → Option OperatorSession) => tryAction cfg proposal 1
+    { env with preflight := { env.preflight with operator := env.preflight.operator.bind change } } (.handoffEffect id)
+  let invalid := withSession fun _ => none
+  let forged := withSession fun s => some { s with authenticated := false }
+  let otherVault := withSession fun s => some { s with wallet := s.wallet + 1 }
+  let otherParent := withSession fun s => some { s with parent := s.parent + 1 }
   let unproven := tryAction cfg proposal 1 { env with preflight := { env.preflight with preWitness := none } } (.handoffEffect id)
   let exported := tryAction cfg proposal 1 env (.handoffEffect id)
   noHeldQuorum atCutoff escapeId && ready.exposedAuthority.length == 3 &&
@@ -76,6 +75,7 @@ def cpfpExport : Bool :=
     lastBody invalid == some (.reply (.error .evidence)) &&
     lastBody forged == some (.reply (.error .evidence)) &&
     lastBody otherVault == some (.reply (.error .evidence)) &&
+    lastBody otherParent == some (.reply (.error .evidence)) &&
     lastBody unproven == some (.reply (.error .evidence)) && (stateAt unproven).effectJournal.handoffs.isEmpty &&
     ((stateAt exported).effectJournal.handoffs.map Prod.snd) == [.exportParent 70]
 

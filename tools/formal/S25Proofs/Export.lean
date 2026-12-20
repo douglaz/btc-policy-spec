@@ -59,7 +59,7 @@ theorem exportBound (cfg : Config) (s : NodeState) (env : StepEnv) (c : Candidat
             simp only [present, provisioned, Option.bind_eq_bind, Option.bind_some] at released
             split at released
             · rename_i checks
-              simp only [Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, boundIff] at checks
+              simp only [NodeState.pastHorizon, Bool.and_eq_true, beq_iff_eq, decide_eq_true_eq, boundIff] at checks
               obtain ⟨⟨⟨⟨⟨_, vault⟩, authenticated⟩, authorized⟩, named, parent, link⟩, late⟩ := checks
               cases released
               exact ⟨session, operator, rfl, rfl, named, named, vault, parent, link, authenticated, authorized, late⟩
@@ -79,7 +79,7 @@ theorem exportOffered {cfg : Config} {s : NodeState} {env : StepEnv} {c : Candid
   · intro late
     have named := (boundIff session operator c.checked.txid).1 ready.bound
     have floor : ¬ c.checked.fee < cfg.policy.escapeFloor * final.size := Nat.not_lt.2 ready.floor
-    simp [Candidate.finalHandoff, ready.role, ready.classified, ready.quorum, ready.covered, floor,
+    simp [Candidate.finalHandoff, NodeState.pastHorizon, ready.role, ready.classified, ready.quorum, ready.covered, floor,
       ready.notStandalone, ready.belowFloor, ready.spendable, ready.preWitness, ready.preWitnessFee,
       ready.belowRate, ready.present, ready.provisioned, ready.vault, ready.authenticated, ready.authorized,
       ready.bound, late, named.1]

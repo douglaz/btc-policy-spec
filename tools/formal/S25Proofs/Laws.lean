@@ -128,7 +128,7 @@ def trailingCharge (window now : Nat) (member : Digest) (r : Reservation) : Bool
 def chargedAt (world : Federation) (window : Nat) (clock : NodeId → Nat)
     (node : NodeId) (member : Digest × Nat) : Bool :=
   (world.lookup node).any (fun state => state.hotLedger.any (fun row =>
-    trailingCharge window (clock node) member.1 row && row.outflow == member.2))
+    trailingCharge window (clock node) member.1 row && row.charge == member.2))
 
 @[req "POL-20"]
 def Law5 (cfg : FederationConfig) : Prop :=

@@ -57,7 +57,7 @@ theorem runTwin {cl cr : Config} (twinCfg : ordinaryPinTwin cl cr) {l r : NodeSt
   | rulingSpend token req phase =>
     cases phase
     · have eq : l.beginRuling cl env token req = l.beginRuling cr env token req := by rw [same]; rfl
-      simp only [Node.run, eq]
+      simp only [Node.run, Node.runRelay, eq]
       exact (beginRulingTwin twin env token req).map _
     · exact (endRulingTwin twinCfg twin env token req false afterL afterR).map _
     · exact (endRulingTwin twinCfg twin env token req true afterL afterR).map _
@@ -65,7 +65,7 @@ theorem runTwin {cl cr : Config} (twinCfg : ordinaryPinTwin cl cr) {l r : NodeSt
     have eq : l.completeAlternate cl env claim unwind = l.completeAlternate cr env claim unwind := by
       rw [same]
       rfl
-    simp only [Node.run, eq]
+    simp only [Node.run, Node.runRelay, eq]
     exact (completeAlternateTwin twin env claim unwind).drop
   | receiveRelay header req token =>
     have check : l.checkChannel cl env header = l.checkChannel cr env header := by rw [same]; rfl

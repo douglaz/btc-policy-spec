@@ -165,6 +165,12 @@ def NodeState.releaseToken (s : NodeState) (t : SpendToken) : NodeState :=
 def VerifiedTx.checked (env : StepEnv) (tx : VerifiedTx) : Bool :=
   tx.present && env.preflight.fresh && tx.stamp == env.preflight.stamp
 
+/-- Checked presence, under the effect id of each live proposal for that transaction. One
+    entry a proposal at most, so repeats add nothing and the proposal cap bounds the list. -/
+def EffectJournal.settle (j : EffectJournal) (txid : Digest) : EffectJournal :=
+  let present := fun (p : Proposal) => j.settlements.contains p.id || p.evidence.exact.member.txid == txid
+  { j with settlements := (j.proposals.filter present).map Proposal.id }
+
 @[req "SPN-33"]
 def NodeState.settle (cfg : Config) (s : NodeState) (env : StepEnv) (v : VerifiedTx) : Transition Empty :=
   if !v.checked env then .refuse s .evidence else
@@ -176,8 +182,7 @@ def NodeState.settle (cfg : Config) (s : NodeState) (env : StepEnv) (v : Verifie
     let candidates := s.candidates.map (fun c =>
       if c.role != .escape && (c.checked.txid == txid || intersects c.checked.inputs)
       then { c with terminal := true } else c)
-    let journal := { s.effectJournal with settlements := txid :: s.effectJournal.settlements }
-    ⟨{ s with pendingLog := pending, candidates, effectJournal := journal }, .ok, []⟩
+    ⟨{ s with pendingLog := pending, candidates, effectJournal := s.effectJournal.settle txid }, .ok, []⟩
 
 def Alert.isDiagnostic : Alert → Bool
   | .stale .. => true

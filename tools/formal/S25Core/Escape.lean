@@ -83,20 +83,30 @@ def envelopesConflict (a b : CheckedTx) (la lb : Lineage) : Bool :=
       lb.ancestors.any (fun y => y.envelope != a.envelope && sharesInput a y) ||
       la.ancestors.any (fun x => lb.ancestors.any (fun y => x.txid != y.txid && sharesInput x y))
 
+/-- A selected record the retirement mask leaves countable. -/
+def NodeState.unmasked (s : NodeState) (f : CheckedTx) : Bool :=
+  !(s.retainedHistory.retiredEnvelopes.contains f.envelope &&
+    !s.effectJournal.rows.any (fun row => row.member.envelope == f.envelope))
+
 /-- Excludes `f` only on a complete proof for both closures within the sweep's
     remaining comparisons. Uncertified pairs stay counted. -/
 @[req "DUR-22"]
-def NodeState.countable (s : NodeState) (bounds : LineageBounds) (c : CheckedTx) (lc : Lineage)
+def NodeState.sweep (s : NodeState) (bounds : LineageBounds) (c : CheckedTx) (lc : Lineage)
     (selected : List CheckedTx) : List CheckedTx :=
   (selected.foldl (fun (kept, budget) f =>
-    if s.retainedHistory.retiredEnvelopes.contains f.envelope &&
-        !s.effectJournal.rows.any (fun row => row.member.envelope == f.envelope) then (kept, budget)
-    else
+    if !s.unmasked f then (kept, budget) else
       let lf := s.lineage bounds f
       let cost := lc.edges * lf.edges
       if lc.complete && lf.complete && cost ≤ budget && envelopesConflict c f lc lf then
         (kept, budget - cost)
       else (kept ++ [f], budget - cost)) ([], bounds.comparisons)).1
+
+/-- An incomplete target walk excludes nothing, so no other record needs its walk.
+    `S25.countableIsSweep` proves this keeps exactly what the sweep keeps. -/
+@[req "DUR-22"]
+def NodeState.countable (s : NodeState) (bounds : LineageBounds) (c : CheckedTx) (lc : Lineage)
+    (selected : List CheckedTx) : List CheckedTx :=
+  if lc.complete then s.sweep bounds c lc selected else selected.filter s.unmasked
 
 /-- `H_e`: inputs consumed by proven, authorized proper ancestors, only from a complete walk. -/
 def Lineage.consumed (l : Lineage) (v : ChainView) : List Outpoint :=

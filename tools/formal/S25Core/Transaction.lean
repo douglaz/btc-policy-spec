@@ -264,6 +264,10 @@ structure CheckedTx where
 
 def CheckedTx.inputs (c : CheckedTx) : List Outpoint := c.inputFacts.map InputFact.point
 
+/-- What a Hot spend takes out of the vault: its destination outputs and its miner fee. -/
+@[req "POL-11"]
+def CheckedTx.hotCharge (c : CheckedTx) : Nat := c.outflow + c.fee
+
 def Policy.vault (p : Policy) (o : Output) : Bool :=
   p.vaultScripts.any (fun entry => entry.1 == o.script)
 
@@ -355,7 +359,7 @@ def checkedMember (cfg : Config) (expiry : Nat) (role : Role) (m : RawMember)
   if 10 * fee > total then throw .fee
   let outflow := outputValue (p.destinations m.tx)
   if !(decide (p.classify m.tx = some role)) then throw .txClass
-  if role == .hot && outflow > p.hotMaxTx then throw .hotBudget
+  if role == .hot && outflow + fee > p.hotMaxTx then throw .hotBudget
   if role != .hot && !m.tx.inputs.all (fun i => i.sequence == 0xfffffffd) then
     throw .txShape
   if role == .escape && outflow * 100 < total * p.escapeCoverage then throw .escapeCoverage

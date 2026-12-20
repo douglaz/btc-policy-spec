@@ -11,7 +11,8 @@ checked by `check_formal.sh`.
 
 `check_formal_controls.py [--shard I/N] [LAW...]` runs the plants of one shard, or of the laws
 named. With neither, every plant runs. Run under `nix develop`. A plant's first field is the
-system law its rule feeds; `TR` marks the transport-identity rules of `NCH-44`, which feed none.
+system law its rule feeds; `TR` marks the transport-identity rules of `NCH-44` and `RC` the
+Recovery transaction rule of `CHN-4`, which feed none.
 
 Exit 0 = every plant was caught as named, 1 = one was not.
 """
@@ -68,11 +69,11 @@ PLANTS = (
     Plant("L1", "SPN-45 PIN-blind Refresh", "State",
           "|| !s.inFlightTokens.isEmpty",
           "|| !s.inFlightTokens.isEmpty || s.armed",
-          "frozenRefreshBlind", related=("expiredRefreshCapacityPasses",)),
+          "frozenRefreshBlind", related=("expiredRefreshCapacityPasses", "lockdownOnlyEscapePasses")),
     Plant("L2", "DUR-11 handoff arm fence", "Release",
           "!s.lockedDown && !s.armed && !c.terminal",
           "!s.lockedDown && !c.terminal",
-          "hotArmRace"),
+          "hotArmRace", related=("partitionFreezePasses", "exposedShareFinalizesPasses")),
     Plant("L2", "DUR-7 deadline independent of backend", "Node",
           "s.lockedDown || s.cutoff env.nowEff",
           "s.lockedDown || (s.cutoff env.nowEff && env.preflight.fresh)",
@@ -107,7 +108,7 @@ PLANTS = (
     Plant("L4", "SPN-39 per-input witness quorum", "Release",
           "if eligible.length ≥ cfg.policy.threshold then some",
           "if true then some",
-          "insufficientQuorumDenied"),
+          "insufficientQuorumDenied", related=("partitionFreezePasses",)),
     Plant("L4", "DUR-24 protected value denominator", "Escape",
           "let total := inputValue restored + inputValue live",
           "let total := inputValue c.inputFacts",
@@ -130,8 +131,8 @@ PLANTS = (
           "",
           "cpfpExport"),
     Plant("L4", "DUR-38 export strictly past the local horizon", "Release",
-          "env.nowEff > s.overlayDeadline + cfg.policy.deliveryHorizon",
-          "env.nowEff ≥ s.overlayDeadline + cfg.policy.deliveryHorizon",
+          "nowEff > s.overlayDeadline + cfg.policy.deliveryHorizon",
+          "nowEff ≥ s.overlayDeadline + cfg.policy.deliveryHorizon",
           "cpfpExport", related=("defaultWindowExportPasses",)),
     Plant("L4", "DUR-38 authenticated escape-operator session", "Release",
           "session.wallet == cfg.policy.wallet && session.authenticated && session.authorized",
@@ -149,6 +150,14 @@ PLANTS = (
           "let live := j.proposals.filter (j.awaitingAnswer s.candidates)",
           "let live := j.proposals",
           "retriesStayBounded"),
+    Plant("L5", "POL-11 the per-transaction Hot cap counts the miner fee", "Transaction",
+          "if role == .hot && outflow + fee > p.hotMaxTx then throw .hotBudget",
+          "if role == .hot && outflow > p.hotMaxTx then throw .hotBudget",
+          "hotFeeBurnRefused"),
+    Plant("L5", "POL-16 a reservation books the whole charge", "Ingress",
+          "⟨hotId, hot.hotCharge, hot.expiry, env.nowMono, false⟩",
+          "⟨hotId, hot.outflow, hot.expiry, env.nowMono, false⟩",
+          "hotFeeBurnWindow"),
     Plant("L5", "POL-18 raw wall refund", "Lifecycle",
           ".refund env.rawWall",
           ".refund env.nowEff",
@@ -178,6 +187,7 @@ PLANTS = (
               "localHoldPremisesPasses", "handoffChecksHoldPasses",
               "separateBackendResultPasses", "retriesStayBoundedPasses",
               "custodianExportPasses", "defaultWindowExportPasses",
+              "exposedShareFinalizesPasses",
           )),
     Plant("L1", "NCH-40 ruling owner stops at the monotonic deadline", "Ingress",
           "(env.registrationSample s).nowMono ≥ i.deadlineMono",
@@ -240,7 +250,7 @@ PLANTS = (
     Plant("L4", "DUR-38 session names the exported parent", "Release",
           "session.parent == parent && decide (session.link = operator.link)",
           "decide (session.link = operator.link)",
-          "custodianExport"),
+          "custodianExport", related=("cpfpExportPasses",)),
     Plant("L4", "DUR-38 session runs on the provisioned link", "Release",
           " && decide (session.link = operator.link)",
           "",
@@ -253,6 +263,14 @@ PLANTS = (
           "(p.escapeOperator = none ∨ p.deliveryHorizon < p.slack))",
           "True)",
           "closedWindowRefused"),
+    Plant("RC", "CHN-4 every Recovery input carries the descriptor's lock", "Recovery",
+          "coins.map (fun point => ⟨point, lock⟩)",
+          "coins.map (fun point => ⟨point, 0xfffffffd⟩)",
+          "recoveryLockOnEveryInput"),
+    Plant("RC", "CHN-4 no Recovery under a lock outside the canonical form", "Recovery",
+          "if recoveryLock lock && !coins.isEmpty",
+          "if !coins.isEmpty",
+          "recoveryLockFormRefused"),
     Plant("TR", "NCH-44 an unpinned connection is dropped before the poison answer", "Node",
           "    if action.linkRefused cfg.policy cfg.member.node env.link then some (0, .drop)\n"
           "    else if action.channel && s.poisoned then",

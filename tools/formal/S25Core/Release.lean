@@ -179,6 +179,11 @@ def Finalized.quorumOk (cfg : Config) (tx : Finalized) : Bool :=
         share.inputIdx == inputIdx && share.signingMessage == message &&
           cfg.crypto.verifyShare share.signer message share.signature))
 
+/-- Strictly past the local delivery horizon: before it the node contacts no escape operator. -/
+@[req "DUR-38"]
+def NodeState.pastHorizon (cfg : Config) (s : NodeState) (nowEff : Nat) : Bool :=
+  nowEff > s.overlayDeadline + cfg.policy.deliveryHorizon
+
 /-- The session's proof names the provisioned recipient and this parent, on the provisioned link. -/
 @[req "DUR-38"]
 def OperatorSession.bound (session : OperatorSession) (operator : EscapeOperator) (parent : Digest) : Bool :=
@@ -202,8 +207,7 @@ def Candidate.finalHandoff (cfg : Config) (s : NodeState) (env : StepEnv)
           v.preWitness == some ⟨c.gen, c.checked, v.stamp⟩ && c.checked.preWitnessFee cfg v &&
           v.standaloneRate.any (fun rate => c.checked.fee < rate * final.size) &&
           session.wallet == cfg.policy.wallet && session.authenticated && session.authorized &&
-          session.bound operator c.checked.txid &&
-          env.nowEff > s.overlayDeadline + cfg.policy.deliveryHorizon then
+          session.bound operator c.checked.txid && s.pastHorizon cfg env.nowEff then
         some (.exportParent session.recipient)
       else none
 
@@ -228,7 +232,9 @@ def NodeState.propose (cfg : Config) (s : NodeState) (env : StepEnv) (member : D
   let row : Proposal := ⟨id, c.gen, evidence⟩
   let handoffs := j.handoffs.filter (fun h => live.any (·.id == h.1))
   let results := j.results.filter (fun r => live.any (·.id == r.1))
-  return ⟨{ s with effectJournal := { j with cursor := id, proposals := live ++ [row], handoffs, results } },
+  let settlements := (live.filter (fun p => j.settlements.contains p.id)).map Proposal.id
+  let journal := { j with cursor := id, proposals := live ++ [row], handoffs, results, settlements }
+  return ⟨{ s with effectJournal := journal },
     .ok, []⟩
 
 def EffectJournal.setResult (j : EffectJournal) (id : Nat) (answer : Option BackendResult) : EffectJournal :=

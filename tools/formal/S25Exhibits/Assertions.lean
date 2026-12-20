@@ -4,6 +4,8 @@ import S25Exhibits.Boundaries
 import S25Exhibits.CarrierCases
 import S25Exhibits.LinkCases
 import S25Exhibits.GateTable
+import S25Exhibits.FreezeCases
+import S25Exhibits.RecoveryCases
 
 namespace S25.Exhibits
 
@@ -106,6 +108,12 @@ theorem badUserWitnessDeniedPasses : badUserWitnessDenied = true := by decide
 
 theorem finalizedWitnessIdentityPasses : finalizedWitnessIdentity = true := by decide
 
+@[req "POL-11"]
+theorem hotFeeBurnRefusedPasses : hotFeeBurnRefused = true := by decide
+
+@[req "POL-16"]
+theorem hotFeeBurnWindowPasses : hotFeeBurnWindow = true := by decide
+
 theorem independentPendingSettlementPasses : independentPendingSettlement = true := by decide
 
 theorem acceptedReplayUsesResidentCapPasses : acceptedReplayUsesResidentCap = true := by decide
@@ -147,5 +155,21 @@ theorem decodedPolicyRefusalReplayPasses : decodedPolicyRefusalReplay = true := 
 theorem stagingImpliesPropagatingPasses : stagingImpliesPropagating = true := by decide +kernel
 @[req "SPN-5"]
 theorem gateColumnsPasses : gateColumns = true := by decide +kernel
+
+theorem partitionFreezePasses : partitionFreeze = true := by decide +kernel
+
+theorem exposedShareFinalizesPasses : exposedShareFinalizes = true := by decide +kernel
+
+theorem holderDecisionArmsOnDuressPasses : holderDecisionArmsOnDuress = true := by decide
+
+theorem armedDeadlineNeverLaterPasses : armedDeadlineNeverLater = true := by decide
+
+theorem lockdownOnlyEscapePasses : lockdownOnlyEscape = true := by decide
+
+theorem closedWindowSlidesPasses : closedWindowSlides = true := by decide +kernel
+
+theorem recoveryLockOnEveryInputPasses : recoveryLockOnEveryInput = true := by decide
+
+theorem recoveryLockFormRefusedPasses : recoveryLockFormRefused = true := by decide
 
 end S25.Exhibits

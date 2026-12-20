@@ -281,7 +281,7 @@ def NodeState.registerSpend (cfg : Config) (s : NodeState) (env : StepEnv)
   let e : Candidate := ⟨s.generation + 2, escape, some hotId, false, fireAt,
     env.nowMono, escapeShares, [], false, false⟩
   let hold : PendingEntry := ⟨hotId, hot.txid, escapeId, escape.txid, hot.inputs, hot.expiry⟩
-  let reservation : Reservation := ⟨hotId, hot.outflow, hot.expiry, env.nowMono, false⟩
+  let reservation : Reservation := ⟨hotId, hot.hotCharge, hot.expiry, env.nowMono, false⟩
   let new := if charges.any (fun r => r.member == hotId) then charges else reservation :: charges
   let some ledger := HotLedger.check cfg.policy.hotMaxWindow new |
     return s.publishSpend cfg req i (.refused .hotVelocity) true true
@@ -327,8 +327,8 @@ def NodeState.freshSpend (cfg : Config) (s : NodeState) (env : StepEnv)
     return s.publishSpend cfg req i (.refused reason) false false
   | .ok hot =>
     let charges := s.remainingCharges cfg env
-    let cost := if charges.any (fun r => r.member == hotId) then 0 else hot.outflow
-    if (charges.map Reservation.outflow).sum + cost > cfg.policy.hotMaxWindow ||
+    let cost := if charges.any (fun r => r.member == hotId) then 0 else hot.hotCharge
+    if (charges.map Reservation.charge).sum + cost > cfg.policy.hotMaxWindow ||
         (cost > 0 && charges.length ≥ cfg.limits.ledgerSlots) then
       return (s.reserveSlot hotId escapeId).publishSpend cfg req i (.refused .hotVelocity) true true
     match checkedMember cfg req.auth.expiry .escape req.escape env.preflight.prevouts env.preflight.unconfirmedClaims with

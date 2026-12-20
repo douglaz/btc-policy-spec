@@ -3,10 +3,6 @@ import S25Proofs.LedgerBound
 
 namespace S25
 
-theorem ifErrorOk (p : Prop) [Decidable p] (e : ε) (rest : Except ε α) (a : α) :
-    (if p then Except.error e else rest) = .ok a ↔ ¬p ∧ rest = .ok a := by
-  by_cases h : p <;> simp [h]
-
 theorem checkedMemberClass (cfg : Config) (expiry : Nat) (role : Role) (m : RawMember)
     (coins : List Coin) (unconfirmed : List Outpoint) (c : CheckedTx)
     (ok : checkedMember cfg expiry role m coins unconfirmed = .ok c) :
@@ -25,10 +21,6 @@ theorem checkedMemberUserSigOk (cfg : Config) (expiry : Nat) (role : Role) (m : 
   obtain ⟨_, _, sigs, _, _, _, _, _, _, _, _, _, _, _, _, eq⟩ := ok
   cases eq
   simpa [CheckedTx.userSigOk, RawMember.userSigOk] using sigs
-
-theorem idPure (x : α) : (pure x : Id α) = x := rfl
-
-theorem idBind (x : Id α) (f : α → Id β) : (x >>= f) = f x := rfl
 
 theorem startAlternateCandidates (cfg : Config) (s : NodeState) (receipt : CarrierReceipt)
     (key : CarrierKey) (owner : SpendToken) (req : SpendRequest) (outer : Bool) :
