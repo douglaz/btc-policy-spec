@@ -79,12 +79,13 @@ NUMBERS = [
     ("06-node-channel.md", "NCH-43", r"Partial envelope (\d+) bytes", [F + "partialWire"]),
     ("06-node-channel.md", "NCH-43", r"default `B = (\d+)` admits (\d+)",
      [F + "defaultMaxMessage", F + "maxPayload"]),
-    ("09-manifest-config-ceremony.md", "MAN-16",
-     r"(\d+)-bit-wide value whose top bit is pinned — (\d+) bits of entropy",
-     [F + "preimageWidth", F + "preimageEntropy"]),
-    ("09-manifest-config-ceremony.md", "MAN-16", r"a 2(\d+) search space", [F + "preimageEntropy"]),
-    ("09-manifest-config-ceremony.md", "MAN-16", r"exactly (\d+) hex characters \((\d+) bytes\)",
-     [F + "preimageHex", F + "preimageBytes"]),
+    ("09-manifest-config-ceremony.md", "MAN-16", r"at its ceremony as (\d+) bytes \((\d+) bits\)",
+     [F + "keyBytes", F + "keyBits"]),
+    ("09-manifest-config-ceremony.md", "MAN-20", r"each of 1 to\s+(\d+) bytes", [F + "pinMaxBytes"]),
+    ("09-manifest-config-ceremony.md", "MAN-21", r"a fresh\s+(\d+)-byte salt", [F + "slotSaltBytes"]),
+    ("09-manifest-config-ceremony.md", "MAN-21",
+     r"`t = (\d+)` passes, `m = (\d+)` KiB, parallelism `p = (\d+)` and a (\d+)-byte output",
+     [F + "slotPasses", F + "slotMemKib", F + "slotLanes", F + "slotOutputBytes"]),
     ("09-manifest-config-ceremony.md", "MAN-9", r"`escape_coverage_pct` outside `(\d+)\.\.=(\d+)`",
      [F + "coverageFloor", F + "coverageCeiling"]),
     ("11-state-and-persistence.md", "STO-7", r"(\d+) candidates", [L + "candidates"]),
@@ -164,8 +165,6 @@ ANYWHERE = [
     (r"(\d+)-day default", [[F + "defaultDays"]]),
     (r"\b(\d+) days\b", [[F + "defaultDays"]]),   # every "N days" in the set is the default
     (r"\[now − (\d+), now \+ (\d+)\]", [[F + "past"], [F + "future"]]),
-    (r"(\d+) bits of entropy", [[F + "preimageEntropy"]]),
-    (r"2(\d+) (?:search )?space", [[F + "preimageEntropy"]]),
     # CHN-2's bounds as the set restates them. `t ≥ N` is NOT here: 08-wire-contract.md's `t ≥ 8`
     # is a different bound, so that one stays owner-only.
     (r"\bt < (\d+)", [[F + "minT"]]),

@@ -22,7 +22,7 @@ one encoding that is not a tagged hash, the commitment id (CHN-26).
 Framing is checked separately from hashing. tools/protocol-vectors.json adds
 field-to-preimage, descriptor-normalization, canonical wire and padding, recovery-lock and
 independently derived key vectors. Framing also requires the wire contract's schema revision.
-Run under `nix develop` (flake.nix provides argon2-cffi and cryptography) before running this gate.
+Run under `nix develop` (flake.nix provides cryptography) before running this gate.
 
 Exit 0 = every vector reproduces, 1 = a mismatch or a malformed block.
 """

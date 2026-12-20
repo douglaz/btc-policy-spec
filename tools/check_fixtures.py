@@ -49,6 +49,10 @@ MAX_INT = 2 ** 53 - 1
 # a body carrying one, so no fixture may.
 REVISION = 5
 REMOVED_FIELDS = {"escape_bumps", "clawback", "escape_bump_max_fee_pct"}
+# The derived-key scheme's fields, which a guardian refuses by name (MAN-44, ADR-0032): no
+# ceremony or configuration example may carry one.
+RETIRED_GUARDIAN_FIELDS = {"node_key_salt", "node_key_ops", "node_key_mem_kib",
+                           "pin_normal_hash", "pin_duress_hash", "pin_slots"}
 # 32-byte identifiers and hashes travel as 64 lowercase hex characters; compressed
 # secp256k1 public keys as 66 (WIR-2).
 HEX32_FIELDS = {"wallet_id", "manifest_hash", "commitment_id", "txid", "manifest_hash_hex"}
@@ -162,6 +166,8 @@ def walk(node, path, problems):
         for k, v in node.items():
             if k in REMOVED_FIELDS:
                 problems.append(f"{path}: member {k!r} is not in the revision {REVISION} schema (API-9)")
+            if k in RETIRED_GUARDIAN_FIELDS:
+                problems.append(f"{path}: member {k!r} is a retired guardian field (MAN-44)")
             if k == "protocol_version" and v != REVISION:
                 problems.append(f"{path}: protocol_version {v} is not the current revision {REVISION} (MAN-3)")
             walk(v, f"{path}.{k}", problems)

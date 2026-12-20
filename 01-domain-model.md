@@ -70,13 +70,12 @@ load-bearing, not hygiene:
 | Key | Holder | Count | Role |
 |---|---|---|---|
 | User key | Operator, hardware in production | 1 | Mandatory on every Normal-path spend |
-| Federation node key | each node, RAM-only, derived at start | `n` | `t` of them on every Normal-path spend |
+| Federation node key | each node's guardian process, RAM-only, drawn at its ceremony (`MAN-16`) | `n` | `t` of them on every Normal-path spend |
 | Recovery key | third parties, cold | 3 | 2 of 3 spend the Recovery path after the timelock |
 | Escape wallet keys | Operator, offline, each on a device holding no other vault role | as specified by the escape descriptor | Control the destination receiving every sweep (`DOM-11`) |
 | Hot wallet key | Operator's daily wallet | 1 | Allowlisted destination; the risk budget |
 | Coordinator auth key | the coordinator host | 1 | Signs every request; pinned in the manifest |
-| Channel key | each node, RAM-only, derived from the node key | `n` | Signs every channel envelope |
-| Node preimage | each node's operator, paper, destroyed after start | `n` | Derives the node key |
+| Channel key | each node's guardian process, RAM-only, derived from the node key | `n` | Signs every channel envelope |
 | Escape-operator credential | each node provisioned with one, and the custodian named under `OPS-60` | one per provisioned node | `MAN-42`: "the secret that keys the session's proofs"; session checks in `DUR-38` |
 
 **DOM-11** The escape wallet SHOULD be multisig; single-sig is accepted. Each escape key MUST

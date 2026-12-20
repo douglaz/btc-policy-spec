@@ -129,10 +129,17 @@ A node's per-process key, derived from its signing key, that signs every channel
 (`NCH-4`); endorsed in the manifest by the signing key (`MAN-6`).
 _Avoid_: transport key, session key
 
-**Preimage**:
-The 63-bit operator-held value from which a node derives its signing key at start, printed
-once on paper and destroyed after sealing (`MAN-16`, `MAN-36`).
-_Avoid_: seed, passphrase, node password
+**Guardian**:
+The one process a node runs as, from its ceremony to its death: it draws the node's signing key and
+reads the two PINs at the ceremony, holds the keys and the PIN digests in memory only, and is
+reached once to endorse and once to start (`MAN-15`, `ADR-0032`). A guardian that stops is a dead
+node.
+_Avoid_: node daemon, keyholder
+
+**PIN digest**:
+One of a guardian's two Argon2id PIN slots, held in its memory with no role label (`MAN-21`). No
+file holds one.
+_Avoid_: PIN hash (as a configuration value), PHC string
 
 ### Policy words — always qualify
 
@@ -672,8 +679,8 @@ the requirement), verified (against what?), complete (over which state space?)
 - **"model"** — Model A/B/R and the threat model; the formal layer's is the **formal model**.
 - **"policy"** alone — three meanings; always say spending policy, policy checks, or policy
   config.
-- **"seed"** — of key material it is avoided: the operator-held value is the **preimage**
-  (*Preimage*). Of `DUR-13`'s start it is the value `max(ratchet, now)` the start is seeded at.
+- **"seed"** — of key material it is avoided: a guardian draws its key and no seed exists
+  (*Guardian*). Of `DUR-13`'s start it is the value `max(ratchet, now)` the start is seeded at.
   Say which.
 - **"expiry"** — the signed request field `E`, never the Carrier deadline `D` and never a
   candidate's fire window deadline.

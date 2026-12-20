@@ -46,7 +46,7 @@ value-less or trailing positional arguments are usage errors. `<command> --help`
 grammar to stdout and exits `0` BEFORE any file or network access; a no-argument or
 unknown-command invocation writes a synopsis to stderr and exits `2`.
 
-**OPR-6** Confirmation text, the PIN and a node preimage MUST be read through one direct,
+**OPR-6** Confirmation text and the PIN MUST be read through one direct,
 unbuffered file-descriptor reader, one byte at a time, wiping scratch on every exit path: no
 buffered reader, no locked-stdin handle, no prefetch past the terminator into a non-zeroizing
 owner. Echo control applies only when the descriptor is a terminal. The reader performs

@@ -10,8 +10,8 @@ document disagree, the owning document is right and the disagreement is a defect
 **SEC-1** The protected asset is the coins, and the protected property is: **a spend happens only
 when the user genuinely wants it, and a spend the user does not want can be stopped before it
 settles — including when the user is being physically coerced.** No theorem carries this. Secondary
-assets are the node signing keys, the two PIN digests, the coordinator auth key, the escape and
-recovery keys, and the node preimages.
+assets are the node signing keys, the two PIN digests, the coordinator auth key, and the escape and
+recovery keys. The node keys and the PIN digests exist only in each guardian's memory (`MAN-15`).
 
 ## Adversaries
 
@@ -75,8 +75,8 @@ Authority follows the supplied descriptor, including any non-key spending condit
 inferred from a count of keys. This notation describes the supplied wallet, not an additional escape
 spending policy. "Attacker" is anyone acting against the Operator's wishes, the coercer included;
 the coordinator host pre-wrench (`SEC-42`, `SEC-43`) holds `C`, reads `P` when it is entered, and
-holds `U` while the user key is software. The PIN digests have no letter: `OPS-35` requires every
-copy off the node hosts to be destroyed before funding, and `OPS-30` requires new PINs for a
+holds `U` while the user key is software. The PIN digests have no letter: they exist only in each
+guardian's memory and no artifact holds one (`MAN-21`), and `OPS-30` requires new PINs for a
 rotation's successor, `OPS-34` for a rollout stage's vaults and `OPS-73` for every pair of an
 Operator's vaults (`SEC-10`). A coercer who holds a copy anyway, or can test the PIN in another
 vault that enrolled it anyway, can test the PIN offered before relaying it and withhold a duress
@@ -241,12 +241,10 @@ against that vault's running nodes without coins: a request carrying a PIN not e
 refused `BAD_PIN` (`SPN-18`) before any coin is fetched (`SPN-5`), and a staged one carrying that
 vault's duress PIN, accepted or refused, arms it once its holder set reaches `t` (`DUR-4`, `DUR-5`),
 so it locks down at `T` (`DUR-7`). `OPS-30` forbids such enrolment for a rotation's successor,
-`OPS-34` for a rollout stage's vaults and `OPS-73` for every pair of an Operator's vaults, and
-`OPS-35` requires every copy off the node hosts to be destroyed before funding; these procedures do
-not establish the premise. Destruction cannot revoke a copy already taken, and the claim does not
-reach a copy that rule cannot destroy: one acquired from a node host through provider access
-(`SEC-28`), or one kept or intercepted by whatever carried a configuration to a node host, which the
-set does not specify (`F40` covers only the image).
+`OPS-34` for a rollout stage's vaults and `OPS-73` for every pair of an Operator's vaults, and no
+artifact holds a digest (`MAN-21`); these rules do not establish the premise. The claim does not
+reach a copy read out of a guardian's memory: through provider access to a running host (`SEC-28`),
+or by a compromised node, which sees the PIN anyway.
 
 **SEC-11** **Unconditional Lockdown at `T`** (`DUR-7`), as a decision and never as a latency
 (`DUR-15`). A deadline tick at or past the cutoff latches Lockdown, by definition of the tick
@@ -361,8 +359,8 @@ node state. A pre-wrench-compromised one can substitute the PIN (`SEC-42`).
 
 **SEC-22** The chain backend requires a synced transaction index and the sealed chain's identity
 before any other check (`WTC-3`). The ceremony is the highest-consequence surface (`MAN-24`–
-`MAN-38`). The node configuration and preimage are the at-rest surface: the key is derived at start
-from a preimage the machine does not hold (`MAN-15`).
+`MAN-38`). The node configuration is the at-rest surface, and it holds no key and no PIN digest:
+both exist only in the guardian process that drew them (`MAN-15`).
 
 ## The PIN
 
@@ -408,8 +406,8 @@ and sits beside the user under duress.
 **SEC-30** Provider-account hygiene — strong second factor, no provider session on the
 coordinator host — is part of the security perimeter of every sealed node (`ADR-0005`).
 
-**SEC-31** A `/unseal` endpoint, a durable never-cleared Lockdown flag, and any location holding `t`
-preimages are each individually rejected (`ADR-0007`); they are the reasons node resurrection cannot
+**SEC-31** A `/unseal` endpoint, a durable never-cleared Lockdown flag, and any location holding
+material for `t` node keys are each individually rejected (`ADR-0007`, `ADR-0032`); they are the reasons node resurrection cannot
 be safely revived, not a roadmap.
 
 ## Residuals — accepted, and named

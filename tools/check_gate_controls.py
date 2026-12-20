@@ -72,6 +72,14 @@ def corrupt_node_key(root):
     path.write_text(json.dumps(doc, indent=2) + "\n")
 
 
+def corrupt_node_key_channel(root):
+    path = root / "tools/protocol-vectors.json"
+    doc = json.loads(path.read_text())
+    secret = doc["node_key"]["channel_secret"]
+    doc["node_key"]["channel_secret"] = ("0" if secret[0] != "0" else "1") + secret[1:]
+    path.write_text(json.dumps(doc, indent=2) + "\n")
+
+
 def corrupt_descriptor(root):
     path = root / "tools/protocol-vectors.json"
     doc = json.loads(path.read_text())
@@ -218,7 +226,9 @@ COPIES = [
     ("Spend padding", text_control("06-node-channel.md", "`}` to `S + 912` for", "`}` to `S + 911` for"), "NCH-21 publishes 911 where S25.Figures.spendPad emits 912"),
     ("effect queue bound", text_control("11-state-and-persistence.md", "bounded at 64 MiB", "bounded at 65 MiB"), "STO-16 publishes 65 where S25.Limits.outboxMiB emits 64"),
     ("lineage edges", text_control("11-state-and-persistence.md", "ancestor transactions and 16,384 edges", "ancestor transactions and 16,385 edges"), "STO-7 publishes 16385 where S25.Figures.maxEdges emits 16384"),
-    ("entropy", text_control("09-manifest-config-ceremony.md", "pinned — 62 bits of entropy", "pinned — 61 bits of entropy"), "MAN-16 publishes 61 where S25.Figures.preimageEntropy emits 62"),
+    ("guardian key width", text_control("09-manifest-config-ceremony.md", "as 32 bytes (256 bits)", "as 32 bytes (255 bits)"), "MAN-16 publishes 255 where S25.Figures.keyBits emits 256"),
+    ("PIN digest passes", text_control("09-manifest-config-ceremony.md", "`t = 3` passes", "`t = 2` passes"), "MAN-21 publishes 2 where S25.Figures.slotPasses emits 3"),
+    ("PIN digest parallelism", text_control("09-manifest-config-ceremony.md", "parallelism `p = 4`", "parallelism `p = 1`"), "MAN-21 publishes 1 where S25.Figures.slotLanes emits 4"),
     ("settled depth copy in ADR-0024", text_control("docs/adr/0024-the-wallet-import-settles-ten-blocks-below-the-scan.md", "The settled depth is 10 blocks", "The settled depth is 11 blocks"), "0024-the-wallet-import-settles-ten-blocks-below-the-scan.md publishes 11 where S25.Figures.settledDepth emits 10"),
     ("delta window copy in ADR-0024", text_control("docs/adr/0024-the-wallet-import-settles-ten-blocks-below-the-scan.md", "carry the cache 32 blocks further", "carry the cache 33 blocks further"), "0024-the-wallet-import-settles-ten-blocks-below-the-scan.md publishes 33 where S25.Figures.deltaWindow emits 32"),
     # Restatements away from the owner, caught by the corpus-wide scan.
@@ -286,19 +296,19 @@ FIXTURES = [
 ]
 FIXTURES += [
     ("a ladder member in a Spend", text_control("08-wire-contract.md", '{"spend": {"spend": ', '{"spend": {"escape_bumps": [], "spend": '), "member 'escape_bumps' is not in the revision 5 schema"),
+    ("a retired guardian field in the ceremony input", text_control("08-wire-contract.md", '"user_bundle": "user.json"', '"pin_normal_hash": "x", "user_bundle": "user.json"'), "member 'pin_normal_hash' is a retired guardian field"),
     ("an envelope at revision 4", text_control("08-wire-contract.md", '{"msg_type": "partial", "protocol_version": 5', '{"msg_type": "partial", "protocol_version": 4'), "protocol_version 4 is not the current revision 5"),
 ]
 
 
 VECTORS = [
-    ("node-key derivation result", corrupt_node_key, "node-key signing_secret"),
+    ("node-key signing public key", corrupt_node_key, "node-key signing_pubkey"),
     ("canonical descriptor result", corrupt_descriptor, "canonical descriptor"),
     ("missing fenced vectors", remove_fenced_vectors, "no ```vector blocks found"),
     ("sealed policy_version", corrupt_sealed_field("policy_version"), "manifest preimage differs"),
     ("sealed refresh interval", corrupt_sealed_field("refresh_min_interval_secs"), "manifest preimage differs"),
     ("sealed refresh feerate", corrupt_sealed_field("refresh_max_feerate"), "manifest preimage differs"),
-    ("published Argon2 parallelism", text_control("09-manifest-config-ceremony.md", "parallelism `p = 1`", "parallelism `p = 2`"), "node-key signing_secret"),
-    ("published Argon2 version", text_control("09-manifest-config-ceremony.md", "version `0x13` (decimal 19)", "version `0x10` (decimal 16)"), "node-key signing_secret"),
+    ("node-key channel derivation", corrupt_node_key_channel, "node-key channel_secret"),
     # CHN-34 must be measured from serialized bytes, so both halves have to be breakable (F51).
     ("published W_N", corrupt_witness_weight("max_witness_weight_per_input"), "serialized witness measures"),
     ("published witness script size", corrupt_witness_weight("witness_script_bytes"), "serialized witness script differs"),

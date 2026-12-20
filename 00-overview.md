@@ -154,7 +154,9 @@ replacement rolling completion-loss formula is specified."). Its only true preve
 device-bound PIN that no supported hardware offers (`SEC-42`).
 
 **OVR-15** Restart of a node is out of scope. A node starts exactly once in its life; a reboot
-leaves a bare machine (`STO-1`). Whether that model survives operational attrition is an open
+leaves a bare machine (`STO-1`). Each node runs as one guardian process that draws its key and
+reads the PINs at its ceremony and holds them in memory until it dies, so no file holds anything a
+restart could reload (`MAN-15`, `ADR-0032`). Whether that model survives operational attrition is an open
 question the rollout ladder is designed to answer (`16-open-findings.md` `F8`).
 
 **OVR-16** Any transport other than the one this set fixes is out of scope for interoperability.

@@ -1,8 +1,8 @@
 # 09 — Manifest, configuration, and the ceremony
 
 The immutable per-vault manifest and the preimage that seals it, the per-node configuration
-schema and its load-time validation, node key derivation and PIN enrolment, and the setup
-ceremony that produces all of it. The ceremony is the trust bootstrap: every state machine in
+schema and its load-time validation, the guardian process that holds the node's keys and PIN
+digests, and the setup ceremony that produces all of it. The ceremony is the trust bootstrap: every state machine in
 this set defends a vault whose shape the ceremony decided, and no state machine can compensate
 for a setup that saw every signer secret.
 
@@ -139,9 +139,6 @@ as a fatal error. The top level:
 | key | type | required | default | sealed in `MAN-2` |
 |---|---|---|---|---|
 | `listen_port` | u16 | yes | | no |
-| `node_key_salt` | hex string, 16 bytes | yes | | no |
-| `node_key_ops` | u32 | yes | | no |
-| `node_key_mem_kib` | u32 | yes | | no |
 | `descriptor` | string | yes | | via `wallet_id` |
 | `allowlist` | array of string | yes | | minus escape |
 | `escape_descriptor` | string | yes | | yes |
@@ -162,15 +159,15 @@ as a fatal error. The top level:
 | `protocol_version` | u32 | yes | | yes |
 | `network` | `"bitcoin"` / `"signet"` / `"regtest"` | yes | | yes |
 | `policy_version` | u32 | yes | | yes |
-| `pin_normal_hash` | Argon2id PHC string | yes | | no |
-| `pin_duress_hash` | Argon2id PHC string | yes | | no |
 | `pin_attempt_budget` | table | no | `MAN-23` | no |
 | `coordinator_auth_pubkey` | 66-hex compressed pubkey | yes | | yes |
 | `chain_backend` | table | required with `[channel]` | | no |
 | `channel` | table | required to serve | | partly |
 | `escape_operator` | table | no | | no (`MAN-42`) |
 
-The fixed retained-history limits are owned by `STO-7` and have no configuration keys.
+The fixed retained-history limits are owned by `STO-7` and have no configuration keys. The node's
+keys and PIN digests have none either: they exist only in its guardian's memory (`MAN-15`), and
+`MAN-44` refuses the keys that once carried them.
 
 Six timing values are node-local, outside the manifest preimage: `hold_secs`, `duress_delay_secs`,
 `epsilon_secs`, `combine_slack_secs`, `delivery_horizon_secs` and `max_commitment_age_secs`. Each
@@ -211,7 +208,7 @@ Each `[[channel.nodes]]` entry has `node_id`, `signing_pubkey`, `channel_pubkey`
 `channel_endorsement` (hex DER) and `endpoints` (non-empty array), all mandatory.
 
 **MAN-9** Load-time validation MUST refuse, each with a distinct fatal error, at least:
-`node_key_ops < 1`; `node_key_mem_kib < 8`; a coordinator pubkey that is not 66 hex characters or
+a retired key (`MAN-44`); a coordinator pubkey that is not 66 hex characters or
 does not parse; a descriptor that does not parse or fails `CHN-8`;
 `hold_secs ≥ max_commitment_age_secs`; `hot_window_secs < max_commitment_age_secs`; either hot cap
 zero; `hot_max_per_tx > hot_max_per_window`; `combine_slack_secs < 20` (twice the vault cache
@@ -225,8 +222,7 @@ delivering a half each can both cover one common denominator, and from 51 up
 `S25.Figures.disjointCoverage` proves they cannot, given a positive denominator that the two
 deliveries together do not exceed (where that applies is `DUR-28`'s); `escape_coverage_pct = 100`
 with a positive `escape_feerate_floor`; `hold_secs + combine_slack_secs > max_commitment_age_secs`;
-an escape descriptor absent from the allowlist; a network flavour mismatch (`POL-8`); invalid PIN
-digests (`MAN-21`); an invalid attempt budget (`MAN-23`); with `[channel]`: `t < 2`, `n ≠ 2t − 1`,
+an escape descriptor absent from the allowlist; a network flavour mismatch (`POL-8`); an invalid attempt budget (`MAN-23`); with `[channel]`: `t < 2`, `n ≠ 2t − 1`,
 or no `[chain_backend]`.
 
 `S25.exportWindowOpen` proves that a configuration `S25.Policy.valid` accepts, and that provisions
@@ -236,7 +232,7 @@ the configuration's validity and an escape-operator entry. A node with no `[esca
 is not refused merely for an empty interval.
 
 **MAN-10** Role collision MUST be refused at load, comparing curve points: the coordinator auth
-key equal to the user key, to any node key, or to this node's derived channel key.
+key equal to the user key, to any node key, or to the channel key this node's guardian holds.
 
 **MAN-11** With `[channel]` the node MUST additionally verify at startup, in this order, the shared
 checks of `MAN-41` over the sealed values its configuration carries and then its local checks.
@@ -249,8 +245,8 @@ of `MAN-4`'s two forms; the recomputed `manifest_hash`
 equals `expected_manifest_hash`; and every member's endorsement verifies (`MAN-6`).
 
 The local checks: the concurrency bound is representable; `per_send_deadline_secs ≠ 0`;
-`listen_port ≠ 0`; this node's id is in range and its signing key is its own; this node's locally
-derived channel key equals the manifest's for its id; and, under the loopback form, its own
+`listen_port ≠ 0`; this node's id is in range and its signing key is its own; the channel key its
+guardian holds equals the manifest's for its id; and, under the loopback form, its own
 endpoints include `127.0.0.1:<listen_port>`, or, under the routable form, its own first endpoint's
 port is `listen_port`. Any failure is fatal before any socket is bound.
 
@@ -262,37 +258,40 @@ differs from the sealed one fails the hash check; every other `[channel]` value 
 default public signet) and `regtest` are accepted; testnet3, testnet4, aliases and custom
 signets are refused with the allowed set named.
 
+A guardian MUST refuse to endorse (`MAN-30`) or start (`MAN-36`) a configuration whose `network`
+is `bitcoin` unless that invocation carries an explicit pilot setting. The setting is given with
+each endorsement and each start and is never read from a file, so no sealed, copied or edited
+artifact can carry it. `signet` and `regtest` need none. The setting changes nothing else.
+
 ## Keys on the node
 
-**MAN-15** A node holds no signing key at rest. Its configuration carries only the PUBLIC
-derivation parameters; the key is derived in RAM at startup from an **operator preimage**
-read once on standard input and never stored.
+**MAN-15** A node holds no signing key at rest. Each node runs as a **guardian**: one
+operating-system process from its ceremony to its death, started once in ceremony mode on a folder
+of its host's RAM disk (`MAN-43`). That process is then reached by two kinds of invocation, an
+endorsement (`MAN-30`) and a start (`MAN-36`), each of which talks to it over its ceremony socket
+and carries no secret. The node's signing key, channel key and PIN digests exist only in the
+guardian's memory: none of them, and no material they could be derived from, is ever written to a
+file, a RAM disk or an output stream, and none is ever read from one. A guardian that stops, before
+or after its start and for any reason, is dead (`ADR-0007`, `ADR-0032`).
 
-**MAN-16** The preimage MUST be a 63-bit-wide value whose top bit is pinned — 62 bits of entropy,
-a 2⁶² search space — presented as exactly 16 hex characters (8 bytes). Reading it MUST suppress
-terminal echo when standard input is a terminal, MUST read one byte at a time into a
-pre-reserved zeroizing buffer capped at 64 bytes, and MUST NOT prompt again or retry. A lost
-preimage is a dead node, which reboot-death already makes routine; that is why the preimage
-takes the widest form rather than a brute-force-recoverable one.
-
-**MAN-17** The signing key MUST be derived with Argon2id version `0x13` (decimal 19), using
-the decoded 8-byte preimage as password, the decoded 16-byte configured salt, `t = node_key_ops`
-passes, `m = node_key_mem_kib` KiB, parallelism `p = 1`, and output length 32 bytes. The optional
-secret and associated-data inputs are empty. These are the inputs of
-[RFC 9106 §3](https://www.rfc-editor.org/rfc/rfc9106.html#section-3); no PHC encoding, hex text,
-terminating NUL, extra hash or domain prefix enters this invocation. The output is interpreted
-as an unsigned big-endian scalar, which MUST lie in `[1, q − 1]`, where
+**MAN-16** The guardian MUST draw its signing key at its ceremony as 32 bytes (256 bits) from the
+operating system's random generator, into memory locked against paging, and MUST draw again until
+the bytes, read as an unsigned big-endian integer, lie in `[1, q − 1]`, where
 `q = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141` is the secp256k1 group
-order. An invalid scalar is a fatal derivation error requiring a new node ceremony; it MUST NOT
-be reduced modulo `q`, clamped, hashed again or silently retried. The signing public key is
-the compressed SEC encoding of that scalar times the secp256k1 generator. The ceremony default
-and the production floor are 4 passes and 262 144 KiB; a node
-keygen below the floor MUST be refused unless an explicit weak-KDF flag is given, and the
-ceremony records every node's cost in its evidence. The 2⁶² space is the primary barrier; the
-KDF cost is defence in depth and a required floor, not a free knob.
+order. The bytes MUST NOT be reduced modulo `q` or hashed. The signing public key is the compressed
+SEC encoding of that scalar times the secp256k1 generator. The guardian MUST disable core dumps of
+its process before the draw. Nothing about the key is configured: there is no salt, cost or
+derivation input.
 
-**MAN-18** A node MUST refuse to start if its derived public key is not one of the descriptor's
-federation node keys: a node holding a key no descriptor names would validate and "sign" every
+**MAN-17** The channel key is `NCH-4`'s derivation from the signing secret, computed in the
+guardian's memory at its ceremony and held in locked memory beside the signing key. The guardian
+MUST then publish its **public bundle**: the JSON object of `WIR-13` with exactly `signing_pubkey`
+and `channel_pubkey`, on standard output and as an owner-only file in its ceremony folder. The
+bundle names no endpoint. A node's endpoints are assigned in the ceremony input (`MAN-27`), and its
+endorsement covers them (`MAN-6`).
+
+**MAN-18** A node MUST refuse to start if the signing public key its guardian holds is not one of
+the descriptor's federation node keys: a node holding a key no descriptor names would validate and "sign" every
 request while producing partials that can never combine.
 
 **MAN-19** The channel key is `NCH-4`, derived from the signing key, and the node's channel
@@ -300,17 +299,25 @@ public key MUST equal the manifest's entry for its id.
 
 ## PINs
 
-**MAN-20** Two PINs are enrolled per vault as Argon2id **PHC strings**
-(`$argon2id$v=19$m=…,t=…,p=…$<salt>$<hash>`), one normal and one duress, each with its own
-salt. Enrolment is a separate step from the ceremony; the PINs themselves never reach any
-artifact. The two MUST be deliberately distinct — never typo-neighbours — because a false
-duress trigger costs a full Recovery ceremony (`ADR-0005`).
+**MAN-20** The guardian MUST read the two PINs once, at its ceremony, before it publishes its
+bundle: two lines on standard input, the Normal PIN first and the Duress PIN second, each of 1 to
+63 bytes, read one byte at a time into a pre-reserved zeroizing buffer with terminal echo
+suppressed when standard input is a terminal. It MUST NOT prompt again or retry, and it MUST refuse
+two equal PINs and end the ceremony. The two MUST be deliberately distinct — never typo-neighbours —
+because a false duress trigger costs a full Recovery ceremony (`ADR-0005`); the guardian checks
+only equality. The same two PINs are typed at every guardian's ceremony. There is no separate
+enrolment step, and no PIN or PIN digest reaches any artifact. A request PIN of 64 bytes, which
+`WIR-16` admits on the wire, matches neither digest.
 
-**MAN-21** Load-time validation of each digest MUST refuse: a string that is not PHC; an
-algorithm other than Argon2id; an unsupported Argon2 version; `m > 262 144` KiB, `t > 10`, or
-`p > 16`; a missing hash output; a salt shorter than 8 bytes; and **equal salts across the two
-slots** — a shared salt would let one Argon2 evaluation answer both digests and weaken the
-constant-cost compare.
+**MAN-21** The guardian MUST hash each PIN into one **PIN digest**, a slot in its memory: a fresh
+16-byte salt from the operating system's random generator, and Argon2id version `0x13` with
+`t = 3` passes, `m = 65536` KiB, parallelism `p = 4` and a 32-byte output, over the PIN as password
+with empty secret and associated data. It MUST refuse two equal salts and end the ceremony. A slot
+keeps its parameters, its salt and a verifier derived from the salt and the Argon2id output; the
+output itself is wiped. No stored field names a slot's role, and the two slots MUST be kept in an
+order drawn from the random generator. Both MUST be held in locked memory and MUST NOT be written
+anywhere. Each is an offline test of a PIN against its role (`SEC-10`), and `SPN-16` evaluates both
+on every request.
 
 **MAN-22** The Carrier KDF (`NCH-31`) MUST use the stronger of the two slots' Argon2 versions, the
 element-wise maximum of their `m`, `t` and `p`, a 32-byte output, and one 32-byte random salt
@@ -337,23 +344,24 @@ pair inherits its mark. The limits of that binding are `DUR-34`'s.
 
 | step | machine | command |
 |---|---|---|
-| 1 | each node host | `node-keygen` |
+| 1 | each node host | the guardian's ceremony, `--ceremony DIR` (`MAN-25`) |
 | 2 | each escape-key device, and the user and recovery devices | `keygen --role escape` for single-sig or operator-supplied escape bundle (`MAN-26`); `keygen --role user\|recovery` |
 | 3 | the coordinator | `assemble` |
-| 4 | each node host | `node-endorse` |
+| 4 | each node host | the guardian's endorsement, `--endorse DIR FILE` (`MAN-30`) |
 | 5 | the coordinator | `finalize` |
 
 The device rules are `DOM-13`: "No machine MAY ever hold two federation node secrets", and
 `DOM-11`: "Each escape key MUST be generated independently on a device that holds no other
 vault role."
 
-**MAN-25** `node-keygen` MUST birth the node's key on the node's own host: generate the
-preimage and salt, derive the signing and channel keys, and publish ONLY public bytes as
-`node-public.json` — `signing_pubkey`, `channel_pubkey`, `node_key_salt`, `node_key_ops`,
-`node_key_mem_kib`, `endpoints`. The preimage MUST be printed once, on the error stream, inside
-a banner saying it is never stored, and MUST NOT be written anywhere unless an explicit
-automation flag names a file, which is then written owner-only and announced loudly on every
-run.
+A guardian that dies before the ceremony ends takes its key with it, and its bundle and any
+endorsement name a key nobody holds: the ceremony assembles again from step 3 with a new guardian's
+bundle.
+
+**MAN-25** The guardian's ceremony MUST birth the node's key on the node's own host and in the
+guardian's own process (`MAN-15`, `MAN-16`, `MAN-17`), read the PINs (`MAN-20`, `MAN-21`), and then
+publish only the public bundle of `MAN-17`. It prints no secret and writes no secret. A ceremony
+that fails at any step ends that guardian, and the host starts a new one.
 
 **MAN-26** `keygen` MUST draw 32 bytes from the operating system's random source and wipe them.
 For `escape` it MUST require `--network` and emit `wpkh([<fingerprint>]<xpub>/*)` with the
@@ -387,8 +395,8 @@ one-entry array before checking independence. A scalar on a descriptor with more
 cosigner, or a bundle carrying both forms, MUST be refused. `WIR-13` supplies the artifact
 examples.
 
-**MAN-27** `assemble` MUST take a ceremony input naming bundle PATHS — never inline keys — plus the
-hot descriptor, the two PIN digests, the chain backend address and credential, and the policy values
+**MAN-27** `assemble` MUST take a ceremony input naming bundle PATHS — never inline keys — plus each node's
+endpoints, the hot descriptor, the chain backend address and credential, and the policy values
 (`MAN-7`'s sealed set, `hold_secs`, the timing knobs, `policy_version`, `max_msg_bytes`, `network`).
 It MUST ask for every value it seals rather than defaulting one silently: a sealed value the
 Operator never chose is frozen for the vault's life by `OPS-1`, and the refresh bounds in particular
@@ -437,9 +445,14 @@ separately because losing it bricks the Normal path; and that `duress_delay_secs
 (`DUR-14`), with `SEC-37`'s floor beside it under every condition `SEC-37` attaches to the floor. It
 MUST also print the recovery timelock in days.
 
-**MAN-30** `node-endorse` MUST re-read the preimage on the node host, re-derive the key, refuse
-if it does not equal the published `signing_pubkey`, and sign the endorsement of `MAN-6` over the
-supplied `wallet_id`, `manifest_hash` and `node_id`, writing `endorsement-<node_id>.txt`.
+**MAN-30** The guardian's endorsement hands the running guardian a node's unsigned configuration
+over its ceremony socket. The guardian MUST refuse a retired key (`MAN-44`), run the unsigned phase
+of `MAN-41`'s validator, require the recomputed `manifest_hash` to equal the configuration's
+`expected_manifest_hash`, find its own entry by `[channel].node_id`, refuse unless that entry's
+`signing_pubkey` and `channel_pubkey` are the keys it holds, apply `MAN-14`'s pilot rule, and sign
+the endorsement of `MAN-6` with the signing key it holds. It returns the signature to the invoking
+process, which prints it for the coordinator to keep as `endorsement-<node_id>.txt`. The guardian
+writes nothing.
 
 **MAN-31** `finalize` MUST, before writing anything: parse the ids and the coordinator pubkey; parse
 the descriptor and recompute `wallet_id`; read the coordinator secret and require it to derive the
@@ -463,7 +476,7 @@ The file of audit records `OPS-35` keeps in its place is not a ceremony state: i
 and no secret. The parent namespace is `MAN-40`.
 
 **MAN-33** The sealed set MUST be: `manifest.json` (public, `MAN-5`); one `node-<id>.toml` per
-node, **owner-only**, because it carries both PIN digests and the backend credential;
+node, **owner-only**, because it carries the backend credential;
 `backup/descriptor.txt`, `backup/descriptor-backup.json` (`OPS-23`), `backup/wallet-id.txt`,
 `backup/manifest-hash.txt`,
 `backup/coordinator-auth.pubkey`, `backup/manifest.json`, `backup/independence.txt`,
@@ -471,13 +484,14 @@ node, **owner-only**, because it carries both PIN digests and the backend creden
 regenerated from the verified state, never copied from siblings, so an edited sibling is never
 laundered into the backup and no secret is remade at the umask. The descriptor backup
 MUST pair the verified state's vault descriptor and network in that one file (`OPS-23`). Deliberately absent from every
-artifact: the node preimages, the escape wallet secrets, the recovery keys.
+artifact: every guardian's keys and PIN digests, which exist only in its memory (`MAN-15`), the
+escape wallet secrets, the recovery keys.
 
 **MAN-34** A secret file MUST be created owner-only from birth: an exclusively created temporary
 file with mode 0600 in the same directory, written and synced, then renamed over the
 destination, so an existing looser file is never written in place.
 
-**MAN-35** Each node config MUST carry no key — only the derivation parameters — and MUST take
+**MAN-35** Each node config MUST carry no secret key and no PIN digest (`MAN-44`), and MUST take
 `listen_port` from the node's endorsed first endpoint, never from a separately stored field. The
 generated TOML's `[channel]` block carries `node_id`, `expected_manifest_hash` and
 `max_msg_bytes`, then every member's entry. Of `MAN-7`'s optional keys the ceremony MUST write
@@ -489,12 +503,20 @@ and `escape_feerate_floor` among them — because a generated config that silent
 sealed value fails the manifest-hash check at every node's startup (`MAN-2`); only the unsealed
 optional keys are left to their defaults, and the generated file says so in a comment.
 
-**MAN-36** A node starts **exactly once** in its life: `vault-node --config sealed/node-<id>.toml`,
-the preimage on standard input, then the host is sealed (`ADR-0005`). Once the node is up and
-the host sealed the operator MUST destroy the paper preimage: reprovisioning with the same key
-and manifest would reset a locked node's budget for a coerced operator, which is the `/unseal`
-resurrection `ADR-0007` rejects, and destroying the preimage is what removes the material for
-it.
+**MAN-36** A node starts **exactly once** in its life. Its start hands the running guardian the
+path of its sealed `node-<id>.toml`, placed on the host's RAM disk, over the ceremony socket; no
+configuration byte and no secret crosses the socket. Then the host is sealed (`ADR-0005`). The start
+MUST run the checks of `MAN-11`, `MAN-18`, `MAN-19`, `MAN-44`, `MAN-14`'s pilot rule and `STO-3`,
+reach its chain backend (`WTC-3`) and bind its listener, all before it writes `STO-4`'s
+process-generation marker; the listener it bound is the one that serves. A start refused at any of
+these steps, the marker's create included, MUST leave the guardian alive, holding its keys and PIN
+digests, with its ceremony socket open for a corrected start. Once the marker is written the
+guardian removes its ceremony socket (`MAN-43`) and serves; a failure from there on ends it. A copy
+of a configuration, made while its guardian lives or after it dies, starts nothing: the key it names
+is held only by the guardian that drew it, which takes one start, and every other guardian refuses
+it under `MAN-18` or `MAN-11`'s own-key check. Reprovisioning with the same key and manifest would reset
+a locked node's budget for a coerced operator, which is the `/unseal` resurrection `ADR-0007`
+rejects; nothing can do it, because the key exists only in the process that drew it.
 
 **MAN-37** The ceremony is **trusted**. The coordinator's "trusted until the wrench" applies to
 the operating coordinator during ordinary spends; the ceremony is one-time, witnessed, and
@@ -505,11 +527,10 @@ an implementation-diverse oracle — Bitcoin Core's `getdescriptorinfo`, not a s
 the same descriptor library (`OPR-57`, `OPR-81`) — and read the timelock back: a correctness
 check against a buggy tool, not an adversarial one.
 
-**MAN-38** Automation flags (`--preimage-file`, `--secret-file`) exist for the regtest harness,
-which has no human to type a preimage. They MUST announce themselves on every run, MUST write
-owner-only, MUST refuse to alias a public artifact path, and a production ceremony MUST omit
-them. The coordinator process still never reads the preimage bytes: it hands the file to each
-node-side child on standard input.
+**MAN-38** Two overrides exist for test harnesses: a weak PIN-digest cost, which changes only
+`MAN-21`'s Argon2id parameters, and `STO-3`'s allow-durable-storage override. Each MUST be given
+explicitly to the guardian's ceremony, MUST announce itself on the error stream on every run it
+affects, and a production ceremony MUST omit both. Neither writes a key or a PIN digest anywhere.
 
 ## Canonical descriptor rendering
 
@@ -587,10 +608,10 @@ MUST run in every phase, so that no phase seals or serves what another refuses.
   (`OPR-13`) and node startup, apply the same checks plus every channel endorsement (`MAN-6`) and the
   recomputed manifest hash (`MAN-2`), before any local check.
 
-A node's local startup checks are a separate closed list and do not change the sealed verdict: PIN
-enrolment (`MAN-21`, `MAN-23`), the timing ranges of `MAN-7`'s six values (`MAN-9`), the
-`[escape_operator]` table where one is configured (`MAN-42`, `MAN-9`), the match of its
-derived signing and channel keys (`MAN-18`, `MAN-19`), the local items of `MAN-11` and its bind,
+A node's local startup checks are a separate closed list and do not change the sealed verdict: the
+retired keys (`MAN-44`), the attempt budget (`MAN-23`), the timing ranges of `MAN-7`'s six values (`MAN-9`), the
+`[escape_operator]` table where one is configured (`MAN-42`, `MAN-9`), the match of the
+signing and channel keys its guardian holds (`MAN-18`, `MAN-19`), `MAN-14`'s pilot rule, the local items of `MAN-11` and its bind,
 chain-backend access (`WTC-3`), and the configuration file's inode and attribute checks (`STO-4`). A
 sealed set that offline verification accepts MUST pass the shared checks at node startup.
 
@@ -607,3 +628,20 @@ no ceremony artifact of `MAN-33` carries it, so adding, replacing or leaving it 
 before the node starts. `MAN-36` says "A node starts **exactly once** in its life".
 `OPS-60` governs custody and `DUR-38` governs how the table is used for an export. The table's key
 names and the credential's encoding are open as `F74`.
+
+**MAN-43** **The ceremony folder and socket.** A guardian's ceremony folder MUST be a directory,
+not a symbolic link, owned by the guardian's user with mode exactly `0700`, on tmpfs or ramfs
+unless `STO-3`'s override is set, and the guardian MUST hold an exclusive lock on it so that a
+second guardian there is refused. The guardian MUST serve the endorsement and the start on one Unix
+stream socket, `ceremony.sock` in that folder, with mode `0600`, and both ends MUST refuse a peer
+whose user id differs from their own; the guardian closes such a connection without an answer. It
+opens the socket before it reads a PIN. It MUST remove the socket when it starts serving
+(`MAN-36`) and whenever it exits. An endorsement request carries the unsigned configuration and a
+start request carries the configuration's path; neither carries a secret, and an answer carries a
+status and a message, or the endorsement's signature.
+
+**MAN-44** **Retired keys.** A node configuration that carries a top-level `node_key_salt`,
+`node_key_ops`, `node_key_mem_kib`, `pin_normal_hash` or `pin_duress_hash`, or a `[[pin_slots]]`
+table, MUST be refused at endorsement and at start, with an error naming the key, before `MAN-7`'s
+unknown-key refusal can report it. They are the fields of the derived-key scheme `ADR-0032`
+replaced, and a configuration that carries one was written for it.

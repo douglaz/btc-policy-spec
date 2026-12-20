@@ -241,9 +241,8 @@ when it is the allowlist minus the escape descriptor.
 The first provisioning wrote `node_seckey` into the node's configuration file. A disk image, a
 provider console or rescue mode would have yielded the key.
 
-**Prohibition** — no signing key at rest; the configuration carries only public derivation
-parameters and the key is derived at start from a preimage the machine does not hold
-(`MAN-15`, `MAN-17`).
+**Prohibition** — no signing key at rest, and no material it could be derived from: the guardian
+draws the key in its own memory at its ceremony and no file ever holds it (`MAN-15`, `MAN-16`).
 
 *Reference: `btc-policy-9y5.5`.*
 

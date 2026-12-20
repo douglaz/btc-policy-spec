@@ -291,7 +291,8 @@ the owner deferred adding one (`ADR-0031` decision 6) and the question stays rec
 this requirement a sweep is the Escape of the second route, and it funds
 the successor from the escape wallet. A forgotten PIN closes the route that needs it. A
 rotation is the routine response to a patch, a dead node, a compromised key, a forgotten PIN
-(`SEC-54` rows L4 and L5: the PIN digests are sealed and there is no reset), a recovery key
+(`SEC-54` rows L4 and L5: the PIN digests live only in each guardian's memory and there is no
+reset), a recovery key
 known lost or a recovery holder unreachable at the drill (`SEC-54` row L7: two of three is the
 bare quorum `OPS-5` describes for two dead nodes), or any sealed value the Operator wants
 changed. The operator program's `rotate` command drives it (`OPR-66`) through the migration
@@ -325,8 +326,7 @@ rejects an older manifest removes the exit for coins no other permitted Normal-p
 can still move (`SEC-54`).
 
 **OPS-32** Nothing provisioned under the rollout waiver (`OPS-40`) crosses stage 6 — not the
-topology, not the secrets, and not the coordinator host: operator preimages, node keys,
-escape-wallet keys, recovery keys, the coordinator auth key and the coordinator host itself
+topology, not the secrets, and not the coordinator host: node keys, PINs, escape-wallet keys, recovery keys, the coordinator auth key and the coordinator host itself
 were all inside one provider's console reach. Fresh key material and a fresh coordinator host
 at stage 6, no exceptions, checked by the migration tooling's key-freshness assertion
 (`OPS-59`).
@@ -361,23 +361,21 @@ A PIN enrolled in another vault leaves `SEC-10`'s "digest premise" unmet. Enroll
 not check this duty; it adds no ceremony refusal, digest comparison or predecessor-digest
 persistence.
 
-**OPS-35** Once a node is up and sealed, destroy its paper preimage (`MAN-36`). After the last node
-start (`MAN-36`) and before the vault is first funded (`OPS-36`), the Operator MUST destroy every
-copy of either PIN digest that is not on a node host, including: every `node-<id>.toml` of the
-sealed set and every copy of one made to reach a node host; the ceremony input of `MAN-27`;
-`ceremony-state.json`, once its audit records (`OPR-78`'s confirmation, `MAN-40`'s flag) are kept in
-a file that holds no digest and no secret; the output of enrolment (`MAN-20`); the output of every
-aborted or repeated `assemble` or `finalize`, including staging residue (`OPR-80`) and an incomplete
-`sealed/` removed under `MAN-32`; and
-every snapshot, backup or synchronised copy of any of these. A copy is destroyed only when the
+**OPS-35** A guardian's keys and PIN digests never leave its memory (`MAN-15`, `MAN-21`): there is
+no paper preimage and no artifact holding a digest. After the last node start (`MAN-36`) and before
+the vault is first funded (`OPS-36`), the Operator MUST destroy `ceremony-state.json`, once its
+audit records (`OPR-78`'s confirmation, `MAN-40`'s flag) are kept in a file that holds no digest and
+no secret; the output of every aborted or repeated `assemble` or `finalize`, including staging
+residue (`OPR-80`) and an incomplete `sealed/` removed under `MAN-32`; and every snapshot, backup or
+synchronised copy of any of these. A copy is destroyed only when the
 medium that held it was volatile storage, with swap and hibernation off, that has since been
 cleared, or has been cryptographically erased or physically destroyed; deleting or rewriting a file
 on a disk that stays in service does not destroy it. No copy is kept as a backup. Under the default
 lifecycle (`OPS-62` (a)) nothing needs one: a node starts exactly once (`STO-1`), a sealed vault is
 never reconfigured (`OPS-1`), and a rotation needs neither the old PINs nor their digests
-(`OPS-30`). A copy is an offline test: each digest checks a PIN against its enrolled role in one
-Argon2 evaluation, and whoever holds the coordinator at the wrench (`DOM-2`) sees every PIN the user
-enters (`DOM-4`).
+(`OPS-30`). No digest is written because a copy would be an offline test: each digest checks a PIN
+against its enrolled role in one Argon2 evaluation, and whoever holds the coordinator at the wrench
+(`DOM-2`) sees every PIN the user enters (`DOM-4`).
 
 ## Funding
 
@@ -439,7 +437,9 @@ independent machine on a separate account outside both the provider's and the co
 trust domain — during stages 2–5 one provider reaches all five consoles, so a watchtower alert
 from those nodes is not sufficient. Breach handling is mandatory and immediate: abort or
 descend the stage and retire the vault. The cap is a loss budget, not a security invariant;
-Bitcoin cannot refuse a deposit.
+Bitcoin cannot refuse a deposit. A guardian refuses a `bitcoin` configuration unless its
+endorsement or start carries the explicit pilot setting of `MAN-14`, so a mainnet rung is entered
+on purpose at every node.
 
 **OPS-42** Stage deposit addresses MUST be retired with the stage; a stale address is a
 permissionless path to re-fund a vault whose waiver has expired.
@@ -546,8 +546,8 @@ dependencies and nothing that constitutes an administrative path: no SSH, no rem
 administration, no reset, no reconfiguration, no upgrade in place, no post-seal package
 manager or network install path, no operator program, and no embedded user key, coordinator
 secret or PIN. Its only surfaces are the node API and its chain backend. Configuration and key
-material live on tmpfs (`STO-1`); the preimage is entered exactly once on standard input before
-the host is sealed (`MAN-36`), then the paper is destroyed (`OPS-35`). The image build MUST be
+material live on tmpfs (`STO-1`); the guardian draws its key and reads the PINs at its ceremony,
+starts once (`MAN-36`), and then the host is sealed, with nothing left to type. The image build MUST be
 reproducible (`OPS-47`): two independent builds produce identical artifacts, because after
 sealing there is no way to inspect the running host. The reviewed binary's hash and version
 MUST be bound into the stage's release evidence, and a stage readiness check FAILS if the
@@ -667,8 +667,8 @@ restore a node (`STO-1`).
 ## Node lifecycle
 
 **OPS-62** The node lifecycle MUST be settled by an ADR choosing exactly one of: **(a)**
-immutable one-shot nodes — every binary or configuration change is a migration, the preimage
-is destroyed after first start, no supported restart; this is what `STO-1` specifies and is the
+immutable one-shot nodes — every binary or configuration change is a migration, the key dies
+with its guardian process, no supported restart; this is what `STO-1` specifies and is the
 default, since the sealed image IS the one-shot model; or **(b)** recoverable hardware-backed
 nodes — the signing key in hardware, restart supported, Lockdown a durable monotonic latch.
 The decision takes stage-4 data (`OPS-44`) and nothing else, and the ADR MUST explicitly

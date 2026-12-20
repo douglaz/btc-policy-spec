@@ -2,7 +2,7 @@
 
 This is not a general descriptor implementation. The normalization probe accepts
 only the wpkh public-key expressions used by the published MAN-39 fixtures.
-Cryptographic operations use the independent libraries flake.nix pins (argon2-cffi, cryptography).
+Cryptographic operations use the independent library flake.nix pins (cryptography).
 """
 
 import base64
@@ -12,8 +12,6 @@ from pathlib import Path
 import re
 import struct
 
-from argon2.low_level import Type, hash_secret_raw
-from argon2.exceptions import HashingError
 from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.asymmetric import ec, utils
@@ -39,61 +37,18 @@ def public_key(secret):
     ).hex()
 
 
-def node_key_profile():
-    """Read only MAN-17's concrete invocation, refusing unrecognized wording.
-
-    The known-answer result stays in the independent JSON fixture: changing the
-    owning parameters cannot change both the invocation and its expected answer.
-    """
-    document = (Path(__file__).resolve().parent.parent / "09-manifest-config-ceremony.md").read_text()
-    match = re.search(r"^\*\*MAN-17\*\*(.*?)(?=^\*\*MAN-\d+\*\*|\Z)", document, re.M | re.S)
-    if not match:
-        raise ValueError("MAN-17: missing node-key derivation owner")
-    text = " ".join(match.group(1).split())
-    pattern = (r"Argon2id version `0x([0-9a-f]+)` \(decimal (\d+)\), using "
-               r"the decoded (\d+)-byte preimage as password, the decoded (\d+)-byte configured salt, "
-               r"`t = node_key_ops` passes, `m = node_key_mem_kib` KiB, parallelism `p = (\d+)`, "
-               r"and output length (\d+) bytes\.")
-    values = re.search(pattern, text)
-    if not values:
-        raise ValueError("MAN-17: cannot parse node-key invocation")
-    version = int(values[1], 16)
-    if version != int(values[2]):
-        raise ValueError("MAN-17: hexadecimal and decimal versions disagree")
-    for phrase in (
-        "The optional secret and associated-data inputs are empty.",
-        "no PHC encoding, hex text, terminating NUL, extra hash or domain prefix enters this invocation.",
-        "as an unsigned big-endian scalar",
-        "it MUST NOT be reduced modulo `q`, clamped, hashed again or silently retried.",
-    ):
-        if phrase not in text:
-            raise ValueError("MAN-17: unsupported node-key input or scalar semantics")
-    order = re.search(r"`q = 0x([0-9a-f]+)`", text)
-    if not order or int(order[1], 16) != ORDER:
-        raise ValueError("MAN-17: secp256k1 group order differs")
-    return version, *(int(values[i]) for i in (3, 4, 5, 6))
-
-
 def check_node_key(vector):
-    version, password_bytes, salt_bytes, parallelism, output_bytes = node_key_profile()
-    preimage = bytes.fromhex(vector["preimage"])
-    salt = bytes.fromhex(vector["salt"])
-    if len(preimage) != password_bytes or not 2**62 <= int.from_bytes(preimage, "big") < 2**63:
-        raise ValueError("node preimage is not the MAN-16 width")
-    if len(salt) != salt_bytes:
-        raise ValueError("node salt width differs from MAN-17")
-    try:
-        secret = hash_secret_raw(preimage, salt, vector["ops"], vector["mem_kib"],
-                                 parallelism=parallelism, hash_len=output_bytes, type=Type.ID, version=version)
-    except HashingError as error:
-        raise ValueError(f"MAN-17: invalid node-key invocation: {error}") from error
+    """WIR-33: the guardian's signing secret (MAN-16) to its public key and NCH-4's channel key."""
+    secret = bytes.fromhex(vector["signing_secret"])
+    if len(secret) != 32:
+        raise ValueError("node-key signing_secret is not 32 bytes (MAN-16)")
     channel = tagged_hash("btc-policy/channel-key/v0", secret)
     for counter in range(256):
         if 1 <= int.from_bytes(channel, "big") < ORDER:
             break
         channel = tagged_hash("btc-policy/channel-key/v0", secret + bytes([counter]))
     expected = {
-        "signing_secret": secret.hex(), "signing_pubkey": public_key(secret),
+        "signing_pubkey": public_key(secret),
         "channel_secret": channel.hex(), "channel_pubkey": public_key(channel),
     }
     for field, actual in expected.items():

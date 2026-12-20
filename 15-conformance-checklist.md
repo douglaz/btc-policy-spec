@@ -72,9 +72,9 @@ before. They are pointers, not the requirement.
       shape estimate or finalized size above the recomputed maximum is refused. (`CHN-13`,
       `CHN-20`)
 
-- [ ] **CNF-102** The node-key vector reproduces the complete Argon2id output and compressed
-      public key; zero and out-of-range scalar outputs are refused without reduction or retry.
-      (`MAN-17`, `WIR-33`)
+- [ ] **CNF-102** The node-key vector reproduces the compressed signing public key and the
+      `NCH-4` channel key from its signing secret, and a drawn scalar of zero or of at least the
+      group order is drawn again, never reduced or hashed. (`MAN-16`, `MAN-17`, `WIR-33`)
 - [ ] **CNF-103** Canonical descriptor fixtures reproduce lexical and alias normalization,
       checksums, hardened paths and ordered multipath; equivalent accepted spellings yield the
       same manifest bytes, and unsupported grammar is refused. (`MAN-39`, `WIR-34`)
@@ -208,10 +208,11 @@ before. They are pointers, not the requirement.
       Compare chain-call traces with diagnostics enabled and disabled under `OPR-65`'s
       "This diagnostic feature adds no chain calls."
       (`API-16`, `OPR-8`, `OPR-9`, `OPR-65`)
-- [ ] **CNF-18** `hot_outflow` excludes vault and escape outputs and the fee, sums several hot
-      outputs, counts an unrecognised output, and the per-transaction cap refuses exactly when
-      `outflow > hot_max_per_tx` — equality passes, one satoshi over refuses — for every class.
-      (`POL-11`) *(reference: `prop_refusal_core`)*
+- [ ] **CNF-18** `hot_outflow` excludes vault and escape outputs, sums several hot outputs and
+      counts an unrecognised output; the per-transaction cap refuses a hot-class member exactly
+      when `hot_outflow + fee > hot_max_per_tx` — equality passes, one satoshi over refuses — and a
+      dust-destination member whose fee alone passes the cap is refused with nothing reserved.
+      Refresh and the Escape are not charged. (`POL-11`) *(reference: `prop_refusal_core`)*
 - [ ] **CNF-19** The fee cap admits `fee × 100 = 10 × total_in` and refuses one satoshi more;
       outputs exceeding inputs is `PSBT_INCONSISTENT` / `psbt_consistency`; an empty input or output set
       is `psbt_consistency`. (`POL-7`, `POL-12`)
@@ -338,8 +339,9 @@ before. They are pointers, not the requirement.
       *(reference: `duress-resubmission`,
       `preflight_concurrency::a_fetch_failure_does_not_override_an_already_accepted_replay`;
       the elapsed-clock case requires separate evidence)*
-- [ ] **CNF-30** The velocity window refuses when the live sum plus the new outflow exceeds the
-      cap, refuses at 4 096 reservations naming capacity, ages against the monotonic clock while
+- [ ] **CNF-30** The velocity window books each hot spend at its outflow plus its fee and refuses
+      when the live sum plus the new charge exceeds the cap, including for spends whose outflows
+      alone would fit, refuses at 4 096 reservations naming capacity, ages against the monotonic clock while
       also holding until wall expiry, keeps a reservation whose partial was released or
       broadcast, and refunds an unexposed one only once its candidate is no longer resident and
       the wall has passed its signed expiry. A forward wall step alone does not free a live
@@ -509,7 +511,7 @@ before. They are pointers, not the requirement.
       and between the same request under the normal and the duress PIN. (`API-20`, `API-21`)
       *(reference: `healthz_is_byte_identical_on_an_armed_pre_t_node`,
       `pending_is_byte_identical_*`)*
-- [ ] **CNF-42** Both Argon2id digests are evaluated on every SpendRequest in fixed order, the verdict
+- [ ] **CNF-42** Both Argon2id digests are evaluated on every SpendRequest in the slots' stored order, the verdict
       is constant-time selected with a double match reading as duress, an empty or over-long PIN
       is forced wrong AFTER both evaluations, and the attempt budget is charged once with
       normal ≡ duress ≡ no-op. (`SPN-16`, `MAN-23`, `SEC-23`)
@@ -1073,12 +1075,36 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-83** Every secret artifact is owner-only from its first byte and a looser existing
       file is never written in place; `independence.txt` is the only file read back from disk.
       (`MAN-33`, `MAN-34`)
-- [ ] **CNF-84** The preimage is read with echo suppressed on a terminal, must be exactly 16 hex
-      characters, is never re-prompted, and a derived key absent from the descriptor is a fatal
-      startup error naming the cause. (`MAN-16`, `MAN-18`)
-- [ ] **CNF-85** PIN digest validation refuses each case of `MAN-21`, including equal salts, and
-      the Carrier KDF uses the maximum parameters of both slots with a fresh per-boot salt.
-      (`MAN-21`, `MAN-22`)
+- [ ] **CNF-84** The guardian reads the two PINs once at its ceremony, with echo suppressed on a
+      terminal, each of 1 to 63 bytes, and never prompts again; two equal PINs end the ceremony
+      with no bundle published; no key, PIN or PIN digest appears in any file the ceremony writes
+      or on any output stream; and a start whose held key is absent from the descriptor is refused
+      naming the cause. (`MAN-16`, `MAN-18`, `MAN-20`)
+- [ ] **CNF-85** The two PIN digests carry distinct fresh salts, no role label and a random order,
+      and live only in the guardian's locked memory; equal salts end the ceremony; and the Carrier
+      KDF uses the maximum parameters of both slots with a fresh per-boot salt. (`MAN-21`,
+      `MAN-22`)
+- [ ] **CNF-174** The ceremony folder and socket. A ceremony is refused on a folder that is a
+      symbolic link, has a mode other than `0700`, belongs to another user or sits outside tmpfs
+      and ramfs without `STO-3`'s override, and a second guardian on a locked folder is refused.
+      `ceremony.sock` is `0600`; a peer of another user id is closed without an answer at either
+      end; the socket is gone once the guardian serves and after it exits; and neither request
+      carries a secret. (`MAN-43`)
+- [ ] **CNF-175** A configuration carrying any retired key of `MAN-44` — each of `node_key_salt`,
+      `node_key_ops`, `node_key_mem_kib`, `pin_normal_hash`, `pin_duress_hash` and a
+      `[[pin_slots]]` table, one at a time in an otherwise valid configuration — is refused at
+      endorsement and at start with an error naming that key, not as an unknown key. (`MAN-44`,
+      `MAN-7`)
+- [ ] **CNF-176** A guardian asked to endorse or start a manifest sealed for `network = "bitcoin"`
+      refuses without the explicit pilot setting and proceeds with it, and no configuration value
+      sets it. A `signet` or `regtest` manifest needs no setting. (`MAN-14`, `OPS-41`)
+- [ ] **CNF-177** One start per configuration generation, and a failed start is not a death. Refuse
+      a start once at each check before the claim — a manifest that does not verify, a bad local
+      setting, a held key the descriptor does not name, an unreachable backend, a port already
+      bound — and show the guardian still alive and a corrected start serving on the listener the
+      start bound. Then refuse a second start of the claimed configuration, a start of a byte copy
+      of it at the live guardian, and, once that guardian is killed, any start from either file: a
+      copy neither clones nor resurrects a guardian. (`MAN-36`, `STO-4`)
 - [ ] **CNF-86** Every load-time inequality of `MAN-9` is refused at its boundary and accepted one
       unit inside it, including the channel-gated ones only when `[channel]` is present.
       (`MAN-9`)
@@ -1761,13 +1787,14 @@ with no human in the loop?
 **BLOCKING** — "no" to the first; "no" to the second where the hidden harm is irreversible; or
 "yes" to the third for anything that moves a partial or a coin. The irreversible families are
 **a coerced partial released** (`CNF-37`, `CNF-45`–`CNF-49`, `CNF-53`, `CNF-56`, `CNF-143`,
-`CNF-144`, `CNF-158`, `CNF-159`), **silence broken** (`CNF-40`–`CNF-44`, `CNF-63`, `CNF-66`,
+`CNF-144`, `CNF-158`, `CNF-159`, `CNF-177`), **silence broken** (`CNF-40`–`CNF-44`, `CNF-63`, `CNF-66`,
 `CNF-150`, `CNF-152`, `CNF-160`, `CNF-161`, `CNF-164`, `CNF-167`, `CNF-172`), **a wrong
 transaction agreed** (`CNF-5`–`CNF-12`, `CNF-51`, `CNF-59`, `CNF-76`, `CNF-77`,
 `CNF-102`–`CNF-106`, `CNF-108`, `CNF-109`, `CNF-112`, `CNF-136`–`CNF-138`, `CNF-141`, `CNF-142`,
 `CNF-163`, `CNF-168`), **a theft admitted** (`CNF-13`–`CNF-25`, `CNF-27`–`CNF-30`, `CNF-34`, `CNF-38`,
 `CNF-58`, `CNF-139`, `CNF-165`), **a
-secret escaped** (`CNF-78`, `CNF-83`–`CNF-85`, `CNF-95`, `CNF-116`, `CNF-117`, `CNF-169`), **the chain
+secret escaped** (`CNF-78`, `CNF-83`–`CNF-85`, `CNF-95`, `CNF-116`, `CNF-117`, `CNF-169`,
+`CNF-174`), **the chain
 misread** (`CNF-87`–`CNF-92`, `CNF-151`, `CNF-154`), **the exit lost** (`CNF-96`, `CNF-126`,
 `CNF-140`, `CNF-166`, `CNF-171`), **a coin spent
 twice or a sweep under-covered by the coordinator** (`CNF-118`–`CNF-122`), the ingress and claim
@@ -1779,7 +1806,8 @@ reading every alert by hand: `CNF-26`, `CNF-31`–`CNF-33`, `CNF-35`, `CNF-36`, 
 `CNF-54`, `CNF-57`, `CNF-60`–`CNF-62`, `CNF-64`, `CNF-65`, `CNF-67`–`CNF-75`, `CNF-79`,
 `CNF-81`, `CNF-82`, `CNF-86`, `CNF-93`, `CNF-94`, `CNF-97`, `CNF-99`, `CNF-100`, `CNF-101`,
 `CNF-113`–`CNF-115`, `CNF-123`–`CNF-125`, `CNF-127`, `CNF-128`, `CNF-130`–`CNF-132`, `CNF-145`,
-`CNF-147`, `CNF-148`, `CNF-153`, `CNF-157`, `CNF-162`, `CNF-170`, `CNF-173`.
+`CNF-147`, `CNF-148`, `CNF-153`, `CNF-157`, `CNF-162`, `CNF-170`, `CNF-173`, `CNF-175`,
+`CNF-176`.
 The trigger is whichever comes first: a second vault; a vault the Operator does not personally
 watch; or a second independent implementation, at which point the wire items (`CNF-59`,
 `CNF-70`–`CNF-75`, `CNF-145`) and the replay items (`CNF-147`, `CNF-148`) graduate to BLOCKING

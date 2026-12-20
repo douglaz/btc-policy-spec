@@ -82,7 +82,7 @@ establishes no general parent-free relay or storage invariant.
 The argument covers only the decode outcome for the same request PSBT bytes when either
 enrolled PIN reaches this step: forbidden presence depends on those bytes, not the PIN.
 [SPN-16](../../04-spend-lifecycle.md#pin-evaluation) already requires “evaluate BOTH enrolled
-Argon2id digests unconditionally, in the fixed order normal then duress” and “select the verdict
+Argon2id digests unconditionally, in their stored order” and “select the verdict
 in constant time”. The same PIN work has therefore already occurred under either PIN; today's
 undecodable PSBTs already follow this post-PIN failure path. A non-stripping client reaching
 decode loses a nonce and a PIN attempt's work before learning it is malformed. This does not

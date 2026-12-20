@@ -12,7 +12,8 @@ alternative could replace it, and `F8` the open question.
 **STO-1** The ENTIRE node deployment MUST run from volatile storage — the operating system as
 provisioned, the binary, the configuration and all runtime state — so that a reboot leaves a
 bare machine with no key, no configuration, no attempt budget, no Lockdown latch, no schedule,
-and no way to ask for a preimage. A node therefore starts exactly once in its life (`MAN-36`).
+and no PIN digest. The key and the PIN digests never existed outside the guardian process that
+drew them (`MAN-15`). A node therefore starts exactly once in its life (`MAN-36`).
 A dead node never rejoins: reprovisioning with the same key and manifest is the resurrection
 `ADR-0007` rejects, and a new key is not in the immutable manifest. Restoring capacity means
 rotating to a successor vault.
@@ -24,8 +25,8 @@ Hot-budget velocity window; and the process-generation and channel-replay state.
 persists any one of them without the others reopens a theft or brute-force path (`F9`).
 The dead-node rule also enforces `STO-7`'s “There is no same-wallet history reset.”
 
-**STO-3** At startup a node MUST verify that the filesystem holding its configuration and key
-inode is tmpfs or ramfs, and MUST refuse to start otherwise unless an explicit
+**STO-3** At startup a node MUST verify that the filesystem holding its configuration inode is
+tmpfs or ramfs, as its guardian verified the ceremony folder's (`MAN-43`), and MUST refuse to start otherwise unless an explicit
 allow-durable-storage override is set, in which case it MUST print one warning; a failure to
 read the filesystem type is treated as non-volatile. The check reads the filesystem of the
 already-open configuration descriptor, which is held for the process lifetime so that symlinks
@@ -191,8 +192,8 @@ work or deadline expiry, and a failed exit releases what it reserved.
 
 ## Secrets in memory
 
-**STO-11** The PIN, the coordinator-request preimage that contains it, the node preimage, the
-signing and channel secrets, the Carrier KDF output and matrix, the padded request payload, and
+**STO-11** The PIN, the coordinator-request preimage that contains it, the PIN digests and
+every Argon2 output that produced one, the signing and channel secrets, the Carrier KDF output and matrix, the padded request payload, and
 every request body buffer MUST be zeroized on drop, MUST be redacted from any debug rendering,
 and MUST never appear in a log line, trace, metric, crash dump, alert, replay entry or disk
 write. Buffers that carry a secret MUST be allocated at their final size before the secret is

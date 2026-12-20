@@ -1,9 +1,5 @@
 {
   "node_key": {
-    "preimage": "4000000000000000",
-    "salt": "000102030405060708090a0b0c0d0e0f",
-    "ops": 4,
-    "mem_kib": 262144,
     "signing_secret": "59e2c043559bbbaae31b083dbba234492b8fffe773d3a42f086dbdbd5cf335d0",
     "signing_pubkey": "0324ad215a4f29dc89510cb2c3a161802fbb37ea1d0bd656dae6facb0dce6e01da",
     "channel_secret": "4bbef0313d0bd5517faf4a4c64bd262ce22a2f408658dbdf6fc8a49038d51a44",

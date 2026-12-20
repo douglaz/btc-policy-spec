@@ -31,8 +31,8 @@ sighash. There is no legitimate nonce-exchange phase in this protocol.
 
 ## Identity
 
-**NCH-4** Each node's **channel key** MUST be derived at startup from its federation signing key
-and never persisted: the scalar is the tagged hash `btc-policy/channel-key/v0` over the 32-byte
+**NCH-4** Each node's **channel key** MUST be derived in its guardian's memory at the ceremony from
+its federation signing key (`MAN-17`) and never persisted: the scalar is the tagged hash `btc-policy/channel-key/v0` over the 32-byte
 signing secret, interpreted big-endian; if that is zero or not below the curve order the node
 appends a one-byte counter starting at 0 to the message and retries. Its public half is the
 compressed encoding. Like the signing key it dies with the process.

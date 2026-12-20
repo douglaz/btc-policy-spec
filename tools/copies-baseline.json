@@ -63,12 +63,6 @@
       "15-conformance-checklist.md": 1,
       "AGENTS.md": 1
     },
-    "(\\d+) bits of entropy": {
-      "09-manifest-config-ceremony.md": 1
-    },
-    "2(\\d+) (?:search )?space": {
-      "09-manifest-config-ceremony.md": 2
-    },
     "\\bt < (\\d+)": {
       "02-onchain-contract.md": 1,
       "09-manifest-config-ceremony.md": 1,

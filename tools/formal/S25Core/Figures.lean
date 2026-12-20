@@ -145,19 +145,16 @@ theorem defaultWindowOpen : defaultDeliveryHorizon < defaultCombineSlack := by d
 @[req "STO-7"] abbrev maxComparisons : Nat := 1000000
 @[req "STO-7"] abbrev retirementDepth : Nat := 10
 
-/-! ## The node preimage -/
+/-! ## The guardian's keys and PIN digests -/
 
-@[req "MAN-16"] abbrev preimageWidth : Nat := 63
-@[req "MAN-16"] abbrev preimageBytes : Nat := 8
-@[req "MAN-16"] abbrev preimageEntropy : Nat := 62
-@[req "MAN-16"] abbrev preimageHex : Nat := 2 * preimageBytes
-
-/-- The values of `preimageWidth` bits whose top bit is set number `2 ^ preimageEntropy`, and
-they fit the presented bytes. -/
-@[req "MAN-16"]
-theorem preimagesCounted :
-    2 ^ preimageWidth - 2 ^ (preimageWidth - 1) = 2 ^ preimageEntropy ∧
-      2 ^ preimageWidth ≤ 256 ^ preimageBytes := by decide
+@[req "MAN-16"] abbrev keyBytes : Nat := 32
+@[req "MAN-16"] abbrev keyBits : Nat := 8 * keyBytes
+@[req "MAN-20"] abbrev pinMaxBytes : Nat := 63
+@[req "MAN-21"] abbrev slotSaltBytes : Nat := 16
+@[req "MAN-21"] abbrev slotPasses : Nat := 3
+@[req "MAN-21"] abbrev slotMemKib : Nat := 65536
+@[req "MAN-21"] abbrev slotLanes : Nat := 4
+@[req "MAN-21"] abbrev slotOutputBytes : Nat := 32
 
 /-! ## Chain reads the node model takes as input -/
 

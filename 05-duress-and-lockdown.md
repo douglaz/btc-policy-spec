@@ -53,8 +53,8 @@ the wrench. A key copy can itself be a source: under either form of `MAN-4`, a c
 that answers as its node before the wrench gets the PIN because `NCH-27` says "The relay carries
 the coordinator's bytes verbatim, PIN included". For the routable form, this assumes the copy
 can derive the sealed channel key and present the binding that `NCH-44` requires. A copy taken
-from a running host can come with the configuration file that holds both PIN digests
-(`MAN-33`), which puts its holder outside the digest premise (`SEC-10`). Otherwise the copy can
+from a running host's memory can come with the guardian's two PIN digests (`MAN-21`), which puts
+its holder outside the digest premise (`SEC-10`). Otherwise the copy can
 receive a peer's partial signature, whose payload names its candidate and its `spend_purpose`
 (`NCH-23`). That a key copy learns nothing more is argued here. No theorem carries this.
 

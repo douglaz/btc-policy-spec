@@ -109,7 +109,7 @@ canonical form itself, padded (`NCH-43`).
 ```
 
 ```json
-{"refusal": {"code": "HOT_VELOCITY_EXCEEDED", "check": "hot_budget_velocity", "detail": "hot outflow 40000000 sat would put this node's 172800-second rolling hot outflow at 120000000 sat, past the Hot budget of 100000000 sat"}}
+{"refusal": {"code": "HOT_VELOCITY_EXCEEDED", "check": "hot_budget_velocity", "detail": "hot charge 40000000 sat would put this node's 172800-second rolling hot charge at 120000000 sat, past the Hot budget of 100000000 sat"}}
 ```
 
 The diagnostic member is owned by `API-25`: "An eligible refusal MUST carry `faults`; every
@@ -199,10 +199,11 @@ checksum, `wallet_id`, canonical node order and manifest digest all reproduce to
 `descriptor_manifest` object of `WIR-34`, which the gate executes. `hot_allowlist` is the
 allowlist minus the escape descriptor and its members are canonicalised strings (`MAN-2`).
 
-**WIR-13** `node-public.json` (`MAN-25`) and escape bundle examples. `MAN-26` owns the bundle contract.
+**WIR-13** A guardian's public bundle (`MAN-17`) and escape bundle examples. `MAN-17` owns the
+guardian's bundle and `MAN-26` the escape bundle.
 
 ```json
-{"signing_pubkey": "031b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f", "channel_pubkey": "024d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766", "node_key_salt": "0f1e2d3c4b5a69788796a5b4c3d2e1f0", "node_key_ops": 4, "node_key_mem_kib": 262144, "endpoints": ["127.0.0.1:9000"]}
+{"signing_pubkey": "031b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f", "channel_pubkey": "024d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"}
 ```
 
 The accepted legacy single-sig shape (the scalar maps to the sole descriptor key):
@@ -253,10 +254,11 @@ evidence; acceptance also needs the surrounding role keys and hot descriptor che
 }
 ```
 
-**WIR-14** The ceremony input of `MAN-27`:
+**WIR-14** The ceremony input of `MAN-27`. Each `guardians` entry names one guardian's bundle file
+and the endpoints the coordinator assigns it:
 
 ```json
-{"threshold": 3, "node_bundles": ["dev0/node-public.json", "dev1/node-public.json", "dev2/node-public.json", "dev3/node-public.json", "dev4/node-public.json"], "user_bundle": "user.json", "recovery_bundles": ["rec-a.json", "rec-b.json", "rec-c.json"], "escape_bundle": "escape.json", "hot_descriptor": "wpkh([1a2b3c4d]tpubD8THQQqNN2prHGuUY7SvJNtYhe4tpvS4ugBTMhnatHWJxod8MVTnPqnAX7xvFZdzKUkzxXLxVbNqgTj2TnmL8uiXi7DBnt8FNqtxzeYmeaR/*)", "policy": {"max_derivation_index": 1000, "hold_secs": 86400, "duress_delay_secs": 43200, "epsilon_secs": 60, "combine_slack_secs": 3600, "delivery_horizon_secs": 60, "max_commitment_age_secs": 172800, "policy_version": 1, "escape_feerate_floor": 20, "escape_coverage_pct": 95, "network": "signet", "hot_max_per_tx": 50000000, "hot_max_per_window": 100000000, "hot_window_secs": 172800, "max_msg_bytes": 1048576}, "pin_normal_hash": "$argon2id$v=19$m=65536,t=3,p=1$YnRjcG9saWN5LW5vcm1hbA$Z2xhc3NlcyBhcmUgbm90IGEgcGFzc3dvcmQgaGFzaCB4eHg", "pin_duress_hash": "$argon2id$v=19$m=65536,t=3,p=1$YnRjcG9saWN5LWR1cmVzcw$bm90IGEgcGFzc3dvcmQgaGFzaCBlaXRoZXIgeHh4eHh4", "chain_backend_rpc_addr": "127.0.0.1:38332", "chain_backend_auth": "dmF1bHQ6czNjcjN0"}
+{"threshold": 3, "guardians": [{"bundle": "dev0/bundle.json", "endpoints": ["127.0.0.1:9000"]}, {"bundle": "dev1/bundle.json", "endpoints": ["127.0.0.1:9001"]}, {"bundle": "dev2/bundle.json", "endpoints": ["127.0.0.1:9002"]}, {"bundle": "dev3/bundle.json", "endpoints": ["127.0.0.1:9003"]}, {"bundle": "dev4/bundle.json", "endpoints": ["127.0.0.1:9004"]}], "user_bundle": "user.json", "recovery_bundles": ["rec-a.json", "rec-b.json", "rec-c.json"], "escape_bundle": "escape.json", "hot_descriptor": "wpkh([1a2b3c4d]tpubD8THQQqNN2prHGuUY7SvJNtYhe4tpvS4ugBTMhnatHWJxod8MVTnPqnAX7xvFZdzKUkzxXLxVbNqgTj2TnmL8uiXi7DBnt8FNqtxzeYmeaR/*)", "policy": {"max_derivation_index": 1000, "hold_secs": 86400, "duress_delay_secs": 43200, "epsilon_secs": 60, "combine_slack_secs": 3600, "delivery_horizon_secs": 60, "max_commitment_age_secs": 172800, "policy_version": 1, "escape_feerate_floor": 20, "escape_coverage_pct": 95, "network": "signet", "hot_max_per_tx": 50000000, "hot_max_per_window": 100000000, "hot_window_secs": 172800, "max_msg_bytes": 1048576}, "chain_backend_rpc_addr": "127.0.0.1:38332", "chain_backend_auth": "dmF1bHQ6czNjcjN0"}
 ```
 
 **WIR-15** A node configuration (`MAN-7`, `MAN-8`), as the ceremony emits it, top-level keys in
@@ -264,9 +266,6 @@ this order:
 
 ```toml
 listen_port = 9000
-node_key_salt = "0f1e2d3c4b5a69788796a5b4c3d2e1f0"
-node_key_ops = 4
-node_key_mem_kib = 262144
 descriptor = "wsh(...)#checksum"
 allowlist = ["wpkh([1a2b3c4d]tpub.../*)", "wpkh([7c1a2b3d]tpub.../*)"]
 escape_descriptor = "wpkh([7c1a2b3d]tpub.../*)"
@@ -287,8 +286,6 @@ protocol_version = 5
 escape_feerate_floor = 20
 escape_coverage_pct = 95
 network = "signet"
-pin_normal_hash = "$argon2id$v=19$m=65536,t=3,p=1$...$..."
-pin_duress_hash = "$argon2id$v=19$m=65536,t=3,p=1$...$..."
 coordinator_auth_pubkey = "038a3ba5c99568d26602f4cf8038371da3c86057a96eb1b6a8de1b4f1be723c236"
 
 [chain_backend]
@@ -327,9 +324,6 @@ endpoints = ["127.0.0.1:9000"]
 | channel nonce | exactly 16 bytes |
 | PIN | at most 64 bytes; empty is refused |
 | DER signature | at most 72 bytes, 144 hex |
-| node preimage | exactly 8 bytes, 16 hex |
-| node key salt | exactly 16 bytes, 32 hex |
-| Argon2 parameters | `m ≤ 262 144` KiB, `t ≤ 10`, `p ≤ 16`, salt ≥ 8 bytes |
 | freshness window | `[now − 300, now + 60]` seconds |
 | per-peer quota | 600 per 60 seconds, default |
 | coordinator nonce log | 4 096 live entries |
@@ -593,12 +587,11 @@ digest = 371d32bbd3e5081ec0b13d8633482a879721fab25f97e17b9d8de24966dc43ac
 same blocks in its own tests, and a vector that changes is a new protocol revision.
 
 **WIR-33** The `node_key` object in [the executable protocol vectors](tools/protocol-vectors.json)
-is the complete node-key derivation vector. It publishes the raw preimage and salt, configured
-costs, expected signing secret and compressed public key, and expected derived channel secret
-and public key. These are public test secrets, never keys for a funded vault. Its Argon2id
-invocation is `MAN-17`; the channel derivation is `NCH-4`. An independent implementation MUST
-reproduce every expected output. `tools/check_vectors.py` computes them with independent
-Argon2id and secp256k1 libraries pinned by `flake.nix`.
+is the node-key vector. It publishes a signing secret of `MAN-16`'s form, its compressed public
+key, and the channel secret and public key `NCH-4` derives from it. These are public test secrets,
+never keys for a funded vault. An independent implementation MUST reproduce every expected output
+from the signing secret. `tools/check_vectors.py` computes them with an independent secp256k1
+library pinned by `flake.nix`.
 
 **WIR-34** The `descriptor_manifest` object in [the executable protocol vectors](tools/protocol-vectors.json)
 fixes equivalent descriptor spellings, their exact canonical strings, a complete manifest

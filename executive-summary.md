@@ -73,7 +73,7 @@ they answer, list and send is the same under both PINs up to the moment `T` arri
 careful engineering and measurement, for timing and traces in memory, and no proof covers it
 (`DUR-1`).
 
-- both PIN digests are evaluated on every SpendRequest, in fixed order, with a constant-time verdict,
+- both PIN digests are evaluated on every SpendRequest, in one stored order, with a constant-time verdict,
   because a short-circuit costs the duress PIN one extra Argon2 evaluation, which is measurable;
 - ingress does identical work under both PINs: validate both transactions, sign both partials,
   write a same-shaped schedule record, stage for peers — the PIN flips one internal bit;
@@ -134,7 +134,8 @@ chain and of current relay fees, its release state and its retained history. Nod
 can give different answers (`OVR-9`).
 
 **Reboot-death.** Every node runs from tmpfs and starts exactly once; a reboot leaves a bare
-machine. That single decision is load-bearing for five separate RAM-only security states, and
+machine. Each node is one guardian process that draws its key and takes the PINs at its ceremony
+and never writes either down, so there is nothing to restore it from (`ADR-0032`). That single decision is load-bearing for five separate RAM-only security states, and
 whether it survives operational attrition is the open question the rollout ladder is designed to
 answer (`F8`).
 

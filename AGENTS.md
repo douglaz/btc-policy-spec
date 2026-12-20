@@ -15,7 +15,7 @@ before landing. A failed detached run holds the next landing. In the Reviewer ro
 only in your own clone.
 
 Run each command unpiped so its exit status belongs to the gate. The pinned shell is required
-for Lean and the vector gate's two Python libraries. A missing toolchain is a red gate. See the
+for Lean and the gates' Python libraries. A missing toolchain is a red gate. See the
 README's *Gates* section for the formal inputs, cache and planted control.
 
 A formalized clause's home is its Lean declaration in `tools/formal/`, tagged `@[req "SPN-38"]`
