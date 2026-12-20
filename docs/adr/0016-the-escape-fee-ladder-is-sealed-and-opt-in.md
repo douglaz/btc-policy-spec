@@ -92,7 +92,7 @@ architecture forbids.) `base_manifest_bytes` computing ONE layout with `protocol
 rather than switched on is therefore fine, and version-dispatched hashing is NOT required.
 
 That settles the NODE side, and the CLIENT side turns out not to need settling — for a reason that
-subsumes the manifest question entirely. A v0 node binds `127.0.0.1` ONLY (`main.rs:61`) and the v0
+subsumes the manifest question entirely. A v0 node binds only IPv4 loopback and the v0
 runtime is co-located, "every node binds and is reached at `127.0.0.1:<port>`" on one hardened box
 (SETUP-CEREMONY). So any client must run ON that host — and ADR-0005 seals it: no reset, no
 reconfiguration, no upgrade-in-place. `btc-policy-mby` is the first sealed-vault CLI that exists, so
@@ -128,7 +128,7 @@ One tie-break, stated in one place: the vector wins, because it is executable ag
 ADR-0013 §4's prose copy has been wrong three times. ADR-0013 §4 and this ADR both defer to it. It instructs reimplementers to work "from THIS list
 + order, NOT a naive serialization". That list previously omitted `escape_feerate_floor` and
 `escape_coverage_pct`, which the code hashes between `max_derivation_index` and the node count
-(`channel.rs:506-509`) and which `13-operations-and-rollout.md` §Upgrade and rotation already listed as preimage
+(`channel::base_manifest_bytes`) and which `13-operations-and-rollout.md` §Upgrade and rotation already listed as preimage
 members. §4's list now includes both fields in that order, and defers to PROTOCOL-VECTORS.md as above.
 `escape_bump_max_fee_pct` is an unsigned `u8`, encoded at fixed width as the single byte written by
 `Enc::u8`. Its exact canonical position is immediately after `escape_coverage_pct` and immediately

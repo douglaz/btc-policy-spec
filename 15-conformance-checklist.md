@@ -1077,7 +1077,7 @@ before. They are pointers, not the requirement.
       (`MAN-33`, `MAN-34`)
 - [ ] **CNF-84** The guardian reads the two PINs once at its ceremony, with echo suppressed on a
       terminal, each of 1 to 63 bytes, and never prompts again; two equal PINs end the ceremony
-      with no bundle published; no key, PIN or PIN digest appears in any file the ceremony writes
+      with no bundle published; no signing secret, channel secret, PIN or PIN digest appears in any file the ceremony writes
       or on any output stream; and a start whose held key is absent from the descriptor is refused
       naming the cause. (`MAN-16`, `MAN-18`, `MAN-20`)
 - [ ] **CNF-85** The two PIN digests carry distinct fresh salts, no role label and a random order,
@@ -1088,11 +1088,10 @@ before. They are pointers, not the requirement.
       symbolic link, has a mode other than `0700`, belongs to another user or sits outside tmpfs
       and ramfs without `STO-3`'s override, and a second guardian on a locked folder is refused.
       `ceremony.sock` is `0600`; a peer of another user id is closed without an answer at either
-      end; the socket is gone once the guardian serves and after it exits; and neither request
+      end; the socket is gone once the guardian serves and after a handled exit; and neither request
       carries a secret. (`MAN-43`)
-- [ ] **CNF-175** A configuration carrying any retired key of `MAN-44` — each of `node_key_salt`,
-      `node_key_ops`, `node_key_mem_kib`, `pin_normal_hash`, `pin_duress_hash` and a
-      `[[pin_slots]]` table, one at a time in an otherwise valid configuration — is refused at
+- [ ] **CNF-175** Each retired key in `MAN-44`, added on its own to an otherwise valid
+      configuration, is refused at
       endorsement and at start with an error naming that key, not as an unknown key. (`MAN-44`,
       `MAN-7`)
 - [ ] **CNF-176** A guardian asked to endorse or start a manifest sealed for `network = "bitcoin"`
@@ -1101,10 +1100,11 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-177** One start per configuration generation, and a failed start is not a death. Refuse
       a start once at each check before the claim — a manifest that does not verify, a bad local
       setting, a held key the descriptor does not name, an unreachable backend, a port already
-      bound — and show the guardian still alive and a corrected start serving on the listener the
-      start bound. Then refuse a second start of the claimed configuration, a start of a byte copy
-      of it at the live guardian, and, once that guardian is killed, any start from either file: a
-      copy neither clones nor resurrects a guardian. (`MAN-36`, `STO-4`)
+      bound, and failure to create the generation marker — and show the guardian still alive and
+      a corrected start serving on the listener the start bound. Use a valid copy for a first
+      start in a fresh ceremony. Once serving, the guardian takes no further start from either
+      file. A different guardian refuses the files both while the drawing guardian serves and
+      after it dies. (`MAN-36`, `STO-4`)
 - [ ] **CNF-86** Every load-time inequality of `MAN-9` is refused at its boundary and accepted one
       unit inside it, including the channel-gated ones only when `[channel]` is present.
       (`MAN-9`)

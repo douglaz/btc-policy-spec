@@ -178,7 +178,8 @@ earlier delivery as "already delivered".
 
 **SPN-16** After the ingress hold releases, and before any further lock is taken, the node MUST
 evaluate BOTH enrolled Argon2id digests unconditionally, in their stored order, the same on every
-request (`MAN-21` keeps the slots unlabelled in an order drawn at the ceremony), and select the verdict in constant time: `0` wrong, `1` normal, `2` duress, with a double match
+request. `MAN-21` says “the two slots MUST be kept in an order drawn from the random generator”.
+The node MUST select the verdict in constant time: `0` wrong, `1` normal, `2` duress, with a double match
 failing closed to duress (the parameters: `MAN-20`, `MAN-21`). A PIN that is empty or longer than 64
 bytes is forced to WRONG **after** both evaluations, never before. In the same lock-free window
 the node derives the Carrier identity (`NCH-31`), which is memory-hard for a Spend, and

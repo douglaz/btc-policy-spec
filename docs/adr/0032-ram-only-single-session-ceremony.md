@@ -24,9 +24,8 @@ anywhere outside the one process that drew it.
 
 **1. One process per guardian** (`MAN-15`). A guardian is one operating-system process from its
 ceremony to its death. It is started once, in ceremony mode, on a folder of its host's RAM disk. It
-is reached twice more, by an endorsement and by a start, each a separate invocation that talks to
-the running guardian over its ceremony socket and carries no secret. Nothing the guardian holds is
-ever loaded from anywhere: a guardian that stops, at any point and for any reason, is dead.
+accepts endorsement and start requests over its ceremony socket. Each request carries no secret.
+The guardian never reloads its keys or PIN digests: a guardian that stops, at any point and for any reason, is dead.
 
 **2. The key is drawn, not derived** (`MAN-16`, `MAN-17`). The guardian draws its 256-bit signing
 key from the operating system's random generator into locked memory, drawing again until the bytes
@@ -51,9 +50,11 @@ a serving guardian has no ceremony interface left.
 manifest, the local settings, the guardian's own keys, the backend, and a bound listener. Only then
 does it claim that configuration's generation, once, on the file's inode on the RAM disk. A start
 refused at any step up to and including the claim leaves the guardian alive and holding its keys,
-so a corrected start can follow. The listener bound by the start is the one that serves. Copying a
-configuration file, while its guardian lives or after it dies, makes a file whose sealed key no
-running process holds: no guardian can start from it, so it neither clones nor resurrects one.
+so a corrected start can follow. The listener bound by the start is the one that serves. A
+configuration copy binds the same keys as the original. Before serving, only the guardian that
+drew those keys can use either copy for its one start. After it starts, no copy can start a
+second guardian with those keys. After it dies, no copy can bring it back. See `MAN-36` for
+the start procedure.
 
 **6. A configuration that names the old scheme is refused** (`MAN-44`). `node_key_salt`,
 `node_key_ops`, `node_key_mem_kib`, `pin_normal_hash`, `pin_duress_hash` and a `[[pin_slots]]` table
@@ -82,7 +83,6 @@ so no sealed or copied file can carry it.
 - A guardian that dies before its start, its host's reboot included, takes its key with it. Its
   bundle and any endorsement name a key nobody holds, so the ceremony assembles again with a new
   guardian (`MAN-24`).
-- The user types the two PINs once at each guardian's ceremony, `n` times in all. A guardian sees
-  the PIN in plaintext at every request anyway (`SEC-25`).
+- `MAN-20` says “The same two PINs are typed at every guardian's ceremony.”
 - `WIR-33`'s vector keeps every published output. Its preimage, salt and cost inputs are dropped,
   because no implementation derives a signing key from them; the signing secret is now its input.

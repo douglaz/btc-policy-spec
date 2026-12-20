@@ -240,6 +240,16 @@ def separateBackendResult : Bool :=
     (Candidate.find refused hotId).any (fun c => !c.wasBroadcast) && refused.hotLedger == s.hotLedger &&
     s.recordBackendResult (id + 1) .broadcast == s
 
+/-- Checked settlement records one effect id per live proposal even after repeated observations. -/
+def repeatedSettlementKeepsOneEntry : Bool :=
+  let cfg := federation false
+  let (proposed, env, id) := hotProposal
+  let tx : VerifiedTx := ⟨spend.hot.tx, env.preflight.stamp, true, false⟩
+  let settled := tryAction cfg proposed 1 env (.observeSettlement tx)
+  let repeated := tryAction cfg settled 1 env (.observeSettlement tx)
+  (stateAt settled).effectJournal.settlements == [id] &&
+    (stateAt repeated).effectJournal.settlements == [id]
+
 /-- `DUR-31`, `SPN-39`: retries never exhaust the proposal journal. Each new proposal
     retires the answered ones with their records. -/
 def retriesStayBounded : Bool :=

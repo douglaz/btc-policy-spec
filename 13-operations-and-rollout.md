@@ -172,8 +172,10 @@ emits no effect that authorizes a Hot transaction.
 **Limits.** The freeze revokes no signature a node has already released (`DUR-8`). It stops the
 target only if at least `n − t + 1` distinct honest nodes withhold authority for the target's
 signing messages through its Hold, none of them having given usable authority earlier, and the
-Carrier reaches them on time. `t` holders do not prove that many honest nodes froze. No theorem
-carries this.
+Carrier reaches them on time. The proof record states the separate premises of
+`S25.duressFreezeBlocksQuorum` and `S25.duressFreezeBlocksHandoff` for an already armed blocking
+cohort. No theorem derives that cohort from the operator's submission or guarantees delivery
+before the target can release.
 
 **What is left.** At `T` the Escape can sweep the coins its Spend names. That needs compatible,
 funded inputs, timely local acceptance and selection, a quorum on every input, and the current
@@ -195,13 +197,14 @@ timelock (`SEC-36`, `SEC-54`); stop refreshing so the coins mature.
 
 ### A node will not boot
 
-**OPS-21** Read the error. The common ones: the derived key is not in the descriptor — wrong
-preimage or wrong config for this host (`MAN-18`); the computed manifest hash differs from the
-sealed one — a sealed value in this config disagrees with the federation (`MAN-11`); the
-backend is on the wrong chain or a custom signet (`WTC-3`); the filesystem is not tmpfs
-(`STO-3`); the filesystem does not support extended attributes (`STO-4`). None of these is
-repaired on a sealed host; a node that will not boot before sealing is reprovisioned, and one
-that dies after sealing is dead (`OPS-5`).
+**OPS-21** Read the error. Check which configuration belongs to the guardian when its held
+signing key is absent from the descriptor (`MAN-18`). For a manifest hash mismatch, compare the
+configuration against the sealed manifest (`MAN-11`). For backend errors, check the chain and
+signet (`WTC-3`). For storage errors, check the volatile filesystem and its support for extended
+attributes (`STO-3`, `STO-4`). For a refused start before sealing, correct the configuration
+or environment and retry.
+`MAN-36` says the refusal “MUST leave the guardian alive”. If the guardian dies, follow
+`OPS-5`.
 
 ### Fewer than `t` nodes can sign
 
@@ -291,9 +294,7 @@ the owner deferred adding one (`ADR-0031` decision 6) and the question stays rec
 this requirement a sweep is the Escape of the second route, and it funds
 the successor from the escape wallet. A forgotten PIN closes the route that needs it. A
 rotation is the routine response to a patch, a dead node, a compromised key, a forgotten PIN
-(`SEC-54` rows L4 and L5: the PIN digests live only in each guardian's memory and there is no
-reset), a recovery key
-known lost or a recovery holder unreachable at the drill (`SEC-54` row L7: two of three is the
+(`SEC-54` rows L4 and L5), a recovery key known lost or a recovery holder unreachable at the drill (`SEC-54` row L7: two of three is the
 bare quorum `OPS-5` describes for two dead nodes), or any sealed value the Operator wants
 changed. The operator program's `rotate` command drives it (`OPR-66`) through the migration
 tooling of `OPS-59`. The order depends on the trigger: a rotation triggered by **duress or a
@@ -371,7 +372,7 @@ synchronised copy of any of these. A copy is destroyed only when the
 medium that held it was volatile storage, with swap and hibernation off, that has since been
 cleared, or has been cryptographically erased or physically destroyed; deleting or rewriting a file
 on a disk that stays in service does not destroy it. No copy is kept as a backup. Under the default
-lifecycle (`OPS-62` (a)) nothing needs one: a node starts exactly once (`STO-1`), a sealed vault is
+lifecycle (`OPS-62` (a)) nothing needs one: a guardian completes at most one start (`MAN-36`), a sealed vault is
 never reconfigured (`OPS-1`), and a rotation needs neither the old PINs nor their digests
 (`OPS-30`). No digest is written because a copy would be an offline test: each digest checks a PIN
 against its enrolled role in one Argon2 evaluation, and whoever holds the coordinator at the wrench
@@ -437,9 +438,7 @@ independent machine on a separate account outside both the provider's and the co
 trust domain — during stages 2–5 one provider reaches all five consoles, so a watchtower alert
 from those nodes is not sufficient. Breach handling is mandatory and immediate: abort or
 descend the stage and retire the vault. The cap is a loss budget, not a security invariant;
-Bitcoin cannot refuse a deposit. A guardian refuses a `bitcoin` configuration unless its
-endorsement or start carries the explicit pilot setting of `MAN-14`, so a mainnet rung is entered
-on purpose at every node.
+Bitcoin cannot refuse a deposit. For mainnet commissioning, see the pilot setting in `MAN-14`.
 
 **OPS-42** Stage deposit addresses MUST be retired with the stage; a stale address is a
 permissionless path to re-fund a vault whose waiver has expired.
@@ -545,9 +544,10 @@ federation is REFUSED at deploy time unless the recorded bypass is set.
 dependencies and nothing that constitutes an administrative path: no SSH, no remote
 administration, no reset, no reconfiguration, no upgrade in place, no post-seal package
 manager or network install path, no operator program, and no embedded user key, coordinator
-secret or PIN. Its only surfaces are the node API and its chain backend. Configuration and key
-material live on tmpfs (`STO-1`); the guardian draws its key and reads the PINs at its ceremony,
-starts once (`MAN-36`), and then the host is sealed, with nothing left to type. The image build MUST be
+secret or PIN. Its only surfaces after sealing are the node API and its chain backend. The
+configuration resides on volatile storage (`STO-3`). The keys and PIN digests stay inside the
+guardian under `MAN-15`: “none of them, and no material they could be derived from, is ever written
+to a file, a RAM disk or an output stream”. See `MAN-36` for the start and sealing. The image build MUST be
 reproducible (`OPS-47`): two independent builds produce identical artifacts, because after
 sealing there is no way to inspect the running host. The reviewed binary's hash and version
 MUST be bound into the stage's release evidence, and a stage readiness check FAILS if the

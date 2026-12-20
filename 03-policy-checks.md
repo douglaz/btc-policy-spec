@@ -99,7 +99,7 @@ individually allowlisted, and is caught only by the class check. Both MUST run o
 **POL-11** **Hot budget, per transaction**: for a hot-class member, `hot_charge > hot_max_per_tx`
 MUST be refused, where `hot_charge = hot_outflow + fee`, `hot_outflow` is the sum of every output's
 value EXCEPT outputs that derive from the vault descriptor and outputs that derive from the escape
-descriptor, with saturating addition, and `fee` is `POL-12`'s `total_in − total_out`. Equality
+descriptor, with saturating addition, and `fee` is defined by `POL-12`: “`fee = total_in − total_out`”. Equality
 passes. The hot charge is what the spend takes out of the vault, to its destinations and to miners.
 An output no descriptor recognises counts, since over-counting can only refuse. Several hot outputs
 are summed, never capped individually. The fee counts because `POL-12` lets a spend pay up to a
@@ -107,16 +107,16 @@ tenth of its inputs to miners, a destination no allowlist can see: left out, it 
 of the normal PIN, or a coordinator compromised before the wrench, move that share of every Hot
 input outside the budget. Refresh and the Escape are not hot-class and are not charged; their fees
 are bounded by `POL-12`, `SPN-45`–`SPN-47` and `DUR-37`. `hot_max_per_tx` is mandatory sealed
-configuration with no default. `S25.CheckedTx.hotCharge` is the charge, and
-`S25.checkedHotCharge` proves that a checked Hot member's charge is within the cap.
+configuration with no default. `S25.CheckedTx.hotCharge` defines the charge.
+`S25.checkedHotCharge` proves the cap when `checkedMember cfg expiry .hot m coins unconfirmed = .ok c`.
 
 **POL-12** **Fee cap**: with `total_in = Σ witness_utxo values` and `total_out = Σ output
 values` in arithmetic that cannot overflow, `total_out > total_in` MUST be refused
 `PSBT_INCONSISTENT` / `psbt_consistency`; otherwise `fee = total_in − total_out`, and `fee × 100 > 10 ×
 total_in` MUST be refused `FEE_EXCEEDS_CAP`. Equality passes. The 10% is a fixed constant for
 every class, not configuration, and it is a bug guard rather than a security control
-(`ADR-0006`): the Hold and the PIN carry the burn defence for hot-class, and refresh has its own
-bounds (`SPN-45`–`SPN-47`) precisely because it has neither.
+(`ADR-0006`). The Hot budget is enforced separately by `POL-11` and `POL-16`. See
+`SPN-45`–`SPN-47` for Refresh.
 
 ## The verdict
 
@@ -158,8 +158,8 @@ rolling window: the sum of `POL-11`'s `hot_charge` over accepted hot spends whos
 live MUST NOT exceed `hot_max_per_window`, or the spend is refused `HOT_VELOCITY_EXCEEDED` / `hot_budget_velocity`
 before signing. The meter's unit is the commitment (`CHN-24`), not the transaction: each accepted
 hot request is booked at its full `hot_charge`, fee included, once per commitment (`POL-18`).
-`S25.registerSpendCharge` proves that registration books a Hot member at exactly that charge or
-books nothing. A re-quote of one
+`S25.registerSpendCharge` takes a row in the ledger after registration. The row was already
+in the ledger, came from the supplied charges, or carries the Hot commitment id at its full charge. A re-quote of one
 transaction with a later expiry is a fresh commitment (`CHN-27`) and is booked in full again while
 the first booking stands. That second booking is an availability cost with no security reason
 behind it, since one transaction confirms at most once; `ADR-0014` gives its reason and its cost.
@@ -248,8 +248,8 @@ distinct commitment ids and `0 < q`, if each commitment is charged at `q` or mor
 their trailing windows, then `q × (sum of charges) ≤ (number of honest nodes) × hot_max_per_window`.
 A commitment is charged at a node whose ledger holds a reservation for it, at its hot charge, placed
 inside that node's trailing window. `S25.law5HotCharge` states the same over checked Hot members,
-each charged at its outflow plus its fee, and `S25.federationSpendBound` divides it out: the hot
-charge that can leave in one window is at most `honest / q` window budgets. `S25.hotCoefficient` is the case of `2t − 1 − c` honest nodes,
+each charged at its outflow plus its fee, and `S25.federationSpendBound` gives the same cohort's admission
+bound as `(number of honest nodes × hot_max_per_window) / q`. `S25.hotCoefficient` is the case of `2t − 1 − c` honest nodes,
 `c < t` and `q = t − c`. `S25.hotCoefficientC0` is the case with no compromised node and `0 < t`:
 the cohort's hot charge is at most `(2 − 1/t) × hot_max_per_window`.
 

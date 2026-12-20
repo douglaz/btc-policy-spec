@@ -76,9 +76,9 @@ inferred from a count of keys. This notation describes the supplied wallet, not 
 spending policy. "Attacker" is anyone acting against the Operator's wishes, the coercer included;
 the coordinator host pre-wrench (`SEC-42`, `SEC-43`) holds `C`, reads `P` when it is entered, and
 holds `U` while the user key is software. The PIN digests have no letter: they exist only in each
-guardian's memory and no artifact holds one (`MAN-21`), and `OPS-30` requires new PINs for a
-rotation's successor, `OPS-34` for a rollout stage's vaults and `OPS-73` for every pair of an
-Operator's vaults (`SEC-10`). A coercer who holds a copy anyway, or can test the PIN in another
+guardian's memory under `MAN-21`: “Both MUST be held in locked memory and MUST NOT be written
+anywhere.” The standing requirement on PIN reuse is `OPS-73`: “An Operator's vaults MUST NOT
+share either PIN, in either role, with one another”. A coercer who holds a copy anyway, or can test the PIN in another
 vault that enrolled it anyway, can test the PIN offered before relaying it and withhold a duress
 request, and once it has the normal PIN it nullifies duress as in row 8; silence is not claimed
 against it (`SEC-10`). A coercer who holds a record of either PIN from any source can compare the
@@ -97,8 +97,9 @@ leaking the read credential grants read-only polling of `/pending`, `/events` an
 
 Outcomes are exactly five words. **Nothing**: no valid request exists. **Bounded**: hot spends
 inside the allowlist and Hot budget, which the Operator can stop inside the Hold with the second-PIN
-freeze, at the cost of the vault and under `OPS-74`'s quorum condition and limits, whose blocking
-cohort no theorem carries. **Denial**: the coins reach the escape wallet or Recovery, under the
+freeze, at the cost of the vault and under `OPS-74`'s quorum condition and limits, for which no theorem establishes that a submission creates the required armed cohort. The
+admission bound in Bounded uses the cohort and ledger premises of `POL-20`. Its maturity
+claim takes a Hot candidate whose `eligible` check returns true (`S25.eligibleHotMature`). **Denial**: the coins reach the escape wallet or Recovery, under the
 Operator's keys, later than wanted. **Theft**: coins reach a wallet the attacker controls. **Loss**:
 coins reach a wallet nobody can spend. An Operator loss row is the exit that remains.
 
@@ -132,7 +133,7 @@ recorded in `ADR-0021` and `ADR-0030`.
 | 5 | `U` + any PIN + `E` | `N` `R` | with `D`, **Theft**: a duress sweep pays the attacker's escape wallet. With `P` alone, row 2's Bounded until a sweep fires, the Operator's own freeze included; that sweep is then **Theft** | `OPS-60`, `ADR-0003` | settled: `E` custody is the whole defence |
 | 6 | `U` `C` `E`, no PIN | `P` `D` `N` `R` | Denial: without a PIN only a refresh is valid, and a refresh pays the vault. The attacker can restart coins' Recovery locks, spend refresh fees from the vault and exhaust history (`SEC-21`). `E` gives nothing until a sweep fires, the Operator's own freeze included; that sweep is **Theft** | `SPN-18`, `SPN-43`–`SPN-49`, `OPS-60` | decided 2026-12-16 (`ADR-0030`): no pin-less request pays the escape wallet |
 | 7 | `C` alone, or `C` + `n<t` | `U` `P` `D` `E` `R` | Nothing for fresh user-signing authority. Denial of fresh signing is possible under `SEC-21`'s “remaining lifetime history through fresh pin-less requests” conditions. Earlier signed material can commit history even when later checks refuse node signing | `STO-7` says “Commit the charge as soon as that verification succeeds”. `SPN-43` says “only as a RefreshRequest, pin-less” | availability residual |
-| 8 | coordinator host pre-wrench (`C`, reads `P`, `U` while software) | `D` `E` `R` | Bounded theft: hot spends up to the budget (`S25.law5`), and duress is nullified by PIN substitution, a second-PIN freeze sent through that host included | `SEC-42`, `SEC-43`, `ADR-0015`; `SEC-21` adds “remaining lifetime history through fresh pin-less requests” where the coordinator already holds valid user-signed material | settled, conditional theft |
+| 8 | coordinator host pre-wrench (`C`, reads `P`, `U` while software) | `D` `E` `R` | Bounded theft: hot spends under the same admission bound as row 2 (`S25.law5`), and duress is nullified by PIN substitution, a second-PIN freeze sent through that host included | `SEC-42`, `SEC-43`, `ADR-0015`; `SEC-21` adds “remaining lifetime history through fresh pin-less requests” where the coordinator already holds valid user-signed material | settled, conditional theft |
 | 9 | the wrench, on a coordinator holding "no history of the normal PIN" (`DOM-2`), subject to `SEC-10`'s "release-history premise" and "digest premise", with no record of either PIN from any source (`DUR-1`): the user, `U` `P` `D` `C` | `E` out of the coercer's reach, `N` `R` | Denial: Tier 1 gives equal semantic observations in the paired runs with `crossedCutoff` false in both, under `SEC-10` (`S25.law1`). A step from a reachable armed state emits no new Hot authority (`S25.law2`). An Escape handoff from reachable state has escape class (`S25.law4`), and pays the escape wallet if it confirms. Lockdown follows under `DUR-7` | `05`, `SEC-8`; `SEC-21` adds “remaining lifetime history through fresh pin-less requests” where the coordinator already holds valid user-signed material | settled (`A4`) |
 | 10 | the wrench reaching `E` too (for a `k`-of-`m` escape wallet, at least `k` distinct keys, including access through usable backups) | `N` `R` | **Theft**, when the sweep fires at `T`; against this coercer duress buys nothing and the set claims nothing | `OPS-60`, `ADR-0003` | amended 2026-10-06: `OPS-60` requires "a coercer holding the user cannot reach any such spending key set within the sweep's window"; the failure-domain check is `OPS-33`; physical custody remains unverifiable |
 | 11 | `n<t` node keys, with or without `U` `P` | the rest | Nothing beyond row 2's Bounded (`S25.law5`); no quorum for a spend no honest node opened under the normal PIN (`S25.law3`); silence not claimed against a node the attacker controls, which sees the PIN, or a holder of a PIN-digest copy (`SEC-10`); a copy of the keys that runs no node is inside `DUR-1`'s claim when the attacker also holds no record of either PIN from any source | `POL-20`, `SEC-10`, `DUR-1` | settled (`A5`); silence boundary for a copied key stated 2026-10-21 |

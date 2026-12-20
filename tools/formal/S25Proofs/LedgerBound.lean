@@ -240,9 +240,8 @@ theorem checkedRows (limit : Nat) (rows : List Reservation) (ledger : HotLedger)
     rfl
   · contradiction
 
-/-- Registration books a Hot member at its whole charge or books nothing: every row of the
-    ledger it leaves was there before, was among the charges it was handed, or carries the
-    member's destination outputs plus its miner fee. -/
+/-- Every row after registration was present before, was among the supplied charges, or
+    carries the Hot member's commitment id at its destination outputs plus miner fee. -/
 theorem registerSpendCharge (cfg : Config) (s : NodeState) (env : StepEnv) (req : SpendRequest)
     (i : HolderIntent) (hot escape : CheckedTx) (charges : List Reservation) (row : Reservation)
     (booked : row ∈ (s.registerSpend cfg env req i hot escape charges).state.hotLedger) :
@@ -288,9 +287,8 @@ theorem law5HotCharge (cfg : FederationConfig) (trace : List FederationAction)
       exact supported c inCohort)
   simpa [List.map_map, Function.comp_def] using bound
 
-/-- The federation-wide spending bound an operator sizes the window by: the Hot value that
-    can leave in one window, fees included, is at most `honest / q` window budgets, where
-    `honest` nodes keep ledgers and each spend needs `q` of them. -/
+/-- The trailing-window admission bound for distinct commitments each charged at full cost
+    at at least `q` of the listed distinct member nodes. -/
 theorem federationSpendBound (cfg : FederationConfig) (trace : List FederationAction)
     (honest : List NodeId) (cohort : List CheckedTx) (clock : NodeId → Nat) (q : Nat)
     (distinctNodes : honest.Nodup) (distinct : (cohort.map CheckedTx.commitId).Nodup)

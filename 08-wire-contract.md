@@ -258,11 +258,73 @@ evidence; acceptance also needs the surrounding role keys and hot descriptor che
 and the endpoints the coordinator assigns it:
 
 ```json
-{"threshold": 3, "guardians": [{"bundle": "dev0/bundle.json", "endpoints": ["127.0.0.1:9000"]}, {"bundle": "dev1/bundle.json", "endpoints": ["127.0.0.1:9001"]}, {"bundle": "dev2/bundle.json", "endpoints": ["127.0.0.1:9002"]}, {"bundle": "dev3/bundle.json", "endpoints": ["127.0.0.1:9003"]}, {"bundle": "dev4/bundle.json", "endpoints": ["127.0.0.1:9004"]}], "user_bundle": "user.json", "recovery_bundles": ["rec-a.json", "rec-b.json", "rec-c.json"], "escape_bundle": "escape.json", "hot_descriptor": "wpkh([1a2b3c4d]tpubD8THQQqNN2prHGuUY7SvJNtYhe4tpvS4ugBTMhnatHWJxod8MVTnPqnAX7xvFZdzKUkzxXLxVbNqgTj2TnmL8uiXi7DBnt8FNqtxzeYmeaR/*)", "policy": {"max_derivation_index": 1000, "hold_secs": 86400, "duress_delay_secs": 43200, "epsilon_secs": 60, "combine_slack_secs": 3600, "delivery_horizon_secs": 60, "max_commitment_age_secs": 172800, "policy_version": 1, "escape_feerate_floor": 20, "escape_coverage_pct": 95, "network": "signet", "hot_max_per_tx": 50000000, "hot_max_per_window": 100000000, "hot_window_secs": 172800, "max_msg_bytes": 1048576}, "chain_backend_rpc_addr": "127.0.0.1:38332", "chain_backend_auth": "dmF1bHQ6czNjcjN0"}
+{
+  "threshold": 3,
+  "guardians": [
+    {
+      "bundle": "dev0/bundle.json",
+      "endpoints": [
+        "guardian-0.example:9000"
+      ]
+    },
+    {
+      "bundle": "dev1/bundle.json",
+      "endpoints": [
+        "guardian-1.example:9000"
+      ]
+    },
+    {
+      "bundle": "dev2/bundle.json",
+      "endpoints": [
+        "guardian-2.example:9000"
+      ]
+    },
+    {
+      "bundle": "dev3/bundle.json",
+      "endpoints": [
+        "guardian-3.example:9000"
+      ]
+    },
+    {
+      "bundle": "dev4/bundle.json",
+      "endpoints": [
+        "guardian-4.example:9000"
+      ]
+    }
+  ],
+  "user_bundle": "user.json",
+  "recovery_bundles": [
+    "rec-a.json",
+    "rec-b.json",
+    "rec-c.json"
+  ],
+  "escape_bundle": "escape.json",
+  "hot_descriptor": "wpkh([1a2b3c4d]tpubD8THQQqNN2prHGuUY7SvJNtYhe4tpvS4ugBTMhnatHWJxod8MVTnPqnAX7xvFZdzKUkzxXLxVbNqgTj2TnmL8uiXi7DBnt8FNqtxzeYmeaR/*)",
+  "policy": {
+    "max_derivation_index": 1000,
+    "hold_secs": 86400,
+    "duress_delay_secs": 43200,
+    "epsilon_secs": 60,
+    "combine_slack_secs": 3600,
+    "delivery_horizon_secs": 60,
+    "max_commitment_age_secs": 172800,
+    "policy_version": 1,
+    "escape_feerate_floor": 20,
+    "escape_coverage_pct": 95,
+    "network": "signet",
+    "hot_max_per_tx": 50000000,
+    "hot_max_per_window": 100000000,
+    "hot_window_secs": 172800,
+    "max_msg_bytes": 1048576,
+    "refresh_min_interval_secs": 2592000,
+    "refresh_max_feerate": 100
+  },
+  "chain_backend_rpc_addr": "backend.example:38332",
+  "chain_backend_auth": "dmF1bHQ6czNjcjN0"
+}
 ```
 
-**WIR-15** A node configuration (`MAN-7`, `MAN-8`), as the ceremony emits it, top-level keys in
-this order:
+**WIR-15** An abbreviated node configuration example (`MAN-7`, `MAN-8`, `MAN-35`):
 
 ```toml
 listen_port = 9000
@@ -287,6 +349,11 @@ escape_feerate_floor = 20
 escape_coverage_pct = 95
 network = "signet"
 coordinator_auth_pubkey = "038a3ba5c99568d26602f4cf8038371da3c86057a96eb1b6a8de1b4f1be723c236"
+
+[pin_attempt_budget]
+max_attempts = 5
+window_secs = 3600
+backoff_schedule = [0]
 
 [chain_backend]
 rpc_addr = "127.0.0.1:38332"

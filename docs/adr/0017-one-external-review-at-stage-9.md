@@ -193,9 +193,9 @@ is exactly the constraint `9yf`'s fault failed.
     "bounded by the duress-delay window" is the single-fault statement; it is not a statement about
     an adversary who also holds R11.
 
-  `classify`'s own doc comment at `lib.rs:74-79` carries the "99%-to-hot" version of this
+  `classify`'s own doc comment carries the "99%-to-hot" version of this
   overstatement, and so does the doc comment on the very test that catches the fault
-  (`lib.rs:937-941`) and `docs/adr/0012-...:24` — tracked as `btc-policy-yh7`.
+  and the Hot-destination rationale in `ADR-0012` — tracked as `btc-policy-yh7`.
   `attack all` held **16/16 and exited 0**, printing "No theft path, safety track held" with the
   extraction path live — extraction on the stolen-hot-keys precondition above; the misclassification
   alone moves value into the user's own hot wallet at the cap. All three demos were blind too, including `demo theft-refused` — the repo's

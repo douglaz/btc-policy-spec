@@ -1,5 +1,8 @@
 # Nodes are sealed after setup
 
+> **Ceremony updated by `ADR-0032` decisions 1–2 and 5.** The historical preimage procedure
+> below has been replaced. See `MAN-15`, `MAN-16` and `MAN-36` for the guardian's lifecycle.
+
 Once a vault node is provisioned and configured, the deployer seals the host: SSH is uninstalled, no administrative access path remains, and the node's only surfaces are its API (`/sign`, `/channel`, event pull, and the read-only `/healthz` liveness and `/pending` accepted-spend projections) and its chain backend. There is deliberately no reset, no reconfiguration, no upgrade-in-place — any change to the federation means rotating to a new vault.
 
 This makes duress lockdown irreversible by anyone, including the legitimate owner: a locked federation's only exit is the recovery path (timelock + 2-of-3 recovery keys) for coins no other permitted Normal-path spend can still move (`SEC-54`). Coercion has no reset to demand, no operator to threaten, and the recovery timelock (fixed at 180 days today; `btc-policy-wdu` is the work to make it per-vault) during which the victim can reach safety.

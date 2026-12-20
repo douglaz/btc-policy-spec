@@ -248,7 +248,7 @@ The local checks: the concurrency bound is representable; `per_send_deadline_sec
 `listen_port ≠ 0`; this node's id is in range and its signing key is its own; the channel key its
 guardian holds equals the manifest's for its id; and, under the loopback form, its own
 endpoints include `127.0.0.1:<listen_port>`, or, under the routable form, its own first endpoint's
-port is `listen_port`. Any failure is fatal before any socket is bound.
+port is `listen_port`. Any failure refuses the start before the serving listener is bound.
 
 **MAN-12** `max_msg_bytes` is the one `[channel]` value in the preimage. A node whose value
 differs from the sealed one fails the hash check; every other `[channel]` value is per node.
@@ -286,7 +286,7 @@ derivation input.
 **MAN-17** The channel key is `NCH-4`'s derivation from the signing secret, computed in the
 guardian's memory at its ceremony and held in locked memory beside the signing key. The guardian
 MUST then publish its **public bundle**: the JSON object of `WIR-13` with exactly `signing_pubkey`
-and `channel_pubkey`, on standard output and as an owner-only file in its ceremony folder. The
+and `channel_pubkey`, on standard output and as the owner-only `bundle.json` in its ceremony folder. The
 bundle names no endpoint. A node's endpoints are assigned in the ceremony input (`MAN-27`), and its
 endorsement covers them (`MAN-6`).
 
@@ -294,8 +294,7 @@ endorsement covers them (`MAN-6`).
 the descriptor's federation node keys: a node holding a key no descriptor names would validate and "sign" every
 request while producing partials that can never combine.
 
-**MAN-19** The channel key is `NCH-4`, derived from the signing key, and the node's channel
-public key MUST equal the manifest's entry for its id.
+**MAN-19** The channel public key held under `MAN-17` MUST equal the manifest's entry for this node's id.
 
 ## PINs
 
@@ -306,8 +305,8 @@ suppressed when standard input is a terminal. It MUST NOT prompt again or retry,
 two equal PINs and end the ceremony. The two MUST be deliberately distinct — never typo-neighbours —
 because a false duress trigger costs a full Recovery ceremony (`ADR-0005`); the guardian checks
 only equality. The same two PINs are typed at every guardian's ceremony. There is no separate
-enrolment step, and no PIN or PIN digest reaches any artifact. A request PIN of 64 bytes, which
-`WIR-16` admits on the wire, matches neither digest.
+enrolment step, and no PIN or PIN digest reaches any artifact. Request limits are cited in
+`WIR-16`.
 
 **MAN-21** The guardian MUST hash each PIN into one **PIN digest**, a slot in its memory: a fresh
 16-byte salt from the operating system's random generator, and Argon2id version `0x13` with
@@ -316,8 +315,7 @@ with empty secret and associated data. It MUST refuse two equal salts and end th
 keeps its parameters, its salt and a verifier derived from the salt and the Argon2id output; the
 output itself is wiped. No stored field names a slot's role, and the two slots MUST be kept in an
 order drawn from the random generator. Both MUST be held in locked memory and MUST NOT be written
-anywhere. Each is an offline test of a PIN against its role (`SEC-10`), and `SPN-16` evaluates both
-on every request.
+anywhere. The evaluation of the two slots belongs to `SPN-16`. The digest premise belongs to `SEC-10`.
 
 **MAN-22** The Carrier KDF (`NCH-31`) MUST use the stronger of the two slots' Argon2 versions, the
 element-wise maximum of their `m`, `t` and `p`, a 32-byte output, and one 32-byte random salt
@@ -445,8 +443,10 @@ separately because losing it bricks the Normal path; and that `duress_delay_secs
 (`DUR-14`), with `SEC-37`'s floor beside it under every condition `SEC-37` attaches to the floor. It
 MUST also print the recovery timelock in days.
 
-**MAN-30** The guardian's endorsement hands the running guardian a node's unsigned configuration
-over its ceremony socket. The guardian MUST refuse a retired key (`MAN-44`), run the unsigned phase
+**MAN-30** The guardian's endorsement hands the running guardian a public unsigned configuration
+template over its ceremony socket. It carries the sealed public values, the expected manifest
+hash and the node id. The template carries no backend authentication secret or any other secret. The guardian MUST
+refuse a retired key (`MAN-44`), run the unsigned phase
 of `MAN-41`'s validator, require the recomputed `manifest_hash` to equal the configuration's
 `expected_manifest_hash`, find its own entry by `[channel].node_id`, refuse unless that entry's
 `signing_pubkey` and `channel_pubkey` are the keys it holds, apply `MAN-14`'s pilot rule, and sign
@@ -503,20 +503,21 @@ and `escape_feerate_floor` among them — because a generated config that silent
 sealed value fails the manifest-hash check at every node's startup (`MAN-2`); only the unsealed
 optional keys are left to their defaults, and the generated file says so in a comment.
 
-**MAN-36** A node starts **exactly once** in its life. Its start hands the running guardian the
+**MAN-36** A guardian can complete at most one start in its life. Its start hands the running guardian the
 path of its sealed `node-<id>.toml`, placed on the host's RAM disk, over the ceremony socket; no
-configuration byte and no secret crosses the socket. Then the host is sealed (`ADR-0005`). The start
+configuration byte crosses the socket. The start
 MUST run the checks of `MAN-11`, `MAN-18`, `MAN-19`, `MAN-44`, `MAN-14`'s pilot rule and `STO-3`,
 reach its chain backend (`WTC-3`) and bind its listener, all before it writes `STO-4`'s
 process-generation marker; the listener it bound is the one that serves. A start refused at any of
 these steps, the marker's create included, MUST leave the guardian alive, holding its keys and PIN
 digests, with its ceremony socket open for a corrected start. Once the marker is written the
-guardian removes its ceremony socket (`MAN-43`) and serves; a failure from there on ends it. A copy
-of a configuration, made while its guardian lives or after it dies, starts nothing: the key it names
-is held only by the guardian that drew it, which takes one start, and every other guardian refuses
-it under `MAN-18` or `MAN-11`'s own-key check. Reprovisioning with the same key and manifest would reset
-a locked node's budget for a coerced operator, which is the `/unseal` resurrection `ADR-0007`
-rejects; nothing can do it, because the key exists only in the process that drew it.
+guardian removes its ceremony socket (`MAN-43`) and serves. The host is then sealed (`ADR-0005`).
+A failure after the marker is written ends the guardian. Before a successful start, either copy
+of a valid configuration can supply the drawing guardian's one start. Once it serves, neither
+copy can start it again. Another guardian lacks the expected keys and must refuse under the
+identity checks of `MAN-11` and `MAN-18`. After the drawing guardian dies, no guardian can start
+from either copy. These are the process-lifetime premises of the no-clone and no-resurrection
+claims. No theorem carries these claims.
 
 **MAN-37** The ceremony is **trusted**. The coordinator's "trusted until the wrench" applies to
 the operating coordinator during ordinary spends; the ceremony is one-time, witnessed, and
@@ -625,7 +626,7 @@ lacks one of the three, or carries anything else, MUST refuse to start (`MAN-9`)
 The table is node-local. No part of it is in `MAN-2`'s preimage, the ceremony MUST NOT write it, and
 no ceremony artifact of `MAN-33` carries it, so adding, replacing or leaving it out changes neither
 `manifest_hash` nor `wallet_id`. It is written into the node's configuration after the ceremony and
-before the node starts. `MAN-36` says "A node starts **exactly once** in its life".
+before the node starts. `MAN-36` says "A guardian can complete at most one start in its life".
 `OPS-60` governs custody and `DUR-38` governs how the table is used for an export. The table's key
 names and the credential's encoding are open as `F74`.
 
@@ -636,8 +637,8 @@ second guardian there is refused. The guardian MUST serve the endorsement and th
 stream socket, `ceremony.sock` in that folder, with mode `0600`, and both ends MUST refuse a peer
 whose user id differs from their own; the guardian closes such a connection without an answer. It
 opens the socket before it reads a PIN. It MUST remove the socket when it starts serving
-(`MAN-36`) and whenever it exits. An endorsement request carries the unsigned configuration and a
-start request carries the configuration's path; neither carries a secret, and an answer carries a
+(`MAN-36`) and on a handled exit during the ceremony. An endorsement request carries the public unsigned template of `MAN-30`, and a
+start request carries the configuration's path. Neither carries a secret. An answer carries a
 status and a message, or the endorsement's signature.
 
 **MAN-44** **Retired keys.** A node configuration that carries a top-level `node_key_salt`,

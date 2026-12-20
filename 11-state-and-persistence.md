@@ -12,8 +12,8 @@ alternative could replace it, and `F8` the open question.
 **STO-1** The ENTIRE node deployment MUST run from volatile storage — the operating system as
 provisioned, the binary, the configuration and all runtime state — so that a reboot leaves a
 bare machine with no key, no configuration, no attempt budget, no Lockdown latch, no schedule,
-and no PIN digest. The key and the PIN digests never existed outside the guardian process that
-drew them (`MAN-15`). A node therefore starts exactly once in its life (`MAN-36`).
+and no PIN digest. `MAN-15` says the guardian's keys and PIN digests “exist only in the
+guardian's memory”. `MAN-36` owns the start procedure.
 A dead node never rejoins: reprovisioning with the same key and manifest is the resurrection
 `ADR-0007` rejects, and a new key is not in the immutable manifest. Restoring capacity means
 rotating to a successor vault.
