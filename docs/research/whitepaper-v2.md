@@ -87,7 +87,7 @@ flowchart LR
 | Operator | User key, both PINs, read credentials | Authorizes requests and drives Recovery |
 | Coordinator | Coordinator auth key | Trusted until the wrench (`DOM-2`, `DOM-3`) |
 | Vault node | One federation signing key, its channel key and two PIN digests | `MAN-15` says "A node holds no signing key at rest" |
-| Escape wallet | Independent spending authority | `SEC-54` row 10 follows the custody of that authority |
+| Escape wallet | Independent spending authority | See the custody case in `SEC-54`, row 10 |
 | Recovery keyset | Three keys, two required to sign | Authority per matured coin, under `CHN-4` and `CHN-10` |
 | Bitcoin Core backend | Node's chain view | Policy-check input. The model takes the view as supplied |
 
@@ -109,7 +109,7 @@ wsh(or_i(and_v(v:pk(USER),multi(t,NODE_0,…,NODE_{n−1})),and_v(v:older(RECOVE
   default vault it renders as `older(4224679)`, 30375 units of 512 seconds, which is 180 days.
   `S25.Figures.canonicalLockIff` proves that the parser's range test admits exactly the values of
   that form, which excludes a zero-length lock and a block-height lock. That one shared parser
-  applies the test at every point a lock is read is `CHN-4`'s requirement, not a theorem.
+  applies the test at every point a lock is read is a runtime requirement (`CHN-4`).
 - **`or_i`** places an explicit branch selector in the witness, which the watchtower reads to
   tell a Recovery spend from a Normal one (`WTC-19`).
 
@@ -161,8 +161,8 @@ Bitcoin Core policy results outside the formal model.
 evaluation. Shape, classification and the Hot reservation follow, in that order. The size check
 uses the **maximum finalized vsize** (`CHN-34`), capped at 100 000 vB (`WTC-29`). Within policy
 evaluation, `POL-6` owns the order that gives a destination refusal precedence over fee and Hot
-caps. The Escape has its own validation under `SPN-27`. A Refresh uses `SPN-43`'s separate
-RefreshRequest path and stages no Carrier intent.
+caps. Escape validation is separate (`SPN-27`). A Refresh arrives "only as a RefreshRequest,
+pin-less" (`SPN-43`) and stages no Carrier intent.
 
 ### 3.4 The life of a Spend
 
@@ -201,7 +201,7 @@ and a since-block reconciliation, with the tip unchanged and an active completio
 bounded delta walk of at most 32 blocks from a cached anchor that is still active; else a cold
 full UTXO-set scan of the vault script (in Bitcoin Core, `scantxoutset`), published to the cache
 before the slower wallet build. A cache whose anchor is not the current tip is refused at fire time
-(`WTC-5`). `WTC-6` also covers an immature coinbase that pays the vault script on every path,
+(`WTC-5`). Every path serves "an immature coinbase output paying the vault script" (`WTC-6`),
 because the Escape's coverage check counts it. The repair latch can restrict those paths (`WTC-9`).
 A wallet import uses a settled block ten blocks below its scan anchor for accounting
 (`WTC-7`, `ADR-0024`).
@@ -219,17 +219,17 @@ of its host's RAM disk (`ADR-0032`).
   derives its channel key from it in memory (`ADR-0032`, decision 2). No seed, preimage or file
   copy exists.
 - **The PINs are read once.** The guardian reads the Normal and the Duress PIN at its ceremony,
-  refuses two equal PINs, and hashes each into a PIN slot. `MAN-21` fixes the slot: a fresh
-  16-byte salt, Argon2id version `0x13` with three passes, 65 536 KiB and four lanes, a 32-byte
+  refuses two equal PINs, and hashes each into a PIN slot. Each has "a fresh 16-byte salt"
+  (`MAN-21`) and Argon2id version `0x13` with three passes, 65 536 KiB and four lanes, a 32-byte
   output that is wiped once a verifier is derived from it, no stored role label, an order drawn
   from the random generator, and locked memory that is never written anywhere.
-- **Every request evaluates both slots.** `SPN-16` makes the node evaluate both slots in their
-  stored order for a Spend that reaches PIN evaluation (including an empty PIN) and select the verdict in constant time, a double match failing
-  closed to Duress. PIN-less Refreshes use their own handler (`SPN-43`).
-- **Secrets are wiped.** `STO-11` requires the PIN, every buffer that held it, the Argon2id working
-  memory, the signing and channel secrets and every request body to be zeroized on drop and kept
-  out of every log, trace, dump and disk write, with secret-bearing buffers allocated at their
-  final size so no reallocation leaves a copy.
+- **Both PIN slots are evaluated.** A Spend that reaches PIN evaluation, including one with an
+  empty PIN, runs both digests "unconditionally, in their stored order" (`SPN-16`). The node
+  selects the verdict in constant time, with a double match failing closed to Duress. PIN-less Refreshes use their own handler (`SPN-43`).
+- **Secrets are wiped.** The PIN, its transient copies, Argon2id working memory, signing and
+  channel secrets and request bodies are covered by `STO-11`'s "zeroized on drop" rule and its
+  ban on secret logging and disk writes. Secret-bearing buffers are allocated "at their final
+  size before the secret is copied in" (`STO-11`).
 - **One start, then death.** A start checks the sealed manifest, the local settings, the
   guardian's own keys, the backend and a bound listener before it claims its configuration's
   generation once, on the file's inode on the RAM disk. A refused start leaves the guardian alive;
@@ -241,8 +241,8 @@ ceremony beyond filled-in node configurations copied off a guardian host (`OPS-3
 
 ### 4.2 The ceremony seals public files only
 
-`MAN-24` runs the ceremony in seven steps and two rounds: public keys first, then endorsements of
-the manifest they make.
+The ceremony proceeds "in two rounds: the public keys first, then the endorsements over the
+manifest they make" (`MAN-24`).
 
 | Step | Where | Command |
 |---|---|---|
@@ -271,9 +271,9 @@ each time and is never read from a file (`MAN-14`).
 
 ### 4.3 Transport: manifest-pinned mutual TLS 1.3
 
-`MAN-4` allows two endpoint forms per vault, never mixed: plaintext **loopback**, for one machine
-and local testing only, with no transport claim; and **routable**, static `host:port` endpoints
-pinned in the manifest and endorsed by each node. Under the routable form:
+Each manifest pins endpoints "in exactly one of two forms" (`MAN-4`). Plaintext **loopback**
+is for testing on one machine. **Routable** uses static `host:port` endpoints pinned in the
+manifest and endorsed by each node. Under the routable form:
 
 - **Profile** (`WIR-38`): TLS 1.3 only; `TLS_AES_256_GCM_SHA384` and
   `TLS_CHACHA20_POLY1305_SHA256`; X25519; Ed25519 certificates on both sides; no resumption, no
@@ -337,10 +337,10 @@ The safety track does not depend on a successful sweep.
 | Holder decision | For a locally accepted pair the release gate opens. A decision with the pair duress bit set arms the node and freezes new Hot authority | `DUR-5`, `DUR-10`, `DUR-11` |
 | Fire and handoff | Hot authority depends on the Hold and eligibility. The selected Escape has its own eligibility rules and delivery form | `SPN-38`, `DUR-8`, `DUR-28`, `DUR-37`, `DUR-38` |
 
-`NCH-21` pads relayed requests to `S + 912` bytes for a Spend and `S + 528` for a Refresh,
+Relay payloads pad to "`S + 912` for a Spend and `S + 528` for a Refresh" (`NCH-21`),
 where `S` is the canonical request's length with PIN, nonce and coordinator signature emptied.
-Given padded payload length `P`, `NCH-43` gives the envelope length as `511 + 4 × ⌈P / 3⌉`
-bytes and a partial's envelope as 1 263 bytes. These are arithmetic figures
+For padded payload length `P`, the emitted envelope is "`511 + 4 × ⌈P / 3⌉` bytes and a Partial
+envelope 1 263 bytes" (`NCH-43`). These are arithmetic figures
 (`S25.Figures.padsDerived`, `S25.Figures.wireFigures`). For a bound `B ≥ 511`,
 `S25.Figures.payloadFits` proves the size test equivalent to the envelope fitting `B`.
 Wire behavior is measured separately (§7.1).
@@ -401,7 +401,7 @@ lengths, and the order of effects.
 **Tier 2, engineered and measured.** Bytes on the wire, time, memory, allocation and lock counts
 are outside every theorem. The implementation's duty for them is `DUR-1`'s in full; the evidence
 is wiping (`STO-11`), constant-work PIN evaluation (`SEC-23`), fixed padding (`NCH-21`) and the
-paired measurement of `F22` (§7.1). `SEC-47` records that end-to-end timing has no hard gate.
+paired measurement of `F22` (§7.1). `SEC-47` says "End-to-end timing has no hard gate".
 
 **Premises of both tiers.** Neither tier applies unless the following hold, and no theorem
 establishes any of them:
@@ -423,16 +423,15 @@ establishes any of them:
 | A coordinator compromised before the wrench | It reads and substitutes the Normal PIN, so the Escape never arms (`SEC-42`). Theft is conditional on the attacker holding the Hot wallet keys (§8.1) |
 | Traffic analysis beyond the padding | Under TLS an observer still sees who dials whom, when, and the size of each connection. Padding fixes each Carrier's size from its class and public shape so that no PIN changes it; it does not hide that a Spend happened, or a Spend from a Refresh, and two requests of different shapes differ in size |
 | Power, electromagnetic and acoustic channels | Not measured |
-| Peer-delivery report fields | `peers` on `/healthz` is outside the model's observation; `OPS-75` requires it to be PIN-independent and the formal model omits it |
+| Peer-delivery report fields | `peers` on `/healthz` is "derived from transport outcomes alone" (`OPS-75`). The formal model omits it |
 
 ### 5.5 Liveness is not claimed
 
 Lockdown is unconditional in its decision, not in its latency. `F13` records that the delay
 before Lockdown at `T` has no finite bound. An adversary who controls delivery per link between
-hosts can arm a proper subset of honest nodes while the rest keep signing; `DUR-35` accepts this
-on real links, `ADR-0031` rejected an agreement round because its liveness would belong to the
-same party that partitions delivery, and `OPS-75` makes a failing link visible to the Operator
-instead. The formal model proves safety and conditional eligibility without guaranteeing Carrier delivery,
+hosts can arm a proper subset of honest nodes while the rest can continue signing. `DUR-35`
+says "On real links the acceptance stands". `ADR-0031` rejected an agreement round because it
+would still depend on delivery. The peer report makes the failing link visible (`OPS-75`). The formal model proves safety and conditional eligibility without guaranteeing Carrier delivery,
 quorum formation, deadline-driver service, relay or confirmation.
 
 ## 6. Formal verification and executable specification
@@ -562,7 +561,7 @@ series uses 31 production-cost pairs. Even pairs run Normal first and odd pairs 
 fresh sealed 3-of-5 vault, five fresh nodes and its own funded coin, then makes one accepted Spend,
 five Refreshes refused as subordinated, one over-budget Spend refused `HOT_BUDGET_EXCEEDED`
 (staged under Duress), and three rounds of the three read routes, all before `T`. Requests are
-regenerated until every signature is 70 DER bytes, and both PINs have equal length. The harness compares byte lengths on the measured surfaces. Three tests compare each surface's per-arm medians:
+regenerated until every signature is 70 DER bytes, and both PINs have equal length. The harness compares byte lengths on the measured surfaces. On the series-level timing samples, three tests compare each surface's per-arm medians:
 two-sided Mann-Whitney U, two-sample Kolmogorov-Smirnov, and a paired sign-flip permutation test
 with 10 000 relabelings. A surface fails if any p-value is below 0.001, a threshold fixed before
 the measured runs.
@@ -610,7 +609,8 @@ the build current on the date above, but the tables summarized here predate that
 ### 7.2 Multi-host drills on five KVM guests
 
 Five KVM guests on one physical host, one guardian and one Bitcoin Core per guest, with the
-coordinator, the escape wallet and the recovery keys on the same host, all on regtest. The coordinator's backend was in addition to the five guardian backends. Drill 7 reused drill 1's
+coordinator, the escape wallet and the recovery keys on the same host, all on regtest. The coordinator's backend was in addition to the five guardian
+backends. Drill 7 reused drill 1's
 vault. The other drills sealed fresh vaults, including one per arm of the paired wire drill.
 Eleven drills completed, with 39 recorded steps including setup and the closing scan:
 
@@ -622,7 +622,7 @@ Eleven drills completed, with 39 recorded steps including setup and the closing 
 | 4 | 200 ms ± 50 ms delay and 2 % loss on one link, then on all five: Hot released after its Hold; a Duress spend locked all five down | ok |
 | 5 | Two nodes partitioned from the rest while a Hot spend was in Hold and a Duress spend arrived: no Hot broadcast across the 120 s window; the connected guardians locked down; the Escape went out | ok |
 | 6 | One node's Bitcoin Core killed before `T`: that node latched Lockdown without it; the other four completed the Escape | ok |
-| 7 | One, two and three guardians lost in turn; the watch alerts escalate; Recovery refused before its 2 048 s test lock, then confirmed with no guardian alive | ok, alerts raised |
+| 7 | Loss of one guardian, loss of two, then quorum loss. Recovery was refused before its 2 048 s test lock, then confirmed with no guardian alive | ok, alerts raised |
 | 8 | A commitment the coordinator's journal did not hold appeared on `/pending`; the watch alerted at once, inside its Hold; the second-PIN freeze locked all five down; the Escape was mined | ok, alert raised |
 | 9 | A killed guardian's configuration refused to a new guardian on the same inode; a guest reboot left an empty RAM disk and a dead node | refused and demonstrated as designed |
 | 10 | One guardian's clock stepped 900 s ahead: freshness refusals alerted, the Hot did not leave early, a Duress spend still locked down four of the five guardians | ok, alert raised |
