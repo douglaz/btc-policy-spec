@@ -270,7 +270,7 @@ name. Not caught: a name with a character outside letters, digits, `_` and `.`, 
 or a `'`, which neither pattern reads.
 
 FROZEN RECORDS. An ADR decided before Protocol v2 (number at or below LAST_V1_ADR) and a
-`docs/research/` evidence file other than LIVE_RESEARCH record what was true when they were
+`docs/research/` evidence file not in LIVE_RESEARCH record what was true when they were
 written, and later amendments do not rewrite them. They cite the revision-4 formal layer
 and quote revision-4 requirement text. In those files only, a `BtcPolicy.*` name, or its
 short form such as `Kernel.prune`, must be in V1_NAMES, the list of revision-4 names those
@@ -386,7 +386,9 @@ FORMAL = os.path.join(ROOT, "tools", "formal")
 INDEX = os.path.join(FORMAL, ".lake", "index.jsonl")
 DECLARATIONS = os.path.join(FORMAL, ".lake", "declarations.txt")
 LAST_V1_ADR = 29
-LIVE_RESEARCH = "docs/research/proof-boundaries.md"
+# The research files written for Protocol v2: the proof record and the whitepaper. Every other
+# file in docs/research/ is a frozen record.
+LIVE_RESEARCH = ("docs/research/proof-boundaries.md", "docs/research/whitepaper-v2.md")
 V1_NAMES = "docs/archive/v1-cited-declarations.txt"
 V1_REQUIREMENTS = "docs/archive/v1-quoted-requirements.md"
 ARCHIVED = "v1:"
@@ -396,7 +398,7 @@ def frozen(f):
     """Whether f is a record written before Protocol v2 (FROZEN RECORDS, above)."""
     adr = re.match(r"docs/adr/(\d{4})-", f)
     return (int(adr.group(1)) <= LAST_V1_ADR if adr
-            else f.startswith("docs/research/") and f != LIVE_RESEARCH)
+            else f.startswith("docs/research/") and f not in LIVE_RESEARCH)
 
 # Keep the AGENTS.md example under "Quote the sentence" able to show the mistake
 # it forbids. Match its complete chunk, including whitespace, and file name;

@@ -529,6 +529,7 @@ def appended(path, text):
 ADR_V1 = "docs/adr/0001-vault-nodes-are-the-watchtower.md"
 LEAN = "tools/formal/S25Core/Figures.lean"
 PROOFS = "docs/research/proof-boundaries.md"
+WHITEPAPER = "docs/research/whitepaper-v2.md"
 OVERVIEW = "00-overview.md"
 
 # A quotation followed at once by one parenthesized id is checked against that id.
@@ -557,7 +558,7 @@ entry("block comments nested in docstrings", {LEAN: nested}, 1,
 archived = next(n for n in pathlib.Path("docs/archive/v1-cited-declarations.txt").read_text().split()
                 if n.count(".") == 2)
 short = archived.removeprefix("BtcPolicy.")
-for file in [OVERVIEW, PROOFS, LEAN]:
+for file in [OVERVIEW, PROOFS, WHITEPAPER, LEAN]:
     for name in ["S25.neverDeclared", "S25Core.NoSuchModule", archived]:
         entry(f"{name} in {file}", appended(file, f"See `{name}`."), 1,
               f"  {file} cites `{name}`, which the declaration list does not carry")
@@ -577,7 +578,7 @@ rid, words = next(
     if check_citations.norm(sentence) not in check_citations.norm(
         " ".join(p.read_text() for p in pathlib.Path(".").glob("*.md"))))
 entry("an archived quotation in a frozen record", appended(ADR_V1, f'`{rid}` says "{words}".'), 0)
-for file in [OVERVIEW, PROOFS]:
+for file in [OVERVIEW, PROOFS, WHITEPAPER]:
     entry(f"an archived quotation in {file}", appended(file, f'`{rid}` says "{words}".'), 1,
           f"  {file} attributes to {rid} a phrase {rid} does not contain")
 entry("a false quotation in a frozen record", appended(ADR_V1, f'`{rid}` says "{false}".'), 1,
