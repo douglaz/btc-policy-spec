@@ -182,10 +182,10 @@ sequenceDiagram
     P->>A: Authenticated relays count toward the holder decision
     Note over A,P: Each guardian decides when its own holder count reaches t
     alt Ordinary accepted pair
-        Note over A,P: Open the pair; Hot authority still waits for Hold and eligibility
+        Note over A,P: Open the pair<br/>Hot authority still waits for Hold and eligibility
     else Pair marked Duress
         Note over A,P: Arm locally, suppress new Hot authority and set T
-        Note over A,P: A due tick latches Lockdown; an eligible Escape can be handed off
+        Note over A,P: A due tick latches Lockdown<br/>An eligible Escape can be handed off
     end
 ```
 
