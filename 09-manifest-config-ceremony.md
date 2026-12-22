@@ -659,7 +659,7 @@ The table takes exactly these keys; an unknown key and a missing one are each re
 
 | key | value |
 |---|---|
-| `recipient` | integer below 2³², the recipient bound into every proof |
+| `recipient` | integer from 0 through 2³² − 1, the recipient bound into every proof |
 | `credential_hex` | 64 lowercase hex characters: the 32-byte credential that keys the proofs of `WIR-41` |
 | `endpoint` | `127.0.0.1:<port>`, or one `host:port` of the manifest's routable form (`MAN-4`) |
 | `tls_pubkey_hex` | 64 lowercase hex characters: the Ed25519 key of the escape operator's TLS certificate; required with a routable `endpoint` and refused with a loopback one |

@@ -211,8 +211,9 @@ allowlist minus the escape descriptor and its members are canonicalised strings 
 **WIR-14** The ceremony input `ceremony.json` of `MAN-27`. Every value is public and inline. Each
 `guardians` entry carries one guardian's bundle keys (`WIR-13`), the endpoints the coordinator
 assigns it, its chain backend address and, under the routable form, an optional `listen_addr`
-(`MAN-45`). `escape_operator` carries only the public part of `MAN-42`'s table, and `read_auth`
-asks for `MAN-46`'s table in every template. The optional `pin_attempt_budget` carries `MAN-23`'s
+(`MAN-45`). `escape_operator` carries only the public part of `MAN-42`'s table. The optional
+boolean `read_auth` requests `MAN-46`'s table in every template when true. False or omission
+leaves the table out. The optional `pin_attempt_budget` carries `MAN-23`'s
 four keys, each optional, and the ceremony writes `MAN-23`'s default for any key it omits. A member
 this schema does not list is refused at every depth.
 
@@ -571,7 +572,7 @@ POST /export   {"wallet_id": W, "recipient": R, "txid": X, "challenge": C, "answ
 ```
 
 `W` is the vault's `wallet_id` as 64 lowercase hex characters (`WIR-2`). `R` is the provisioned
-recipient, a JSON integer below 2³². `X` is the parent's txid in display order. `C` and `A` are each
+recipient (`MAN-42`). `X` is the parent's txid as 64 lowercase hex characters in display order. `C` and `A` are each
 32 fresh bytes from a cryptographic random source, written as 64 lowercase hex characters: `C` is
 drawn by the node and `A` by the escape operator, each for this connection. `V` and `F` are the
 parent's vsize and fee, `outputs` lists each parent output the escape operator may spend with its

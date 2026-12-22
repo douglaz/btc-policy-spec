@@ -207,9 +207,11 @@ padded. The relaying node MUST pad every request to one fixed length so that PIN
 observable: serialise the request with `pin`, `nonce` and `coord_sig` cleared to obtain the shape
 length `S`, and pad the real serialisation with ASCII spaces after its closing `}` to `S + 912` for
 a Spend and `S + 528` for a Refresh. The budgets are `6 × (64 + 64) + 144` and `6 × 64 + 144` bytes
-(`S25.Figures.padsDerived`). They hold because `API-5` refuses at decode a `pin` or a `nonce` over
-64 bytes and a `coord_sig` over 144 characters, so no request that reaches padding exceeds them;
-the relaying receiver decodes a relayed request under the same bounds. The payload buffer MUST be allocated at its final size before the PIN
+(`S25.Figures.padsDerived`). Apply `API-5`'s decode bound on "a `pin` or a `nonce` longer than 64
+bytes, or a `coord_sig` longer than 144 characters" at ingress and when decoding a relay.
+Before padding, apply `SPN-7`'s signature verification, which requires "lowercase hex". Thus
+the PIN and nonce each need at most six encoded bytes per decoded byte, and the verified
+signature needs no JSON escapes. The payload buffer MUST be allocated at its final size before the PIN
 is copied into it, so a secret-bearing buffer never reallocates.
 
 **NCH-22** The serialised envelope MUST likewise be padded with ASCII spaces after its closing `}` to

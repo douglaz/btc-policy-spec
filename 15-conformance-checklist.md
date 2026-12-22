@@ -519,7 +519,8 @@ before. They are pointers, not the requirement.
       and between the same request under the normal and the duress PIN. (`API-20`, `API-21`)
       *(reference: `healthz_is_byte_identical_on_an_armed_pre_t_node`,
       `pending_is_byte_identical_*`)*
-- [ ] **CNF-42** Both Argon2id digests are evaluated on every SpendRequest in the slots' stored order, the verdict
+- [ ] **CNF-42** For every SpendRequest that reaches PIN evaluation, both Argon2id digests are
+      evaluated in the slots' stored order. The verdict
       is constant-time selected with a double match reading as duress, an empty PIN is forced
       wrong AFTER both evaluations, and the attempt budget is charged once with
       normal ≡ duress ≡ no-op. A body whose `pin` or `nonce` exceeds 64 bytes, or whose
@@ -1022,12 +1023,14 @@ before. They are pointers, not the requirement.
       credential gets the loopback answer on every node directly, which is the poll of `OPS-2`. The
       read credential is refused as a coordinator signature and as a PIN, and a member's channel
       certificate does not authenticate a read. On a loopback listener the three routes answer with
-      no credential. The 401 is byte for byte `WIR-40`'s; the credential authenticates only as one
-      exact `Authorization: Bearer` header, and two such headers, another scheme or uppercase hex
-      get the 401. On a routable listener `/sign` from a caller whose certificate is not bound to
-      the coordinator auth key, `/channel` from one not bound to a member's channel key, and either
-      write route carrying the read credential, even on the route's own certificate, get no HTTP
-      response, decided at the request line before any further byte is read. A `[read_auth]` table
+      no credential. Compare the 401 byte for byte with `WIR-40`, including with two authorization
+      headers, another scheme, uppercase hex, or a credential provisioned only on a different
+      node. Exercise ASCII case folding of the header name and whitespace at the ends of its value.
+      On a routable listener `/sign` from a caller whose certificate is not bound to the coordinator
+      auth key, and `/channel` from one not bound to a member's channel key, get no HTTP response.
+      The listener drops these at the request line before any further byte is read. With the
+      correct certificate for a write route, a request carrying the read credential is dropped
+      after the headers and before reading its body. A `[read_auth]` table
       under the loopback form, and a credential equal to the coordinator auth key's x coordinate, to
       the escape-operator credential or to a secret of the coordinator auth key, refuse the start.
       (`API-27`, `API-1`, `API-3`, `WIR-40`, `MAN-46`, `SEC-20`, `OPS-2`)
