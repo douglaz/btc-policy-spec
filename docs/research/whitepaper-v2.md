@@ -28,7 +28,8 @@ the process. Routable vaults use manifest-pinned mutual TLS 1.3 on node links.
 
 An executable Lean 4 formal model defines the node transition and the federation that composes it.
 Section 6 states the six system laws with their premises, including the scope of Tier 1 SILENCE.
-The dated Lean implementation verification record covers 751 theorems and 238 planted faults.
+The dated Lean implementation verification record covers 822 named theorems, 63 planted faults
+in its port of the formal core and 242 planted controls in its general control registry.
 This specification checks 19 vector groups and exercises 62 formal negative controls. The regtest
 evidence includes paired Normal and Duress measurements, eleven drills on five KVM guests, and a
 24-hour soak with 25 successful checkpoints.
@@ -514,20 +515,68 @@ The Lean implementation compiles a **port** of `S25Core` into its node: the same
 with this repository's requirement tags removed and several specification constants written as literals. The node holds one core
 state per process and steps it through thin adapters for HTTP, the channel, the clocks and
 Bitcoin Core, and that implementation proves, in a module of its own, that the adapters agree
-with the port's steps and projections. The verification snapshot for the build published to its public default branch on
-2026-12-22 records a full gate that inspects 751 theorems across the port, its proofs, its exhibits and that agreement module for
-any axiom beyond Lean's three standard ones, `sorry` or `admit`; replays them with
-`leanchecker --fresh`; catches 63 planted faults in the port and 238 planted faults across all of
-its control groups; and runs five live suites in sequence: a single-backend journey, a
-five-backend federation, a multi-host federation over TLS 1.3, a drill of the operator guide and
-the `F22` measurement.
+with the port's steps and projections. The verification snapshot for the build published to its
+public default branch on 2026-12-22 records a full gate whose 38 stages all pass. It checks 822
+named theorems and 8,743 declarations, 3,895 of them theorems, across the port, its proofs, its
+exhibits, that agreement module, its Bitcoin wire codec and its federation trace replay, for any
+axiom beyond Lean's three standard ones, `sorry` or `admit`. It replays `Main`, `Node.Main`,
+`Operator.Main`, `Node.S25Agreement`, `S25Exhibits`, `BtcCodec` and `Tests.FedTraceReplay` with
+`leanchecker --fresh`, and catches 63 planted faults in the port and 242 planted controls in its
+general control registry. Five live suites passed in sequence on a build with the same runtime,
+verifier, codec and regtest sources: a single-backend journey, a five-backend federation, a
+multi-host federation over TLS 1.3, a drill of the operator guide and the `F22` measurement.
 
-The agreement theorem covers the adapter's projections of the port's steps. Comparing the port
-against the specification and checking its native execution require separate evidence. See the
-implementation's [formal-core notes](https://github.com/douglaz/btc-policy-lean/blob/main/docs/formal-core.md)
-and [local-gate guide](https://github.com/douglaz/btc-policy-lean/blob/main/docs/local-gate.md).
+**Proofs over the implementation's own code.** The implementation also proves properties of its
+code that this repository's formal layer does not state. Each item names the premises its theorem
+takes; the implementation's [formal-core notes](https://github.com/douglaz/btc-policy-lean/blob/main/docs/formal-core.md)
+own the full statements.
+
+- **Bitcoin wire codec and BIP-143 binding** (`BtcCodec` and the proof module `Bip143`). The codec
+  proves canonical `CompactSize` framing and round trips of legacy and SegWit transaction
+  serialization, and builds the byte-level BIP-143 `SIGHASH_ALL` preimage, checked against the
+  published BIP-143 examples. Theorems equate the verifier's cached digest (`Verifier.Sighash`)
+  and the node's numeric signing message with the codec's. `bip143_preimage_binds_outflow_and_script`
+  takes two valid signing requests (well-formed unsigned wire fields, 32-byte txids, a selected
+  input matching its fact) and four pairwise collision exclusions, for the prevouts, sequences
+  and outputs hashes and the final preimage. From equal signing messages it derives the same
+  unsigned transaction, hence the same Hot outflow and destination scripts, and the same spent
+  outpoint, amount and scriptCode. A checked witness gives two distinct valid requests that
+  satisfy the exclusions, so the premises are not vacuous. `SIGHASH_ALL` omits `scriptSig`, so the
+  binding is over unsigned transactions. The exclusions stand in for collision resistance of
+  SHA-256d, which no theorem proves.
+- **Hot velocity under reorganization** (`Velocity`). `reorg_never_amplifies_hot_velocity` takes a
+  step that settles, watches the chain, prunes, receives a partial, checks a release or ticks the
+  deadline, and one wall sample at or above that step's raw wall time. Measured at that sample,
+  the step never increases the remaining Hot window budget. Exposed charges stay active through
+  the inclusive monotonic window boundary, and an expired unexposed reservation is already
+  inactive at that sample. Admission of a new request is outside this theorem and has its own
+  accounting.
+- **Federation quorum and silence** (`Federation`). `federation_no_quorum_theft_under_reorg` takes
+  a federation run, a valid signing request with an output outside the vault and the escape
+  wallet, every node signing the BIP-143 message, every signing request of the run at that input
+  valid and separated from the target, and fewer than `t` extracted keys. Then any `t` distinct
+  counted signers include a member outside the extracted keys whose authority for that
+  transaction and input traces to a Normal opening and to the scheduled node attempt that
+  emitted it. Its fee-inclusive charge fits the per-transaction cap, and its ledger fits the
+  window cap at every prefix of the run, including under differing chain views and undelivered
+  frames. `federation_silence_pre_horizon` gives PIN-twin federations equal newly emitted public observations on each common action while
+  neither crosses the cutoff, and `federation_trace_silence` lifts it to schedules. The executable
+  five-node replay `Tests.FedTraceReplay` exercises ordered and delayed deliveries, a partition,
+  Hot authorization and settlement, rollback, refusal and Escape, with fixture signatures and
+  backend responses.
+
+The agreement theorem covers the adapter's projections of the port's steps. None of these proofs
+covers liveness, routable transport over a federation run (`bps-q2jk`), the cryptographic
+primitives (SHA-256d collision resistance, secp256k1, Ed25519, Argon2id and TLS), decoding outside
+`BtcCodec`, or native execution through C, OpenSSL, libsecp256k1 and the operating-system kernel.
+Mechanical equivalence between this repository's `S25Core` in `tools/formal/` and the
+implementation's port is also unproved. See the implementation's
+[local-gate guide](https://github.com/douglaz/btc-policy-lean/blob/main/docs/local-gate.md).
 
 ### 6.5 Proved and unproved boundaries
+
+Every row but the last two describes this repository's formal layer in `tools/formal/`. The last
+two describe the Lean implementation's proofs over its own code (§6.4), which that repository owns.
 
 | Proved, with the premises below | Outside that proof |
 |---|---|
@@ -537,11 +586,12 @@ and [local-gate guide](https://github.com/douglaz/btc-policy-lean/blob/main/docs
 | The latches from a reachable state and the due tick from an armed state whose ratchet has reached its deadline (§5.1–5.2) | The wall-clock rollback family before the ratchet or a tick reaches the deadline |
 | Escape eligibility, coverage and witnesses from a reachable pre-state at an emitted handoff, and session binding at an emitted export (§6.2) | Whether the escape operator is reachable during the interval or can relay a package |
 | Fee-inclusive Hot admission for the distinct, charged cohort and trailing windows of §6.2 | Completion or loss per rolling window |
-| Prior user-signature verification for effects from a reachable node state (§6.2) | Cryptography. The configuration supplies checks, hashes and PIN verdicts. The concrete byte-level BIP143 P2WSH preimage and its binding are outside the model |
+| Prior user-signature verification for effects from a reachable node state (§6.2) | Cryptography. The configuration supplies checks, hashes and PIN verdicts. The concrete byte-level BIP143 P2WSH preimage and its binding are outside this layer; §6.4 gives the implementation's theorem over its codec and that theorem's premises |
 | The canonical Recovery lock and transaction sequence for a successful composition (§6.2) | Bitcoin consensus, script execution, relay policy and mempools. The model takes a chain view |
 | Padded sizes as arithmetic with the payload-fit bound in §5.2 | A running implementation's actual padding |
 | `S25.linkRefusedInert` for a step whose action has a refused link. `S25.channelAdmissionBound` for a relay or partial naming a sender whose step emits an effect or changes state beyond the returned permit. These treat transport authentication as input and feed none of the six laws | TLS handshake, certificate binding, wire confidentiality, the sending side and routable transport over a federation run. `S25.Federation.run` delivers messages on loopback |
 | Transition rules over decoded requests | JSON, PSBT and descriptor decoding |
+| Lean implementation's codec round trips, BIP-143 binding, Hot-velocity non-amplification, federation quorum and pre-cutoff silence over its own code, with the premises in §6.4 | Liveness, routable transport over a federation run (`bps-q2jk`), collision resistance of SHA-256d, the security of secp256k1, Ed25519, Argon2id and TLS, and decoding outside `BtcCodec` |
 | Lean implementation's adapter agreement with its port (§6.4) | Native execution and FFI, including the Lean and C toolchains, libsecp256k1, OpenSSL, the C shim, glibc, kernel and process isolation. Equivalence of the port and the specification's formal layer also remains unproved |
 
 ## 7. Empirical evaluation
@@ -687,7 +737,9 @@ From the specification set, at the date above:
   a federation run (`bps-q2jk`); checking the CPFP parent against Bitcoin Core's package rules
   (`bps-djpq`); and a fixed criterion for choosing the standalone or the CPFP Escape (`bps-ta43`).
 
-The [implementation's public documentation](https://github.com/douglaz/btc-policy-lean)
+From the implementation's verification snapshot of the same date, §6.4 and §6.5 list what its
+proofs leave open, including mechanical equivalence between its port and this repository's
+`S25Core`. The [implementation's public documentation](https://github.com/douglaz/btc-policy-lean)
 owns its conformance status and runtime limitations.
 
 ### 8.3 Status: experimental, pre-mainnet
