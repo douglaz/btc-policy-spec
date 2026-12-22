@@ -138,6 +138,7 @@ oversize headers answer HTTP 400 and the header timeout answers HTTP 408, with `
 answer `/pending`, `/events` and `/healthz` only to an authenticated caller. A caller is
 authenticated when the connection's client certificate is bound, as `NCH-44` defines binding, to the
 coordinator auth key that `MAN-2` seals, or when the request carries the vault's read credential.
+For this check the credential is the one configured on the receiving node (`MAN-46`).
 The read credential authorizes these three routes and nothing else: it MUST NOT be the coordinator
 auth key, a PIN, a PIN digest or any value that authorizes a request.
 

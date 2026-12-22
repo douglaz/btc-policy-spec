@@ -256,7 +256,7 @@ some path cannot be arranged that way, the question returns for it. The admitted
 write blocks the thread that performs it for the length of the sync, and a failed write leaves only
 the in-memory latch, which `STO-4` already accepts.
 
-**F49. OPEN — how a finalize retry proves a stale staging directory is orphaned.**
+**F49. OPEN — how a `ceremony seal` retry proves a stale staging directory is orphaned.**
 (`btc-policy-sq7`; `MAN-32`, `OPR-80`.) A process id in the name is not proof, because ids are
 reused; the reference discloses the residue and tells the operator to inspect it. The
 mechanism — a token, a lock file, or the chosen equivalent — is open; treating pid existence

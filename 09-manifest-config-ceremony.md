@@ -374,7 +374,7 @@ that fails at any step ends that guardian, and the host starts a new one.
 holds it, and the ceremony input carries only its public form (`MAN-27`): the user key and each
 recovery key as one definite compressed public key, and the escape wallet as a descriptor in
 `MAN-39`'s grammar. `ceremony assemble`'s output MUST warn that a shared-seed escape turns duress
-into theft and that a multisig escape wallet is preferred (`MAN-29`).
+into theft and that a multisig escape wallet is preferred.
 
 Every descriptor key MUST be a ranged extended public key with origin. The escape wallet's
 **cosigners** are the distinct key expressions of its descriptor, as `MAN-39` renders them (origin,
@@ -389,12 +389,8 @@ grammar; it MUST NOT require a single numeric threshold, classify the spending p
 policy-eligibility test. The Operator MAY construct this bundle using their own multisig tooling;
 the ceremony adds no multisig construction command.
 
-**MAN-27** `key new` MUST make the coordinator auth key: 32 bytes from the operating system's random
-generator, drawn again until they are a valid secp256k1 scalar, written as one lowercase hex line
-to a file it creates exclusively and owner-only (`MAN-34`), never over an existing file. It prints
-the public key, which the ceremony input carries. The secret never enters the ceremony folder and
-no ceremony step reads it; `key new`'s output MUST state that the secret must be backed up
-separately because losing it bricks the Normal path.
+**MAN-27** The ceremony input takes the public key printed by `key new` (`OPR-88`). The
+coordinator auth secret stays outside the ceremony folder. No ceremony step reads it.
 
 `ceremony assemble` MUST take one ceremony input, `ceremony.json` (`WIR-14`), carrying only public
 values, inline: the network; the user key, the recovery keys and the recovery timelock; the
@@ -449,9 +445,10 @@ excuse omitting the public-key comparisons.
 it only public files: `manifest.json` without endorsements, `descriptor.txt`, `wallet-id.txt`,
 `manifest-hash.txt`, `coordinator-auth.pubkey`, `independence.txt` (`MAN-28`), one
 `node-<id>.unsigned.toml` per guardian (the template of `MAN-35` with empty endorsements), and a
-copy of the ceremony input as `ceremony.json`. Its output MUST state what the numbers cannot: that
-a shared-seed escape turns duress into theft and a multisig escape wallet is preferred (`MAN-26`);
-and that `duress_delay_secs` is a ceiling (`DUR-14`), with `SEC-37`'s floor beside it under every
+copy of the ceremony input as `ceremony.json`. When `OPR-78` requires a typed timelock
+confirmation, the assembly directory also keeps its public audit record. Its output MUST give
+the escape-custody warning of `MAN-26` and state that `duress_delay_secs` is a ceiling (`DUR-14`),
+with `SEC-37`'s floor beside it under every
 condition `SEC-37` attaches to the floor. It MUST also print the recovery timelock in days.
 
 **MAN-30** The guardian's endorsement hands the running guardian a public unsigned configuration
@@ -645,7 +642,8 @@ MUST run in every phase, so that no phase seals or serves what another refuses.
 
 A node's local startup checks are a separate closed list and do not change the sealed verdict: the
 retired keys (`MAN-44`), the attempt budget (`MAN-23`), the timing ranges of `MAN-7`'s six values (`MAN-9`), the
-`[escape_operator]` table where one is configured (`MAN-42`, `MAN-9`), the match of the
+`[escape_operator]` and `[read_auth]` tables where configured (`MAN-42`, `MAN-46`, `MAN-9`),
+the `listen_addr` checks (`MAN-45`), the match of the
 signing and channel keys its guardian holds (`MAN-18`, `MAN-19`), `MAN-14`'s pilot rule, the local items of `MAN-11` and its bind,
 chain-backend access (`WTC-3`), and the configuration file's inode and attribute checks (`STO-4`). A
 sealed set that offline verification accepts MUST pass the shared checks at node startup.

@@ -480,9 +480,9 @@ these settings:
 | cipher suites | `TLS_AES_256_GCM_SHA384`, `TLS_CHACHA20_POLY1305_SHA256` |
 | key exchange group | X25519 |
 | signature algorithm | Ed25519, for server and client certificates |
-| resumption | none: no session ticket and no session cache, so every connection proves both certificates |
-| compression and renegotiation | none |
-| connection use | one request and one response, then the connection closes |
+| resumption | none: no session tickets or session cache. Each handshake proves possession of the key for each certificate presented |
+| record compression, certificate compression and renegotiation | disabled |
+| connection use | one request and response on a node listener. The escape operator uses the session in `WIR-41` |
 
 A listener MUST ask every caller for a certificate and MUST let a caller that presents none finish
 the handshake as a caller bound to no sealed key. No certificate chain is validated, nothing is read
@@ -490,14 +490,15 @@ from a trust store and no name is compared: `WIR-39`'s binding check replaces ch
 certificate whose key is not Ed25519 fails the handshake under this profile. A plaintext connection
 reaches `127.0.0.1` only.
 
-**WIR-39** **Certificate and binding.** Each process that speaks TLS under `WIR-38` MUST create a
-fresh Ed25519 key when it starts and one certificate for it, keep both for the life of the process,
-and write neither anywhere. The certificate MUST be X.509 v3 in DER, self-signed with that key, with:
+**WIR-39** **Certificate and binding.** Each node or coordinator process that presents a
+sealed-key binding MUST create a fresh Ed25519 key and one certificate for it at startup, keep
+both for the life of the process, and store both only in memory. For an escape operator's pinned
+identity, see `WIR-41`. A bound certificate MUST be X.509 v3 in DER, self-signed with that key, with:
 serial number 1; subject and issuer both `CN=btc-policy-node`; validity from UTCTime
 `700101000000Z` to GeneralizedTime `99991231235959Z`; the 32-byte Ed25519 key as a subject public
 key with no algorithm parameters; and exactly one extension, not critical, with OID
-`2.25.270205548249704595419336065827323936178` and the 64-byte binding proof as its value. Every
-field has a fixed length, so a bound certificate is 324 bytes and every handshake has one length.
+`2.25.270205548249704595419336065827323936178` and the 64-byte binding proof as its value. The
+bound certificate is 324 bytes and carries no subject alternative name (SAN) extension.
 
 The **binding proof** is a secp256k1 ECDSA signature, `r` then `s`, each 32 bytes big-endian,
 with low `s` as `WIR-6` defines it, by a key `MAN-2` seals, over
@@ -513,11 +514,10 @@ A verifier needs only the manifest. It MUST class a peer certificate in this ord
 nothing else in it: the names, the serial number, the validity period and the certificate's own
 signature are not checked.
 
-1. Bytes that are not exactly one DER certificate, or a certificate whose key is not Ed25519, fail
-   the handshake.
-2. Otherwise, a certificate that is not 324 bytes, is not version 3, carries algorithm parameters
-   with its key, or does not carry exactly one non-critical extension with the binding OID whose
-   value is 64 bytes, is bound to no sealed key.
+1. A leaf that cannot be decoded as one DER certificate with a parameter-free Ed25519 public
+   key fails the handshake.
+2. Otherwise, a certificate that is not 324 bytes, is not version 3, or does not carry exactly
+   one non-critical extension with the binding OID whose value is 64 bytes is bound to no sealed key.
 3. Otherwise it is bound to the first member, in node order, whose sealed channel key verifies the
    proof under the channel tag.
 4. Otherwise it is bound to the coordinator if the coordinator auth key verifies the proof under the
@@ -535,10 +535,12 @@ exactly one header:
 Authorization: Bearer <64 lowercase hex characters>
 ```
 
-The 64 characters are the credential `MAN-46` provisions. A read is authenticated by it only when
-the request carries exactly one `Authorization` header and its value equals that text. A node MUST
-compare a value of the right length over every byte, whatever the first difference is. The
-unauthenticated answer of `API-27` is exactly this status line and these headers, with no body:
+The 64 characters are the credential `MAN-46` provisions. Count `Authorization` header names
+without regard to ASCII case. The credential authenticates only when exactly one such header is
+present, and its value after removing leading and trailing space or horizontal tab equals the
+case-sensitive text shown. A node MUST compare a value of the right length over every byte,
+whatever the first difference is. The unauthenticated answer of `API-27` is exactly these lines,
+each terminated with CRLF, followed by an empty CRLF line and no body:
 
 ```text
 HTTP/1.1 401 Unauthorized
@@ -554,7 +556,11 @@ escape operator's certificate carries the Ed25519 key pinned as `tls_pubkey_hex`
 needs no binding extension. The node MUST present its own channel-bound certificate (`WIR-39`), and
 the escape operator MUST refuse a node whose certificate is not bound to a channel key the manifest
 seals for a member, because `DUR-38` makes the link "TLS 1.3 with both ends authenticated". The
-connection carries two `POST` requests with JSON bodies, in this order:
+connection carries `POST /session` and, when the release decision calls for export, `POST /export`
+on that same connection. Each request names the pinned endpoint in `Host`. Requests and replies
+carry `Content-Type: application/json` and exactly one `Content-Length` giving the JSON body's
+size in bytes. The session request sends `Connection: keep-alive` and the export request sends
+`Connection: close`. The session reply leaves the connection open. These are the successful frames:
 
 ```text
 POST /session  {"wallet_id": W, "recipient": R, "txid": X, "challenge": C}
@@ -591,11 +597,12 @@ line feed, so the message has one reading.
 The node MUST verify `P_listener` over its own `C` and the received `A`, comparing over every byte,
 before it sends any byte of `/export`. It MUST refuse the session when the reply is not HTTP 200
 with exactly the members `answer` and `proof`, when `A` is not 64 lowercase hex characters, or when
-the proof does not match. It counts the parent delivered only on HTTP 200 carrying the expected
-`P_receipt`; another status is a refusal, and any other answer is unknown. Either way the next
-release pass inside the interval opens a new session with fresh values. The node bounds the session
-request, connect and handshake included, to 2 seconds, the export to 5 seconds, and either reply
-to 4 096 bytes. The escape operator MUST check `W`, `R`, the hex form of `X` and `C`, and `P_node`
+the proof does not match. It counts the parent delivered only on HTTP 200 carrying exactly the
+`receipt` member with the expected `P_receipt`; another status is a refusal, and any other answer
+is unknown. On refusal or unknown delivery the next release pass inside the interval opens a new
+session with fresh values. The node bounds the session request, connect and handshake included,
+to 2 seconds, the export to 5 seconds, and each reply body to 4 096 bytes. The escape operator MUST
+check `W`, `R`, the hex form of `X` and `C`, and `P_node`
 before it acts on the parent, MUST require `H` to be the transaction whose txid is `X`, and SHOULD
 accept each `A` once.
 

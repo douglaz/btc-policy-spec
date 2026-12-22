@@ -168,8 +168,9 @@ request MUST mutate nothing: no entry, no high-water. On accept, and only then, 
 under both clocks, computes `D = mono_now + (expiry − effective_now)` with overflow failing
 closed as a window refusal, and inserts. On a channel node a nonce shared by two handler
 generations is admissible only once both its wall expiry and its `D` have lapsed.
-The length check refuses an empty nonce. A nonce over 64 bytes never reaches it: `API-5` refuses it
-at decode. `S25.NodeState.admitNonce` keeps that arm, which no request that passed decode reaches.
+The length check refuses an empty nonce. Decode applies `API-5`'s bound on "a `pin` or a `nonce`
+longer than 64 bytes". `S25.NodeState.admitNonce` retains its over-length branch. No request
+decoded within that bound can reach that branch. The model accepts abstract requests directly.
 
 **SPN-15** The nonce is single-use per **logical** request. Endpoint failover within one
 delivery re-offers the identical signed bytes including the nonce; a new logical retry draws a

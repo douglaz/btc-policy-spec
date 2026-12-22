@@ -50,15 +50,15 @@ sent and observed"), or refresh completed `OPR-65`'s no-op ("reports on stdout t
 eligible, with the held-back count, and exits `0`"); `2` — grammar or usage error; `1` — a
 local refusal, an attributable no-delivery, or an inconclusive watch; `3` — a reporting
 command (`status`, `watch`, `backup verify`) ran to its end and found an unhealthy, attention
-or incomplete result, which `OPR-52`, `OPR-87` and `OPR-92` define; a node that does not answer
-is such a result, not a failure of the command. A reporting command refused locally, before or
-during its run, exits `1`, and no command that sends a
-request, writes a ceremony artifact or broadcasts exits `3`. For a command that sends nothing and
-observes nothing on the chain (`key new`, `ceremony assemble`, `ceremony seal`, `spend plan`,
+or incomplete result, as specified by `OPR-52`, `OPR-87` and `OPR-92`. Reporting commands may
+send read requests. A reporting command refused locally, before or during its run, exits `1`.
+A command that sends a write request to a guardian, writes a ceremony artifact or broadcasts
+never exits `3`. For a command that prepares a local artifact (`key new`, `ceremony assemble`,
+`ceremony seal`, `spend plan`,
 `refresh plan`, `recover plan`, `test-sign`, `backup challenge`, `retire plan`,
 `escape-wallet init`), `0` means its outputs were all written and flushed. A reporting command
-that ran to its end with no result `3` covers exits `0`; `backup verify` is the offline check of
-the public artifacts, and its `0` needs no chain observation. A preview and an
+that ran to its end with no result covered by `3` exits `0`. See `OPR-92` for the evidence required
+for `backup verify` to exit `0`. A preview and an
 exact-success report go to stdout; prompts, warnings, refusals, the definite-no-delivery report
 and every inconclusive report go to stderr. Evidence exhaustion follows `OPR-82`: "Exhaustion
 is a local refusal with exit `1`, not an inconclusive watch." Every write is checked and every
@@ -300,11 +300,11 @@ environment variable, configuration value or file MAY override that refusal. A m
 signed only by a hardware signer (`OPR-31`). This refusal is the program's own; `MAN-14`'s pilot
 setting binds guardians, not this command.
 
-It reads the scalar from one explicitly named owner-only file (`OPR-16`), proves it derives the
-sealed descriptor's user key or one of its recovery keys, and lets those bytes reach no log,
-artifact or error. With the user key it MUST validate and display the group as `OPR-23` and
-`OPR-29` require before the first signature; with a recovery key it signs only the recovery
-artifact `OPR-73` describes, after the checks a holder makes there. It signs only inputs whose
+It MUST validate and display the group before opening the key: use `OPR-23` and `OPR-29` for a
+Spend or Refresh, and the holder checks in `OPR-73` for a Recovery artifact or backup challenge.
+It then reads the scalar from one explicitly named owner-only file (`OPR-16`) and proves it
+derives the sealed descriptor's user key for a Spend or Refresh, or one of its recovery keys
+for the cold artifacts. It lets the scalar reach no log, artifact or error. It signs only inputs whose
 canonical output script is the sealed vault script; an input that is not is a refusal, not a
 skip, because a group with an unsigned input is the partial authorization the seam forbids.
 Every signature is ECDSA `SIGHASH_ALL` over the P2WSH sighash under the sealed witness script
@@ -866,8 +866,9 @@ fallible work between. Checked arithmetic derives `expiry = wall + TTL`, the agg
 deadline `monotonic + TTL`, and the watch deadline `ingress deadline + grace`. Watch grace is
 a positive deployment input that MUST be at least the maximum combine slack plus the 60-second
 poll cadence; the program enforces positivity and arithmetic, the runbook proves the floor.
-The request carries one fresh 32-byte nonce from the operating system's CSPRNG, is
-authenticated (`WIR-31`), and the credential is dropped BEFORE the first request byte. The
+The request carries one fresh 32-byte nonce from the operating system's CSPRNG and is
+authenticated (`WIR-31`). For routable delivery, also create the invocation's `WIR-39` TLS
+identity before dropping the coordinator credential. Drop the credential BEFORE the first request byte. The
 expected commitment id is computed locally (`CHN-26`) from the final expiry, the sealed
 identity and the exact stripped wire PSBT; a peer-returned id is never trusted or retained.
 
@@ -970,11 +971,10 @@ whose wallet id is not the live vault's, and MUST refuse, before the PIN, when t
 validated and displayed again, confirmed, and sent under the PIN now typed, one fresh nonce
 and fresh coordinator authentication, with the saved `expiry` in place of a new one, as
 `OPS-74`'s first form requires, and `OPR-47`'s TTL taken as that `expiry` less the wall-clock
-sample; what a node answers is `OPS-74`'s and `SPN-23`'s. Its output and exit status
-MUST NOT depend on which PIN was typed: the command cannot tell, since before `T` no response
-shows whether the freeze took hold (`DUR-1`), and a frozen pair's watch ends inconclusive. The
-second form, a fresh pair, is `spend plan` and `spend submit` given the Duress PIN. No theorem
-carries this requirement.
+sample. The program MUST use the same output and exit logic for either PIN. Compare output
+and exit status for equal delivery and chain observations under `OPR-51`; the local command
+has no PIN-class verdict. `DUR-1` scopes the node's pre-`T` observations. No theorem carries
+the command's output or exit status.
 
 ## `status` and `pending`
 
@@ -1143,8 +1143,9 @@ watch:
 - it is executed directly, with no shell, with exactly two arguments, the class and the line;
 - its environment is exactly `BTC_POLICY_ALERT_CLASS`, `BTC_POLICY_ALERT_SUMMARY` and
   `BTC_POLICY_ALERT_JSON`, nothing inherited, so the path is absolute;
-- its standard input is empty, it inherits no other open file of the watch, credential files
-  included, and it runs in a session and process group of its own;
+- its standard input is empty, its standard output and error are disconnected from the watch's
+  streams, it inherits no other open file of the watch, and it runs in a session and process
+  group of its own;
 - the watch waits for it at most `--hook-secs` (default 10), then kills its whole process group
   and reaps it;
 - a hook that exits non-zero, is killed or does not start is logged as a `hook-failed` line
@@ -1338,8 +1339,9 @@ give, and that those outputs pay the escape wallet. The escape wallet MUST:
 1. build one child that spends one or more of the exported parent's outputs that pay the escape
    wallet, optionally adds confirmed inputs the escape wallet controls, and pays a non-dust
    output to the escape wallet;
-2. keep the child's fee at or below a maximum the escape operator chose, which
-   `escape-wallet serve` takes as its package feerate;
+2. keep the child's absolute fee at or below the escape operator's chosen maximum in satoshis.
+   Refuse the package if lifting it to the configured package feerate requires a child fee above
+   that maximum;
 3. submit the parent, then the child, in one Bitcoin Core 31.0 `submitpackage` call;
 4. verify BOTH per-transaction results against the identities it submitted.
 
@@ -1354,7 +1356,7 @@ never on the coordinator host and never with the coordinator credential (`OPS-60
 btc-policy-operator escape-wallet init --out <NEW_DIR>
 
 btc-policy-operator escape-wallet serve --sealed <DIR> --credential <PATH> --core <IP:PORT>
-  --core-auth <PATH> --wallet <NAME> --package-feerate <SAT_PER_VB>
+  --core-auth <PATH> --wallet <NAME> --package-feerate <SAT_PER_VB> --max-child-fee <SAT>
   [--tls-seed <PATH>] [--listen <SOCKET>] [--connections <POSITIVE_U64>]
 ```
 
@@ -1374,7 +1376,7 @@ carries one session of `DUR-38`'s exchange: the wallet checks that the session n
 and the provisioned recipient, answers with a fresh value of its own and its proof, accepts the
 export only on that same connection and only with a node proof that verifies over the same
 values, compared over every byte, and accepts each of its own values for one export at most. It
-then runs `OPR-86`, answers with its receipt only after both package results verify, and
+then runs `OPR-86`, using `--max-child-fee` for its absolute child-fee limit, answers with its receipt only after both package results verify, and
 answers a failure without a receipt. Its backend is the escape wallet's own (`OPR-32`), and it
 broadcasts only through the package submission of `OPR-86`. It writes one JSON line per event to
 standard output, carrying no credential, seed or key. No theorem carries this requirement.
@@ -1498,8 +1500,10 @@ btc-policy-operator key new --out <NEW_PATH>
 ```
 
 It draws 32 bytes from the operating system's random generator and writes them as one line of
-lowercase hex in a new owner-only file (`OPR-16`), never replacing one. If the bytes are not a
-valid secp256k1 scalar it draws again (`MAN-27`); it never reduces or hashes them. It prints the
+lowercase hex in a new owner-only file (`MAN-34`, `OPR-16`). If the bytes are not a
+valid secp256k1 scalar it draws again. It never reduces or hashes them. Its output MUST state
+that losing the secret without a backup bricks the Normal path (`OPS-9`), and that the secret
+must be backed up separately (`OPS-24`). It prints the
 compressed public key, which the Operator puts in the ceremony input as the coordinator auth public
 key (`WIR-14`); the file is the coordinator credential of
 `OPR-14`, and its custody is `OPS-24`'s. The same command MAY make throwaway user and recovery
@@ -1510,9 +1514,9 @@ signers (`DOM-10`). No guardian key ever comes from it (`MAN-16`).
 read and write public files only:
 
 ```
-btc-policy-operator ceremony assemble --spec <ceremony.json> --out <NEW_DIR>
+btc-policy-operator ceremony assemble --spec <ceremony.json> --out <NEW_DIR> [--allow-shared-parent]
 
-btc-policy-operator ceremony seal --assembly <DIR>
+btc-policy-operator ceremony seal --assembly <DIR> [--allow-shared-parent]
 ```
 
 `ceremony assemble` reads the ceremony input (`WIR-14`) and nothing secret, creates `--out`,

@@ -10,6 +10,7 @@ manifest, request, endorsement or envelope field changes.
 **Profiles decided by [ADR-0033](0033-routable-profiles-and-public-sealed-ceremony.md)
 (2026-12-22).** The byte-level profiles this record left open as `F74` are `WIR-38`–`WIR-42`,
 `MAN-45` and `MAN-46`, and `F74` is closed. Every decision below is unchanged.
+For reads, `API-27` specifies "the one configured on the receiving node".
 
 `ADR-0030` left two things between a vault and independent hosts. Its last paragraph says "This
 decision does not open the multi-host transport that `OPS-51` holds (`F37`), the rollout to signet,

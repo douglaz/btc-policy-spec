@@ -262,10 +262,9 @@ outputs:
 - a spend with destination outputs in both the escape and the hot set has no class and MUST be
   refused `PSBT_INCONSISTENT` with check `transaction_class`.
 
-An output that derives from nothing never reaches classification. Verification runs before
-classification (`SPN-5` gates 22 and 23, `SPN-27`, `SPN-44`), and `POL-10` refuses that output first, `DEST_NOT_ALLOWED` /
-`destination_allowlist` or `CHANGE_NOT_DERIVABLE` / `verified_change` by its own hint. No node
-answers `transaction_class` for it.
+Classify only after verification passes (`SPN-5` gates 22 and 23, `SPN-27`, `SPN-44`). For an
+output that derives from nothing, apply `POL-10`'s rule that "every output MUST either derive
+from some allowlist descriptor, or" derive as verified change. `POL-10` owns that refusal.
 
 In EVERY class, the number of outputs that derive from the vault descriptor MUST NOT exceed the
 number of inputs, refused `PSBT_INCONSISTENT` / `transaction_class`. `SPN-46` bounds refresh burn

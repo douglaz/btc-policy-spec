@@ -91,11 +91,9 @@ When several outputs do neither, the first such output in transaction order MUST
 refusal code from its own hint. The fault list follows `API-25`: "Each destination
 entry uses its own output hint; the outer verdict still comes from the earliest failing output."
 
-Separately from the verdict, **classification** (`CHN-30`) runs the same output scan and refuses
-a mixed-class spend `PSBT_INCONSISTENT` / `transaction_class`; an output that derives from nothing
-was already refused here, by its own hint, before classification runs. Evaluation does
-not call classification: a mixed hot-plus-escape spend passes evaluation, because every output is
-individually allowlisted, and is caught only by the class check. Both MUST run on every spend.
+After successful verification, run classification separately (`CHN-30`). An output that
+derives from nothing fails verification under this requirement, by its own hint. A spend with
+individually allowlisted outputs can still fail classification.
 
 **POL-11** **Hot budget, per transaction**: for a hot-class member, `hot_charge > hot_max_per_tx`
 MUST be refused, where `hot_charge = hot_outflow + fee`, `hot_outflow` is the sum of every output's

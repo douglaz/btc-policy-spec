@@ -20,7 +20,8 @@ takes both into the set, with the residual tensions the comparison found.
 ## Decisions
 
 **1. One TLS profile and one certificate binding** (`WIR-38`, `WIR-39`, `WIR-42`; `NCH-44`). TLS 1.3
-only, two cipher suites, X25519, Ed25519 certificates, no resumption, one request per connection.
+only, two cipher suites, X25519, Ed25519 certificates and no resumption. A node listener serves one
+request per connection. The escape-operator connection carries the session in decision 3.
 Each process makes a fresh Ed25519 key at start and a fixed-layout self-signed certificate whose
 one extension carries a 64-byte low-`s` secp256k1 signature by a sealed key over a tagged hash of the
 manifest hash and the TLS key. A member's channel key and the coordinator auth key sign under two
@@ -36,7 +37,7 @@ anything else.
 
 **3. The escape-operator session's keys and bytes** (`MAN-42`, `WIR-41`; `DUR-38`). `[escape_operator]`
 carries `credential_hex`, `endpoint`, `recipient` and, for a routable endpoint, `tls_pubkey_hex`. The
-session is two `POST` requests on one connection, each proof an HMAC-SHA-512 over seven
+session opens with a `POST` request and can carry one export `POST` on the same connection, each proof an HMAC-SHA-512 over seven
 line-feed-joined values with a direction label, under fixed deadlines and reply bounds. On a
 routable link both ends present certificates: the node a channel-bound one, the escape operator one
 carrying the pinned key.
@@ -84,7 +85,7 @@ it removes the socket: when it starts serving, or at a handled exit during the c
 `spend plan` and `spend submit`; the ceremony is `ceremony assemble` and `ceremony seal`; `key new`,
 `freeze`, `watch`, `escape-wallet init` and `serve`, `backup challenge` and `verify`, and `retire plan`
 are their own commands (`OPR-87`–`OPR-93`). Exit status `3` is added for an unhealthy `status`,
-`watch` or `backup verify` and never ends a command that sends, writes a ceremony artifact or
+`watch` or `backup verify` and never ends a command that sends a write request to a guardian, writes a ceremony artifact or
 broadcasts (`OPR-4`). `test-sign` refuses a vault sealed for `bitcoin` with no override (`OPR-30`).
 Where `17` is stricter than the kit, the rule stands and the implementation is to meet it.
 

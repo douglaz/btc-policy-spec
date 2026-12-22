@@ -979,7 +979,7 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-71** `/events` loses nothing and duplicates nothing across cursor reads, its cursor
       advances with nothing new, a re-scanned spend does not re-alert, and eviction at 1 024
       releases the key. (`API-17`, `API-18`, `WTC-20`)
-- [ ] **CNF-72** `/healthz` has exactly the five fields, the heartbeat is bucketed to 10 seconds,
+- [ ] **CNF-72** Loopback `/healthz` has exactly the fields of `API-19`'s loopback fixture. The heartbeat is bucketed to 10 seconds,
       published by the deadline driver alone, and never regresses on a backward clock step;
       `vault_wallet_serving` reads `false` against a backend started with `-disablewallet` and
       the node logs one warning at boot. (`API-19`, `API-20`, `WTC-3`)
@@ -1466,14 +1466,14 @@ before. They are pointers, not the requirement.
 ## The operator program
 
 - [ ] **CNF-116** Exit status is `0`, `1`, `2` or `3` exactly as `OPR-4` assigns, `3` only from
-      `status`, `watch` and `backup verify` and never from a command that sends, writes a ceremony
+      `status`, `watch` and `backup verify` and never from a command that sends a write request to a guardian, writes a ceremony
       artifact or broadcasts; no secret byte
       appears in `argv`, the environment, a log or an artifact; `--help` performs no file or
       network access; a non-UTF-8 name and a malformed socket exit `2`; the PIN reader refuses
       cap+1 without authenticating the prefix and restores the terminal on every exit path; a
       peer's `check` and `detail` and a backend-chosen txid never appear in output, and a
-      `PSBT_INCONSISTENT` explanation never says "recompose"; no production path from a spend,
-      freeze, escape or refresh command can reach a broadcast call, `recover finalize` broadcasts
+      `PSBT_INCONSISTENT` explanation never says "recompose"; no production path from a coordinator
+      spend, freeze or refresh command can reach a broadcast call, `recover finalize` broadcasts
       only with `--broadcast yes`, and no HTTP response is reported
       as success. (`OPR-1`, `OPR-2`, `OPR-3`, `OPR-4`, `OPR-5`, `OPR-6`, `OPR-7`, `OPR-8`,
       `OPR-9`)
@@ -1759,7 +1759,8 @@ before. They are pointers, not the requirement.
       raised once. No line carries a txid, commitment id, node timestamp, credential or PIN. Exit
       is `0` with no raise and `3` with one. The `--on-alert` program receives exactly two
       arguments and exactly the three `BTC_POLICY_ALERT_*` variables, an empty standard input and
-      no other open descriptor, runs in its own process group, is killed with its whole group at
+      no other open descriptor. Hook output does not reach the watch's output streams. The hook
+      runs in its own process group, is killed with its whole group at
       `--hook-secs`, and a failing, killed or missing hook writes one `hook-failed` line and
       changes neither the exit status nor the polling. (`OPR-87`, `OPR-60`, `OPR-8`, `OPS-75`)
 - [ ] **CNF-180** `key new` writes one lowercase-hex line in a new `0600` file, refuses an
@@ -1770,21 +1771,23 @@ before. They are pointers, not the requirement.
       `OPR-16`, `OPR-80`)
 - [ ] **CNF-181** `test-sign` refuses a vault sealed for `bitcoin` before opening the key, under
       every flag, environment variable and file an implementation has; on signet and regtest it
-      validates and displays the group before signing, refuses an input that is not the vault's,
+      validates and displays the group before opening the key, refuses an input that is not the vault's,
       accepts a recovery key only for the recovery artifact, and rewrites no PSBT when any one
       fails. (`OPR-30`, `OPR-31`, `OPR-23`, `OPR-29`)
 - [ ] **CNF-182** `freeze` refuses a saved file for another wallet and a saved `expiry` already
       passed, both before the PIN; it reuses the saved `expiry`, a fresh nonce and fresh
-      authentication; its output and exit are byte-identical whether the Normal or the Duress PIN
-      was typed. (`OPR-90`, `OPS-74`)
+      authentication. Give the command equal delivery and chain observations for both PINs and
+      require byte-identical output and the same exit status. (`OPR-90`, `OPS-74`)
 - [ ] **CNF-183** `escape-wallet init` writes the credential and seed as new owner-only files and
       prints the seed's key; `escape-wallet serve` refuses to start without a provisioned
       operator, with a credential of another length or a seed that does not give the pinned key;
       it refuses a session naming another vault or recipient, an export on another connection, a
       node proof that does not verify and a reused value of its own; on a routable link it
       refuses a client certificate not bound to a sealed member channel key; it submits parent
-      and child in one package and sends a receipt only when both results verify; no output line
-      carries the credential, seed or a key. (`OPR-91`, `OPR-86`, `DUR-38`)
+      and child in one package and sends a receipt only when both results verify. Exercise a
+      package that would require a child fee above the selected satoshi ceiling and confirm
+      that it submits nothing and sends no receipt. No output line carries the credential,
+      seed or a key. (`OPR-91`, `OPR-86`, `DUR-38`)
 - [ ] **CNF-184** `backup verify` names the file at the first failure for a missing file, an
       extra file, a hash mismatch, a wrong generation, a descriptor backup that disagrees with the
       manifest and a node template holding a secret; with neither optional proof it reports

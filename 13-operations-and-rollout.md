@@ -69,8 +69,7 @@ program MUST NOT be installed on a node image (`OPS-50`). The user key MUST be h
 in production (`SEC-43`).
 
 **OPS-9** Losing the coordinator auth secret with no backup bricks the Normal path (`SEC-36`).
-It is backed up by the ceremony separately from the descriptor (`MAN-33`) and MUST be stored
-apart from it. Losing the coordinator's DATA is not the same event: a coordinator is rebuilt
+`OPS-24` governs its backup and storage. Losing the coordinator's DATA is not the same event: a coordinator is rebuilt
 from the descriptor backup and the auth secret, with no funds at risk.
 
 ## Lockdown
