@@ -300,7 +300,7 @@ FIXTURES += [
     ("a retired guardian field in the ceremony input", text_control("08-wire-contract.md", '"user_pubkey": "03fc5e2f', '"pin_normal_hash": "x", "user_pubkey": "03fc5e2f'), "member 'pin_normal_hash' is a retired guardian field"),
     ("an envelope at revision 4", text_control("08-wire-contract.md", '{"msg_type": "partial", "protocol_version": 5', '{"msg_type": "partial", "protocol_version": 4'), "protocol_version 4 is not the current revision 5"),
     # The Mermaid check reads docs/research/ too, where the whitepaper's diagrams are.
-    ("an unbalanced bracket in a research diagram", text_control("docs/research/whitepaper-v2.md", "OP[Operator] -->", "OP[Operator -->"), "unbalanced []"),
+    ("an unbalanced bracket in a research diagram", text_control("docs/research/whitepaper-v2.md", 'OP["Operator"] -->', 'OP["Operator" -->'), "unbalanced []"),
 ]
 
 

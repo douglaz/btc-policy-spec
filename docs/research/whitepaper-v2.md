@@ -9,59 +9,29 @@
 | Implementation evidence | The Lean 4 implementation [`btc-policy-lean`](https://github.com/douglaz/btc-policy-lean): its documents and its verification record of the date above |
 | Status | Experimental and pre-mainnet. No external security review has taken place (`F18`) |
 
-> **This paper is not part of the specification.** It explains and summarizes. It defines no
-> requirement, adds no identifier, and states no rule that the numbered documents do not already
-> own. Every rule it mentions is cited to its owner, and where this paper and an owner differ, the
-> owner is right and this paper is wrong. Implementation figures are a dated snapshot.
+> **Informative technical paper.** The numbered specifications and their ADRs govern Protocol v2.
 
 `OVR-17` says "This set specifies the system and does not track which implementation has built which part of it".
-The implementation's own repository, not this paper, is therefore the record of what that
-implementation builds and what it lacks. The figures in §6.4 and §7 are a snapshot of that
-implementation's documents and of its verification record on the date above. The verification
-counts of §6.4 come from that record, for a build not yet published when this paper was written,
-and should be checked against the implementation repository's current documents.
+The Lean implementation's public repository owns its conformance record. Sections 6.4 and 7
+attribute the verification and measurement results to the builds and profiles used for each series.
 
 ## Abstract
 
-Self-custody of bitcoin has two failure modes that key protection alone does not address: theft
-of the signing key, and coercion of the person who holds it. Plain multisignature schemes move
-the problem without removing it, since whoever can gather the threshold of keys bypasses any
-policy, and consensus-level vault constructions require soft forks that have not activated.
+Protocol v2 specifies a soft vault for Bitcoin. The Normal path requires the Operator's user key and
+`t` of `n = 2t − 1` vault-node signatures. The Recovery path uses two of three recovery keys and a
+per-coin relative timelock. The same Spend carries a user-signed Escape to a separate escape wallet.
+A Hot spend waits through an off-chain Hold. The Duress PIN can arm a node at its Carrier holder
+decision, suppress new Hot authority and schedule Lockdown independently of the Escape's delivery.
 
-Protocol v2 specifies a **soft vault** that runs on Bitcoin as it is today. Coins sit in a fixed
-P2WSH Miniscript descriptor with two branches: a Normal path that needs the Operator's user key
-plus `t` of `n = 2t − 1` signatures from policy-enforcing vault nodes, and a Recovery path that
-needs two of three recovery keys after a per-coin relative timelock (180 days by default).
-Every Normal-path spend is checked independently by each node against a sealed allowlist and a
-fee cap; a Hot spend is also charged, fee included, against a sealed Hot budget and then held
-off-chain for a Hold during which it can be stopped. Each Spend carries a second, user-signed
-transaction, the **Escape**, that sweeps the same coins to an independent escape wallet. A second
-PIN, the Duress PIN, makes the nodes arm that Escape, freeze Hot completion and enter a terminal
-Lockdown at a deadline `T`. Within the scope `SEC-10` sets, a Duress run stays indistinguishable
-from a Normal one until then: in the formal model the semantic observations are proved equal
-before the cutoff (Tier 1), while bytes and timing are engineered and measured (Tier 2). Both
-tiers hold only against an adversary that runs no node, holds no copy of either PIN digest and no
-record of either PIN, and only if no node ran a compromised release while the current PINs were
-in use (§5.4).
+Each node runs as a guardian that holds its signing secrets and PIN digests in memory for the life of
+the process. Routable vaults use manifest-pinned mutual TLS 1.3 on node links.
 
-Each node is a single **guardian** process that draws its 256-bit key and holds its two Argon2id
-PIN slots in locked memory only; nothing it needs to sign is ever written down, so a stopped
-guardian is a dead node. Between hosts, nodes talk over mutual TLS 1.3 whose certificates are
-bound to keys sealed in the vault manifest, with no certificate authority.
-
-The rules are written once as an executable Lean 4 step function. Six system laws are proved
-about it, each over every run of the formal model's federation or every reachable node state:
-equality of observations under the two PINs before the cutoff (Tier 1 silence), the freeze and
-Lockdown latches, threshold safety, the Escape destination, the Hot admission bound and witness
-before authority. On the evidence side, one implementation runs a port of that step function
-inside its node; its gate replays 751 theorems through the Lean kernel with no axioms beyond
-Lean's three standard ones and catches 238 planted faults. This repository's own gate catches 62
-planted faults in the specification's formal layer and runs 19 vector checks that recompute every
-published digest from its preimage. Measured on regtest, Normal and Duress runs gave equal byte
-lengths on every measured surface in each series of 31 or 32 interleaved pairs, and no latency
-test fell below the pre-registered threshold `p < 0.001`; eleven multi-host drills on five KVM
-guests passed, and a 24-hour soak recorded 25 healthy checkpoints out of 25. None of this is
-mainnet evidence, and the paper states each result's premises and limits beside it.
+An executable Lean 4 formal model defines the node transition and the federation that composes it.
+Section 6 states the six system laws with their premises, including the scope of Tier 1 SILENCE.
+The dated Lean implementation verification record covers 751 theorems and 238 planted faults.
+This specification checks 19 vector groups and exercises 62 formal negative controls. The regtest
+evidence includes paired Normal and Duress measurements, eleven drills on five KVM guests, and a
+24-hour soak with 25 successful checkpoints.
 
 ## 1. The problem and the design space
 
@@ -72,22 +42,14 @@ mainnet evidence, and the paper states each result's premises and limits beside 
 | Single key, software or hardware | Total loss | Total loss: the holder can be made to sign | Not applicable | No |
 | Hardware wallet alone | Raises the cost of extracting the key | No defence: the device signs what its holder approves | Not applicable | No |
 | Plain `k`-of-`n` multisig held by one person | Resists fewer than `k` stolen keys | No defence: the coerced holder produces `k` signatures | Any `k` holders move everything | No |
-| Custodial policy co-signer (2-of-3: user, user backup, service) | The service checks policy | The user's two keys bypass the service; a coerced user can be made to use them | One service compromise, or the service's own staff | No |
-| Consensus-enforced vaults (the covenant family, for example BIP 119 or BIP 345) | Enforced by script | Depends on the construction; most offer an unvault delay and a recovery path | Not applicable | **Yes**, a soft fork that has not activated |
-| This design, a soft vault | Normal path needs the user key **and** `t` policy-checked nodes | Duress PIN arms a silent sweep and a terminal Lockdown, within the scope of `SEC-10` | `t` nodes plus the user key is theft by construction (`SEC-32`) | No |
+| Custodial policy co-signer (2-of-3: user, user backup, service) | The service checks requests it signs | The holder can be made to use both user keys | Any two keyholders | No |
+| Proposals such as BIP 119 or BIP 345 | Spending conditions enforced by consensus | Depends on the construction and custody | Depends on the construction and custody | Yes |
+| This design, a soft vault | Normal path needs the user key **and** `t` policy-checked nodes | Duress PIN can arm the Escape and schedule terminal Lockdown (§5) | `t` nodes plus the user key is theft by construction (`SEC-32`) | No |
 
-The last row's third cell is the price of running on today's consensus rules. `SEC-32` says "`t`
-compromised nodes plus the user key is unrecoverable", and the glossary's *soft vault* names that
-boundary rather than hiding it. Everything else in the design is an attempt to make the remaining
-cells as small, as stated and as checkable as possible.
-
-### 1.2 Where policy lives
-
-A policy co-signer enforces rules from one place and can be bypassed by the keys outside it.
-Here, the descriptor itself puts every Normal-path spend behind the federation: there is no
-signature path that skips the policy checks, and the only other path is the timelocked Recovery
-branch, whose keys are held offline and whose use every node watches for (`WTC-17`). Coercion is
-handled by making the coerced action and the normal action look alike, not by refusing.
+`SEC-32` says "`t` compromised nodes plus the user key is unrecoverable". The descriptor enforces the
+signature threshold. With fewer than `t` compromised signing keys, a signing quorum includes a node that follows
+the protocol. The other branch is timelocked Recovery. Nodes monitor its use under `WTC-17`'s requirement
+to "scan its own chain every 10 seconds, first pass immediate".
 
 ### 1.3 Design commitments
 
@@ -100,48 +62,40 @@ handled by making the coerced action and the normal action look alike, not by re
 - **Nodes are sealed and mortal.** A node has no administrative path, no reset and no upgrade in
   place (`ADR-0005`). A reboot kills it (`ADR-0007`). A dead node is replaced by rotating to a new
   vault, never by restoring the old one.
-- **One formal layer.** The rules are executable Lean definitions; the Markdown renders them
+- **Executable specification.** Formalized clauses have Lean definitions, with selected figures and tables rendered or checked in Markdown
   (`ADR-0023`, `ADR-0030`).
 
 ## 2. System overview
 
+A routable five-node example. The federation box represents every guardian. Each has its own
+backend and sends Carriers and partials directly to the other guardians.
+
 ```mermaid
 flowchart LR
-    OP[Operator] --> CO[Coordinator<br/>composes, relays, pulls alerts]
-    UK[User key<br/>hardware in production] --- CO
-    CO -->|POST /sign over TLS 1.3| N0[Guardian 0]
-    CO --> N1[Guardian 1]
-    CO --> N2[Guardian 2]
-    CO --> N3[Guardian 3]
-    CO --> N4[Guardian 4]
-    N0 <-->|mutual TLS 1.3<br/>padded Carriers and partials| N1
-    N1 <--> N2
-    N2 <--> N3
-    N3 <--> N4
-    N4 <--> N0
-    N0 --> BC0[(Bitcoin Core)]
-    N4 --> BC4[(Bitcoin Core)]
-    N0 -.->|CPFP Escape parent,<br/>after the concealment horizon| EW[Escape wallet custodian<br/>escape-wallet serve]
-    RK[Recovery keyset<br/>2 of 3, offline] -.->|after the relative timelock| CH[(Bitcoin)]
-    BC0 --> CH
-    BC4 --> CH
+    OP["Operator"] --> CO["Coordinator"]
+    UK["User key"] --- CO
+    CO -->|"POST /sign over TLS 1.3"| FN["Five guardians<br/>Direct node links over mutual TLS 1.3"]
+    FN --> BC["Bitcoin Core backends"]
+    FN -.->|"Eligible CPFP Escape parent in export interval"| EW["Escape-wallet custodian"]
+    EW -->|"Parent and child package"| BC
+    RK["Recovery keyset"] -.->|"Recovery after the per-coin timelock"| BC
+    BC --> CH["Bitcoin"]
 ```
 
-| Role | Holds | Trust |
+| Role | Holds or supplies | Boundary |
 |---|---|---|
-| Operator | The user key, both PINs, the read credential | The person the vault protects |
-| Coordinator | The coordinator auth key; operates the user key; composes and relays | Trusted until the wrench, untrusted after (`DOM-2`, `DOM-3`) |
-| Vault node (guardian) | One federation signing key and its channel key, two PIN slots, all in memory (`MAN-15`) | Fewer than `t` may be compromised |
-| Escape wallet | Keys generated independently of every other role (`DOM-11`) | Its custody is the whole defence of the duress path (`SEC-54`, row 10) |
-| Recovery keyset | Two of three recovery keys, held offline | Can take every matured coin (`SEC-54`, row 14) |
-| Bitcoin Core backend | Chain view for each node (`10-watchtower-and-chain.md`) | Inputs to policy; a hostile backend is a denial vector, not a signing authority |
+| Operator | User key, both PINs, read credentials | Authorizes requests and drives Recovery |
+| Coordinator | Coordinator auth key | Trusted until the wrench (`DOM-2`, `DOM-3`) |
+| Vault node | One federation signing key, its channel key and two PIN digests | `MAN-15` says "A node holds no signing key at rest" |
+| Escape wallet | Independent spending authority | `SEC-54` row 10 follows the custody of that authority |
+| Recovery keyset | Three keys, two required to sign | Authority per matured coin, under `CHN-4` and `CHN-10` |
+| Bitcoin Core backend | Node's chain view | Policy-check input. The model takes the view as supplied |
 
 ## 3. The on-chain contract and the spend lifecycle
 
 ### 3.1 The descriptor
 
-`CHN-1` fixes the spending policy as one template, written with no whitespace and never compiled
-at runtime:
+`CHN-1` owns the template for the spending policy:
 
 ```text
 wsh(or_i(and_v(v:pk(USER),multi(t,NODE_0,…,NODE_{n−1})),and_v(v:older(RECOVERY_TIMELOCK),multi(2,REC_A,REC_B,REC_C))))
@@ -160,7 +114,7 @@ wsh(or_i(and_v(v:pk(USER),multi(t,NODE_0,…,NODE_{n−1})),and_v(v:older(RECOVE
   tell a Recovery spend from a Normal one (`WTC-19`).
 
 The lock is each coin's own and counts from that coin's confirmation; Lockdown does not restart
-it. A Refresh is how a live vault keeps its coins young (§3.3).
+it. A confirmed Refresh gives the resulting coins their own timelocks (§3.2).
 
 ### 3.2 Transaction classes and operations
 
@@ -172,88 +126,85 @@ outputs make the transaction escape-class, hot-class or, when there are none, re
 | Operation | What it is | PIN | Held? | Owners |
 |---|---|---|---|---|
 | **Hot spend** | A Spend paying hot-allowlist destinations, carried with its mandatory Escape | Normal | Yes, `hold_secs` on the node's monotonic HotClock | `POL-11`, `POL-16`, `SPN-30`, `SPN-38` |
-| **Escape** | The second transaction of every Spend: the same coins swept to the escape wallet, one per Spend at one signed fee | Rides with the Spend | Fires only for an armed node, at `T` | `CHN-14`, `DUR-10`, `DUR-37`, `DUR-38` |
+| **Escape** | The second transaction of every Spend: the same coins swept to the escape wallet, one per Spend at one signed fee | Rides with the Spend | Selected Duress Escape becomes eligible from `T`, subject to §5.1 and the delivery form | `CHN-14`, `DUR-10`, `DUR-37`, `DUR-38` |
 | **Refresh** | A Normal-path self-spend with no destination outputs that resets the recovery timelock of the coins it spends | None | No; subordinate to pending spends | `SPN-43`–`SPN-49` |
-| **Second-PIN freeze** | A Spend submitted under the Duress PIN to stop an unauthorized pending Hot spend; terminal | Duress | Arms, then Lockdown at `T` | `OPS-74`, `OPR-90` |
+| **Second-PIN freeze** | The Operator uses the Duress PIN during an unauthorized Hot spend's Hold; see the conditions in §5.3 | Duress | Terminal for nodes that arm | `OPS-74`, `OPR-90` |
 | **Recovery** | Two recovery keys after the lock; no user or node signature | None | The timelock itself | `CHN-10`, `OPS-26` |
 
-**The Hot budget.** `POL-11` defines the charge as `hot_charge = hot_outflow + fee` and refuses a
-member whose charge exceeds `hot_max_per_tx`; the fee counts because `POL-12` lets a spend pay up
-to a tenth of its inputs to miners, a destination no allowlist sees. `POL-16` meters every
-accepted Hot spend against `hot_max_per_window` over a rolling window on each node's HotClock. The
-resulting federation-wide statement is an **admission** bound, not a loss bound: `POL-20` says
-"The Hot budget provides an **acceptance-time admission bound**, not a rolling completion-loss
-bound." For the production shape with no compromised node its coefficient is `(2 − 1/t)` windows'
-worth of charge (`S25.hotCoefficientC0`), and `S25.law5` carries the general form over every run
-of the formal model under the cohort and ledger premises stated there. The bound counts local
-charges, a node that dies loses its ledger, and it says nothing about what completes or is lost in
-a given window.
+**The Hot budget.** `POL-11` defines "`hot_charge = hot_outflow + fee`". The per-transaction
+cap applies to that charge. The separate fee cap in `POL-12` is "10%", a bug guard
+(`ADR-0006`). Each node's rolling ledger uses `POL-16`'s "accepted hot spends whose reservation is
+live". The federation-wide admission bound and its premises are in §6.2. The ledger lives in memory.
 
-**The Escape's fee.** Protocol v2 removed v1's fee ladder (`ADR-0030`, decision 1): a Spend carries
-exactly one Escape at one fee. `DUR-37` makes the composer choose a delivery form. A *standalone*
-Escape pays enough to enter a node's mempool on its own and the federation broadcasts it. A *CPFP*
-Escape pays less than that but at least the sealed floor, and leaves the federation only through
-`ExportEscapeParent` (`DUR-38`): the exact finalized parent is handed to an authenticated,
-authorized escape-operator session strictly after `T + delivery_horizon_secs` and no later than
-`T + combine_slack_secs`, which is `(T + 60, T + 180]` at the defaults (`ADR-0031`, decision 4).
-The escape wallet's custodian runs `escape-wallet serve` (`OPR-91`), checks the parent, builds one
-child that pays for both, refuses the package when lifting it to the configured package feerate
-would need a child fee above `--max-child-fee`, and submits parent and child in one
-`submitpackage` call (`OPR-86`). Nothing here guarantees that the pair relays or confirms.
+**The Escape's fee.** Each Spend carries one Escape at one signed fee (`ADR-0030`, decision 1).
+`DUR-37` requires the "sealed floor met at the checked **upper** bound on finalized vsize" before
+authorizing a partial. The standalone and CPFP forms apply different tests against the checked
+standalone requirement. At handoff the node checks the exact witnessed transaction at its actual
+size. A standalone broadcast requires current mempool acceptance. A CPFP export requires the
+checked below-standalone result with the sealed floor still met. Law 4 carries the eligibility
+and final handoff checks from a reachable node state for an emitted Escape handoff.
 
-**Dust.** `CHN-19` holds every output of a composed transaction at or above Bitcoin Core's default
-dust threshold for that output's own script type, equality passing, and forbids absorbing value
-into the fee to make a shape fit. At Bitcoin Core's defaults that is 294 sat for P2WPKH, 330 for
-P2WSH and P2TR, 540 for P2SH and 546 for P2PKH.
+`DUR-38` places export "at or before `T + combine_slack_secs` and strictly past
+`T + delivery_horizon_secs`". With `MAN-7`'s defaults this is `(T + 60, T + 180]`.
+Section 6.2 states the export theorem's premise and the full binding. The escape-wallet custodian
+can then build a fee-paying child. `OPR-86` owns the package checks and submission through
+`submitpackage`. The custodian sets the child fee ceiling with `--max-child-fee` (`OPR-91`). Relay and confirmation remain outside the theorem.
+
+**Dust.** `CHN-19` says "at or above the dust threshold for its own script type as Bitcoin Core's
+default dust policy computes it"; equality passes. The thresholds are 294 sat for P2WPKH,
+330 for P2WSH and P2TR, 540 for P2SH and 546 for P2PKH under that policy. The values are
+Bitcoin Core policy results outside the formal model.
 
 ### 3.3 Refusal order
 
-The order in which a node refuses matters, because a refusal is an observation and a theft
-attempt should be named as one. `SPN-26` orders verification of a Spend: the user signature on
-every input first, then the prevout comparison, then policy evaluation, and only then the
-transaction's shape (version, `nLockTime`, `CHN-19`'s dust floor and the `CHN-34` size ceiling of
-100 000 vB), classification and the velocity reservation. Inside policy evaluation `POL-6` fixes
-the order consistency, input ownership, destinations, fee cap, per-transaction Hot cap, so that
-`DEST_NOT_ALLOWED` outranks `FEE_EXCEEDS_CAP`, which outranks `HOT_BUDGET_EXCEEDED`. An output that
-derives from nothing is refused by the destination check before any class is computed
-(`ADR-0033`, decision 9). A Refresh has its own handler (`SPN-43`) and never stages a Carrier.
+`SPN-26` starts with "the user signature on every input", then the prevout comparison and policy
+evaluation. Shape, classification and the Hot reservation follow, in that order. The size check
+uses the **maximum finalized vsize** (`CHN-34`), capped at 100 000 vB (`WTC-29`). Within policy
+evaluation, `POL-6` owns the order that gives a destination refusal precedence over fee and Hot
+caps. The Escape has its own validation under `SPN-27`. A Refresh uses `SPN-43`'s separate
+RefreshRequest path and stages no Carrier intent.
 
 ### 3.4 The life of a Spend
+
+This schematic follows an accepted Spend through staging and the local holder decision.
+Sections 5.1–5.4 cover refused requests, the concealment horizon and the release conditions.
 
 ```mermaid
 sequenceDiagram
     participant C as Coordinator
-    participant A as Guardian A (origin)
-    participant P as Guardians B..E
-    participant B as Bitcoin
-    C->>A: POST /sign: Spend + Escape, PIN, nonce, coordinator signature
-    Note over A: decode, authenticate, nonce, freshness<br/>evaluate BOTH PIN slots (constant work)<br/>verify, policy, shape, class, Hot reservation<br/>sign both partials, withhold them<br/>record a same-shaped arm intent
-    A-->>C: Accepted (same bytes under either PIN)
-    A->>P: relay the padded Carrier
-    P->>P: each guardian rules independently and relays to every peer
-    Note over A,P: a guardian holding t distinct holders runs ONE holder decision<br/>Normal: open the pair's release gate<br/>Duress: arm, freeze Hot release, select the Escape, compute T
-    Note over A,P: Normal: the Hold matures on each HotClock, partials released
-    P->>A: partial signatures
-    A->>B: the first guardian with t partials combines and broadcasts
-    Note over A,P: Duress: no Hot partial leaves an armed guardian.<br/>At T: Lockdown latches and the Escape is released,<br/>broadcast if standalone, exported if CPFP
+    participant A as Origin guardian
+    participant P as Other guardians
+    C->>A: POST /sign with user-signed Spend and Escape
+    Note over A: Authenticate, evaluate both PIN digests, validate and withhold node shares
+    A-->>C: Accepted
+    A->>P: Relay padded Carrier
+    P->>P: Validate independently and relay to the other guardians
+    P->>A: Authenticated relays count toward the holder decision
+    Note over A,P: Each guardian decides when its own holder count reaches t
+    alt Ordinary accepted pair
+        Note over A,P: Open the pair; Hot authority still waits for Hold and eligibility
+    else Pair marked Duress
+        Note over A,P: Arm locally, suppress new Hot authority and set T
+        Note over A,P: A due tick latches Lockdown; an eligible Escape can be handed off
+    end
 ```
 
-Every Spend is signed at ingress and withheld. The **release gate** (`DUR-8`) is the only way a
-partial leaves a node, and a Hot partial is released only when the node is not armed, under the
-same lock that sets the freeze. The coordinator's view of the Hold is `/pending` on every node
-(`API-21`), which is how the Operator notices a spend they did not authorize.
+The release gate is `DUR-8`'s "sole authority to export a new partial". Any eligible guardian
+with the required partials may combine and hand off under `DUR-29` and `SPN-39`. The
+coordinator reads `/pending` from every node (`API-21`, `OPS-2`).
 
 ### 3.5 What a node reads from the chain
 
 Each node keeps its own view of the vault's unspent outputs, served in a fixed order of
 preference (`WTC-6`): a node-owned **watch-only descriptor wallet** read with one unspent listing
-and a since-block reconciliation, accepted only if the tip did not move during the read; else a
+and a since-block reconciliation, with the tip unchanged and an active completion-marker anchor; else a
 bounded delta walk of at most 32 blocks from a cached anchor that is still active; else a cold
 full UTXO-set scan of the vault script (in Bitcoin Core, `scantxoutset`), published to the cache
 before the slower wallet build. A cache whose anchor is not the current tip is refused at fire time
 (`WTC-5`). `WTC-6` also covers an immature coinbase that pays the vault script on every path,
-because the Escape's coverage check counts it. A wallet import treats the chain as settled ten blocks below its scan
-anchor, which is a cost setting and not a finality assumption (`ADR-0024`).
+because the Escape's coverage check counts it. The repair latch can restrict those paths (`WTC-9`).
+A wallet import uses a settled block ten blocks below its scan anchor for accounting
+(`WTC-7`, `ADR-0024`).
 
 ## 4. Ceremony, key custody and multi-host transport
 
@@ -273,9 +224,8 @@ of its host's RAM disk (`ADR-0032`).
   output that is wiped once a verifier is derived from it, no stored role label, an order drawn
   from the random generator, and locked memory that is never written anywhere.
 - **Every request evaluates both slots.** `SPN-16` makes the node evaluate both slots in their
-  stored order on every request and select the verdict in constant time, a double match failing
-  closed to Duress. A short-circuit would cost the Duress PIN one extra Argon2id run, which is
-  measurable (`SEC-23`).
+  stored order for a Spend that reaches PIN evaluation (including an empty PIN) and select the verdict in constant time, a double match failing
+  closed to Duress. PIN-less Refreshes use their own handler (`SPN-43`).
 - **Secrets are wiped.** `STO-11` requires the PIN, every buffer that held it, the Argon2id working
   memory, the signing and channel secrets and every request body to be zeroized on drop and kept
   out of every log, trace, dump and disk write, with secret-bearing buffers allocated at their
@@ -336,15 +286,14 @@ pinned in the manifest and endorsed by each node. Under the routable form:
   or endorsement signature. `NCH-44` says "the manifest is the only trust anchor": no chain, trust
   store, name or validity date is consulted.
 - **Who reaches what is decided by the handshake** (`ADR-0033`, decision 6). Only a member's bound
-  certificate reaches `/channel`; only the coordinator's reaches `/sign`. A request to a route its
+  certificate reaches `/channel`; only the coordinator's reaches `/sign` on that listener. A request to a route its
   caller may not use is dropped with no HTTP response at all. Inside an admitted connection the
   envelope's own signature is still checked, so the transport adds a second check of the same
   sealed key and replaces none.
 - **Authenticated reads** (`API-27`, `WIR-40`). On a routable listener `/pending`, `/events` and
   `/healthz` answer only the coordinator's bound certificate or a per-node 32-byte read credential
-  carried as exactly one `Authorization: Bearer` header and compared over every byte. Everyone
-  else gets the same fixed `401` with an empty body, under either PIN, armed, locked down or
-  poisoned. The credential authorizes reading and nothing else.
+  carried as exactly one `Authorization: Bearer` header and compared over every byte. A read that passes method, path and header checks but lacks read authorization gets the fixed
+  `401` with an empty body before the handler runs. The credential authorizes reading and nothing else.
 - **The escape-operator session** (`DUR-38`, `WIR-41`). The node dials the pinned endpoint, pins
   the escape operator's Ed25519 key, presents its own channel-bound certificate, and runs a mutual
   HMAC-SHA-512 challenge and response over seven line-feed-joined values: a version line, a
@@ -360,64 +309,64 @@ pinned in the manifest and endorsed by each node. Under the routable form:
 
 ### 5.1 Two tracks
 
-`ADR-0012` splits the duress response into two tracks that share nothing but the trigger.
+`DUR-2` calls these "two independent tracks". The safety track uses the Carrier holder decision.
+`DUR-5`'s "pair duress bit" combines the intent's verdict with the retained verdicts for the same
+spend commitment. A refused staged Carrier can arm a node. In `S25.refusedDuressDecisionArms`,
+`i.localDuress = true` and `i.localAccepted = false` suffice to set the arm and preserve the
+candidate list. Opening a candidate also requires local acceptance or an accepted replay.
 
-- **The safety track** is keyed on the Duress PIN and on `t` holders of the Carrier. A node that
-  arms freezes Hot completion and enters **Lockdown** at `T`. `DUR-7` requires that once armed the
-  node enter Lockdown at `T` unconditionally, with no branch, chain view, sweep failure or further
-  authorization able to skip it; a one-second deadline driver with no backend I/O compares
-  `armed ∧ max(ratchet, effective) ≥ T` and latches. Lockdown refuses all new signing for the
-  process lifetime, answering `FRAUD_SUSPECTED`, and revokes no earlier signature.
-- **The sweep track** is best effort. From `T` the selected Escape may release if a quorum of
-  compatible partials forms and a finalizer passes its fee, coverage and witness checks. It can
-  fail; safety never depends on it.
+From a reachable state, `S25.law2` preserves the arm, poison and Lockdown latches, and an armed
+pre-state emits no new Hot authority. A poisoned pre-state emits no effects. `DUR-7` describes
+the "dedicated deadline driver" that attempts Lockdown on every one-second tick with no backend
+I/O. By definition of the tick, `S25.tickLocks` latches Lockdown when the node is armed and
+`max(ratchet, effective time) ≥ T`. It works from any node state. The node refuses new Spend
+and Refresh signing in Lockdown, and already-authorized signatures remain usable under their
+release rules.
 
-### 5.2 A Normal and a Duress request, step by step
+The sweep track uses the selected Escape. From `T`, any release still requires the candidate to
+pass its eligibility checks, and any handoff requires the quorum, coverage and exact-transaction
+checks in §6.2. Standalone broadcast and CPFP export have different handoff conditions (§3.2).
+The safety track does not depend on a successful sweep.
 
-| Step | Normal PIN | Duress PIN | Owner |
-|---|---|---|---|
-| Ingress | Both PIN slots evaluated, verdict selected in constant time | Identical | `SPN-16`, `SEC-23` |
-| Validation and signing | Both transactions validated, both partials signed and withheld, a same-shaped schedule record written | Identical; the PIN flips one internal bit | `DUR-4`, `SPN-3` |
-| Response | `Accepted`, or a refusal | The same bytes | `DUR-1` |
-| Relay | Carrier padded to a length fixed by its class and its public shape, never by the PIN, and sent to every peer | Identical | `NCH-21`, `NCH-43` |
-| Holder decision at `t` holders | Commit; open the pair's release gate | Commit; arm, freeze every Hot candidate, select the Escape, compute `T` | `DUR-5`, `DUR-10`, `DUR-13` |
-| Before `T` | The Hot spend matures and is broadcast | No Hot partial leaves an armed node; every surface still reads as Normal | `DUR-8`, `DUR-11` |
-| At `T` | Nothing happens | Lockdown latches; the Escape is released, broadcast or exported | `DUR-7`, `DUR-37`, `DUR-38` |
+### 5.2 From ingress to the deadline
 
-Three details carry most of the weight.
+| Stage | What matters | Owner |
+|---|---|---|
+| Ingress | An eligible Spend evaluates both PIN digests before signing and stages its intent according to the gate outcome | `SPN-5`, `SPN-16`, `DUR-4` |
+| Relay | Padding depends on the request's class and public shape | `NCH-21`, `NCH-43` |
+| Holder decision | For a locally accepted pair the release gate opens. A decision with the pair duress bit set arms the node and freezes new Hot authority | `DUR-5`, `DUR-10`, `DUR-11` |
+| Fire and handoff | Hot authority depends on the Hold and eligibility. The selected Escape has its own eligibility rules and delivery form | `SPN-38`, `DUR-8`, `DUR-28`, `DUR-37`, `DUR-38` |
 
-- **Padding.** `NCH-21` pads a relayed request to `S + 912` bytes for a Spend and `S + 528` for a
-  Refresh, where `S` is the canonical request's length with the PIN, nonce and coordinator
-  signature emptied, so PIN length never shows. `NCH-43` then fixes the outer envelope at
-  `511 + 4 × ⌈P / 3⌉` bytes and a partial's envelope at 1 263 bytes, whatever the PIN, nonce and
-  signature lengths. `S25.Figures.padsDerived` and `S25.Figures.payloadFits` fix the arithmetic;
-  they do not show that an implementation sends those sizes.
-- **`T` only moves earlier.** `DUR-13` seeds `T` at the holder decision, caps it by
-  `duress_delay_secs`, and pulls it earlier for any Hot spend still in play, so a frozen spend
-  never becomes visibly late under one PIN and on time under the other. A later decision on an
-  armed node can only lower `T` or set it to the present; `DUR-13` records that this bound is
-  arithmetic on the write and that no theorem carries it. Around it, `S25.ratchetMonotone`
-  proves that no step lowers the time ratchet or a high-water mark, and `S25.dueStaysDue` and
-  `S25.dueTickLocks` that a Lockdown once due stays due and the next deadline tick latches it,
-  for an armed node whose ratchet has reached its deadline.
-- **Arming is off the response path.** The holder decision runs on peer receipt, once `t`
-  holders are counted, with identical store work whether or not it arms (`DUR-5`). A refused
-  request that `SPN-5` marks as staging, such as an exhausted Hot budget, still arms; a Refresh
-  never stages.
+`NCH-21` pads relayed requests to `S + 912` bytes for a Spend and `S + 528` for a Refresh,
+where `S` is the canonical request's length with PIN, nonce and coordinator signature emptied.
+Given padded payload length `P`, `NCH-43` gives the envelope length as `511 + 4 × ⌈P / 3⌉`
+bytes and a partial's envelope as 1 263 bytes. These are arithmetic figures
+(`S25.Figures.padsDerived`, `S25.Figures.wireFigures`). For a bound `B ≥ 511`,
+`S25.Figures.payloadFits` proves the size test equivalent to the envelope fitting `B`.
+Wire behavior is measured separately (§7.1).
 
-### 5.3 The release gate, not the holder count, is the safety argument
+`DUR-13` starts the deadline computation at "the seed `max(ratchet, now)`" and lowers that start
+using the matching Duress records. The computed deadline uses the configured duration and the
+earliest Hot candidate still in play, then clamps a past deadline to effective time. A holder
+decision on an armed node writes a deadline bounded by `max(T, now)`. The write's arithmetic
+supplies that bound. `S25.ratchetMonotone` applies from any state under any reported clocks.
+`S25.dueStaysDue` and `S25.dueTickLocks` start from an armed state whose ratchet has reached
+its deadline. The deadline stays due across further steps, and a deadline tick latches Lockdown.
+
+### 5.3 What the release gate establishes
 
 With `n = 2t − 1`, a set of `t` holders can contain a single honest node, so counting receipts
 proves nothing about who froze. What holds is the coupling in `DUR-8`: no partial leaves before
-its candidate's authorized fire event, every check that can block arming also blocks signing, and
-an armed node releases no new Hot partial. Whether a coerced transaction can still reach a quorum
+its candidate's authorized fire event, and an armed node releases no new Hot partial. For a step
+from a reachable armed state, `S25.law2` excludes any effect authorizing a Hot member. Whether a coerced transaction can still reach a quorum
 depends on its whole release history.
 
 - `S25.law3` proves that a transaction paying outside the vault and the escape wallet never
-  collects `t` distinct counted signers on every input, and is never handed off, when no honest
-  node opened it by a Normal-PIN holder decision, given a positive threshold, at least one input,
-  one shared signing-message function that is injective on transactions, and fewer than `t`
-  extracted keys in the run.
+  collects `t` distinct counted signers on every input, and is never handed off, when no Normal opening
+  covers any of its signing messages at the same input index. The theorem takes a positive
+  threshold, a nonempty input-fact list and one shared signing-message function with equal
+  messages at the same input index implying equal transactions. In this federation model,
+  fewer than `t` keys are extracted. It models all node steps and records extracted keys separately.
 - `S25.duressFreezeBlocksQuorum` proves, over a composed run `pre ++ post`, that every list of
   distinct counted signers for one input and signing message stays below threshold, given: a
   blocking list of members with distinct signing keys whose node states are armed at the end of
@@ -429,15 +378,14 @@ depends on its whole release history.
   length `t`. `S25.duressFreezeBlocksHandoff` excludes the handoff of that transaction under two
   further premises: all federation members have distinct signing keys, and at every prefix of
   `pre ++ post` each resident partial's signer is counted for its message and input index, which
-  is the model's unforgeability premise.
+  is the model's supplied unforgeability premise.
 - A partial an honest node released before it armed is never revoked. No theorem derives the
   blocking cohort from an Operator's submission, or guarantees that the Carrier reaches the
   cohort before the target can release (`OPS-74`).
 
 ### 5.4 The scope of SILENCE
 
-`SEC-10` says "The scope of SILENCE MUST be stated wherever it is claimed". This section states it
-in the theorem's words.
+`SEC-10` requires the "scope of SILENCE" to be stated with the claim.
 
 **Tier 1, proved.** `S25.law1` takes two federations whose nodes are pairwise related by
 `S25.ordinaryPinTwin`: the same policy, member, limits and cryptographic functions, with the
@@ -446,8 +394,8 @@ same action list, with the same clock, chain, transport and fault inputs, they g
 observations while neither run's `crossedCutoff` is set. `S25.law1Adaptive` extends this to an
 observer that picks each next action from what it has seen, for any number of steps. A run sets
 `crossedCutoff` at the first step whose acting node, entering or leaving it, is armed with its
-time at or past `T`, and nothing is claimed after it. The observations are semantic: response code, detail and body
-fields, `/pending`, the `/healthz` fields, `/events` alert kinds, message kinds, destinations and
+`max(ratchet, effective time) ≥ T`, and keeps that flag set. The semantic observations include the
+response code, check, detail and body fields, `/pending`, the `/healthz` fields, `/events` alert kinds, message kinds, destinations and
 lengths, and the order of effects.
 
 **Tier 2, engineered and measured.** Bytes on the wire, time, memory, allocation and lock counts
@@ -463,18 +411,19 @@ establishes any of them:
 - the **digest premise**: the adversary holds no copy of either PIN digest, and neither PIN is
   enrolled in another vault in either role;
 - the adversary holds no record of either PIN from any source (`DUR-1`);
-- the adversary holds the coordinator and the physical scene but runs no node.
+- the adversary takes control of the previously honest coordinator at the wrench, controls the
+  physical scene and runs no node. A copied signing key alone does not constitute a running node.
 
 **Outside the claim, by construction.**
 
 | Not covered | Why |
 |---|---|
-| After the cutoff | At `T` an armed node latches Lockdown, answers `FRAUD_SUSPECTED` and releases the Escape. Post-horizon on-chain settlement is visible by design |
+| After the cutoff | Lockdown replies and eligible Escape handoffs can become visible. On-chain settlement is public |
 | A compromised node or guardian host | A node sees the PIN in plaintext; a copy read out of a running guardian's memory can come with both PIN digests (`SEC-10`, `SEC-28`) |
-| A coordinator compromised before the wrench | It reads and substitutes the Normal PIN, so the Escape never arms (`SEC-42`). This is conditional theft up to the Hot budget, not a silence failure the design can close |
+| A coordinator compromised before the wrench | It reads and substitutes the Normal PIN, so the Escape never arms (`SEC-42`). Theft is conditional on the attacker holding the Hot wallet keys (§8.1) |
 | Traffic analysis beyond the padding | Under TLS an observer still sees who dials whom, when, and the size of each connection. Padding fixes each Carrier's size from its class and public shape so that no PIN changes it; it does not hide that a Spend happened, or a Spend from a Refresh, and two requests of different shapes differ in size |
 | Power, electromagnetic and acoustic channels | Not measured |
-| Peer-delivery report fields | `peers` on `/healthz` is outside the model's observation; `OPS-75` requires it to be PIN-independent and it is checked empirically, not proved |
+| Peer-delivery report fields | `peers` on `/healthz` is outside the model's observation; `OPS-75` requires it to be PIN-independent and the formal model omits it |
 
 ### 5.5 Liveness is not claimed
 
@@ -483,8 +432,8 @@ before Lockdown at `T` has no finite bound. An adversary who controls delivery p
 hosts can arm a proper subset of honest nodes while the rest keep signing; `DUR-35` accepts this
 on real links, `ADR-0031` rejected an agreement round because its liveness would belong to the
 same party that partitions delivery, and `OPS-75` makes a failing link visible to the Operator
-instead. Every theorem in §6 is a safety statement. None says that a Carrier arrives, that a
-quorum forms, or that a transaction relays or confirms.
+instead. The formal model proves safety and conditional eligibility without guaranteeing Carrier delivery,
+quorum formation, deadline-driver service, relay or confirmation.
 
 ## 6. Formal verification and executable specification
 
@@ -501,33 +450,49 @@ The rules live in `tools/formal/` as one Lean 4 layer (`ADR-0023`, `ADR-0030`, d
 
 A formalized clause's home is its tagged declaration. A figure written inline in a requirement is
 held to the value its declaration emits, and a table between `formal` markers is regenerated from
-its declaration, so the prose cannot drift from the rule the theorem proves. The action list, the
+its declaration, so the gate can detect drift in those checked copies. The action list, the
 clock samples, the chain views and the delivery order are inputs; a law quantifies over them, so
 it assumes nothing about who chose them beyond its stated premises.
 
-### 6.2 The six laws
+### 6.2 System laws and premises
 
-`docs/research/proof-boundaries.md` is the record. In summary:
+The [proof record](proof-boundaries.md) gives the complete statements. Federation runs start
+from the initial world. Node laws apply to each step from reachable state.
 
-| Law | Theorem | What it proves, under its premises | Status |
-|---|---|---|---|
-| 1. Silence | `S25.law1`, `S25.law1Adaptive` | Equal semantic observations under swapped PINs before the cutoff (§5.4) | Carried over every federation run |
-| 2. Freeze and Lockdown | `S25.law2` | Lockdown, poison and the arm never reset; an armed node authorizes no Hot transaction; a poisoned node emits no effect | Carried from a reachable state |
-| 3. Threshold safety | `S25.law3` | No quorum and no handoff for a spend no honest node opened under the Normal PIN (§5.3) | Carried over every federation run |
-| 4. Escape destination | `S25.law4` | Every Escape handoff is escape-class, eligible, covered and carries exactly `t` verifying witnesses per input from distinct signers | Carried at each handoff of a reachable run |
-| 5. Hot admission bound | `S25.law5`, `S25.law5HotCharge`, `S25.federationSpendBound` | For distinct member nodes and distinct commitments each charged at `q` or more of them inside their trailing windows, `q` times the total charge is at most the number of those nodes times `hot_max_per_window` | Carried over every federation run |
-| 6. Witness before authority | `S25.law6` | A node authorizes or hands off only a transaction it accepted earlier with a verifying user signature on every input, and keeps those signatures | Carried |
+| Law | What it proves and what it takes |
+|---|---|
+| SILENCE | `S25.law1` equates the semantic observations of pairwise `S25.ordinaryPinTwin` federations on a shared action list when both `crossedCutoff` flags are false. `S25.law1Adaptive` gives the same result for an observer selecting actions from earlier observations. See §5.4 for the PIN relation, cutoff and threat premises |
+| Hot freeze and Lockdown | `S25.law2`, from a reachable pre-state, preserves its arm, Lockdown and poison latches. An armed pre-state emits no Hot authority, and a poisoned pre-state emits no effects |
+| Threshold safety | `S25.law3`, over a federation run, excludes a quorum on every input and a handoff for the transaction and its input facts under §5.3's premises |
+| Escape destination | `S25.law4` takes a reachable pre-state and an emitted Escape handoff. The resident has the same checked member and passes eligibility after retirement at the step's effective time. The exact transaction passes the check for its handoff kind, classifies as Escape, passes coverage on the step's chain view and retained history, and carries exactly `t` verifying witnesses per input from distinct signers in descriptor order |
+| Hot admission bound | `S25.law5` takes distinct member nodes, distinct commitment ids, `0 < q` and charges at the stated amount at `q` or more of those nodes inside their trailing windows. Then `q` times the total charge is at most the number of nodes times `hot_max_per_window`. `S25.law5HotCharge` takes checked members charged their outflow plus fee, and `S25.federationSpendBound` expresses the result in local window budgets. For `n = 2t − 1`, `c < t`, `2t − 1 − c` honest nodes and `q = t − c`, use `S25.hotCoefficient`. With `t > 0` and `c = 0` this gives `(2 − 1/t)` window budgets under the same distinctness and charge premises (`S25.hotCoefficientC0`). `POL-20` calls it an "**acceptance-time admission bound**, not a rolling completion-loss bound" |
+| Witness before authority | `S25.law6` takes a reachable pre-state and an emitted authorization or handoff. The authorized transaction is in that node's accepted history with a verifying user signature on every input. A handoff carries those same signatures |
 
-Supporting theorems feed these laws: the freeze theorems of §5.3, the deadline theorems of §5.2,
-`S25.peerCannotCloseEscapeWindow`, that over one peer step an armed node keeps its
-duress-selected Escape while the step's clocks are inside the window, and
-`S25.lockdownEscapePaysSealed`, that a handoff from a locked-down node is an escape-class, covered,
-quorate Escape, `S25.holdNeverShortened` for the Hold, and `S25.exportedInWindow` and `S25.exportLive` for
-the CPFP export interval and session binding. `S25.recoverySequenceMatchesLock` proves that a
-Recovery transaction the model composes is version 2 and carries the canonical lock in every
-input's sequence; it feeds no law, because Recovery is outside the federation.
+**Hold.** `S25.holdNeverShortened` takes a reachable initial state, a resident before the run,
+and a Hot resident of the same generation after it whose eligibility check returns true.
+Monotonic time since the original reservation is at least the full Hold.
 
-### 6.3 What makes the green mean something
+**Escape after Lockdown.** `S25.lockdownEscapePaysSealed` takes a reachable, locked-down pre-state
+and an emitted handoff. The transaction has Escape class under the sealed policy, passes coverage
+after retirement on that step's chain view and has a full quorum. The peer-step preservation
+theorem `S25.peerCannotCloseEscapeWindow` takes an armed node with an opened Escape resident and
+a duress-selected slot. The action is a channel action, and the coordinator high-water mark,
+wall time and any registration wall sample are bounded by a time no later than both `T` plus
+slack and the slot's window close. The step preserves the arm and an opened resident of the same
+generation and checked member with a duress-selected slot.
+
+**CPFP export.** Given an emitted `ExportEscapeParent` from any state,
+`S25.exportedInWindow` gives the interval in §3.2 at that step's effective-time sample and a
+present, authenticated, authorized session bound to the vault, the provisioned recipient, the
+exact parent's transaction id and the provisioned link. This is a claim about an emitted effect,
+with the session supplied as input.
+
+**Recovery.** `S25.Figures.canonicalLockIff` characterizes the admissible raw lock values, and
+`S25.recoverySequenceMatchesLock` takes
+`recoveryTransaction lock coins outputs = some tx` and gives version 2 and the same canonical lock
+in every input sequence. Recovery belongs to the chain, outside the federation laws.
+
+### 6.3 Verification gates
 
 - **No axioms beyond Lean's three.** `lake exe gate` refuses, for every constant of every project
   module, a dependency on any axiom beyond `propext`, `Classical.choice` and `Quot.sound`, so a
@@ -547,65 +512,57 @@ input's sequence; it feeds no law, because Recovery is outside the federation.
 ### 6.4 From the formal layer to a running node
 
 The Lean implementation compiles a **port** of `S25Core` into its node: the same step function,
-with this repository's requirement tags removed and several of the named figures that this
-repository emits for its copies gate written as literals. The node holds one core
+with this repository's requirement tags removed and several specification constants written as literals. The node holds one core
 state per process and steps it through thin adapters for HTTP, the channel, the clocks and
 Bitcoin Core, and that implementation proves, in a module of its own, that the adapters agree
-with the port's steps and projections. As its verification record of the date above states, its
-gate inspects 751 theorems across the port, its proofs, its exhibits and that agreement module for
+with the port's steps and projections. The verification snapshot for the build published to its public default branch on
+2026-12-22 records a full gate that inspects 751 theorems across the port, its proofs, its exhibits and that agreement module for
 any axiom beyond Lean's three standard ones, `sorry` or `admit`; replays them with
 `leanchecker --fresh`; catches 63 planted faults in the port and 238 planted faults across all of
 its control groups; and runs five live suites in sequence: a single-backend journey, a
 five-backend federation, a multi-host federation over TLS 1.3, a drill of the operator guide and
 the `F22` measurement.
 
-Two gaps follow, and this paper does not paper over them. **First**, no tool in either repository
-mechanically checks that the port stays equivalent to this repository's layer; the agreement
-theorem ties the node to the port, not to the specification. **Second**, the agreement stops at
-the adapters: decoding, cryptography, TLS, the operating system and the native libraries are
-trusted, as §6.5 lists.
+The agreement theorem covers the adapter's projections of the port's steps. Comparing the port
+against the specification and checking its native execution require separate evidence. See the
+implementation's [formal-core notes](https://github.com/douglaz/btc-policy-lean/blob/main/docs/formal-core.md)
+and [local-gate guide](https://github.com/douglaz/btc-policy-lean/blob/main/docs/local-gate.md).
 
-### 6.5 Proved and unproved
+### 6.5 Proved and unproved boundaries
 
-| Proved today, in the formal model, under the stated premises | Not proved |
+| Proved, with the premises below | Outside that proof |
 |---|---|
-| Tier 1 silence over every federation run and every adaptive observer, until the cutoff (`S25.law1`, `S25.law1Adaptive`) | Tier 2 silence: bytes on the wire, timing, memory, allocation and lock counts. Measured only (§7.1) |
-| Threshold safety over every federation run, any delivery order, any chain views, fewer than `t` extracted keys (`S25.law3`) | Progress and liveness: that a Carrier arrives, a quorum forms, a deadline tick is served, or a transaction relays or confirms (`F13`) |
-| The duress freeze over composed runs `pre ++ post` (`S25.duressFreezeBlocksQuorum`, `S25.duressFreezeBlocksHandoff`) | That an Operator's freeze submission produces the blocking cohort in time (`OPS-74`, `DUR-8`) |
-| Lockdown, poison and arm latches are monotone; an armed node emits no Hot authority (`S25.law2`, `S25.dueTickLocks`; `S25.tickLocks` holds by definition of the tick) | A wall clock rolled back before the ratchet or a tick reached the deadline (`ADR-0026`'s clock-fault family) |
-| Every Escape handoff is escape-class, eligible, covered and quorate (`S25.law4`); the CPFP export lies in its interval and names a bound session (`S25.exportedInWindow`) | That the escape operator is reachable inside the interval, or what it does with the parent (`DUR-38`) |
-| The fee-inclusive Hot admission bound and its `(2 − 1/t)` coefficient (`S25.law5`, `S25.hotCoefficientC0`) | Any bound on funds completing or lost in a rolling window (`POL-20` forbids presenting the admission bound as one) |
-| Witness before authority (`S25.law6`) | Cryptography: signature unforgeability, hashes and PIN verdicts are supplied functions (`ADR-0025`) |
-| The recovery lock's canonical form and the composed Recovery transaction's sequence (`S25.Figures.canonicalLockIff`, `S25.recoverySequenceMatchesLock`) | That a Recovery spend is valid after its lock and invalid before it, which is script execution |
-| The padded sizes as arithmetic (`S25.Figures.padsDerived`, `S25.Figures.payloadFits`) | That an implementation sends those sizes |
-| The receiving side of transport admission over a link taken as given (`S25.channelAdmissionBound`, `S25.linkRefusedInert`); these feed no law | The TLS handshake, certificate binding, the sending side, wire confidentiality, and transport identity over a federation run: `S25.Federation.run` delivers every message on loopback (open as `bps-q2jk`) |
-| | Bitcoin consensus, script execution, relay policy and mempools; the byte-level BIP143 P2WSH sighash, which the model abstracts as one signing-message function assumed injective on transactions |
-| | JSON, PSBT and descriptor decoding; the model starts from decoded requests |
-| | The native trust boundary of an implementation: the Lean compiler and runtime, libsecp256k1, OpenSSL, the C shim, glibc and the kernel, and process isolation on the host |
-| | Equivalence between this repository's layer and an implementation's port (§6.4) |
-
-The table is a summary. The premises beside each claim are in
-`docs/research/proof-boundaries.md`, in the owning requirement, and in the theorem's own
-signature, and those take precedence.
+| Semantic SILENCE on pairwise PIN twins with the shared inputs and cutoff guard in §5.4 | Wire bytes, latency, memory, allocation and lock counts. The empirical series measure a subset (§7.1) |
+| Threshold safety over the loopback federation, with the signing-message and opening premises in §5.3 | Progress under any schedule, including Carrier delivery, quorum formation, deadline-driver service, relay and confirmation |
+| The blocking-cohort result over `pre ++ post` with the premises in §5.3 | Whether an Operator's freeze submission produces that armed cohort in time |
+| The latches from a reachable state and the due tick from an armed state whose ratchet has reached its deadline (§5.1–5.2) | The wall-clock rollback family before the ratchet or a tick reaches the deadline |
+| Escape eligibility, coverage and witnesses from a reachable pre-state at an emitted handoff, and session binding at an emitted export (§6.2) | Whether the escape operator is reachable during the interval or can relay a package |
+| Fee-inclusive Hot admission for the distinct, charged cohort and trailing windows of §6.2 | Completion or loss per rolling window |
+| Prior user-signature verification for effects from a reachable node state (§6.2) | Cryptography. The configuration supplies checks, hashes and PIN verdicts. The concrete byte-level BIP143 P2WSH preimage and its binding are outside the model |
+| The canonical Recovery lock and transaction sequence for a successful composition (§6.2) | Bitcoin consensus, script execution, relay policy and mempools. The model takes a chain view |
+| Padded sizes as arithmetic with the payload-fit bound in §5.2 | A running implementation's actual padding |
+| `S25.linkRefusedInert` for a step whose action has a refused link. `S25.channelAdmissionBound` for a relay or partial naming a sender whose step emits an effect or changes state beyond the returned permit. These treat transport authentication as input and feed none of the six laws | TLS handshake, certificate binding, wire confidentiality, the sending side and routable transport over a federation run. `S25.Federation.run` delivers messages on loopback |
+| Transition rules over decoded requests | JSON, PSBT and descriptor decoding |
+| Lean implementation's adapter agreement with its port (§6.4) | Native execution and FFI, including the Lean and C toolchains, libsecp256k1, OpenSSL, the C shim, glibc, kernel and process isolation. Equivalence of the port and the specification's formal layer also remains unproved |
 
 ## 7. Empirical evaluation
 
-All results in this section come from the Lean implementation's records and were produced on
-regtest. They are evidence about the profiles and builds measured, not about the protocol in
-general, and not about mainnet.
+The Lean implementation's [F22 report](https://github.com/douglaz/btc-policy-lean/blob/main/docs/f22-empirical-report.md)
+records the paired series. The five-guest drill and soak figures come from the separate pilot
+operator's reports dated 2026-12-19 and 2026-12-20. All measurements here used regtest.
 
 ### 7.1 Paired Normal and Duress measurement (`F22`)
 
 `F22` asks whether anything outside a node can tell the Normal PIN from the Duress PIN before
 `T` on the surfaces Tier 1 leaves out: exact byte lengths and latency.
 
-**Method.** Each run takes 30 interleaved pairs at test Argon2id cost plus two pairs at production
-cost (the PIN digests and the Carrier stretch at 3 passes, 65 536 KiB and 4 lanes). Even pairs run Normal first and odd pairs Duress first. Each arm gets a
+**Method.** The mixed-cost series use 30 test-cost pairs and two additional pairs at production
+Argon2id cost (3 passes, 65 536 KiB and 4 lanes for the PIN digests and Carrier stretch). One
+series uses 31 production-cost pairs. Even pairs run Normal first and odd pairs Duress first. Each arm gets a
 fresh sealed 3-of-5 vault, five fresh nodes and its own funded coin, then makes one accepted Spend,
 five Refreshes refused as subordinated, one over-budget Spend refused `HOT_BUDGET_EXCEEDED`
 (staged under Duress), and three rounds of the three read routes, all before `T`. Requests are
-regenerated until every signature is 70 DER bytes, and both PINs have equal length. The byte
-assertion is exact over every exchange. Three tests compare each surface's per-arm medians:
+regenerated until every signature is 70 DER bytes, and both PINs have equal length. The harness compares byte lengths on the measured surfaces. Three tests compare each surface's per-arm medians:
 two-sided Mann-Whitney U, two-sample Kolmogorov-Smirnov, and a paired sign-flip permutation test
 with 10 000 relabelings. A surface fails if any p-value is below 0.001, a threshold fixed before
 the measured runs.
@@ -620,15 +577,16 @@ the measured runs.
 | Relay revision series | Five network namespaces, TLS 1.3 | 30 + 2 | 0 bytes; exactly 140 Carrier connections in each of 64 arms | 0.055 (Kolmogorov-Smirnov, `channel-refresh`) |
 
 Over TLS 1.3 a Spend Carrier connection measured 4 885 bytes out and 904 back and a Refresh
-Carrier 3 265 and 904; the two request sizes differ by 1 620 bytes, the same difference as between
-the padded plaintext envelopes, so the padding law holds through TLS. In the five-VM drill of
+Carrier 3 265 and 904; the two request sizes differ by 1 620 bytes, matching the difference
+predicted by padding for those two measured request shapes. In the five-VM drill of
 §7.2, four further Normal and Duress pairs on separate guests had equal serialized lengths and
 equal guardian-to-guardian bytes per link, with Mann-Whitney p 1.000, Kolmogorov-Smirnov p 0.534
-and permutation p 0.631, and no PIN in any capture.
+and permutation p 0.631. The capture scan found zero occurrences of the enrolled PIN strings.
 
 **Controls.** Three Duress-only defects were planted in a scratch build and every one failed the
 measurement: one extra byte in an armed node's `/sign` reply (31 divergences, one per pair); a
-15 ms sleep after every Duress verdict on every node (every p-value at most `10⁻⁴`); and a
+15 ms sleep after a Duress verdict on each node (all three tests for both accepted and refused
+Spend replies gave `p ≤ 10⁻⁴`); and a
 single 15 ms sleep on the origin's reply only, caught by the two rank tests (Mann-Whitney
 `5.9 × 10⁻⁶`, Kolmogorov-Smirnov `1.1 × 10⁻⁸`) while the mean-based permutation test alone
 (`p = 0.025`) would have missed it.
@@ -652,15 +610,15 @@ the build current on the date above, but the tables summarized here predate that
 ### 7.2 Multi-host drills on five KVM guests
 
 Five KVM guests on one physical host, one guardian and one Bitcoin Core per guest, with the
-coordinator, the escape wallet and the recovery keys on the same host, all on regtest. Every
-drill but drill 7, which reused drill 1's vault, sealed fresh vaults with five guardians that each
-drew their keys and PIN slots in memory on their own guest. Eleven drills, 39 recorded steps, no failed step:
+coordinator, the escape wallet and the recovery keys on the same host, all on regtest. The coordinator's backend was in addition to the five guardian backends. Drill 7 reused drill 1's
+vault. The other drills sealed fresh vaults, including one per arm of the paired wire drill.
+Eleven drills completed, with 39 recorded steps including setup and the closing scan:
 
 | Drill | What was exercised | Outcome |
 |---|---|---|
-| 1 | Ceremony, startup over TLS 1.3, a Hot spend silent through its Hold then mined, a PIN-less Refresh, a node killed in Hold with four survivors releasing on schedule | ok |
+| 1 | Ceremony, startup over TLS 1.3, a Hot spend withheld during its 30 s Hold and then mined, a PIN-less Refresh, a node killed in Hold with four survivors releasing on schedule | ok |
 | 2 | A Duress spend answered as Normal; all five guardians locked down; the standalone Escape mined and the Hot never left | ok, Lockdown alerts raised |
-| 3 | A below-floor Escape exported over TLS 1.3 to `escape-wallet serve` about 10 s after `T`, inside its export window, its child paying for both | ok |
+| 3 | An Escape below the standalone relay requirement was exported over TLS 1.3 about 10 s after `T`, within the configured `(10, 60]` s interval after `T`. The parent and fee-paying child confirmed | ok |
 | 4 | 200 ms ± 50 ms delay and 2 % loss on one link, then on all five: Hot released after its Hold; a Duress spend locked all five down | ok |
 | 5 | Two nodes partitioned from the rest while a Hot spend was in Hold and a Duress spend arrived: no Hot broadcast across the 120 s window; the connected guardians locked down; the Escape went out | ok |
 | 6 | One node's Bitcoin Core killed before `T`: that node latched Lockdown without it; the other four completed the Escape | ok |
@@ -670,18 +628,16 @@ drew their keys and PIN slots in memory on their own guest. Eleven drills, 39 re
 | 10 | One guardian's clock stepped 900 s ahead: freshness refusals alerted, the Hot did not leave early, a Duress spend still locked down four of the five guardians | ok, alert raised |
 | 11 | Paired Normal and Duress wire measurement across the five guests (§7.1) | ok |
 
-A closing scan found none of the run's 620 scalars, PINs and credentials in any of the 678 files
-the desk held.
+A closing scan searched 678 desk files for 620 known scalars, PINs and credentials and found zero matches.
 
-### 7.3 A 24-hour Survivor soak
+### 7.3 A 24-hour soak
 
-A Survivor vault, the one that exercises only non-destructive paths, ran on the same five guests
+A vault exercising the non-destructive paths ran on the same five guests
 from its seal for 24 hours and 4 minutes. It recorded 25 hourly checkpoints with none failed, five
-Hot spends each silent through its Hold and then mined, three Refreshes mined, no alert at any
+Hot spends each withheld through its Hold and then mined, three Refreshes mined, no alert at any
 checkpoint, every guardian serving and every backend at one tip, and a clean retirement plan for
-274 950 000 sat at the stop. A first attempt had passed nine checkpoints over eight hours when the
-physical host rebooted; its guardians died with their guests' RAM disks, as `ADR-0007` intends, and
-the 24-hour run above is a fresh vault sealed after that.
+274 950 000 sat at the stop. The report ends with that plan. An earlier attempt passed nine checkpoints over eight hours before
+the physical host rebooted. The completed run used a fresh vault.
 
 ### 7.4 What the empirical work does not show
 
@@ -689,46 +645,39 @@ the 24-hour run above is a fresh vault sealed after that.
   hypervisor. There was no WAN latency, separate hardware, address translation or name server.
 - **Regtest only.** No signet run is reported here and no mainnet value has been held.
 - **Build drift.** The five-VM drills and the soak ran on 2026-12-19 and 2026-12-20 against an
-  earlier build. The later build was exercised by the five namespace-based live suites, not by a
+  earlier build. The later build was exercised by the five live regtest suites, not by a
   repeat of the VM runs.
 - **Scope of the scans.** The wire and file scans search for byte strings the harness knows; a
   clean scan is not a proof that a ciphertext or a file reveals nothing.
-- **Any harness is blind to what it does not construct** (`DEF-15`).
 
 ## 8. Threat model, trust boundaries and status
 
 ### 8.1 Adversaries
 
-`SEC-54` assigns one of five outcomes to every combination of what an attacker holds and what the
-Operator still holds: Nothing, Bounded (Hot spends inside the allowlist and budget), Denial (coins
-reach the escape wallet or Recovery, later than wanted), Theft and Loss. A selection:
+The outcomes below are selected from `SEC-54`. That matrix gives the exact attacker credentials,
+the Operator's remaining authority and the per-coin conditions on Recovery.
 
-| Adversary | Holds | Outcome | Rests on |
-|---|---|---|---|
-| Thief of the user key | `U` | Nothing: no valid request without a PIN | `SEC-54` row 1, under `SEC-10`'s digest premise |
-| Thief of the user key and Normal PIN | `U` `P` | Bounded; the Operator's stop is the terminal second-PIN freeze during the Hold, under `OPS-74`'s quorum condition and limits; that the blocking cohort forms is an argument, not a theorem | Row 2; `S25.law5`; `OPS-74`; `DUR-8` |
-| Coercer at the wrench, coordinator honest until then | The user, `U` `P` `D` `C` | Denial: equal observations before the cutoff, no new Hot authority from an armed node, an Escape that pays the Operator's escape wallet if it confirms | Row 9; `S25.law1`, `S25.law2`, `S25.law4`, under §5.4's premises |
-| Coercer who also reaches the escape wallet's keys | The above plus `E` | **Theft** when the sweep fires; duress buys nothing | Row 10; escape custody (`OPS-60`) is the whole defence |
-| Compromised operator desk or coordinator before the wrench | `C`, reads `P`, holds `U` while it is software | Bounded theft: duress is nullified by PIN substitution | Row 8; `SEC-42` |
-| Fewer than `t` colluding or compromised nodes | `n<t` node keys | Nothing beyond Bounded; no quorum for a spend no honest node opened; silence not claimed against them | Row 11; `S25.law3` |
-| A quorum of nodes without the user key | `N` | Nothing | Row 12 |
-| A quorum of nodes and the user key | `N` `U` | Out of scope: the threshold is the boundary | Row 13; `SEC-32` |
-| Two recovery keys | `R` | Theft of every coin whose timelock has matured | Row 14 |
-| Network observer between hosts | Traffic, no keys | Sees endpoints, timing and connection sizes; can drop, delay and partition delivery (§5.5). Given TLS 1.3's confidentiality and peer authentication, which no theorem establishes over the wire, it cannot read or forge channel traffic | `NCH-44`, `DUR-35` |
-| Miners, mempool, fee market | Relay and ordering | Denial: delay, then Recovery | Row 15 |
-| Hostile or lagging Bitcoin backend | One node's chain view | That node may refuse, alert falsely or decline an Escape. It cannot create a spend: a node authorizes only a transaction it accepted with a verifying user signature on every input | `OVR-9`, `WTC-5`, `S25.law6` |
-
-Two cells deserve emphasis. A coordinator compromised before the wrench, including a wrench that
-begins mid-spend while the Normal PIN is in RAM, defeats duress, and `SEC-42` records that nothing
-addresses the mid-spend case. And the escape wallet is the duress path's single point of custody:
-if the coercer can reach it, the sweep is a theft.
+| Adversary | Outcome and conditions | Source |
+|---|---|---|
+| Holds the user key without a PIN or digest copy | Nothing for a SpendRequest. The row assumes no coordinator credential | `SEC-54` row 1 |
+| Holds the user key and Normal PIN | Bounded under the charged-cohort conditions in §6.2. The second-PIN freeze requires a blocking cohort in time (§5.3) | Row 2, `OPS-74` |
+| Controls the scene and takes the coordinator at the wrench | Denial under the Tier 1 scope in §5.4 with the escape-wallet authority out of reach. A reachable armed node emits no new Hot authority, and a handoff from reachable state has the destination and coverage properties of §6.2 | Row 9 |
+| Also holds the escape-wallet spending authority | Theft if the sweep pays that wallet and confirms | Row 10 |
+| Compromised the coordinator before the wrench | Bounded theft under the same admission conditions, if the attacker can spend what reaches the Hot wallet. `SEC-42` includes a wrench that "begins mid-spend while the normal PIN is in RAM" | Row 8, `SEC-42` |
+| Holds fewer than `t` node keys, with or without the user key and Normal PIN | At most the Bounded outcome above. Threshold safety takes the premises in §5.3. See §5.4 for the distinction between running a node and holding a copy of a signing key | Row 11 |
+| Holds a quorum of node keys without the user key | Nothing for a fresh Normal-path spend | Row 12 |
+| Holds a quorum of node keys and the user key | Outside the design's threshold defence | Row 13, `SEC-32` |
+| Holds two recovery keys | Can spend each matured coin still in the vault. Bitcoin enforces the per-coin timelock, outside the federation proof | Row 14, `CHN-10` |
+| Observes or controls the network | On routable links, TLS protects content under the supplied authentication and confidentiality assumptions. Endpoints, timing and lengths remain visible, and delivery can be partitioned (§5.5) | `NCH-44`, `DUR-35` |
+| Controls relay or ordering | Denial, with Recovery when available per coin and subject to relay and confirmation | Row 15 |
+| Controls one node's chain view | The node may refuse, alert falsely or decline an Escape. Law 6's prior user-witness property takes a reachable state and an emitted authorization or handoff | `OVR-9`, `WTC-5`, `S25.law6` |
 
 ### 8.2 Known open items
 
 From the specification set, at the date above:
 
 - **Design findings**, a selection; `16-open-findings.md` lists them all, with the owner decisions
-  still pending: a freshness high-water that can blackhole a peer (`F3`), no finite bound on the
+  still pending: a freshness high-water that can leave a peer refusing new messages (`F3`), no finite bound on the
   delay before Lockdown (`F13`), no external human review (`F18`), the coercion procedure's
   unreviewed human side (`F21`), no hard timing gate (`F22`), an immature coinbase that can hold
   off a Spend for 99 blocks (`F69`), and the owner decision on a non-terminal route that moves a
@@ -738,11 +687,8 @@ From the specification set, at the date above:
   a federation run (`bps-q2jk`); checking the CPFP parent against Bitcoin Core's package rules
   (`bps-djpq`); and a fixed criterion for choosing the standalone or the CPFP Escape (`bps-ta43`).
 
-The implementation records its own partial conformance in its own tracker, as `OVR-17` requires.
-At the date above that record included the `WTC-6` bounded delta walk and the full `WTC-9` repair
-latch (its walletless release path still uses a cold scan), a filesystem-specific namespace
-override with no live fixture, unimplemented alert classes of `OPR-87`, and a signed group that a
-late write failure can leave partially rewritten.
+The [implementation's public documentation](https://github.com/douglaz/btc-policy-lean)
+owns its conformance status and runtime limitations.
 
 ### 8.3 Status: experimental, pre-mainnet
 
