@@ -98,6 +98,7 @@ is worse than no check.
 | `CONTEXT.md` | Glossary. Which word means what, and which words are banned |
 | `docs/adr/` | The decisions, and what was rejected to reach them |
 | `docs/research/proof-boundaries.md` | What each system law states, what it takes as premises, and what no theorem covers |
+| [`docs/research/whitepaper-v2.md`](docs/research/whitepaper-v2.md) | The Protocol v2 technical paper: the design, its proofs and its measured evidence in one informative account. Not normative |
 | `docs/archive/` | Superseded texts, and where Protocol v1 is preserved. Not normative |
 
 Read `00`, `01`, `05` and `06` first. `05` is the heart of the design — the two-track duress
