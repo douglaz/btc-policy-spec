@@ -250,8 +250,8 @@ draws the key in its own memory at its ceremony and no file ever holds it (`MAN-
 
 The staging root and the sealed set were owner-only, but the directory that contained them was
 created at the operator's umask, so a local group member could replace the staging root
-mid-ceremony or the sealed set afterwards; `independence.txt` is read back from that namespace
-verbatim.
+mid-ceremony or the sealed set afterwards; the assembly folder's `ceremony.json` and
+`independence.txt` are read back from that namespace.
 
 **Prohibition** — the ceremony MUST validate the parent namespace and refuse a shared one
 (`MAN-40`); tightening the mode on the create call is not a fix, because creation succeeds

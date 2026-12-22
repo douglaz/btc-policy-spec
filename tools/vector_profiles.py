@@ -248,6 +248,8 @@ def validate_preimage(tag, data):
         if len(reader.variable()) != 16:
             raise ValueError("envelope nonce must decode to 16 bytes")
         reader.take(8)
+    elif tag in ("btc-policy/tls-channel-binding/v0", "btc-policy/tls-coordinator-binding/v0"):
+        reader.take(32 + 32)
     elif tag == "btc-policy/user-sig-hash/v0":
         while reader.offset < len(data):
             reader.variable()
@@ -596,3 +598,90 @@ def check_commitment(vector):
         raise ValueError("commitment fields do not reproduce the published preimage")
     if hashlib.sha256(raw).hexdigest() != vector["commitment_id"]:
         raise ValueError("single-SHA256 commitment id differs from the published digest")
+
+
+BINDING_TAGS = ("btc-policy/tls-channel-binding/v0", "btc-policy/tls-coordinator-binding/v0")
+BINDING_OID = "2.25.270205548249704595419336065827323936178"
+
+
+def binding_class(vector, certificate):
+    """WIR-39's classification, read with an X.509 library the node does not use."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives.asymmetric import ed25519
+    from cryptography.hazmat.primitives.serialization import Encoding as Enc, PublicFormat as Fmt
+    try:
+        cert = x509.load_der_x509_certificate(certificate)
+        if cert.public_bytes(Enc.DER) != certificate:
+            return "refused"
+        key = cert.public_key()
+    except ValueError:
+        return "refused"
+    if not isinstance(key, ed25519.Ed25519PublicKey):
+        return "refused"
+    extensions = list(cert.extensions)
+    if (len(certificate) != 324 or cert.version != x509.Version.v3 or len(extensions) != 1
+            or extensions[0].oid.dotted_string != BINDING_OID or extensions[0].critical):
+        return "unbound"
+    proof = extensions[0].value.value
+    if len(proof) != 64:
+        return "unbound"
+    r, s = int.from_bytes(proof[:32], "big"), int.from_bytes(proof[32:], "big")
+    if not (0 < r < ORDER and 0 < s <= ORDER // 2):
+        return "unbound"
+    der = utils.encode_dss_signature(r, s)
+    tls_key = key.public_bytes(Enc.Raw, Fmt.Raw)
+    manifest_hash = bytes.fromhex(vector["manifest_hash"])
+
+    def verifies(pubkey, tag):
+        point = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256K1(), bytes.fromhex(pubkey))
+        digest = tagged_hash(tag, manifest_hash + tls_key)
+        try:
+            point.verify(der, digest, ec.ECDSA(utils.Prehashed(hashes.SHA256())))
+            return True
+        except InvalidSignature:
+            return False
+
+    for index, pubkey in enumerate(vector["members"]):
+        if verifies(pubkey, vector["channel_tag"]):
+            return f"member-{index}"
+    if verifies(vector["coordinator"], vector["coordinator_tag"]):
+        return "coordinator"
+    return "unbound"
+
+
+def check_tls_binding(vector):
+    """Every published certificate takes the class WIR-39 gives it."""
+    if (vector["channel_tag"], vector["coordinator_tag"]) != BINDING_TAGS:
+        raise ValueError("tls_binding: tags differ from WIR-20's")
+    if vector["oid"] != BINDING_OID:
+        raise ValueError("tls_binding: OID differs from WIR-39's")
+    seen = set()
+    for case in vector["cases"]:
+        got = binding_class(vector, bytes.fromhex(case["certificate"]))
+        if got != case["class"]:
+            raise ValueError(f"tls_binding {case['name']}: computed class {got}, vector says {case['class']}")
+        seen.add(got)
+    wanted = {"refused", "unbound", "coordinator", "member-0"}
+    if not wanted <= seen:
+        raise ValueError(f"tls_binding: classes {sorted(wanted - seen)} have no case")
+
+
+def check_escape_operator(vector):
+    """WIR-41's three proofs reproduce from the published values."""
+    import hmac
+    credential = bytes.fromhex(vector["credential"])
+    if len(credential) != 32:
+        raise ValueError("escape_operator: the credential is not 32 bytes")
+    for name in ("wallet_id", "txid", "challenge", "answer"):
+        if not re.fullmatch(r"[0-9a-f]{64}", vector[name]):
+            raise ValueError(f"escape_operator: {name} is not 64 lowercase hex characters")
+    if not 0 <= vector["recipient"] < 2 ** 32:
+        raise ValueError("escape_operator: recipient out of range")
+    if sorted(vector["proofs"]) != ["listener", "node", "receipt"]:
+        raise ValueError("escape_operator: the roles differ from WIR-41's")
+    for role, proof in vector["proofs"].items():
+        message = "\n".join(["btc-policy-node escape operator v1", role, vector["wallet_id"],
+                             str(vector["recipient"]), vector["txid"], vector["challenge"],
+                             vector["answer"]]).encode()
+        if hmac.new(credential, message, hashlib.sha512).hexdigest() != proof:
+            raise ValueError(f"escape_operator: computed {role} proof differs from the vector")

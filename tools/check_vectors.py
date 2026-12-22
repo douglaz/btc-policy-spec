@@ -20,8 +20,9 @@ carry `sha256 = <hex>` (plain single-SHA256 of the preimage, no tag) for the
 one encoding that is not a tagged hash, the commitment id (CHN-26).
 
 Framing is checked separately from hashing. tools/protocol-vectors.json adds
-field-to-preimage, descriptor-normalization, canonical wire and padding, recovery-lock and
-independently derived key vectors. Framing also requires the wire contract's schema revision.
+field-to-preimage, descriptor-normalization, canonical wire and padding, recovery-lock,
+independently derived key, TLS-binding and escape-operator proof vectors. Framing also
+requires the wire contract's schema revision.
 Run under `nix develop` (flake.nix provides cryptography) before running this gate.
 
 Exit 0 = every vector reproduces, 1 = a mismatch or a malformed block.
@@ -35,8 +36,9 @@ import re
 import sys
 
 try:
-    from vector_profiles import (check_commitment, check_descriptor_manifest, check_node_key,
-                                 check_recovery_locks, check_wire, check_witness_weight,
+    from vector_profiles import (check_commitment, check_descriptor_manifest,
+                                 check_escape_operator, check_node_key, check_recovery_locks,
+                                 check_tls_binding, check_wire, check_witness_weight,
                                  validate_preimage)
 except ImportError as error:
     sys.exit(f"FAIL: vector dependencies unavailable ({error}); run under nix develop (flake.nix)")
@@ -132,7 +134,9 @@ def main():
                                 ("commitment", check_commitment),
                                 ("witness_weight", check_witness_weight),
                                 ("wire", check_wire),
-                                ("recovery_locks", check_recovery_locks)):
+                                ("recovery_locks", check_recovery_locks),
+                                ("tls_binding", check_tls_binding),
+                                ("escape_operator", check_escape_operator)):
             validator(profiles[name])
             checked += 1
     except (ValueError, KeyError, TypeError, OSError) as error:

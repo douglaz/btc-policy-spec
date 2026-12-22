@@ -23,6 +23,17 @@ coordinator auth key, relays them to every node, and pulls alerts. Trusted until
 untrusted after (`DOM-2`, `DOM-3`). Never assembles, finalizes, or broadcasts.
 _Avoid_: server, orchestrator, wallet app, assembler
 
+**Spend plan / spend submit**:
+The two halves of a Spend in the operator program (`OPR-42`): `spend plan` composes the unsigned
+pair and its request without opening a signing secret; `spend submit` takes the signed pair back,
+authorizes, relays and watches.
+_Avoid_: the spend command (for either half alone)
+
+**Test signer**:
+The operator program's `test-sign`, a software user key for signet and regtest only; refused on
+`bitcoin` with no override (`OPR-30`).
+_Avoid_: software signer (for any mainnet path)
+
 **Vault node**:
 A daemon holding exactly one federation key and one policy engine; validates every request
 independently, signs at ingress, performs watchtower duty (`DOM-5`–`DOM-7`).
@@ -393,6 +404,7 @@ The Operator's way to stop an unauthorized pending hot spend: submit a SpendRequ
 PIN during the Hold, so that the nodes which arm withhold every hot spend (`OPS-74`). It stops the
 spend only if enough honest nodes freeze before their signatures are out, and it is terminal: the
 vault locks down at `T`.
+The operator program's `freeze` (`OPR-90`) submits its saved-pair form.
 _Avoid_: freeze (alone; the rollout's **freeze** is another thing), cancel, veto, undo
 
 **Pin-independent ingress**:
@@ -477,6 +489,11 @@ _Avoid_: monitor (alone), watchtower service, co-sign check
 An event a node queues for the coordinator to pull from `/events`: a watchtower hit, or a
 channel freshness diagnostic (`WTC-20`, `API-18`). A refusal is not an alert.
 _Avoid_: notification, log line
+
+**The `watch` command**:
+The operator program's long-running poll that raises the alert classes `OPR-87` lists and runs an
+isolated hook. Not the delivery watch, which is the watch `OPR-51` runs after a `/sign` submission.
+_Avoid_: watch (bare), monitor
 
 **Watchtower cursor**:
 The `(height, hash)` anchors of the top of a node's scanned chain range and its next height, held in

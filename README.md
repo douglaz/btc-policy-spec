@@ -147,6 +147,9 @@ requirements. For wire-shape precedence, see the introduction to `08-wire-contra
 | `0028` | Only duress-bit records start `T`, and only hot spends still in play cap it |
 | `0029` | The descriptor backup carries the network; readers without a manifest take it from there and check the backend's chain identity |
 | `0030` | **Protocol v2**, schema revision 5: one Escape with CPFP and no fee ladder, no claw-back, two-tier silence, a canonical recovery lock, and one formal layer |
+| `0031` | Multi-host transport over mutual TLS 1.3, authenticated read surfaces, a default export window, and the escape-wallet custodian's session |
+| `0032` | A guardian is one process from its ceremony to its death: a drawn key and PINs held in memory only |
+| `0033` | The routable TLS, read-credential and escape-operator profiles (`F74`), a ceremony that seals public files only, and the operator kit's command surface |
 
 **Read `ADR-0012` before `05-duress-and-lockdown.md`**, and read its "Accepted residuals" section
 before treating any silence or theft claim as settled.
@@ -160,17 +163,21 @@ Every requirement here wears the same costume — a MUST, a stable identifier, a
   every push by unit, property and decoder-robustness suites, a live-regtest adversarial harness
   and a bitcoind-backed leg, and one honest spend on a public chain. That evidence is about
   Protocol v1. What `ADR-0030` changed rests on the formal layer and the published vectors.
-- **The operator program (`17`) and the deployment half of `13` are written ahead of any
-  implementation**, from decisions recorded in the reference project's tracker. They are
-  decisions, not observations; an implementer will find gaps and should file them as findings.
-- **Multi-host transport and the escape-operator session** are specified by `ADR-0031`.
-  The formal layer takes the link and the session as inputs. Interoperation profiles are open
-  (`F74`).
+- **The operator program (`17`) and the deployment half of `13` were written ahead of any
+  implementation**, from decisions recorded in the reference project's tracker. On 2026-12-22
+  `17`'s command surface, ceremony commands and exit codes were aligned with one tested
+  implementation's operator kit; where `17` stays stricter than that kit, the rule is the
+  implementation's to meet. The rest are decisions, not observations; an implementer will find
+  gaps and should file them as findings.
+- **Multi-host transport and the escape-operator session** are specified by `ADR-0031`, and
+  their interoperation profiles by `ADR-0033` with published vectors (`WIR-42`). The formal layer
+  takes the link and the session as inputs.
 - **Any harness can be blind to a fault it does not construct** (`DEF-15`). Read a green
   scorecard as evidence about the properties its scenarios construct, not about the ones they
   do not.
-- **The least-reviewed documents are identifiable.** `14`, `15` and `17` were written once, on
-  2026-09-09, and have not yet been read against a second implementation. Weight accordingly.
+- **The least-reviewed documents are identifiable.** `14` and `15` were written once, on
+  2026-09-09, and have not yet been read against a second implementation; `17` was read against
+  one on 2026-12-22. Weight accordingly.
 
 **A green conformance checklist certifies the requirements that are written down.** It says
 nothing about what is missing, and what is missing is by construction whatever nobody has noticed
@@ -271,7 +278,7 @@ Deleted from the documents. Never reused. Listed so an older citation still reso
 | `DUR-27` | "The latch MUST be monotone and bounded by the ladder length" | `ADR-0030` decision 1 |
 | `DUR-30` | "The bump target MUST be a pure function of the confirmed chain" | `ADR-0030` decision 1; the relay-rate reading is `DUR-37` |
 | `DUR-36` | "An armed node MUST sign a claw-back under the same applicable role and registry rules as an idle node" | `ADR-0030` decision 2; the freeze is `DUR-11` |
-| `MAN-13` | "`escape_bump_max_fee_pct` is sealed and bounded at the ceremony" | `ADR-0030` decision 1; the check at finalize is `MAN-41` |
+| `MAN-13` | "`escape_bump_max_fee_pct` is sealed and bounded at the ceremony" | `ADR-0030` decision 1; the check at `ceremony seal` is `MAN-41` |
 | `API-24` | "A `ClawbackRequest` is the third `/sign` variant" | `ADR-0030` decision 2; the variants are `API-9` |
 | `OPR-27` | "Ladder validation is authorization, not construction" | `ADR-0030` decision 1; the Escape's shape checks are `OPR-25` |
 | `OPR-28` | "The ceiling check is an honest-path composition discipline, not enforcement against a hostile coordinator" | `ADR-0030` decision 1 |

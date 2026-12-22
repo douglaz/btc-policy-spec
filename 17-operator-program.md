@@ -1,20 +1,35 @@
 # 17 — The operator program
 
-The coordinator-side program an Operator runs: what it may and may not do, how it loads a
-sealed vault, the user-signer seam that a hardware device replaces, the composer and its
-read-only chain view, and each command — `spend`, `refresh`, `status`, `pending`,
-`receive`, `balance`, `recover`, `rotate` — with its delivery and watch semantics. Node
-behaviour is cited, never restated. Nothing here is interoperability-critical except what it
-sends on the wire (`08-wire-contract.md`); the rest is what a coordinator must do to be safe
-to hold the user key and hear the PIN.
+The coordinator-side program an Operator runs, `btc-policy-operator`: what it may and may not
+do, how it loads a sealed vault, the user-signer seam that a hardware device replaces, the
+composer and its read-only chain view, and each command with its delivery and watch semantics.
+The commands are:
+
+| group | commands | owner |
+|---|---|---|
+| ceremony | `key new`, `ceremony assemble`, `ceremony seal` | `OPR-88`, `OPR-89` |
+| spending | `spend plan`, `spend submit`, `freeze`, `refresh plan`, `refresh submit` | `OPR-42`–`OPR-51`, `OPR-90`, `OPR-65` |
+| test signing | `test-sign` | `OPR-30` |
+| reading | `status`, `pending`, `watch` | `OPR-52`–`OPR-55`, `OPR-87` |
+| funding | `receive`, `balance` | `OPR-56`–`OPR-59` |
+| cold path and lifecycle | `recover plan`, `recover finalize`, `backup challenge`, `backup verify`, `retire plan`, `rotate` | `OPR-72`–`OPR-75`, `OPR-92`, `OPR-93`, `OPR-66` |
+| escape wallet | `escape-wallet init`, `escape-wallet serve` | `OPR-86`, `OPR-91` |
+
+Every command but the two escape-wallet commands is the coordinator's. The escape-wallet
+commands belong to the escape wallet's custodian (`OPS-60`) and run on that custodian's machine,
+never on the coordinator host. Node behaviour is cited, never restated. Nothing here is
+interoperability-critical except what it sends on the wire (`08-wire-contract.md`); the rest is
+what a coordinator must do to be safe to hold the user key and hear the PIN.
 
 ## Program-wide
 
 **OPR-1** The operator program is the coordinator (`DOM-3`). It composes transactions,
 operates the user key, authenticates its requests to the federation, and pulls from the node
 read surfaces. It MUST NOT combine partial signatures, finalize, or broadcast; no broadcast
-call MAY be reachable from any production path rooted at a spend or refresh command
-(`OVR-2`). Recovery is the one command that legitimately broadcasts (`OPR-75`).
+call MAY be reachable from any production path rooted at a spend, freeze or refresh command
+(`OVR-2`). `recover finalize` is the one coordinator command that legitimately finalizes and
+broadcasts (`OPR-75`). `escape-wallet serve` is not a coordinator command: it submits only the
+package of `OPR-86`, on the escape wallet's own backend (`OPR-91`).
 
 **OPR-2** No HTTP response from a node is success, quorum proof, or proof that the exact
 request was delivered. A command reports success only after its own chain backend observes
@@ -33,7 +48,17 @@ the credential is never formed by joining a name onto the artifact directory (`O
 expected effect (for refresh, `OPR-65` requires "every batch partitioned from the accepted pass was
 sent and observed"), or refresh completed `OPR-65`'s no-op ("reports on stdout that nothing is
 eligible, with the held-back count, and exits `0`"); `2` — grammar or usage error; `1` — a
-local refusal, an attributable no-delivery, or an inconclusive watch. A preview and an
+local refusal, an attributable no-delivery, or an inconclusive watch; `3` — a reporting
+command (`status`, `watch`, `backup verify`) ran to its end and found an unhealthy, attention
+or incomplete result, which `OPR-52`, `OPR-87` and `OPR-92` define; a node that does not answer
+is such a result, not a failure of the command. A reporting command refused locally, before or
+during its run, exits `1`, and no command that sends a
+request, writes a ceremony artifact or broadcasts exits `3`. For a command that sends nothing and
+observes nothing on the chain (`key new`, `ceremony assemble`, `ceremony seal`, `spend plan`,
+`refresh plan`, `recover plan`, `test-sign`, `backup challenge`, `retire plan`,
+`escape-wallet init`), `0` means its outputs were all written and flushed. A reporting command
+that ran to its end with no result `3` covers exits `0`; `backup verify` is the offline check of
+the public artifacts, and its `0` needs no chain observation. A preview and an
 exact-success report go to stdout; prompts, warnings, refusals, the definite-no-delivery report
 and every inconclusive report go to stderr. Evidence exhaustion follows `OPR-82`: "Exhaustion
 is a local refusal with exit `1`, not an inconclusive watch." Every write is checked and every
@@ -55,11 +80,12 @@ refuses rather than authenticating the prefix. Prompting order is echo off, chec
 write and flush, direct read, checked restore. No secret byte MAY be echoed before the guard
 exists, and a failed UTF-8 conversion MUST recover the bytes into a zeroizing owner.
 
-**OPR-7** A terminal-restore failure, or an empty PIN on the one command that reads a PIN
-(`spend`), terminates the command before the
+**OPR-7** A terminal-restore failure, or an empty PIN on a command that reads a PIN
+(`spend submit`, `freeze`), terminates the command before the
 coordinator credential is opened, before the request or nonce is constructed, before any
-node's PIN attempt budget is consumed, and before `/sign`. The read-only composition RPCs and
-the user signature have by then already happened. Destructor-based restoration is only the
+node's PIN attempt budget is consumed, and before `/sign`. The read-only composition RPCs of
+`spend plan` and the user signature have by then already happened. No other command reads a
+PIN. Destructor-based restoration is only the
 unwind fallback; a signal that kills the process may prevent it, and the documented recovery
 is a terminal reset.
 
@@ -95,12 +121,17 @@ cannot authorize dropping a coin, recomposing a batch or retrying.
 ## The sealed-artifact substrate
 
 **OPR-10** A **live vault** is the only thing the program authorizes against. It is built from
-one artifact directory the caller names outright: the program MUST NOT infer a ceremony root,
-MUST NOT append `sealed/backup`, and MUST NOT read node configuration files. It reads exactly
-`manifest.json`, `descriptor.txt`, `wallet-id.txt`, `manifest-hash.txt` and
-`coordinator-auth.pubkey` (`MAN-33`), each as trimmed text. It MUST load with
-`coordinator-auth.secret` absent and MUST ignore a malformed decoy of that name beside the
-public artifacts, because the credential is stored elsewhere (`OPS-24`).
+one sealed-set directory the caller names outright (`--sealed`): the program MUST NOT infer a
+ceremony root or a subdirectory, and MUST NOT read a node configuration a guardian host filled
+in. Its authority is exactly `manifest.json`, `descriptor.txt`, `wallet-id.txt`,
+`manifest-hash.txt` and `coordinator-auth.pubkey` (`MAN-33`), each read as trimmed text. It MAY
+also verify the other public files of the sealed set against `backup-index.json` and refuse the
+set when one fails, but it MUST NOT take a hash-bound value from them. It MAY read a value that
+is not hash-bound from a public node template of the set only as a default the Operator can
+override on the command line, never as authority. The set holds no secret (`MAN-33`), the
+coordinator credential is never read from it, and a file beside the public artifacts that
+names a secret, such as a decoy `coordinator-auth.secret`, MUST be ignored, because the
+credential is stored elsewhere (`OPS-24`).
 
 **OPR-11** The manifest revision MUST be checked first, from a minimal JSON envelope rather
 than the decoded current schema, and MUST precede every current-field error, hash error,
@@ -128,7 +159,7 @@ equals both `manifest-hash.txt` and the manifest's; (9) every node's channel end
 verifies over that hash (`MAN-6`).
 
 **OPR-14** The **coordinator credential** is a separate type loaded from a second explicitly
-named path. Loading MUST derive its public key and MUST refuse — not warn — if it differs from
+named path (`--key`), the owner-only file `key new` wrote (`OPR-88`). Loading MUST derive its public key and MUST refuse — not warn — if it differs from
 the manifest-pinned key. It holds only zeroize-on-drop bytes, is not printable, and the loader
 erases its own copy of the parsed key on failure as well as success. It MUST NOT be reachable
 from the object the signer consumes.
@@ -142,14 +173,19 @@ and `refresh_max_feerate`, each hash-authenticated by check (8) like every other
 (`MAN-2`); the coordinator public key; the pinned endpoints in node and endpoint order. It holds no
 secret.
 
-**OPR-16** Every secret file — the coordinator credential, the user key, the backend cookie —
+**OPR-16** Every secret file — the coordinator credential, the user key, the backend cookie,
+a file of read credentials (`OPR-52`), and on the escape wallet's machine the session credential
+and the TLS seed (`OPR-91`) —
 MUST be opened without following a final symlink and without blocking on a FIFO, then proved a
 regular file that is owner-only from the OPENED file's own metadata, so both checks describe
 the bytes actually read. The text is zeroizing all the way to the caller, and a read sizes its
 buffer from the open file so no reallocation leaves an un-wiped prefix. One reader serves all
-three, so they cannot drift on which paths they refuse.
+of them, so they cannot drift on which paths they refuse. Every secret file the program
+writes (`OPR-88`, `OPR-91`) is created exclusively, owner-only from birth, without following a
+final symlink, and never over an existing file.
 
-**OPR-17** The backend authentication **cookie** MUST be capped at 4 096 bytes: one `cap + 1`
+**OPR-17** The backend authentication **cookie** (`--core-auth`, one `user:password` line,
+which Bitcoin Core's own cookie file also is) MUST be capped at 4 096 bytes: one `cap + 1`
 zeroizing buffer allocated once and never grown; an interrupted read retried; exactly the cap
 accepted only once end of input confirms it; cap+1 refused; non-UTF-8 refused. The selected
 path appears in every diagnostic and the credential in none. The cookie is re-read per RPC and
@@ -165,9 +201,11 @@ user-key constructors, which erase the inbound copy before returning; owned temp
 erased on mismatch, on error, on success and on unwind. Cryptographic-library internal copies
 are best-effort and MUST NOT be claimed as erased.
 
-**OPR-19** The user key and the coordinator credential are never open at the same time: the
-signer is dropped before the credential is opened (`OPR-43`), and the credential is dropped
-before the first request byte (`OPR-47`).
+**OPR-19** The user key and the coordinator credential are never open in the same command:
+only a signer opens the user key (`test-sign`, `OPR-30`, or a hardware signer, `OPR-31`), and
+no signer opens the credential; `spend submit`, `freeze` and `refresh submit` open the
+credential and never the user key (`OPR-43`). The credential is dropped before the first
+request byte (`OPR-47`).
 
 ## The user-signer seam
 
@@ -185,7 +223,14 @@ UserSigner.authorize(&UserAuthorization) -> Signed | Error
 
 Both arms ship together even where a command does not exist yet, because an
 interface missing an arm needs a method later and that retrofit is what the seam exists to
-prevent.
+prevent. The object crosses as a file: `spend plan` and `refresh plan` write it as
+`request.json` beside the PSBTs it names, and every signer reads it from there. It is public:
+it carries no key, no PIN and no coordinator authentication.
+
+The seam's validation and display (`OPR-23`, `OPR-29`) need no key, so they can run, and
+SHOULD also be run, in a separate key-less validator that loads the sealed vault itself and reads
+`request.json`, before any device is asked to sign. That validator is a separate binary, not an
+independent oracle unless `OPR-81` can name its implementation diversity.
 
 **OPR-21** No PIN and nothing PIN-dependent crosses this interface. Silence is structural
 here: the seam never receives the input a signer would have to branch on.
@@ -244,15 +289,32 @@ where no address encodes it; an output about to be bound by `SIGHASH_ALL` is sho
 dropped. No output line MAY contain the word "transaction": that word is how a member is
 counted, and dropping a member is the failure the count exists to catch.
 
-**OPR-30** The software signer reads the user scalar from one explicitly named owner-only file
-(`OPR-16`), proves it derives the sealed descriptor's user key, and lets those bytes reach no
-log, artifact or error. It signs only inputs whose canonical output script is the sealed
-vault script; an input that is not is a refusal, not a skip, because a group with an unsigned
-input is the partial authorization the seam forbids. Every signature is ECDSA `SIGHASH_ALL`
-over the P2WSH sighash under the sealed witness script (`CHN-11`).
+**OPR-30** The software signer is `test-sign`, a test signer:
 
-**OPR-31** A **hardware signer** replaces `OPR-30` and nothing else: the program exports the
-PSBTs, the device displays and signs them, the signed PSBTs come back; a per-PSBT device
+```
+btc-policy-operator test-sign --sealed <DIR> --key <PATH> --psbt <PATH> [--psbt <PATH> …]
+```
+
+It MUST refuse, before it opens the key, a vault whose sealed `network` is `bitcoin`, and no flag,
+environment variable, configuration value or file MAY override that refusal. A mainnet vault is
+signed only by a hardware signer (`OPR-31`). This refusal is the program's own; `MAN-14`'s pilot
+setting binds guardians, not this command.
+
+It reads the scalar from one explicitly named owner-only file (`OPR-16`), proves it derives the
+sealed descriptor's user key or one of its recovery keys, and lets those bytes reach no log,
+artifact or error. With the user key it MUST validate and display the group as `OPR-23` and
+`OPR-29` require before the first signature; with a recovery key it signs only the recovery
+artifact `OPR-73` describes, after the checks a holder makes there. It signs only inputs whose
+canonical output script is the sealed vault script; an input that is not is a refusal, not a
+skip, because a group with an unsigned input is the partial authorization the seam forbids.
+Every signature is ECDSA `SIGHASH_ALL` over the P2WSH sighash under the sealed witness script
+(`CHN-11`). It rewrites each named PSBT in place only after every PSBT it was given has
+validated and signed, opens no network connection, and never opens the coordinator credential
+(`OPR-19`).
+
+**OPR-31** A **hardware signer** replaces `OPR-30` and nothing else: `spend plan` and
+`refresh plan` export the PSBTs, the device displays and signs them, the signed PSBTs come back
+to `spend submit` or `refresh submit`; on a mainnet vault it is the only signer; a per-PSBT device
 iterates internally and the seam survives unchanged. The device display is the security
 boundary and MUST show the destination, the amount, and that a mandatory Escape is
 co-signed — a device that blind-signs what the coordinator composed defends nothing against a
@@ -262,7 +324,10 @@ multisig UX are out of scope; this document names no device.
 
 ## The composer and its chain view
 
-**OPR-32** The program's chain backend MUST be a closed, read-only set of exactly ten
+**OPR-32** The program's chain backend — the one every coordinator command reads through:
+composition in `spend plan` and `refresh plan`, the watch of `OPR-51`, `balance`, maturity
+reporting and `recover plan`, and the chain reads of `recover finalize` — MUST be a closed,
+read-only set of exactly ten
 calls: `getblockchaininfo`, `getbestblockhash`, `scantxoutset` over the definite vault script,
 `gettxout(txid, vout, true)`, `getblockhash(height)`, block-qualified
 `getrawtransaction(txid, false, blockhash)`, `getblockheader(blockhash, true)`,
@@ -272,6 +337,12 @@ CR or LF. No generic method string, no batch, no wallet endpoint, no mutating or
 method, no cache, no background work. A `null` result is admissible only for `gettxout`. The
 design is safe only while the set stays read-only: one mutating method reopens delivery
 semantics.
+
+Three paths sit outside this funnel, each with its own client and none reachable from it:
+`recover finalize`'s broadcast client (`OPR-75`); and, on the escape wallet's machine and
+against the escape wallet's own backend, never the coordinator's, the package submission of
+`escape-wallet serve` (`OPR-86`, `OPR-91`) and the wallet-ownership read of
+`backup verify --escape-wallet` (`OPR-92`).
 
 Only `OPR-39` may call `gettxspendingprevout`. Request exactly one outpoint with positional
 parameters `[[{"txid": txid, "vout": vout}], {"mempool_only": true, "return_spending_tx": true}]`.
@@ -708,52 +779,76 @@ conditions come only from the final accepted bracket, the one-parent proof, sele
 
 Items 14, 15 and 18 are not on the Spend notice.
 
-## `spend` — authorize, relay, watch
+## `spend plan` and `spend submit` — compose, authorize, relay, watch
 
-**OPR-42** The grammar is exactly nine flags, in any order, each exactly once:
+**OPR-42** A Spend is two commands with the user's signer between them. Each grammar is exactly
+these flags, in any order, each exactly once except where `[ ]` marks an optional one:
 
 ```
-btc-vault spend --artifacts <DIR> --coordinator-credential-file <PATH>
-  --user-key-file <PATH> --core-rpc-addr <IP:PORT> --core-cookie-file <PATH>
-  --destination <ADDRESS> --amount-sats <U64>
-  --request-ttl-secs <POSITIVE_U64> --watch-grace-secs <POSITIVE_U64>
+btc-policy-operator spend plan --sealed <DIR> --core <IP:PORT> --core-auth <PATH>
+  --destination <ADDRESS> --amount <U64> --out <NEW_DIR>
+
+btc-policy-operator spend submit --sealed <DIR> --key <PATH> --hot <PSBT> --escape <PSBT>
+  --core <IP:PORT> --core-auth <PATH> --journal <PATH>
+  --valid-secs <POSITIVE_U64> --watch-grace-secs <POSITIVE_U64> [--save <NEW_PATH>]
 ```
 
-A zero amount, a zero TTL or grace, an overflowing `TTL + grace`, a non-loopback backend
-address, and a destination or policy refusal all exit `1` BEFORE any signing secret is opened.
+`spend plan` composes and writes; it opens no signing secret, reads no PIN and sends nothing to
+a node. Into a directory it creates, and refuses if it exists, it writes `hot.psbt` and
+`escape.psbt`, the unsigned pair carrying every input's full previous transaction (`CHN-22`), and
+`request.json`, the Spend arm of `OPR-20` over them. `spend submit` takes the two PSBTs back
+signed, authorizes, relays and watches; its `--valid-secs` is the request TTL. `--save` writes
+the signed pair and the request's `expiry` to a new file for `OPR-90`; the file carries no PIN,
+nonce or coordinator signature. A zero amount, a zero TTL or grace, an overflowing `TTL + grace`,
+a non-loopback backend address, and a destination or policy refusal all exit `1` BEFORE any
+signing secret is opened.
 
-**OPR-43** The command executes in exactly this order and no other:
+**OPR-43** Each command executes in exactly this order and no other. `spend plan`:
 
 ```
 parse → load secret-free artifacts → per-RPC chain snapshot and fee
 → compose primary + Escape → describe → checked preview flush
-→ typed confirmation → open user key → authorize
-→ bind approved display and ordered txids → drop signer
-→ drop the original authorization and every full-parent PSBT
-→ strip signed wire parents → worst-case preflight
+→ write the PSBTs and request.json → exit
+```
+
+Between the two the user's signer validates, displays and signs (`OPR-23`, `OPR-29`–`OPR-31`).
+`spend submit`:
+
+```
+parse → load secret-free artifacts → read the two signed PSBTs
+→ validate the group as a signer does and verify every user signature
+→ describe → bind that display and the ordered txids → checked preview flush
+→ typed confirmation → drop every full-parent PSBT
+→ strip signed wire parents → worst-case preflight → save the pair if asked
 → PIN → open credential → wall-clock then monotonic sample
 → build one request with one fresh nonce → authenticate → drop credential
 → compute the local expected commitment id → actual-request preflight
-→ pre-ingress warning → first /sign byte
+→ authorization record → pre-ingress warning → first /sign byte
 ```
 
-Composition refusal precedes the user key, the PIN and ingress. A preview sink failure opens
-no key, reads no PIN, opens no credential and reaches no ingress. The Spend notice of
-`OPR-85` is part of the checked preview flush, beside the canonical display.
+Composition refusal precedes the user key, the PIN and ingress: it happens in `spend plan`,
+before the user's signer runs. A preview sink failure in
+either command writes no PSBT, reads no PIN, opens no credential and reaches no ingress. The
+Spend notice of `OPR-85` is part of `spend plan`'s checked preview flush, beside the canonical
+display. `spend submit` never opens the user key (`OPR-19`).
 
-**OPR-44** Confirmation is echo-on: the program writes and flushes exactly
+**OPR-44** Confirmation is echo-on: `spend submit` writes and flushes exactly
 `Type SPEND to authorize:` and accepts only exactly `SPEND` followed by newline — no trimming,
 no synonym, and end of input is NOT acceptance. The PIN is echo-off, one line of at most 64
 bytes (`WIR-16`), and only the final PIN may end at newline or end of input.
 
-**OPR-45** After authorization the program MUST require BOTH that the signer's bound display
-is byte-for-byte the approved preview AND that the ordered unsigned txids
-`[primary, escape]` equal those previewed; a mismatch aborts before the PIN is
-collected or any signed byte is relayed. That closes substitution between preview and
-authorization without a display framework. The signer, the original authorization, every
-full-parent PSBT and the preview storage are then dropped, retaining only the expected change
-and txid facts and the fields for the authorization record. For Spend, retain
-the ordered input outpoints of the approved transaction group for `OPR-54`.
+**OPR-45** `spend submit` MUST validate the signed pair against the sealed vault as a signer
+does (`OPR-23` steps 1, 2 and 4, `OPR-24`, `OPR-25`), verify the user signature on every input of
+both members (`CHN-12`), and render the display of `OPR-29` from that validated canonical data
+before the confirmation. The display the Operator confirms and the ordered unsigned txids
+`[primary, escape]` are then bound, and every later step uses only those bytes: what is relayed
+is what was displayed and signed. A refusal at any of these checks aborts before the PIN is
+collected or any signed byte is relayed. That closes substitution between the signer and the
+relay without a display framework; substitution between `spend plan`'s preview and the signer
+is the signer's display's to catch (`OPR-31`). Every full-parent PSBT and the preview storage
+are then dropped, retaining only the expected change and txid facts and the fields for the
+authorization record. For Spend, retain the ordered input outpoints of the approved
+transaction group for `OPR-54`.
 
 **OPR-46** Every `non_witness_utxo` is stripped from the WIRE PSBTs after verification; the
 canonical `witness_utxo` is retained (`CHN-22`). Before the PIN a worst-case request shell —
@@ -834,8 +929,8 @@ batch's no-delivery does not erase any earlier batch's history or authorize repl
 invocation.
 
 Otherwise it watches through exactly one typed call, `gettxout(txid, vout, true)`, on the
-command's watched output: output 1 of the primary — its vault change — for `spend`, and
-output 0 of the transaction for `refresh`, which has no output 1 (`OPR-65`). Success is a non-null
+command's watched output: output 1 of the primary — its vault change — for `spend submit` and
+`freeze`, and output 0 of the transaction for `refresh`, which has no output 1 (`OPR-65`). Success is a non-null
 result matching both that output's composed value and script. Polling is sequential at a real
 60-second cadence with no jitter, backoff, concurrency or catch-up, against the pre-ingress
 monotonic deadline. A pre-deadline null, a wrong value, a wrong script and a backend error are all
@@ -860,6 +955,27 @@ change. A hot TTL normally outlives the Hold plus combine slack — 24 hours by 
 the watch is a foreground session the Operator keeps alive: there is no daemon, no signal
 handler and no second ingress loop.
 
+**OPR-90** **`freeze`.** `freeze` resubmits a saved pair, the first form of `OPS-74`'s
+second-PIN freeze:
+
+```
+btc-policy-operator freeze --sealed <DIR> --key <PATH> --request <PATH> --core <IP:PORT>
+  --core-auth <PATH> --journal <PATH> --watch-grace-secs <POSITIVE_U64>
+```
+
+`--request` names the file `spend submit --save` wrote (`OPR-42`). The command MUST refuse a file
+whose wallet id is not the live vault's, and MUST refuse, before the PIN, when the saved
+`expiry` is not later than its wall-clock sample. It then runs `spend submit`'s sequence
+(`OPR-43`) from reading the signed pair onward, with every check of `OPR-44`–`OPR-51`: the pair is
+validated and displayed again, confirmed, and sent under the PIN now typed, one fresh nonce
+and fresh coordinator authentication, with the saved `expiry` in place of a new one, as
+`OPS-74`'s first form requires, and `OPR-47`'s TTL taken as that `expiry` less the wall-clock
+sample; what a node answers is `OPS-74`'s and `SPN-23`'s. Its output and exit status
+MUST NOT depend on which PIN was typed: the command cannot tell, since before `T` no response
+shows whether the freeze took hold (`DUR-1`), and a frozen pair's watch ends inconclusive. The
+second form, a fresh pair, is `spend plan` and `spend submit` given the Duress PIN. No theorem
+carries this requirement.
+
 ## `status` and `pending`
 
 **OPR-52** `status` MUST poll every one of the `n` nodes — not a quorum, never through the
@@ -870,14 +986,34 @@ unreachable and MUST NOT be silently dropped from the comparison, and the comman
 hang on it (`OPS-2`). These polling and cursor duties are subject to `OPR-66`'s retirement
 boundary: "MUST stop polling the predecessor's nodes".
 
+```
+btc-policy-operator status --sealed <DIR> [--key <PATH>] [--bearers <PATH>] [--journal <PATH>]
+  [--stale-secs <POSITIVE_U64>]
+```
+
+On a routable vault every read is authenticated as `API-27` allows: with a client certificate
+bound to the coordinator auth key, which needs the coordinator credential (`--key`), or with a
+read credential from an explicitly named owner-only file (`--bearers`, `OPR-16`). Opening the
+coordinator credential for a read signs nothing and sends no `/sign` byte. A loopback vault
+needs neither. `status` writes one line per node and a federation summary, and its last line is
+`status: ok` with exit `0` or `status: ATTENTION` with exit `3` (`OPR-4`). It reports
+ATTENTION when any node does not answer, is not serving, is locked down, has a heartbeat older
+than `--stale-secs` (default 60 seconds) or none, has fallen back from its vault wallet
+(`API-19`), reports a peer link failing (`OPS-75`) or alerts it has not consumed, or holds a
+pending id the authorization record does not hold (`OPR-53`). Every value it prints is a
+closed status word, a count or a node index, or a locally computed figure: it prints no
+peer-chosen bytes (`OPR-8`).
+
 **OPR-53** `pending` presents the accepted-candidate set PER NODE and diffs it against the
 authorization record (`OPR-54`). Per-node disagreement MUST be presented rather than merged
 into one list: one node holding a candidate the others do not is the arm-split shape
 `ADR-0012` cares about, and the divergence is itself the signal. The outcomes are: agreed
-across all `n`; divergent; unrecognized — present at nodes, absent from the record.
+across all `n`; divergent; unrecognized — present at nodes, absent from the record. `status`
+already reports the unrecognized outcome as a count beside each node (`OPR-52`); the per-node
+presentation and the divergent outcome are `pending`'s.
 
 **OPR-54** The **authorization record** is an append-only local file on the coordinator host
-in which `spend` and `refresh` write the expected commitment id, the ordered txids,
+(`--journal`) in which `spend submit`, `freeze` and `refresh submit` write the expected commitment id, the ordered txids,
 the display and the time BEFORE the first request byte. One record serves both the `pending`
 diff (`OPR-53`) and the alert correlation of `OPR-60`; a second MUST NOT be defined. Its trust
 limit MUST be stated plainly: nothing protects it from a coordinator that is already hostile,
@@ -959,6 +1095,65 @@ coordinator is trusted before it and you already know during it — and the reas
 extend to the recovery-key alert (`OPS-3`), which fires when there is no wrench and no reason
 to suspect anything; whether that alert needs a coordinator-independent path is `F45`.
 
+**OPR-87** **`watch`.** `watch` is the alert consumer of `OPR-60`, run as a foreground poll of
+every node:
+
+```
+btc-policy-operator watch --sealed <DIR> [--key <PATH>] [--bearers <PATH>] [--journal <PATH>]
+  [--stale-secs <POSITIVE_U64>] [--interval <POSITIVE_U64>] [--once | --count <POSITIVE_U64>]
+  [--log <PATH>] [--on-alert <ABSOLUTE_PATH>] [--hook-secs <POSITIVE_U64>]
+  [--burst <POSITIVE_U64>] [--burst-secs <POSITIVE_U64>]
+```
+
+Each poll reads every node as `status` does (`OPR-52`), with the same read authentication, and
+polls follow one another `--interval` seconds apart (default 30): once with `--once`, `--count`
+times with `--count`, and until stopped otherwise. `--once` and `--count` exclude each other. It
+assesses every poll into alerts of these classes:
+
+| class | kind | raised while, or when |
+|---|---|---|
+| `GUARDIAN_UNREACHABLE_OR_STALE` | condition, per node | the node does not answer, is not serving, answers `/pending` with HTTP 500, or has a heartbeat older than `--stale-secs` (default 60) or none |
+| `QUORUM_LOSSES_REDUCED` | condition, federation | any node is not live; its level says how many are lost and whether a signing quorum remains |
+| `LOCKED_DOWN` | condition, per node | the node reports `locked_down`; it stays raised while that node is unreachable |
+| `CHANNEL_FRESHNESS_REJECT_BURST` | condition, per node | the node's channel freshness rejects (`API-18`) grew by at least `--burst` (default 3) within `--burst-secs` (default 300) |
+| `UNREQUESTED_PENDING_COMMITMENT` | condition, per node | the node holds a pending id the authorization record does not (`OPR-53`) |
+| `PEER_DELIVERY_FAILING` | condition, per node and peer | the node's `peers` row for that peer has a `failing_since` that is not `null` (`API-19`, `OPS-75`) |
+| `RECOVERY_PATH_SPEND` | event | a node reports a Recovery-path spend not reported before (`API-18`, `OPS-3`) |
+| `UNRECOGNIZED_SPEND` | event | a node reports an unrecognized spend that the authorization record does not explain (`OPR-60`) |
+| `EVENT_GAP` | event | a node's alert queue dropped events this watch had not consumed (`OPR-60`) |
+
+A condition is raised when it starts, raised again when its level changes, and cleared when it
+ends; an event is raised once and never cleared. `PEER_DELIVERY_FAILING` is how the Operator
+meets `OPS-75`'s "the Operator MUST alert on a link that stays failed", and it reads only the
+condition the node already reports, so the watch adds no threshold of its own; it clears when
+that `failing_since` is `null` again, and no line carries the node's timestamp.
+
+Every raise, clear and hook failure is one line of JSON on standard output and, with `--log`,
+appended to that file, which the command refuses before its first poll if it cannot append. A
+line carries `at` (Unix seconds), `class`, `state` (`raised`, `cleared` or `hook-failed`), `key`,
+`level` and `summary`, and nothing chosen by a peer: `key` is a node index, a node and peer
+index or `federation`, never a txid or commitment id a node returned, and `level` and `summary`
+are locally authored (`OPR-8`). No line carries a credential, a PIN or a key. After each poll it
+writes a summary line; at the end it exits `0` when no alert was raised during the run and `3`
+otherwise (`OPR-4`).
+
+**The hook.** With `--on-alert`, every `raised` line runs that program once, isolated from the
+watch:
+
+- it is executed directly, with no shell, with exactly two arguments, the class and the line;
+- its environment is exactly `BTC_POLICY_ALERT_CLASS`, `BTC_POLICY_ALERT_SUMMARY` and
+  `BTC_POLICY_ALERT_JSON`, nothing inherited, so the path is absolute;
+- its standard input is empty, it inherits no other open file of the watch, credential files
+  included, and it runs in a session and process group of its own;
+- the watch waits for it at most `--hook-secs` (default 10), then kills its whole process group
+  and reaps it;
+- a hook that exits non-zero, is killed or does not start is logged as a `hook-failed` line
+  naming which, and changes neither the watch's exit status nor its polling.
+
+The hook is the delivery channel `OPR-60` requires for an Operator away from the terminal; what
+happens when it is down is `F45`'s. `OPR-60`'s persisted cursor, correlation and gap report,
+and `OPR-61`'s trust limit, bind `watch`. No theorem carries this requirement.
+
 **OPR-62** Maturity MUST be computed per coin from the descriptor's recovery lock and the
 accepted chain evidence of `OPR-82`, using its predecessor `P` at "`p = max(h - 1, 0)`", and
 reported as the earliest maturity across the unspent set — never as one vault-level date,
@@ -1006,7 +1201,23 @@ recovery-key holder who acts, and MUST NOT be written up as one (`SEC-35`).
 
 ## Incidents and lifecycle
 
-**OPR-65** `refresh` composes PIN-less vault self-spends in batches. Each batch MUST have
+**OPR-65** `refresh` composes PIN-less vault self-spends in batches, as two commands with the
+user's signer between them:
+
+```
+btc-policy-operator refresh plan --sealed <DIR> --core <IP:PORT> --core-auth <PATH> --out <NEW_DIR>
+
+btc-policy-operator refresh submit --sealed <DIR> --key <PATH> --psbt <PSBT> [--psbt <PSBT> …]
+  --core <IP:PORT> --core-auth <PATH> --journal <PATH>
+  --valid-secs <POSITIVE_U64> --watch-grace-secs <POSITIVE_U64>
+```
+
+`refresh plan` validates, selects and partitions as below and writes each batch, in sending
+order, as its own unsigned PSBT and its own `request.json` (`OPR-20`); it opens no signing
+secret and sends nothing. `refresh submit` takes the signed batches back in that order, checks
+each against the sealed vault as `OPR-45` checks a Spend, and sends and watches them as below.
+`refresh plan` carries the no-op and every selection duty; `refresh submit` carries every
+sending, watch and exit duty. Each batch MUST have
 exactly one output to the vault script, paying the sum of its inputs less its fee.
 `SPN-43` requires "only as a RefreshRequest, pin-less"; the input limit is `SPN-44`'s
 "at most **24** inputs". Sequence and input order follow `CHN-18`: "`nSequence` to `0xfffffffd`"
@@ -1118,19 +1329,55 @@ to retain predecessor node-supplied data in a second container.
 **OPR-86** **The escape wallet's child.** An Escape that finalizes below the standalone
 requirement leaves the federation only as the exact parent that `DUR-38` exports to the escape
 operator's session. `DUR-38` requires the node to "send the parent only on the connection that
-carried that proof". This program neither stores the session credential nor opens the session.
-The escape wallet MUST check that the parent it received has the txid its own proof named and pays
-the escape wallet. The escape wallet MUST:
+carried that proof". No coordinator command stores the session credential or answers the
+session; the escape wallet's side is `escape-wallet serve` (`OPR-91`), run by the escape
+wallet's custodian. The escape wallet MUST check that the parent it received has the txid its own
+proof named, that its virtual size and every output it names are the ones the parent's own bytes
+give, and that those outputs pay the escape wallet. The escape wallet MUST:
 
-1. build one child that spends the exported parent's escape output, optionally adds confirmed
-   inputs the escape wallet controls, and pays a non-dust output to the escape wallet;
-2. keep the child's fee at or below a maximum the escape operator chose;
+1. build one child that spends one or more of the exported parent's outputs that pay the escape
+   wallet, optionally adds confirmed inputs the escape wallet controls, and pays a non-dust
+   output to the escape wallet;
+2. keep the child's fee at or below a maximum the escape operator chose, which
+   `escape-wallet serve` takes as its package feerate;
 3. submit the parent, then the child, in one Bitcoin Core 31.0 `submitpackage` call;
 4. verify BOTH per-transaction results against the identities it submitted.
 
 A failure at any step MUST be reported as the package unavailable. It leaves the federation latched
 (`DUR-7`), and coins the Escape did not move follow `OPS-26`. Local acceptance of the package attests
 neither propagation nor confirmation.
+
+**OPR-91** **The escape-wallet commands.** They run on the escape wallet custodian's machine,
+never on the coordinator host and never with the coordinator credential (`OPS-60`):
+
+```
+btc-policy-operator escape-wallet init --out <NEW_DIR>
+
+btc-policy-operator escape-wallet serve --sealed <DIR> --credential <PATH> --core <IP:PORT>
+  --core-auth <PATH> --wallet <NAME> --package-feerate <SAT_PER_VB>
+  [--tls-seed <PATH>] [--listen <SOCKET>] [--connections <POSITIVE_U64>]
+```
+
+`init` draws the session credential and a TLS seed, 32 bytes each from the operating system's
+random generator, writes each as a new owner-only file (`OPR-16`) and prints the Ed25519 public
+key the seed gives, for the `[escape_operator]` table of every node (`MAN-42`). It never
+overwrites a file.
+
+`serve` takes the endpoint, the recipient and the pinned TLS key that `MAN-42` provisions on the
+nodes from the vault's public values, and refuses to start when none is provisioned, when the
+credential is not 32 bytes, or, with a pinned TLS key, when `--tls-seed` does not give exactly
+that key. On a loopback endpoint it serves the session in plaintext; on a routable one it serves
+TLS 1.3 under the pinned key only, and MUST require the client certificate the dialing node
+presents to be bound (`NCH-44`) to a channel key the manifest seals for a member, as
+`ADR-0031` decision 5 makes the connection "mutual TLS 1.3 anywhere else". Each connection
+carries one session of `DUR-38`'s exchange: the wallet checks that the session names this vault
+and the provisioned recipient, answers with a fresh value of its own and its proof, accepts the
+export only on that same connection and only with a node proof that verifies over the same
+values, compared over every byte, and accepts each of its own values for one export at most. It
+then runs `OPR-86`, answers with its receipt only after both package results verify, and
+answers a failure without a receipt. Its backend is the escape wallet's own (`OPR-32`), and it
+broadcasts only through the package submission of `OPR-86`. It writes one JSON line per event to
+standard output, carrying no credential, seed or key. No theorem carries this requirement.
 
 **OPR-72** `recover` runs with NO live federation: it parses the sealed descriptor from the
 cold artifacts, identifies the recovery branch and its relative timelock, verifies maturity
@@ -1141,11 +1388,32 @@ correct `nSequence` (`CHN-10`), and drives signature collection to broadcast. A 
 MUST fail at composition with a clear message rather than being rejected by the network as
 non-final. Without a manifest, use `OPR-74`'s network source and backend identity check.
 
+`recover` is two commands with the recovery-key holders between them:
+
+```
+btc-policy-operator recover plan (--sealed <DIR> | --backup <descriptor-backup.json>)
+  --core <IP:PORT> --core-auth <PATH> --to <ADDRESS> --out <NEW_PATH> [--coin <TXID:VOUT> …]
+
+btc-policy-operator recover finalize (--sealed <DIR> | --backup <descriptor-backup.json>)
+  --core <IP:PORT> --core-auth <PATH> --psbt <PATH> --out <NEW_PATH> [--broadcast yes]
+```
+
+`recover plan` composes the recovery spend of the vault's coins, or of those named by repeated
+`--coin <TXID:VOUT>`, to `--to`, parsed and bound to the network locally as `OPR-37` binds a
+destination, and writes it as the signing artifact of `OPR-73`. It reports each coin's maturity
+(`OPR-62`) and refuses at composition when any coin it would spend is immature. `recover finalize` requires the PSBT to be exactly the recovery spend this
+vault's descriptor and the accepted chain evidence give, over unspent confirmed vault coins at
+their amounts, assembles each input's Recovery-branch witness from valid recovery signatures in
+descriptor order, writes the final transaction and, only with `--broadcast yes`, broadcasts it
+(`OPR-75`). Any other value of `--broadcast` is a usage error (`OPR-5`).
+
 **OPR-73** The recovery signing artifact is a PSBT file carrying every input's full previous
 transaction. Each recovery-key holder MUST verify, from the descriptor backup they hold
 (`OPS-23`) and their own chain view: that every input is a coin of that descriptor, that the
 destination is the one the Operator named to them out of band, and that the transaction pays
-nothing else; a holder asked to sign anything else refuses. The flow MUST work with the three
+nothing else; a holder asked to sign anything else refuses. The one exception is the backup
+challenge of `OPR-92`, which a holder signs only after verifying from their own chain view that
+its one input spends no output the chain holds, so the signature can move no coin. The flow MUST work with the three
 holders on three machines exchanging the file; a rehearsal that puts all three keys on the
 Operator's laptop tests the code path and not the arrangement it depends on (`OPS-58`).
 
@@ -1160,9 +1428,10 @@ without a network or with an unsupported value, and MUST fail visibly on a backe
 mismatch before recovery signing or broadcast. The backup's network is the expected network
 for this check; no manifest is required.
 
-**OPR-75** Recovery is the one command that broadcasts (`OPR-1`), through its own broadcast
-client outside `OPR-32`'s funnel, which admits no broadcasting method; it never talks to a
-node, so loopback binding does not obstruct it.
+**OPR-75** `recover finalize` is the one coordinator command that broadcasts (`OPR-1`), and only
+when its invocation carries `--broadcast yes`. It checks and broadcasts through its own client,
+outside `OPR-32`'s funnel, which admits no broadcasting method: a mempool-acceptance test, then
+the broadcast. It never talks to a node, so loopback binding does not obstruct it.
 
 **OPR-76** Help for every incident command MUST cite the coercion procedure's ordering
 (`OPS-11`–`OPS-16`): power off the coordinator first, do nothing while captive, verify
@@ -1172,13 +1441,99 @@ Lockdown by `/healthz` only.
 as each coin matures, not by rotation, because rotation's sweep spends through the old
 vault's Normal path, which a newer program cannot reach (`OPS-31`).
 
+**OPR-92** **`backup challenge` and `backup verify`.** Before funding, and again on the
+cadence the custody plan states (`OPS-60`), the Operator proves the backups usable:
+
+```
+btc-policy-operator backup challenge --sealed <DIR> --out <NEW_PATH>
+
+btc-policy-operator backup verify <DIR> [--expect-generation <MANIFEST_HASH>]
+  [--cold-proof <PSBT> [--max-age-secs <POSITIVE_U64>]]
+  [--escape-wallet <NAME> --core <IP:PORT> --core-auth <PATH>]
+```
+
+`backup challenge` writes a recovery-shaped PSBT over one input drawn at random, which no
+chain output holds, with its lock time set to the current time: a challenge for the
+recovery-key holders (`OPR-73`). It reads no key and no backend.
+
+`backup verify` checks a copy of the sealed set offline, in this order, and names the file and
+the fix at the first failure: `backup-index.json` lists every file the set requires, each under
+a safe name, with matching hashes and no file beside them; the set loads as a live vault would
+(`OPR-10`–`OPR-13`); the index's generation is the manifest hash, and equals
+`--expect-generation` when given; `descriptor-backup.json` carries the manifest's descriptor and
+network (`OPS-23`); every node template holds no secret (`MAN-33`); and the escape and Hot
+descriptors derive. Two proofs are optional. `--cold-proof` requires the challenge signed by
+enough recovery keys to satisfy the Recovery branch (`CHN-1`), its age within `[−300,
+--max-age-secs]` seconds (default 86 400). `--escape-wallet` requires the named wallet, on the
+escape wallet's own backend (`OPR-32`), to hold private keys and to own the escape descriptor's
+outputs at every index from 0 to `max_derivation_index`. It prints `backup: verified` and exits
+`0` only when both proofs ran and passed; when either was not given it reports the check
+incomplete and exits `3`; any failure exits `1` (`OPR-4`). It signs nothing and sends nothing to a
+node.
+
+**OPR-93** **`retire plan`.** Before a vault is retired the Operator plans its exit:
+
+```
+btc-policy-operator retire plan --sealed <DIR> [--balance <U64>] [--successor <DIR>]
+  [--record <NEW_PATH>]
+```
+
+It reads only the sealed set: no node, no backend and no key. It prints the three routes
+`OPS-30` lists, each with its limits: Hot spends within the sealed budget, estimated in spends and
+windows from `--balance`; the terminal Escape (`OPS-74`); and cold Recovery, with its wait in
+time units of the sealed lock (`CHN-4`). It states that no route moves the whole vault without
+ending it (`F71`). `--successor` checks a successor sealed set and refuses one on another network,
+one with the same wallet id, a shorter recovery timelock, a smaller `n` or `t`, or any key the
+predecessor uses. `--record` writes the plan and the check as a new audit file, never
+replacing one. It is a plan, not a rotation: `rotate` (`OPR-66`) moves coins, and `OPR-59`
+retires the address.
+
+## Ceremony commands
+
+**OPR-88** **`key new`.** The coordinator auth key is generated by its own command, apart from
+the ceremony:
+
+```
+btc-policy-operator key new --out <NEW_PATH>
+```
+
+It draws 32 bytes from the operating system's random generator and writes them as one line of
+lowercase hex in a new owner-only file (`OPR-16`), never replacing one. If the bytes are not a
+valid secp256k1 scalar it draws again (`MAN-27`); it never reduces or hashes them. It prints the
+compressed public key, which the Operator puts in the ceremony input as the coordinator auth public
+key (`WIR-14`); the file is the coordinator credential of
+`OPR-14`, and its custody is `OPS-24`'s. The same command MAY make throwaway user and recovery
+keys for `test-sign` on a test network; a vault's real user and recovery keys come from their own
+signers (`DOM-10`). No guardian key ever comes from it (`MAN-16`).
+
+**OPR-89** **`ceremony assemble` and `ceremony seal`.** The coordinator's two ceremony steps
+read and write public files only:
+
+```
+btc-policy-operator ceremony assemble --spec <ceremony.json> --out <NEW_DIR>
+
+btc-policy-operator ceremony seal --assembly <DIR>
+```
+
+`ceremony assemble` reads the ceremony input (`WIR-14`) and nothing secret, creates `--out`,
+refusing one that exists, and writes there what `MAN-27` and `MAN-29` require, including each
+node's unsigned public template and a copy of the input. Each guardian endorses its own
+template (`MAN-30`), and the Operator saves the answers in the assembly directory as
+`endorsement-<id>.txt`. `ceremony seal` reads only that directory, runs `MAN-31`'s checks,
+and stages and publishes the sealed set as `MAN-32` requires; the set is `MAN-33`'s, public
+files only, and the command refuses to publish a node template whose credential keys hold
+anything but their placeholders. Neither command opens a key, reads a PIN, contacts a node or a
+backend, or writes a secret. The coordinator credential comes from `OPR-88`, and each guardian
+fills its own template on its own host (`MAN-35`).
+
 ## The configurable timelock
 
 **OPR-78** The recovery timelock is per vault, chosen at the ceremony in 512-second units. The
 choice is the Operator's within `CHN-4`'s canonical form: `0x00400000 | units`, no other bit set, `1
 ≤ units ≤ 65535`, default 30375 units (`4224679`, 180 days). On mainnet a below-default value
 requires a typed confirmation containing the VALUE in human units — never a fixed word, because a
-wrapper pipes a constant — and the confirmation is recorded in `ceremony-state.json` (`MAN-29`) so
+wrapper pipes a constant — and the confirmation is recorded in the assembly directory
+`ceremony assemble` writes (`MAN-29`, `OPR-89`), beside its copy of the ceremony input, so
 an auditor sees deliberateness; the manifest carries only the value, as `MAN-5`'s convenience field.
 Signet and regtest warn only. The ceremony displays the duration and the earliest expected maturity
 in human units, as "earliest maturity for coins confirmed now". The template parser checks the
@@ -1191,15 +1546,19 @@ Cold artifacts of an older revision keep that revision's own lock parser and sta
 MUST accept every lock one of those parsers accepts.
 
 **OPR-79** The ceremony asks for the timelock as ONE question that displays the resulting lock
-in units and in days, and the raw value it seals, before the Operator confirms it.
+in units and in days, and the raw value it seals, before the Operator confirms it. The question is
+the ceremony input's one `recovery_timelock` value (`WIR-14`): `ceremony assemble` MUST display
+it in those three forms and take the Operator's confirmation before it writes anything.
 
 ## Ceremony residue
 
-**OPR-80** An interrupted finalize can leave its private staging directory behind, holding the
-same coordinator key and node secrets as the sealed output. The ceremony documentation MUST
-disclose that residue and tell the Operator to inspect and remove it. A retry MAY reclaim only
-a staging directory proven not to belong to a live invocation; a process id in the name is
-NOT proof, because ids are reused (`MAN-32`).
+**OPR-80** An interrupted `ceremony seal` can leave its staging directory behind. The set it
+stages holds no secret (`MAN-33`), but a partial set is unverified and MUST NOT be mistaken for a
+sealed one. The ceremony documentation MUST disclose that residue and tell the Operator to
+inspect and remove it. A retry MAY reclaim only a staging directory proven not to belong to a
+live invocation; a process id in the name is NOT proof, because ids are reused (`MAN-32`). The
+coordinator credential is never in a staging directory: `key new` writes it once, elsewhere
+(`OPR-88`).
 
 **OPR-81** Every property the ceremony or the program claims to have verified with an
 "independent" tool MUST name the oracle per property; the word is reserved for implementation

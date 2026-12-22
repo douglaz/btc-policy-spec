@@ -685,7 +685,7 @@ proof is missing or does not verify, when it names another vault, recipient or p
 connection is not the provisioned link. A refused or failed session sends no parent. An existing
 Lockdown latch stays set because `DUR-7` says it "survives for the process lifetime with no reset".
 A further attempt inside the interval uses
-fresh nonces. The frames of the exchange are open as `F74`.
+fresh nonces. `WIR-41` fixes the frames of the exchange, the proof message and its direction labels.
 
 `S25.exportedInWindow` proves, for every step of a node from any state, that each
 `ExportEscapeParent` the step emits falls strictly past `T + delivery_horizon_secs` and at or before

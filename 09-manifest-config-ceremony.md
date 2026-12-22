@@ -164,6 +164,8 @@ as a fatal error. The top level:
 | `chain_backend` | table | required with `[channel]` | | no |
 | `channel` | table | required to serve | | partly |
 | `escape_operator` | table | no | | no (`MAN-42`) |
+| `listen_addr` | string | no; routable form only | | no (`MAN-45`) |
+| `read_auth` | table | no; routable form only | | no (`MAN-46`) |
 
 The fixed retained-history limits are owned by `STO-7` and have no configuration keys. The node's
 keys and PIN digests have none either: they exist only in its guardian's memory (`MAN-15`), and
@@ -217,7 +219,9 @@ every refresh of even one satoshi and so silently strand the vault toward its re
 `epsilon_secs > max_commitment_age_secs`; `duress_delay_secs > max_commitment_age_secs`; with
 `[channel]`: `delivery_horizon_secs = 0` or `≥ max_commitment_age_secs`, or `max_msg_bytes < 511`
 (`NCH-43`); with `[escape_operator]`: `delivery_horizon_secs ≥ combine_slack_secs`, which leaves
-`DUR-38`'s export interval empty, or a table that does not carry exactly what `MAN-42` lists; `escape_coverage_pct` outside `51..=100` — at fifty or below two input-disjoint Escapes
+`DUR-38`'s export interval empty, or a table that does not carry exactly what `MAN-42` lists;
+`listen_addr` or `[read_auth]` under the loopback form; a `listen_addr` that `MAN-45` refuses; a
+read credential that `MAN-46` refuses; `escape_coverage_pct` outside `51..=100` — at fifty or below two input-disjoint Escapes
 delivering a half each can both cover one common denominator, and from 51 up
 `S25.Figures.disjointCoverage` proves they cannot, given a positive denominator that the two
 deliveries together do not exceed (where that applies is `DUR-28`'s); `escape_coverage_pct = 100`
@@ -246,9 +250,10 @@ equals `expected_manifest_hash`; and every member's endorsement verifies (`MAN-6
 
 The local checks: the concurrency bound is representable; `per_send_deadline_secs ≠ 0`;
 `listen_port ≠ 0`; this node's id is in range and its signing key is its own; the channel key its
-guardian holds equals the manifest's for its id; and, under the loopback form, its own
-endpoints include `127.0.0.1:<listen_port>`, or, under the routable form, its own first endpoint's
-port is `listen_port`. Any failure refuses the start before the serving listener is bound.
+guardian holds equals the manifest's for its id; and, under either form, its own first
+endpoint's port is `listen_port`, the port `MAN-35` writes from that endpoint. Under the loopback
+form that endpoint is therefore `127.0.0.1:<listen_port>`; a later endpoint carrying the port does
+not satisfy the check. Any failure refuses the start before the serving listener is bound.
 
 **MAN-12** `max_msg_bytes` is the one `[channel]` value in the preimage. A node whose value
 differs from the sealed one fails the hash check; every other `[channel]` value is per node.
@@ -338,22 +343,26 @@ pair inherits its mark. The limits of that binding are `DUR-34`'s.
 
 ## The ceremony
 
-**MAN-24** The ceremony proceeds through the following steps, in two rounds:
+**MAN-24** The ceremony proceeds through the following steps, in two rounds: the public keys
+first, then the endorsements over the manifest they make.
 
 | step | machine | command |
 |---|---|---|
 | 1 | each node host | the guardian's ceremony, `--ceremony DIR` (`MAN-25`) |
-| 2 | each escape-key device, and the user and recovery devices | `keygen --role escape` for single-sig or operator-supplied escape bundle (`MAN-26`); `keygen --role user\|recovery` |
-| 3 | the coordinator | `assemble` |
-| 4 | each node host | the guardian's endorsement, `--endorse DIR FILE` (`MAN-30`) |
-| 5 | the coordinator | `finalize` |
+| 2 | each escape-key device, and the user and recovery devices | each key made on the device that holds it (`MAN-26`) |
+| 3 | the coordinator | `key new`, the coordinator auth key (`MAN-27`) |
+| 4 | the coordinator | `ceremony assemble` (`MAN-27`, `MAN-29`) |
+| 5 | each node host | the guardian's endorsement, `--endorse DIR FILE` (`MAN-30`) |
+| 6 | the coordinator | `ceremony seal` (`MAN-31`, `MAN-32`, `MAN-33`) |
+| 7 | each node host | the configuration filled in on that host, and the guardian's start (`MAN-35`, `MAN-36`) |
 
 The device rules are `DOM-13`: "No machine MAY ever hold two federation node secrets", and
 `DOM-11`: "Each escape key MUST be generated independently on a device that holds no other
-vault role."
+vault role." Every artifact steps 4 and 6 write is public; no secret reaches the coordinator's
+ceremony folder (`MAN-33`).
 
 A guardian that dies before the ceremony ends takes its key with it, and its bundle and any
-endorsement name a key nobody holds: the ceremony assembles again from step 3 with a new guardian's
+endorsement name a key nobody holds: the ceremony assembles again from step 4 with a new guardian's
 bundle.
 
 **MAN-25** The guardian's ceremony MUST birth the node's key on the node's own host and in the
@@ -361,55 +370,56 @@ guardian's own process (`MAN-15`, `MAN-16`, `MAN-17`), read the PINs (`MAN-20`, 
 publish only the public bundle of `MAN-17`. It prints no secret and writes no secret. A ceremony
 that fails at any step ends that guardian, and the host starts a new one.
 
-**MAN-26** `keygen` MUST draw 32 bytes from the operating system's random source and wipe them.
-For `escape` it MUST require `--network` and emit `wpkh([<fingerprint>]<xpub>/*)` with the
-extended key in the sealed network's flavour; for `user` and `recovery` it emits one definite
-compressed public key. The secret is printed once on the error stream; for `escape` the banner
-MUST state that a shared-seed escape turns duress into theft, and MUST include a line saying
-that a multisig escape wallet is preferred. User and recovery bundle files carry `role` and
-`pubkey`.
+**MAN-26** The ceremony generates no user, recovery or escape key. Each is made on the device that
+holds it, and the ceremony input carries only its public form (`MAN-27`): the user key and each
+recovery key as one definite compressed public key, and the escape wallet as a descriptor in
+`MAN-39`'s grammar. `ceremony assemble`'s output MUST warn that a shared-seed escape turns duress
+into theft and that a multisig escape wallet is preferred (`MAN-29`).
 
-An escape bundle MUST carry `role: "escape"`, a `descriptor` in `MAN-39`'s grammar, and a
-`cosigners` array. Each entry carries `key`, the complete public key expression as rendered by
-`MAN-39` (origin, extended key, path and wildcard), and `master_fingerprint`, its eight lowercase
-hex origin-fingerprint characters. The array MUST contain exactly one entry for every distinct
-key expression in the descriptor, in first-occurrence order in its parsed tree; repeated uses
-of the same expression name the same cosigner. Every descriptor key MUST be a ranged extended
-public key with origin. The array's keys and fingerprints MUST agree with the descriptor;
-missing, extra, repeated or mismatched entries MUST be refused. This is an escape-ceremony
-precondition, not a restriction on the public descriptor grammar for other uses. Subject to
-these bundle preconditions and all other ceremony validation requirements, including `MAN-27`,
-`POL-8` and all of `MAN-28`, the ceremony MUST accept any escape descriptor in the public
-grammar; it MUST NOT require a single numeric threshold, classify the spending policy, or add
-a policy-eligibility test.
+Every descriptor key MUST be a ranged extended public key with origin. The escape wallet's
+**cosigners** are the distinct key expressions of its descriptor, as `MAN-39` renders them (origin,
+extended key, path and wildcard), in first-occurrence order in its parsed tree, each with the eight
+lowercase hex characters of its origin's master fingerprint; repeated uses of one expression name
+one cosigner. The descriptor and the cosigners read from it are the escape wallet's **bundle** in
+the ceremony input. A bundle that breaks the precondition MUST be refused. This is an
+escape-ceremony precondition, not a restriction on the public descriptor grammar for other uses.
+Subject to these bundle preconditions and all other ceremony validation requirements, including
+`MAN-27`, `POL-8` and all of `MAN-28`, the ceremony MUST accept any escape descriptor in the public
+grammar; it MUST NOT require a single numeric threshold, classify the spending policy, or add a
+policy-eligibility test. The Operator MAY construct this bundle using their own multisig tooling;
+the ceremony adds no multisig construction command.
 
-The Operator MAY construct this bundle using their own multisig tooling and supply it through
-`MAN-27`'s bundle-path input. The ceremony adds no multisig construction command. `keygen`'s
-single-sig escape output uses a one-entry `cosigners` array. For compatibility, an escape bundle
-with the former top-level scalar `master_fingerprint` and no `cosigners` MUST also be accepted
-when its descriptor contains exactly one distinct key expression satisfying the same
-preconditions and its origin fingerprint equals the scalar. Assembly MUST normalize it to the
-one-entry array before checking independence. A scalar on a descriptor with more than one
-cosigner, or a bundle carrying both forms, MUST be refused. `WIR-13` supplies the artifact
-examples.
+**MAN-27** `key new` MUST make the coordinator auth key: 32 bytes from the operating system's random
+generator, drawn again until they are a valid secp256k1 scalar, written as one lowercase hex line
+to a file it creates exclusively and owner-only (`MAN-34`), never over an existing file. It prints
+the public key, which the ceremony input carries. The secret never enters the ceremony folder and
+no ceremony step reads it; `key new`'s output MUST state that the secret must be backed up
+separately because losing it bricks the Normal path.
 
-**MAN-27** `assemble` MUST take a ceremony input naming bundle PATHS — never inline keys — plus each node's
-endpoints, the hot descriptor, the chain backend address and credential, and the policy values
-(`MAN-7`'s sealed set, `hold_secs`, the timing knobs, `policy_version`, `max_msg_bytes`, `network`).
+`ceremony assemble` MUST take one ceremony input, `ceremony.json` (`WIR-14`), carrying only public
+values, inline: the network; the user key, the recovery keys and the recovery timelock; the
+coordinator auth public key; the escape descriptor; the hot allowlist; the policy values (`MAN-7`'s
+sealed set, `hold_secs` and the timing knobs, `policy_version`, `max_msg_bytes`); and, for each
+guardian, its bundle's `signing_pubkey` and `channel_pubkey` (`MAN-17`), the endpoints the
+coordinator assigns it, its chain backend address and, under the routable form, an optional
+`listen_addr` (`MAN-45`). It MAY carry the public part of an `[escape_operator]` table (`MAN-42`)
+and a request for `[read_auth]` (`MAN-46`). It carries no secret: no backend credential, read
+credential or session credential, and no key a guardian holds. A member the input schema does not
+list MUST be refused at every depth.
+
 It MUST ask for every value it seals rather than defaulting one silently: a sealed value the
 Operator never chose is frozen for the vault's life by `OPS-1`, and the refresh bounds in particular
 price a burn ceiling the Operator is the only party able to size. It SHOULD ask for
 `pin_attempt_budget` on the same reasoning even though that one is node-local and unsealed (`F15`).
-It MUST: validate the entire escape bundle against `MAN-26`, refusing a wrong role, absent
-descriptor or invalid cosigner inventory; generate the coordinator auth key here and only here;
-refuse any federation shape but `t ≥ 2, n = 2t − 1`; sort node bundles into canonical order and
-assign ids (`CHN-7`); build and parse the descriptor against the template (`CHN-8`); compute
-`wallet_id`; run the independence check (`MAN-28`) and refuse on any violation; validate endpoints
-(`MAN-4`); check the key flavour (`POL-8`); run the unsigned phase of `MAN-41`'s validator; compute
-`manifest_hash`; and write its artifacts (`MAN-29`).
+It MUST: validate the escape descriptor against `MAN-26`; refuse any federation shape but
+`t ≥ 2, n = 2t − 1`; sort the guardians into canonical order and assign ids (`CHN-7`); build and
+parse the descriptor against the template (`CHN-8`); compute `wallet_id`; run the independence check
+(`MAN-28`) and refuse on any violation; validate endpoints (`MAN-4`); check the key flavour
+(`POL-8`); run the unsigned phase of `MAN-41`'s validator; compute `manifest_hash`; and write its
+artifacts (`MAN-29`).
 
-**MAN-28** The **independence check** MUST cover every escape-wallet cosigner in the normalized
-bundle of `MAN-26`, enforcing its precondition: "Every descriptor key MUST be a ranged extended
+**MAN-28** The **independence check** MUST cover every escape-wallet cosigner of `MAN-26`,
+enforcing its precondition: "Every descriptor key MUST be a ranged extended
 public key with origin." It MUST also refuse a key-less escape descriptor. One ranged key does
 not excuse another definite or origin-less key. For each cosigner it MUST compare the derived
 keys over the inclusive range
@@ -435,16 +445,17 @@ defence in depth, not proof of independent custody; a collision is still refused
 are definite (`CHN-3`: "one compressed secp256k1 public key"), so their lack of origin cannot
 excuse omitting the public-key comparisons.
 
-**MAN-29** `assemble` writes into its output directory: `descriptor.txt`, `wallet-id.txt`,
-`manifest-hash.txt`, `coordinator-auth.pubkey`, `independence.txt`, `descriptor-backup.json`
-(`OPS-23`, all public); `coordinator-auth.secret` and `ceremony-state.json` (owner-only, mode 0600).
-Its output MUST state what the numbers cannot: that the coordinator secret must be backed up
-separately because losing it bricks the Normal path; and that `duress_delay_secs` is a ceiling
-(`DUR-14`), with `SEC-37`'s floor beside it under every condition `SEC-37` attaches to the floor. It
-MUST also print the recovery timelock in days.
+**MAN-29** `ceremony assemble` creates its output folder, refusing one that exists, and writes into
+it only public files: `manifest.json` without endorsements, `descriptor.txt`, `wallet-id.txt`,
+`manifest-hash.txt`, `coordinator-auth.pubkey`, `independence.txt` (`MAN-28`), one
+`node-<id>.unsigned.toml` per guardian (the template of `MAN-35` with empty endorsements), and a
+copy of the ceremony input as `ceremony.json`. Its output MUST state what the numbers cannot: that
+a shared-seed escape turns duress into theft and a multisig escape wallet is preferred (`MAN-26`);
+and that `duress_delay_secs` is a ceiling (`DUR-14`), with `SEC-37`'s floor beside it under every
+condition `SEC-37` attaches to the floor. It MUST also print the recovery timelock in days.
 
 **MAN-30** The guardian's endorsement hands the running guardian a public unsigned configuration
-template over its ceremony socket. It carries the sealed public values, the expected manifest
+template, its `node-<id>.unsigned.toml` of `MAN-29`, over its ceremony socket. It carries the sealed public values, the expected manifest
 hash and the node id. The template carries no backend authentication secret or any other secret. The guardian MUST
 refuse a retired key (`MAN-44`), run the unsigned phase
 of `MAN-41`'s validator, require the recomputed `manifest_hash` to equal the configuration's
@@ -454,69 +465,93 @@ the endorsement of `MAN-6` with the signing key it holds. It returns the signatu
 process, which prints it for the coordinator to keep as `endorsement-<node_id>.txt`. The guardian
 writes nothing.
 
-**MAN-31** `finalize` MUST, before writing anything: parse the ids and the coordinator pubkey; parse
-the descriptor and recompute `wallet_id`; read the coordinator secret and require it to derive the
-pinned pubkey; run the endorsed phase of `MAN-41`'s validator against the state it is about to seal,
-because `assemble`'s gate is not the last word; recompute `manifest_hash` from the state's own
-fields and require equality, which catches any post-assembly edit of a hash-bound field; and verify
-every endorsement.
+**MAN-31** `ceremony seal` reads the assembly folder's `ceremony.json` and one
+`endorsement-<node_id>.txt` per guardian, and reads no secret. Before writing anything it MUST:
+parse the ids and the coordinator pubkey; rebuild the descriptor, `wallet_id` and the manifest
+from the ceremony input, so that a post-assembly edit of a hash-bound field changes
+`manifest_hash` rather than passing; run the endorsed phase of `MAN-41`'s validator against the set
+it is about to seal, because `ceremony assemble`'s gate is not the last word; verify every
+endorsement (`MAN-6`); and require that every template it writes holds no secret (`MAN-33`).
+Whether the coordinator holds the secret of the sealed `coordinator_auth_pubkey` is checked when the
+program loads it (`OPR-14`), not here.
 
-**MAN-32** `finalize` MUST render the entire artifact set in memory and stage it under a
-per-invocation owner-only directory (mode 0700) before ANY of it is published, then publish the
-complete set with one same-filesystem rename to `sealed/`. An interrupted `finalize` therefore
-exposes either no set or one complete set. It MUST refuse if `sealed/` already exists — never
-accept, merge or overwrite, even byte-identical bytes — so an unsafe hand copy cannot be blessed.
-A staging directory is never adopted; two overlapping runs cannot clear each other's staging;
-and a retry MAY reclaim a stale one only when it is proven not to belong to a live invocation,
-where a process id in the name is not proof (`OPR-80`, `F49`). The rename is not synced to
-disk, so a host power loss can leave an incomplete `sealed/`; the same existing-set refusal
-then requires the operator to inspect and remove it. Every artifact is re-derivable from
-`ceremony-state.json`, which `finalize` never modifies, until `OPS-35` destroys it before funding.
-The file of audit records `OPS-35` keeps in its place is not a ceremony state: it holds no digest
-and no secret. The parent namespace is `MAN-40`.
+**MAN-32** `ceremony seal` MUST render the entire artifact set in memory and stage it under a
+per-invocation directory beside `sealed/` before ANY of it is published, check the staged set with
+the reader offline verification uses, then publish the complete set with one same-filesystem rename
+to `sealed/`. An interrupted seal therefore exposes either no set or one complete set. It MUST refuse
+if `sealed/` already exists — never accept, merge or overwrite, even byte-identical bytes — so an
+unsafe hand copy cannot be blessed. A staging directory is never adopted; two overlapping runs cannot
+clear each other's staging; and a retry MAY reclaim a stale one only when it is proven not to belong
+to a live invocation, where a process id in the name is not proof (`OPR-80`, `F49`). The rename is
+not synced to disk, so a host power loss can leave an incomplete `sealed/`; the same existing-set
+refusal then requires the operator to inspect and remove it. Every artifact is re-derivable from the
+assembly folder's public `ceremony.json` and the endorsements. The parent namespace is `MAN-40`.
 
-**MAN-33** The sealed set MUST be: `manifest.json` (public, `MAN-5`); one `node-<id>.toml` per
-node, **owner-only**, because it carries the backend credential;
-`backup/descriptor.txt`, `backup/descriptor-backup.json` (`OPS-23`), `backup/wallet-id.txt`,
-`backup/manifest-hash.txt`,
-`backup/coordinator-auth.pubkey`, `backup/manifest.json`, `backup/independence.txt`,
-`backup/README.txt` (public) and `backup/coordinator-auth.secret` (owner-only). Backups are
-regenerated from the verified state, never copied from siblings, so an edited sibling is never
-laundered into the backup and no secret is remade at the umask. The descriptor backup
-MUST pair the verified state's vault descriptor and network in that one file (`OPS-23`). Deliberately absent from every
-artifact: every guardian's keys and PIN digests, which exist only in its memory (`MAN-15`), the
-escape wallet secrets, the recovery keys.
+**MAN-33** The sealed set MUST be these public files and nothing else: `manifest.json` (`MAN-5`);
+`descriptor.txt`, `wallet-id.txt`, `manifest-hash.txt`, `coordinator-auth.pubkey`;
+`descriptor-backup.json` (`OPS-23`), which pairs the sealed vault descriptor with the network in one
+file; one configuration template `node-<id>.toml` per node (`MAN-35`); and `backup-index.json`, an
+object whose `generation` is `manifest_hash` and whose `files` maps every other file's name to the
+lowercase hex SHA-256 of its bytes. The set is its own backup (`OPS-24`): every file is regenerated
+from the verified state at each seal, never copied from a sibling, so an edited sibling is never
+laundered into it.
 
-**MAN-34** A secret file MUST be created owner-only from birth: an exclusively created temporary
-file with mode 0600 in the same directory, written and synced, then renamed over the
-destination, so an existing looser file is never written in place.
+No secret is in the set. Every key of a template that carries a credential holds, instead of a
+value, its placeholder, and `ceremony seal` and offline verification MUST refuse a template whose
+credential key holds anything else:
 
-**MAN-35** Each node config MUST carry no secret key and no PIN digest (`MAN-44`), and MUST take
-`listen_port` from the node's endorsed first endpoint, never from a separately stored field. The
-generated TOML's `[channel]` block carries `node_id`, `expected_manifest_hash` and
-`max_msg_bytes`, then every member's entry. Of `MAN-7`'s optional keys the ceremony MUST write
-`refresh_min_interval_secs`, `refresh_max_feerate` and the whole `[pin_attempt_budget]` block,
-identically into every node's config from one prompt, so a federation runs uniform values
-rather than each host's default, and likewise every other sealed optional key whose value the
-ceremony asked for (`MAN-27`: "It MUST ask for every value it seals") — `escape_coverage_pct`
-and `escape_feerate_floor` among them — because a generated config that silently defaults a
-sealed value fails the manifest-hash check at every node's startup (`MAN-2`); only the unsealed
-optional keys are left to their defaults, and the generated file says so in a comment.
+| key | placeholder |
+|---|---|
+| `[chain_backend]` `auth` | `REPLACE-ON-THE-GUARDIAN:base64-of-rpcuser:rpcpassword` |
+| `[read_auth]` `bearer_hex` | `REPLACE-ON-THE-GUARDIAN:64-hex-read-credential` |
+| `[escape_operator]` `credential_hex` | `REPLACE-ON-THE-GUARDIAN:64-hex-shared-with-the-escape-wallet` |
+
+Each credential is written only on the guardian host that uses it, into that host's copy of its
+template (`MAN-35`). Deliberately absent from every artifact: every guardian's keys and PIN digests,
+which exist only in its memory (`MAN-15`); the coordinator auth secret (`MAN-27`); the escape wallet
+secrets and the recovery keys; and every credential the table above lists.
+
+**MAN-34** A secret file the ceremony or the program writes — the coordinator auth key of `key new`,
+the escape wallet's session credential and TLS seed — MUST be created owner-only from birth, with
+mode `0600`, exclusively so that an existing file is never written, opened without following a
+symbolic link, and written in full before the program reports it written.
+
+**MAN-35** Each node configuration the ceremony writes is a public **template**: it MUST carry no
+secret key, no PIN digest (`MAN-44`) and no credential, each credential key holding its placeholder
+(`MAN-33`), and it opens with a comment saying that it holds no secret and that each placeholder is
+replaced on the guardian. It MUST take `listen_port` from the node's endorsed first endpoint, never
+from a separately stored field. The generated TOML's `[channel]` block carries `node_id`,
+`expected_manifest_hash` and `max_msg_bytes`, then every member's entry. Of `MAN-7`'s optional keys
+the ceremony MUST write `refresh_min_interval_secs`, `refresh_max_feerate` and the whole
+`[pin_attempt_budget]` block, identically into every node's template from the ceremony input
+(`WIR-14`), so a
+federation runs uniform values rather than each host's default, and likewise every other sealed
+optional key whose value the ceremony asked for (`MAN-27`: "It MUST ask for every value it seals") —
+`escape_coverage_pct` and `escape_feerate_floor` among them — because a generated configuration
+that silently defaults a sealed value fails the manifest-hash check at every node's startup
+(`MAN-2`); only the unsealed optional keys are left to their defaults, and the generated file says so
+in a comment.
+
+On the guardian host the Operator copies the node's template to the host's RAM disk, replaces each
+placeholder with that host's value, and makes the file owner-only. The node MUST refuse, at start, a
+configuration file that is not a regular file owned by its own user with no group or other
+permission bits, and one that is not on tmpfs or ramfs unless `STO-3`'s override is set. A value
+still holding its placeholder fails the key's own parse (`MAN-9`).
 
 **MAN-36** A guardian can complete at most one start in its life. Its start hands the running guardian the
-path of its sealed `node-<id>.toml`, placed on the host's RAM disk, over the ceremony socket; no
-configuration byte crosses the socket. The start
+absolute path of its filled configuration (`MAN-35`) on the host's RAM disk over the ceremony
+socket; no configuration byte crosses the socket. The start
 MUST run the checks of `MAN-11`, `MAN-18`, `MAN-19`, `MAN-44`, `MAN-14`'s pilot rule and `STO-3`,
 reach its chain backend (`WTC-3`) and bind its listener, all before it writes `STO-4`'s
 process-generation marker; the listener it bound is the one that serves. A start refused at any of
 these steps, the marker's create included, MUST leave the guardian alive, holding its keys and PIN
 digests, with its ceremony socket open for a corrected start. Once the marker is written the
 guardian removes its ceremony socket (`MAN-43`) and serves. The host is then sealed (`ADR-0005`).
-A failure after the marker is written ends the guardian. Before a successful start, either copy
-of a valid configuration can supply the drawing guardian's one start. Once it serves, neither
+A failure after the marker is written ends the guardian. Before a successful start, the filled
+configuration or any copy of it can supply the drawing guardian's one start. Once it serves, no
 copy can start it again. Another guardian lacks the expected keys and must refuse under the
 identity checks of `MAN-11` and `MAN-18`. After the drawing guardian dies, no guardian can start
-from either copy. These are the process-lifetime premises of the no-clone and no-resurrection
+from any copy. These are the process-lifetime premises of the no-clone and no-resurrection
 claims. No theorem carries these claims.
 
 **MAN-37** The ceremony is **trusted**. The coordinator's "trusted until the wrench" applies to
@@ -589,23 +624,22 @@ library version. The executable normalization fixtures are `WIR-34`.
 `sealed/` before writing anything, and MUST refuse one that is writable by group or other,
 because the owner-only modes of `MAN-32` protect entries inside the published set and not the
 namespace around it: a local group member with write and execute on the parent can substitute
-`independence.txt` before finalize — the one artifact that is neither re-derived nor
-cryptographically re-checked — rename `sealed/` aside after a successful finalize and drop in an
-attacker-authored set, or swap the staging root mid-ceremony under a successful rename. Creating
-the parent with a tight mode closes nothing, since creation succeeds silently when it already
-exists. The same check binds `finalize --dir` and the device directories. On a filesystem that
-reports no meaningful mode bits — removable vfat or exfat media in an air-gapped ceremony — the
-ceremony MUST print one warning naming the risk and proceed only under an explicit
-`--allow-shared-parent` flag that is recorded in `ceremony-state.json`; it MUST NOT chmod or
-delete an operator-created path.
+the assembly folder's `ceremony.json` or `independence.txt` before the seal, rename `sealed/` aside
+after a successful seal and drop in an attacker-authored set, or swap the staging root mid-ceremony
+under a successful rename. Creating the parent with a tight mode closes nothing, since creation
+succeeds silently when it already exists. The same check binds the assembly folder and the device
+directories. On a filesystem that reports no meaningful mode bits — removable vfat or exfat media
+in an air-gapped ceremony — the ceremony MUST print one warning naming the risk and proceed only
+under an explicit `--allow-shared-parent` flag that it prints in its output for the Operator's
+audit record (`OPS-35`); it MUST NOT chmod or delete an operator-created path.
 
 **MAN-41** **One ceremony-phase validator.** One deterministic validator of the sealed public values
 MUST run in every phase, so that no phase seals or serves what another refuses.
 
-- The unsigned phase, `assemble` (`MAN-27`), applies the descriptor, policy, network, identity,
+- The unsigned phase, `ceremony assemble` (`MAN-27`), applies the descriptor, policy, network, identity,
   endpoint and preimage checks: `CHN-1` to `CHN-8`, the sealed ranges of `MAN-9`, `MAN-4`, `MAN-10`,
   `MAN-11`'s node and key checks, `MAN-14`, `MAN-28` and `MAN-39`. No endorsement exists yet.
-- The endorsed phases, `finalize` (`MAN-31`), offline verification, live-vault construction
+- The endorsed phases, `ceremony seal` (`MAN-31`), offline verification, live-vault construction
   (`OPR-13`) and node startup, apply the same checks plus every channel endorsement (`MAN-6`) and the
   recomputed manifest hash (`MAN-2`), before any local check.
 
@@ -623,12 +657,22 @@ secret that keys the session's proofs; and the **link**, which is either loopbac
 machine or one static endpoint together with the TLS identity pinned for it. A node whose table
 lacks one of the three, or carries anything else, MUST refuse to start (`MAN-9`).
 
-The table is node-local. No part of it is in `MAN-2`'s preimage, the ceremony MUST NOT write it, and
-no ceremony artifact of `MAN-33` carries it, so adding, replacing or leaving it out changes neither
-`manifest_hash` nor `wallet_id`. It is written into the node's configuration after the ceremony and
-before the node starts. `MAN-36` says "A guardian can complete at most one start in its life".
-`OPS-60` governs custody and `DUR-38` governs how the table is used for an export. The table's key
-names and the credential's encoding are open as `F74`.
+The table takes exactly these keys; an unknown key and a missing one are each refused (`MAN-9`):
+
+| key | value |
+|---|---|
+| `recipient` | integer below 2³², the recipient bound into every proof |
+| `credential_hex` | 64 lowercase hex characters: the 32-byte credential that keys the proofs of `WIR-41` |
+| `endpoint` | `127.0.0.1:<port>`, or one `host:port` of the manifest's routable form (`MAN-4`) |
+| `tls_pubkey_hex` | 64 lowercase hex characters: the Ed25519 key of the escape operator's TLS certificate; required with a routable `endpoint` and refused with a loopback one |
+
+The table is node-local. No part of it is in `MAN-2`'s preimage, so adding, replacing or leaving it
+out changes neither `manifest_hash` nor `wallet_id`. The ceremony MAY write its public keys,
+`recipient`, `endpoint` and `tls_pubkey_hex`, into the configuration templates of `MAN-35`, and MUST
+then write `credential_hex` as its placeholder. No ceremony artifact carries the credential: it is
+written into the node's configuration on the guardian host, after the ceremony and before the node
+starts. `MAN-36` says "A guardian can complete at most one start in its life". `OPS-60` governs
+custody and `DUR-38` governs how the table is used for an export.
 
 **MAN-43** **The ceremony folder and socket.** A guardian's ceremony folder MUST be a directory,
 not a symbolic link, owned by the guardian's user with mode exactly `0700`, on tmpfs or ramfs
@@ -637,7 +681,14 @@ second guardian there is refused. The guardian MUST serve the endorsement and th
 stream socket, `ceremony.sock` in that folder, with mode `0600`, and both ends MUST refuse a peer
 whose user id differs from their own; the guardian closes such a connection without an answer. It
 opens the socket before it reads a PIN. It MUST remove the socket when it starts serving
-(`MAN-36`) and on a handled exit during the ceremony. An endorsement request carries the public unsigned template of `MAN-30`, and a
+(`MAN-36`) and on a handled exit during the ceremony.
+
+The lock lasts exactly as long as the ceremony. The guardian takes it before it opens the socket and
+holds it through every endorsement and every refused start. It releases it when the socket is
+removed: when it starts serving, or at a handled exit during the ceremony. A serving guardian holds
+no lock on the folder and has no ceremony interface left, so a guardian started later in the same
+folder is a separate ceremony that draws its own keys (`MAN-16`), and nothing it accepts reaches the
+serving one. An endorsement request carries the public unsigned template of `MAN-30`, and a
 start request carries the configuration's path. Neither carries a secret. An answer carries a
 status and a message, or the endorsement's signature.
 
@@ -646,3 +697,25 @@ status and a message, or the endorsement's signature.
 table, MUST be refused at endorsement and at start, with an error naming the key, before `MAN-7`'s
 unknown-key refusal can report it. They are the fields of the derived-key scheme `ADR-0032`
 replaced, and a configuration that carries one was written for it.
+
+**MAN-45** **`listen_addr`.** The optional top-level key that names the local address the routable
+listener binds in place of its own first endpoint's host (`API-1`), written `<host>:<port>`. The
+host MUST be `0.0.0.0`, `[::]` or an IP literal of `MAN-4`'s routable form, never a host name, and
+the port MUST equal `listen_port`; `[::]` takes IPv4 connections too. Whatever the key binds, `API-1`
+serves only the connections that arrive at one of the node's own pinned endpoints. The key is
+refused under the loopback form (`MAN-9`). It is node-local and outside `MAN-2`'s preimage. The
+ceremony MAY write it into a node's template from the ceremony input (`MAN-27`).
+
+**MAN-46** **`[read_auth]`.** The optional node-local table that provisions `API-27`'s read
+credential, with exactly one key, `bearer_hex`: 64 lowercase hex characters, the 32 bytes the
+Operator of that node draws from a cryptographic random source. `WIR-40` fixes how a request carries
+it. Without the table only the coordinator's certificate reads that node. The table is refused under
+the loopback form, where the read routes stay unauthenticated (`API-1`), and the node MUST refuse to
+start when the credential's bytes equal the x coordinate of the coordinator auth key, equal the
+escape-operator credential of `MAN-42`, or are a secret whose public key is the coordinator auth key
+(`MAN-9`). `API-27` says the credential "MUST NOT be the coordinator auth key, a PIN, a PIN digest or
+any value that authorizes a request"; a PIN cannot equal its 64-character text, since `MAN-20` reads
+a PIN of 1 to 63 bytes, and a PIN digest never leaves the guardian's memory (`MAN-21`). The ceremony
+MAY write the table into a template with `bearer_hex` as its placeholder (`MAN-35`); the value is
+written only on the guardian host. The table is outside `MAN-2`'s preimage, so replacing the
+credential changes neither `manifest_hash` nor `wallet_id`.

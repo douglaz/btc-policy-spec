@@ -157,10 +157,11 @@ The request takes either of two forms:
    `expiry`, not yet passed, a fresh coordinator nonce and fresh coordinator authentication. A node
    that accepted the pair answers from its replay log and stages the new request under its own
    verdict on the PIN (`SPN-23`). The operator program keeps no signed pair once a command's
-   delivery returns (`OPR-51`), so this form needs a pair saved outside it.
+   delivery returns (`OPR-51`) unless `spend submit` was given `--save`; `freeze` (`OPR-90`)
+   resubmits that saved pair.
 2. **A fresh pair.** Composed and checked now, and signed with the current user key. Its inputs may
-   overlap the pending spend's. The operator program's `spend` command (`OPR-42`), given the Duress
-   PIN, is this form.
+   overlap the pending spend's. The operator program's `spend plan` and `spend submit` (`OPR-42`),
+   given the Duress PIN, are this form.
 
 **Quorum condition.** A node freezes all new Hot authority at the holder decision that arms it: the
 node has staged the request itself and counts `t` distinct holders, itself included, while the
@@ -184,8 +185,8 @@ wallet's child (`OPR-86`). A refused request opens no Escape (`DUR-5`). If an Es
 complete, each vault output still unspent exits by cold Recovery once its own timelock matures,
 given two recovery keys and current chain evidence (`OPS-26`).
 
-Before `T` no response shows whether the freeze took hold (`DUR-1`), and the `spend` watch ends
-inconclusive, because the new Hot spend is frozen too. After `T`, read `locked_down` on every node
+Before `T` no response shows whether the freeze took hold (`DUR-1`), and the watch of `spend submit`
+or `freeze` ends inconclusive, because the new Hot spend is frozen too. After `T`, read `locked_down` on every node
 (`OPS-13`), then rotate in the sweep-first order (`OPS-30`).
 
 ### The coordinator auth key is lost
@@ -229,10 +230,12 @@ cannot locate the coins. It is public data. Its machine-readable form MUST be
 `descriptor-backup.json`, one JSON object containing `vault_descriptor` (the full canonical
 descriptor, `CHN-6`) and `network` (`MAN-14`).
 
-**OPS-24** The backup set — `MAN-33`'s `backup/` files — MUST be moved off the coordinator to
-storage the Operator controls. The node configurations are not part of it: they carry the PIN
-digests, and `OPS-35` destroys them. The coordinator auth secret MUST be stored separately from the
-descriptor.
+**OPS-24** The backup set is `MAN-33`'s sealed set, all of it public, checked against its
+`backup-index.json`. A copy of it MUST be moved off the coordinator to storage the Operator
+controls, and the Operator MUST check that copy offline before funding (`backup verify`, `OPR-92`). A filled
+node configuration is not part of it: it carries that host's credentials, and it lives on the
+host's RAM disk only (`MAN-35`). The coordinator auth secret of `key new` (`MAN-27`, `OPR-88`) MUST be
+backed up and stored separately from the sealed set.
 
 **OPS-25** A backup that has never been restored from is a hypothesis. The recovery drill
 (`OPS-27`) restores from cold artifacts alone; the node-lifecycle drill (`OPS-63`), under the
@@ -278,8 +281,8 @@ mistakes, not tampering (`MAN-37`).
 
 The mechanical test for the second category: does the value feed the manifest preimage? Then
 it is sealed. One relation escapes that test — the extended-key flavour of the hot and escape
-descriptors against the sealed network — and is refused independently at assemble, finalize and
-node load (`POL-8`).
+descriptors against the sealed network — and is refused independently at `ceremony assemble`,
+`ceremony seal` and node load (`POL-8`).
 
 **OPS-29** A revision of the manifest schema is a new `protocol_version` (`MAN-3`), a new
 manifest, and a new vault. A sealed host keeps computing its own revision's bytes with the
@@ -364,13 +367,14 @@ persistence.
 
 **OPS-35** A guardian's keys and PIN digests never leave its memory (`MAN-15`, `MAN-21`): there is
 no paper preimage and no artifact holding a digest. After the last node start (`MAN-36`) and before
-the vault is first funded (`OPS-36`), the Operator MUST destroy `ceremony-state.json`, once its
-audit records (`OPR-78`'s confirmation, `MAN-40`'s flag) are kept in a file that holds no digest and
-no secret; the output of every aborted or repeated `assemble` or `finalize`, including staging
-residue (`OPR-80`) and an incomplete `sealed/` removed under `MAN-32`; and every snapshot, backup or
-synchronised copy of any of these. A copy is destroyed only when the
-medium that held it was volatile storage, with swap and hibernation off, that has since been
-cleared, or has been cryptographically erased or physically destroyed; deleting or rewriting a file
+the vault is first funded (`OPS-36`), the Operator MUST keep the ceremony's audit records
+(`OPR-78`'s confirmation, `MAN-40`'s flag) in a file that holds no digest and no secret, and MUST
+destroy every filled node configuration that exists anywhere but on its own guardian host's RAM disk
+(`MAN-35`), and every snapshot, backup or synchronised copy of one. The ceremony's own artifacts
+hold no secret (`MAN-33`); the output of an aborted or repeated `ceremony assemble` or
+`ceremony seal`, including staging residue (`OPR-80`), is public and needs no destruction. A copy
+is destroyed only when the medium that held it was volatile storage, with swap and hibernation off,
+that has since been cleared, or has been cryptographically erased or physically destroyed; deleting or rewriting a file
 on a disk that stays in service does not destroy it. No copy is kept as a backup. Under the default
 lifecycle (`OPS-62` (a)) nothing needs one: a guardian completes at most one start (`MAN-36`), a sealed vault is
 never reconfigured (`OPS-1`), and a rotation needs neither the old PINs nor their digests
@@ -715,7 +719,7 @@ version with `txindex=1`, the hash of each binary, the chain tip at the run. It 
 own scope and staleness: which build profile the hashes describe, what it does NOT claim
 (duress, reorg and refusal behaviour on that chain), and that it describes one
 commit and does not travel forward. It MUST demonstrate five properties: `n` separate node
-processes each with its own keygen-born key against a live backend; the coordinator relayed
+processes each with its own guardian-drawn key (`MAN-16`) against a live backend; the coordinator relayed
 to exactly ONE node and that node propagated it, each peer re-running its gates; a real
 non-zero Hold elapsed; the federation combined and broadcast — zero broadcast calls from the
 operator program; confirmation in a real block under real relay policy.
@@ -805,5 +809,12 @@ The report MUST be derived from transport outcomes alone. A delivery's outcome M
 differently by PIN class, by arm state or by what the message carries, and wherever the report is
 exposed it MUST pass the test for a new field, of which `API-20` says "if a pre-`T` duress carrier
 could change it, it does not belong here". The report changes nothing between nodes: no node signs,
-arms, releases or refuses because of it. Its schema, the route or event that carries it and the
-alert's threshold are open as `F74`. No theorem carries this requirement.
+arms, releases or refuses because of it.
+
+`/healthz` carries it as `peers` (`API-19`). A delivery attempt that ends with any channel reply of
+`NCH-17` clears the peer's row. An attempt that ends with a transport error, a
+deadline or any other reply marks the row unanswered. When a Carrier relay or a partial to that peer
+is given up at its deadline while the row is unanswered, `failing_since` takes that second and keeps
+it until the peer's next reply. A node's own poison cancellation leaves the report unchanged. The
+Operator's poll MUST alert on every row whose `failing_since` is not `null`, and clear the alert when
+it is `null` again (`OPR-87`). No theorem carries this requirement.

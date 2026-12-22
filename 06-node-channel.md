@@ -207,7 +207,9 @@ padded. The relaying node MUST pad every request to one fixed length so that PIN
 observable: serialise the request with `pin`, `nonce` and `coord_sig` cleared to obtain the shape
 length `S`, and pad the real serialisation with ASCII spaces after its closing `}` to `S + 912` for
 a Spend and `S + 528` for a Refresh. The budgets are `6 × (64 + 64) + 144` and `6 × 64 + 144` bytes
-(`S25.Figures.padsDerived`). The payload buffer MUST be allocated at its final size before the PIN
+(`S25.Figures.padsDerived`). They hold because `API-5` refuses at decode a `pin` or a `nonce` over
+64 bytes and a `coord_sig` over 144 characters, so no request that reaches padding exceeds them;
+the relaying receiver decodes a relayed request under the same bounds. The payload buffer MUST be allocated at its final size before the PIN
 is copied into it, so a secret-bearing buffer never reallocates.
 
 **NCH-22** The serialised envelope MUST likewise be padded with ASCII spaces after its closing `}` to
@@ -474,8 +476,9 @@ guard exists for the moment a fallible operation enters it.
 nodes MUST be TLS 1.3 with both ends authenticated by certificate, and the manifest is the only
 trust anchor. A certificate is **bound** to a sealed public key when it carries proof, checkable
 with that key alone, that the key's holder issued the certificate's TLS key. No certificate
-authority, trust store or name-resolution result takes part in that check. The encoding of the
-binding is open as `F74`.
+authority, trust store or name-resolution result takes part in that check. `WIR-38` fixes the TLS
+profile and `WIR-39` the certificate, the binding proof and the order in which a certificate is
+classed.
 
 *Receiving.* A node MUST serve `/channel` only on a connection that arrived at one of its own pinned
 endpoints and whose peer certificate is bound to a channel key the manifest seals for a member. On

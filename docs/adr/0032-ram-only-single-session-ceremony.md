@@ -8,6 +8,11 @@ an operator preimage on standard input is replaced, and the rest of `ADR-0007` s
 `WIR-13`–`WIR-16` and `WIR-33`, and adds `MAN-43` and `MAN-44`. The schema revision stays `5`: `MAN-2`'s manifest preimage and `MAN-6`'s
 endorsement preimage are unchanged, and no published digest changes.
 
+**Ceremony artifacts amended by [ADR-0033](0033-routable-profiles-and-public-sealed-ceremony.md)
+(2026-12-22).** The sealed set is public, each node configuration is a template filled in on its
+guardian host, and the residue `OPS-35` names is the filled configurations copied off a guardian
+host, not a ceremony state file. Every decision below is unchanged.
+
 `ADR-0007` already holds that "A dead node never rejoins the old vault", and its 2026-07-25
 strengthening said why reprovisioning with the same key could not happen: "the material to do it
 does not exist on the machine". It still existed off the machine. The node key was derived from a

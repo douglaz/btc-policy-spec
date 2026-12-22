@@ -18,8 +18,36 @@ node's own sealed channel key (`NCH-44`), and the node MUST NOT also serve any r
 The routes and their bodies are the same in both forms. The transport check of `NCH-44` on
 `/channel` and the coordinator ingress of `OPS-50` in front of `/sign` precede `API-2`'s request
 checks. The read routes apply caller authentication at the point specified by `API-27`.
-Which local address the listener binds under the routable form has no key in `MAN-7` and is open as
-`F74`.
+
+*The routable listener.* It binds the host of the node's own first endpoint at `listen_port`: an IP
+literal's address, or the first address a host name resolves to. `listen_addr` (`MAN-45`) names
+another local address instead. Whatever it binds, the node MUST serve a connection only when the
+local address and port it arrived at is one of the node's own pinned endpoints, comparing the
+canonical text of `MAN-11` with an IPv4 arrival on an IPv6 socket written as its IPv4 address. A
+pinned host name stands for every address it resolved to once at startup, and a name that resolves
+to nothing refuses the start. Any other arrival MUST be closed before the handshake. A served request
+is bound to the pinned endpoint as the manifest writes it, the first on a tie, so a host-name endpoint
+stays that name.
+
+*Who is served.* Under the routable form the node MUST decide by the caller that `WIR-39` classes
+from the handshake:
+
+| caller | `POST /channel` | `POST /sign` | `GET /pending`, `/events`, `/healthz` |
+|---|---|---|---|
+| certificate bound to a member's channel key | served (`NCH-44`) | dropped | `API-27` |
+| certificate bound to the coordinator auth key | dropped | served | served |
+| no certificate, or one bound to no sealed key | dropped | dropped | `API-27` |
+
+*Dropped* means the node closes the connection with no HTTP response. It MUST decide as soon as the
+request line names the path, before it checks the method and before it reads any header or body
+byte after that line. A request to `/sign` or `/channel` that carries the read credential of
+`API-27` MUST also be dropped, before its body is read, even on a connection with that route's
+certificate: the credential authorizes reading and nothing else. Under the routable form a
+connection to `/sign` is therefore bound at both ends: the node's certificate to its own sealed
+channel key, which the coordinator checks before it sends a byte because `OPS-50` requires that it
+"MUST authenticate the selected node and endpoint", and the coordinator's to the coordinator auth
+key. The coordinator signature in the body is still checked (`SPN-7`). No theorem carries this
+table: the model has no caller identity (`API-27`).
 
 **API-2** A node MUST serve exactly these routes:
 
@@ -76,8 +104,14 @@ an honest coordinator's idempotent resubmit after a 408 races its still-running 
 
 **API-5** `/sign` MUST answer HTTP 400 with an error body for: a body that cannot be read; a body
 that does not decode as the tagged request, including one with an unknown outer tag, or with an
-unknown or duplicate member at any depth; a `spend`, `escape` or `refresh` that is not canonical
-base64 (`WIR-5`) or not a decodable PSBT. A PSBT that carries a `non_witness_utxo` in any input map
+unknown or duplicate member at any depth; a `pin` or a `nonce` longer than 64 bytes, or a
+`coord_sig` longer than 144 characters, each measured over the UTF-8 bytes of the decoded JSON
+string (`WIR-16`); a `spend`, `escape` or `refresh` that is not canonical
+base64 (`WIR-5`) or not a decodable PSBT. The three length bounds belong to decoding: a body that
+exceeds one is refused before any node state is read, before the nonce is examined or consumed and
+before any PIN evaluation, so it consumes no nonce and relays, stages and records nothing. No
+admissible request exceeds them, since a PIN is at most 63 bytes (`MAN-20`), and `NCH-21`'s fixed
+pad budget is sized to them. A PSBT that carries a `non_witness_utxo` in any input map
 is not decodable as a node request, however consistent its parent, and takes this HTTP 400 with an
 error body at its existing decode step (`SPN-8`); no detail text is specified for it. Everything
 decodable that is refused is a policy outcome at HTTP 200 (`API-12`), including `HISTORY_CAPACITY`.
@@ -114,9 +148,10 @@ down or not and poisoned or not, and the node MUST NOT wait on the sign lock or 
 snapshot permit (`API-22`) to give it. An authenticated request is answered exactly as on loopback.
 
 On a loopback listener the three routes stay unauthenticated (`API-1`). `OPS-2`'s poll of every node
-uses one of the two credentials on each node directly. How the read credential is provisioned to a
-node and carried in a request is open as `F74`. No theorem carries this requirement: the model has
-no caller identity on a read.
+uses one of the two credentials on each node directly. `MAN-46` provisions the read credential and
+`WIR-40` fixes the header that carries it and the exact unauthenticated answer. A member's channel
+certificate does not authenticate a read. No theorem carries this requirement: the model has no
+caller identity on a read.
 
 ## `POST /sign`
 
@@ -133,7 +168,7 @@ receiver MUST accept any order.
 | `spend` | string | yes | base64 PSBT of the user-signed spend (`WIR-5`) |
 | `escape` | string | yes | base64 PSBT of the user-signed mandatory Escape |
 | `pin` | string | no; missing reads as empty and is refused | the plaintext PIN, at most 64 bytes |
-| `nonce` | string | no; missing reads as empty and is refused | 1–64 bytes, any encoding; single-use per logical request |
+| `nonce` | string | no; missing reads as empty and is refused | 1–64 bytes, any encoding; over 64 fails decode (`API-5`); single-use per logical request |
 | `expiry` | integer | no; missing reads as 0 and is refused | unix seconds |
 | `policy_version` | integer | no; missing reads as 0 | bound into the signature; must equal the node's own (`API-15`) |
 | `coord_sig` | string | no; missing reads as empty and is refused | lowercase hex DER ECDSA over `WIR-21` |
@@ -325,7 +360,8 @@ alert queue's own lock, and never waits on the sign lock.
 
 ## `GET /healthz`
 
-**API-19** `/healthz` answers, at HTTP 200, with exactly the members defined below.
+**API-19** `/healthz` answers, at HTTP 200, with exactly the members defined below, `peers` only
+under the routable form.
 The JSON bodies here and in `WIR-9` are decoder fixtures with fixed decoded values; live
 values follow the field definitions below.
 
@@ -344,6 +380,19 @@ vault-unspent cache, `false` while the node has fallen back to the full UTXO-set
 (`WTC-6`), fed from the fallback counter the cache refresher already keeps. The handler reads
 four atomics, takes no lock, and answers while every other lock is held.
 
+Under the routable form of `MAN-4`, and only there, the body carries one more member, `peers`:
+`OPS-75`'s peer-delivery report, one row for every other member in node order. A loopback node's
+`/healthz` has no `peers`. A routable decoder fixture:
+
+```json
+{"serving": true, "locked_down": false, "last_deadline_tick": 1757456400, "generation_claimed": true, "vault_wallet_serving": true, "peers": [{"member": 1, "ok": true, "failing_since": null}, {"member": 2, "ok": false, "failing_since": 1757456380}]}
+```
+
+`member` is the peer's node id; `failing_since` is the unix second at which a delivery to that
+peer was first given up unanswered since the peer's last reply, or `null`; `ok` is `true` exactly
+while `failing_since` is `null`. The handler reads the rows without the sign lock or any lock a
+writer of the rows waits on.
+
 **API-20** Every `/healthz` field MUST be pin-uniform and MUST be byte-identical between an
 armed pre-`T` node and an idle one. There is deliberately no arm state, candidate count, `T`,
 fire deadline or per-commitment field, and no timing derived from the completion-scheduled
@@ -351,7 +400,11 @@ release pass; a stale heartbeat beside `locked_down: true` is the signal of a po
 node (`DUR-9`). Adding a field requires the `DUR-1` test: if a pre-`T` duress carrier could
 change it, it does not belong here. `vault_wallet_serving` passes that test because the cache
 refresher reads no PIN, duress or arm state, and the byte-identity assertion of `CNF-41` covers
-it.
+it. `peers` is admitted on the same test because `OPS-75` requires that "The report MUST be derived
+from transport outcomes alone": its rows change only with what the links do, never with PIN class,
+arm state or content. That holds on the premise that the twin's links answer alike; no theorem
+carries it, and the formal `/healthz` observation (`S25.ObservationBody`) does not include
+`peers`, so law 1 of the proof record says nothing about it.
 
 ## `GET /pending`
 

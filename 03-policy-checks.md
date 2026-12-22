@@ -92,7 +92,8 @@ refusal code from its own hint. The fault list follows `API-25`: "Each destinati
 entry uses its own output hint; the outer verdict still comes from the earliest failing output."
 
 Separately from the verdict, **classification** (`CHN-30`) runs the same output scan and refuses
-a mixed-class or unclassifiable spend `PSBT_INCONSISTENT` / `transaction_class`. Evaluation does
+a mixed-class spend `PSBT_INCONSISTENT` / `transaction_class`; an output that derives from nothing
+was already refused here, by its own hint, before classification runs. Evaluation does
 not call classification: a mixed hot-plus-escape spend passes evaluation, because every output is
 individually allowlisted, and is caught only by the class check. Both MUST run on every spend.
 

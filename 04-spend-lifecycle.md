@@ -44,10 +44,10 @@ propagating.
 | # | Gate | On failure | nonce | propagates | stages |
 |---|---|---|---|---|---|
 | 1 | body ≤ 1 MiB | HTTP 413 | `no` | `no` | `no` |
-| 2 | JSON decodes to a tagged request | HTTP 400 | `no` | `no` | `no` |
+| 2 | JSON decodes to a tagged request whose PIN and nonce are at most 64 bytes and whose coordinator signature is at most 144 characters (`API-5`) | HTTP 400 | `no` | `no` | `no` |
 | 3 | not locked down (before and again under the lock) | `FRAUD_SUSPECTED` / `lockdown` | `no` | `no` | `no` |
 | 4 | coordinator signature verifies, then the request's policy version equals the node's (`API-15`) | `COORD_AUTH_INVALID` / `coord_sig`; `PSBT_INCONSISTENT` / `policy_version` | `no` | `no` | `no` |
-| 5 | nonce length 1..=64 bytes | `COORD_AUTH_INVALID` / `coord_nonce` | `no` | `no` | `no` |
+| 5 | nonce non-empty; gate 2 already refused one over 64 bytes | `COORD_AUTH_INVALID` / `coord_nonce` | `no` | `no` | `no` |
 | 6 | expiry inside the freshness window (`SPN-10`) | `COMMITMENT_EXPIRED` / `commitment_expiry` | `no` | `no` | `no` |
 | 7 | nonce not replayed | `NONCE_REPLAYED` / `coord_nonce` | `no` | `no` | `no` |
 | 8 | nonce log below capacity | `COORD_NONCE_CAPACITY` / `coord_nonce_capacity` | `no` | `no` | `no` |
@@ -87,7 +87,9 @@ hold, and after the preflight. A locked-down node answers every spend and every 
 **SPN-7** Coordinator authentication MUST verify a strict-DER ECDSA signature, decoded from
 lowercase hex, over the tagged digest of `WIR-21` against the pinned `coordinator_auth_pubkey`.
 The three failures are distinguishable in `detail` (not hex, not DER, does not verify) but share
-one code and check. The signature profile is `WIR-6`; high-S takes the does-not-verify outcome.
+one code and check. The signature profile is `WIR-6`; high-S takes the does-not-verify outcome. A `coord_sig`
+longer than 144 characters never reaches this check: the body fails decode at `SPN-5` gate 2 with
+HTTP 400 (`API-5`) and consumes no nonce.
 Freshness state MUST be mutated only after the signature verifies, so an
 unauthenticated flood cannot move the nonce log.
 
@@ -166,6 +168,8 @@ request MUST mutate nothing: no entry, no high-water. On accept, and only then, 
 under both clocks, computes `D = mono_now + (expiry − effective_now)` with overflow failing
 closed as a window refusal, and inserts. On a channel node a nonce shared by two handler
 generations is admissible only once both its wall expiry and its `D` have lapsed.
+The length check refuses an empty nonce. A nonce over 64 bytes never reaches it: `API-5` refuses it
+at decode. `S25.NodeState.admitNonce` keeps that arm, which no request that passed decode reaches.
 
 **SPN-15** The nonce is single-use per **logical** request. Endpoint failover within one
 delivery re-offers the identical signed bytes including the nonce; a new logical retry draws a
@@ -180,8 +184,12 @@ earlier delivery as "already delivered".
 evaluate BOTH enrolled Argon2id digests unconditionally, in their stored order, the same on every
 request. `MAN-21` says “the two slots MUST be kept in an order drawn from the random generator”.
 The node MUST select the verdict in constant time: `0` wrong, `1` normal, `2` duress, with a double match
-failing closed to duress (the parameters: `MAN-20`, `MAN-21`). A PIN that is empty or longer than 64
-bytes is forced to WRONG **after** both evaluations, never before. In the same lock-free window
+failing closed to duress (the parameters: `MAN-20`, `MAN-21`). An empty PIN is forced to WRONG
+**after** both evaluations, never before. A PIN longer than 64 bytes never reaches evaluation:
+its body fails decode at `SPN-5` gate 2 (`API-5`), before the nonce or any node state is touched,
+because `NCH-21`'s fixed pad budget cannot carry it. That refusal reads the PIN's length alone, and
+no enrolled PIN is longer than 63 bytes (`MAN-20`), so it names no PIN class. Every PIN of 0 to 64
+bytes takes the same evaluation order. In the same lock-free window
 the node derives the Carrier identity (`NCH-31`), which is memory-hard for a Spend, and
 base64-decodes the fields `SPN-23`'s "Binding at the arm hook" looks up. Roughly 600
 milliseconds of work therefore sits outside the lock a waiting Lockdown contends for (`DUR-15`).

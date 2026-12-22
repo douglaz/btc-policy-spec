@@ -35,7 +35,7 @@ subsets of size `t` intersect, so no unfrozen signing quorum exists outside an a
 standardness edge: every admitted shape sits far inside P2WSH standardness, with a `34 × n +
 152`-byte witness script (`CHN-34`) against the 3 600-byte limit, `t + 4` stack items (`CHN-9`)
 against 100, and 72-byte signature items against 80. The template parser MUST refuse `t < 2`, `n ≠ 2t − 1` and
-`n > 15` each by name, so the shape is fatal at assemble, at finalize and at node load alike
+`n > 15` each by name, so the shape is fatal at `ceremony assemble`, at `ceremony seal` and at node load alike
 (`CNF-79`): a parser that admits a shape the channel later rejects seals a vault no node can
 serve.
 
@@ -57,9 +57,9 @@ Every worked figure in this set uses that default. The parser MUST require bit 2
 zero units — `older(4194304)` carries no units, so no delay — a value above the 65535-unit field,
 and any other set bit, the disable bit 31 included. `S25.Figures.canonicalLockIff` proves, for every
 raw value, that the parser's range test admits exactly the values of that form. One shared parser
-MUST apply the rule at `assemble`, at `finalize`, at offline verification, at live-vault
+MUST apply the rule at `ceremony assemble`, at `ceremony seal`, at offline verification, at live-vault
 construction (`OPR-13`) and at node load. Equality between the descriptor's `older` argument and the
-manifest's `recovery_timelock` is checked wherever a manifest is in hand — at `finalize` (`MAN-31`),
+manifest's `recovery_timelock` is checked wherever a manifest is in hand — at `ceremony seal` (`MAN-31`),
 at offline verification and at live-vault construction (`OPR-13`) — and not at node load, where the
 descriptor is the only source (`MAN-7`). There is no hard floor above one unit; the ceremony's
 controls on a short lock are `OPR-78`. A cold Recovery tool reads an older artifact with that
@@ -259,9 +259,13 @@ outputs:
 - **escape-class** iff there is at least one and every one derives from the escape descriptor;
 - **hot-class** iff there is at least one and every one derives from a hot-allowlist descriptor;
 - **refresh-class** iff there are no destination outputs at all;
-- a spend with destination outputs in both the escape and the hot set, or with any output that
-  derives from nothing, has no class and MUST be refused `PSBT_INCONSISTENT` with check
-  `transaction_class` (`POL-10`).
+- a spend with destination outputs in both the escape and the hot set has no class and MUST be
+  refused `PSBT_INCONSISTENT` with check `transaction_class`.
+
+An output that derives from nothing never reaches classification. Verification runs before
+classification (`SPN-5` gates 22 and 23, `SPN-27`, `SPN-44`), and `POL-10` refuses that output first, `DEST_NOT_ALLOWED` /
+`destination_allowlist` or `CHANGE_NOT_DERIVABLE` / `verified_change` by its own hint. No node
+answers `transaction_class` for it.
 
 In EVERY class, the number of outputs that derive from the vault descriptor MUST NOT exceed the
 number of inputs, refused `PSBT_INCONSISTENT` / `transaction_class`. `SPN-46` bounds refresh burn

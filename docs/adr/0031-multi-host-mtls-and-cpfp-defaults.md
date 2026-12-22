@@ -7,6 +7,10 @@ Status: accepted 2026-12-18 by the specification owner (`bps-eqt9`, `bps-bbay`).
 `ADR-0021`'s `SEC-54`; no other earlier ADR decision changes. The schema revision stays `5`: no
 manifest, request, endorsement or envelope field changes.
 
+**Profiles decided by [ADR-0033](0033-routable-profiles-and-public-sealed-ceremony.md)
+(2026-12-22).** The byte-level profiles this record left open as `F74` are `WIR-38`–`WIR-42`,
+`MAN-45` and `MAN-46`, and `F74` is closed. Every decision below is unchanged.
+
 `ADR-0030` left two things between a vault and independent hosts. Its last paragraph says "This
 decision does not open the multi-host transport that `OPS-51` holds (`F37`), the rollout to signet,
 or any use of real funds", and its consequences record that "At `MAN-7`'s default timings the

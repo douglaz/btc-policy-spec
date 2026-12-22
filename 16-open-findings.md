@@ -22,16 +22,15 @@ moves to the withdrawn list below and its narrative to the non-normative `docs/a
    is written for `n = 2t − 1` nodes on independent hosts with authenticated transport (`CHN-2`,
    `NCH-1`, `SEC-28`); rollout stage 1 runs on one host with loopback endpoints and stages 2–5
    under an explicit waiver (`OPS-40`). The transport and read perimeter from stage 2 are
-   specified (`OPS-50`–`OPS-52`, `NCH-44`, `API-27`; `ADR-0031`) with byte-level profiles open
-   (`F74`). Build the transport or state that you have not.
+   specified (`OPS-50`–`OPS-52`, `NCH-44`, `API-27`; `ADR-0031`), and so are their byte-level
+   profiles (`WIR-38`–`WIR-42`; `ADR-0033`). Build the transport or state that you have not.
 2. **Which node lifecycle are you building?** This set specifies immutable one-shot nodes
    (`STO-1`–`STO-4`); the alternative and the procedure for choosing it are `OPS-62` and `F8`.
    If you build the other, five RAM-only security states must become durable first (`F9`).
 3. **What does the operator program leave undecided?** `17-operator-program.md` specifies every
    command. Its open questions are recorded in `F45` (alert delivery), `F46` (the safety margin),
-   `F1` (input topology for the fast exits), `F69` (an immature coinbase), `F71` (moving a whole
-   vault without ending it, which the owner has deferred) and `F74` (the bytes of the
-   escape-operator exchange).
+   `F1` (input topology for the fast exits), `F69` (an immature coinbase) and `F71` (moving a whole
+   vault without ending it, which the owner has deferred).
 
 ## Findings
 
@@ -336,37 +335,13 @@ routes of `OPS-30` stay the only ones, and the finding stays open so that the ga
 Evidence from runs on independent hosts that an Operator needs a route the three do not give reopens
 it.
 
-**F74. OPEN — the byte-level profiles of `ADR-0031`'s mechanisms.** (`NCH-44`, `API-27`, `API-1`,
-`MAN-42`, `DUR-38`, `OPS-75`.) `ADR-0031` decided the mechanisms and not their encodings. Until each
-is settled, an implementer builds the decided behaviour, states which encoding it chose, and claims
-no interoperation with another implementation for it:
-
-1. **The certificate profile.** The TLS key type; whether the certificate is X.509 or a raw public
-   key; the bytes a channel key signs to bind a TLS key, and the tag that separates that signature
-   from an envelope signature (`NCH-11`) and from an endorsement (`MAN-6`); and the same for the
-   coordinator auth key (`API-27`).
-2. **The read credential.** Its length and generation, who provisions it and when, the node
-   configuration key that holds it or its digest, given that `MAN-7` refuses unknown keys, and the
-   request header that carries it.
-3. **`[escape_operator]`.** The table's key names and types, the credential's length and encoding,
-   how the link's endpoint and TLS identity are written, and the frames of the exchange: the nonce
-   lengths, the order and encoding of the five bound values in each HMAC message, the two direction
-   labels, and how the parent's bytes follow the proofs.
-4. **The listener's bind address** under the routable form, for which `MAN-7` has no key.
-5. **The peer-delivery report.** Its schema, the route or event kind that carries it, and the
-   threshold at which the Operator's alert fires (`OPS-75`).
-
-None of these changes what a node may sign or release, so none is a safety question; each is an
-interoperation question, and each needs a published vector before two implementations can be checked
-against each other. Who settles: the specification owner.
-
 ## Withdrawn findings
 
 Never reused. Listed so an older citation still resolves.
 
 | Finding | Was | Why it went |
 |---|---|---|
-| `F5` | The federation is not independent and the transport is loopback | Implementation status; the design is `OPS-50`–`OPS-52`. `ADR-0031` decision 1 settled the mechanism, and its profile is `F74` |
+| `F5` | The federation is not independent and the transport is loopback | Implementation status; the design is `OPS-50`–`OPS-52`. `ADR-0031` decision 1 settled the mechanism, and `ADR-0033` its profile |
 | `F6` | The harness was blind to a mixed hot-plus-escape spend | Implementation status; the prohibition is `DEF-15` and the item is `CNF-22` |
 | `F7` | One harness scenario was load-sensitive | Implementation status; the rules are `CNF-4` and `CNF-112` |
 | `F10` | The operator program was incomplete | Implementation status; the program is `17-operator-program.md` |
@@ -405,4 +380,5 @@ Never reused. Listed so an older citation still resolves.
 | `F39` | the per-link partition attack had not been re-analysed for real links. | Decided: accepted on real links with a written argument, paired with a standing peer-delivery report; no agreement round is added. `DUR-35`, `OPS-75`, `OPS-51`; `ADR-0031` decision 3 |
 | `F72` | at the default timing a CPFP Escape could never be exported. | Decided: the default `combine_slack_secs` is raised so the default interval is open, and a node provisioned with an escape operator refuses an empty one. `MAN-7`, `MAN-9`, `DUR-38`; `ADR-0031` decision 4 |
 | `F73` | the escape-operator session had no configuration home. | Decided: provisioned node-locally in `[escape_operator]`, held by the escape wallet's custodian and never the coordinator, authenticated on one connection. `MAN-42`, `DUR-38`, `OPS-60`, `OPR-86`, `DOM-10`; `ADR-0031` decision 5. The encodings are `F74` |
+| `F74` | the byte-level profiles of `ADR-0031`'s mechanisms were open. | Decided: the TLS profile `WIR-38`; the certificate and its binding to a sealed key `WIR-39`; the read credential `MAN-46` and its header `WIR-40`; the `[escape_operator]` keys `MAN-42` and the exchange `WIR-41`; the bind address `MAN-45` and the served callers `API-1`; the peer-delivery report `API-19`, `OPS-75`; vectors `WIR-42`. `ADR-0033` |
 | `F68` | a coercer holding the coordinator could make Lockdown due at a moment it chose, through an old ordinary record, a replay of an old hot spend after the arm, or an old hot spend whose window shut unfired at the first arm. | Corrected at `DUR-13`, `DUR-14`, `DUR-7`, `SPN-23`, `SPN-32`, `SEC-37`, `CNF-47`, `ADR-0028`; [archived narrative](docs/archive/closed-findings.md) |

@@ -55,8 +55,9 @@ RETIRED_GUARDIAN_FIELDS = {"node_key_salt", "node_key_ops", "node_key_mem_kib",
                            "pin_normal_hash", "pin_duress_hash", "pin_slots"}
 # 32-byte identifiers and hashes travel as 64 lowercase hex characters; compressed
 # secp256k1 public keys as 66 (WIR-2).
-HEX32_FIELDS = {"wallet_id", "manifest_hash", "commitment_id", "txid", "manifest_hash_hex"}
-HEX33_FIELDS = {"coordinator_auth_pubkey", "signing_pubkey", "channel_pubkey"}
+HEX32_FIELDS = {"wallet_id", "manifest_hash", "commitment_id", "txid", "manifest_hash_hex", "tls_pubkey_hex"}
+HEX33_FIELDS = {"coordinator_auth_pubkey", "signing_pubkey", "channel_pubkey", "user_pubkey",
+                "recovery_pubkeys"}
 
 FENCE_RE = re.compile(r"^```json\s*\n(.*?)^```", re.M | re.S)
 TS_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$")
@@ -208,7 +209,7 @@ def walk(node, path, problems):
 # were not even byte-aligned hex, and two that were not on the curve, through a green gate.
 # Kept stdlib-only on purpose: this gate must still run when the vector gate's pinned
 # cryptography dependencies are absent.
-DESCRIPTOR_FIELDS = {"vault_descriptor", "escape_descriptor", "descriptor", "hot_descriptor"}
+DESCRIPTOR_FIELDS = {"vault_descriptor", "escape_descriptor", "descriptor", "hot_descriptor", "hot_allowlist"}
 INPUT_CHARSET = "0123456789()[],'/*abcdefgh@:$%{}IJKLMNOPQRSTUVWXYZ&+-.;<=>?!^_|~ijklmnopqrstuvwxyzABCDEFGH`#\"\\ "
 CHECKSUM_CHARSET = "qpzry9x8gf2tvdw0s3jn54khce6mua7l"
 SECP256K1_P = 2 ** 256 - 2 ** 32 - 977

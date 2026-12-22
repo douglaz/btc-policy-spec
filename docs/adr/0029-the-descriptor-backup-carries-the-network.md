@@ -3,6 +3,11 @@
 Status: accepted 2026-11-01. Specification-repository decision by the specification owner.
 Closes `F67`.
 
+**Artifact location amended by [ADR-0033](0033-routable-profiles-and-public-sealed-ceremony.md)
+(2026-12-22).** `ceremony seal` writes `descriptor-backup.json` into the public sealed set
+(`MAN-33`); there is no `backup/` folder. The decision below is
+unchanged.
+
 ## Decision
 
 Record the network next to the full vault descriptor in the descriptor backup (`OPS-23`).

@@ -292,11 +292,12 @@ FIXTURES = [
     ("malformed pubkey field", text_control("08-wire-contract.md", "{\"node_id\": 0, \"signing_pubkey\": \"031b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f\"", "{\"node_id\": 0, \"signing_pubkey\": \"031b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd07\""), "must be a 33-byte compressed pubkey"),
     ("off-curve pubkey field", text_control("08-wire-contract.md", "{\"node_id\": 0, \"signing_pubkey\": \"031b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f\"", "{\"node_id\": 0, \"signing_pubkey\": \"03b0a1c2d3e4f5061728394a5b6c7d8e9fa0b1c2d3e4f5061728394a5b6c7d8e9f\""), "not a point on secp256k1"),
     # WIR-13/WIR-14 once carried an extended key that decoded to 63 bytes (F50).
-    ("truncated extended key", text_control("08-wire-contract.md", "tpubD9B2uSXfMA5WjnUHQ12QD8joJPQYmnZBULNcx7KD8gSDGhQiGJyvvAYLUKkMz2ZiB61EmvWfrdZntfTAyxFkFtphnf9sEAeLtLerypGCvte/*)\", \"master_fingerprint", "tpubD9B2uSXfMA5WjnUHQ12QD8joJPQYmnZBULNcx7KD8gSDGhQiGJyvvAYLUKkMz2ZiB61EmvWfrdZntfTAyxFkFtphnf9sEAeLtLerypGCvt/*)\", \"master_fingerprint"), "Base58Check"),
+    ("truncated extended key", text_control("08-wire-contract.md", "tpubD8THQQqNN2prHGuUY7SvJNtYhe4tpvS4ugBTMhnatHWJxod8MVTnPqnAX7xvFZdzKUkzxXLxVbNqgTj2TnmL8uiXi7DBnt8FNqtxzeYmeaR/*)\"\n  ],", "tpubD8THQQqNN2prHGuUY7SvJNtYhe4tpvS4ugBTMhnatHWJxod8MVTnPqnAX7xvFZdzKUkzxXLxVbNqgTj2TnmL8uiXi7DBnt8FNqtxzeYmea/*)\"\n  ],"), "Base58Check"),
+    ("a ceremony input recovery key off the curve", text_control("08-wire-contract.md", '"039fc64f0580c29f0d71d350d1cb845b1478af03184d14b35c14f8e1c125e17b14"', '"039fc64f0580c29f0d71d350d1cb845b1478af03184d14b35c14f8e1c125e17b15"'), "recovery_pubkeys is not a point on secp256k1"),
 ]
 FIXTURES += [
     ("a ladder member in a Spend", text_control("08-wire-contract.md", '{"spend": {"spend": ', '{"spend": {"escape_bumps": [], "spend": '), "member 'escape_bumps' is not in the revision 5 schema"),
-    ("a retired guardian field in the ceremony input", text_control("08-wire-contract.md", '"user_bundle": "user.json"', '"pin_normal_hash": "x", "user_bundle": "user.json"'), "member 'pin_normal_hash' is a retired guardian field"),
+    ("a retired guardian field in the ceremony input", text_control("08-wire-contract.md", '"user_pubkey": "03fc5e2f', '"pin_normal_hash": "x", "user_pubkey": "03fc5e2f'), "member 'pin_normal_hash' is a retired guardian field"),
     ("an envelope at revision 4", text_control("08-wire-contract.md", '{"msg_type": "partial", "protocol_version": 5', '{"msg_type": "partial", "protocol_version": 4'), "protocol_version 4 is not the current revision 5"),
 ]
 
@@ -333,6 +334,9 @@ VECTORS += [
     ("an emitted envelope's digest", vector_control(lambda d: d["wire"]["envelope"]["cases"][2].update(wire_sha256="00" * 32)), "partial: emitted envelope is"),
     ("a zero-unit lock listed as accepted", vector_control(lambda d: d["recovery_locks"]["accepted"].append(4194304)), "CHN-4"),
     ("the default lock listed as refused", vector_control(lambda d: d["recovery_locks"]["refused"].append(4224679)), "CHN-4 refuses lock 4224679, the template parser accepts it"),
+    ("a member's TLS certificate listed under another member", vector_control(lambda d: d["tls_binding"]["cases"][0].update({"class": "member-1"})), "tls_binding member-0: computed class member-0, vector says member-1"),
+    ("an unbound TLS certificate listed as bound", vector_control(lambda d: d["tls_binding"]["cases"][8].update({"class": "member-0"})), "tls_binding high-s: computed class unbound, vector says member-0"),
+    ("an escape-operator proof for another recipient", vector_control(lambda d: d["escape_operator"].update(recipient=8)), "escape_operator: computed listener proof differs from the vector"),
     ("a revision 4 manifest", vector_control(lambda d: d["descriptor_manifest"]["manifest"].update(protocol_version=4)), "manifest vector is not revision 5"),
     ("the sealed ladder ceiling restored", vector_control(lambda d: d["descriptor_manifest"]["manifest"].update(escape_bump_max_fee_pct=0)), "manifest fields differ from revision 5"),
 ]
