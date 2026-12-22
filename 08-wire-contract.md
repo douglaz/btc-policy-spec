@@ -370,12 +370,12 @@ endpoints = ["guardian-0.example:9000"]
 
 (TOML is not checked by the fixture gate; the elisions above are in TOML only.)
 
-**WIR-43** `descriptor-backup.json` of the sealed set (`MAN-33`). `OPS-23` owns its shape: "one
+**WIR-43** Example `descriptor-backup.json` for the sealed set (`MAN-33`). `OPS-23` owns its shape: "one
 JSON object containing `vault_descriptor` (the full canonical descriptor, `CHN-6`) and `network`
-(`MAN-14`)". This fixture is the backup of `WIR-34`'s `descriptor_manifest`: its vault descriptor,
-and the network that manifest seals as byte `1`, which `MAN-2` reads as `bitcoin`. The fixture gate
-holds it to exactly these two members, `network` to `MAN-14`'s accepted values, and both values to
-that manifest's.
+(`MAN-14`)". This fixture takes its vault descriptor and network from `WIR-34`'s
+`descriptor_manifest` vector. The vector uses network byte `1`. For this value, `MAN-2` says
+"network u8 1 = bitcoin". The fixture gate holds the object to exactly these two members, checks the
+network name against `MAN-14`, and matches both values to the vector.
 
 ```json
 {"vault_descriptor": "wsh(or_i(and_v(v:pk(03a0434d9e47f3c86235477c7b1ae6ae5d3442d49b1943c2b752a68e2a47e247c7),multi(2,0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798,02c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5,02f9308a019258c31049344f85f89d5229b531c845836f99b08601f113bce036f9)),and_v(v:older(4224679),multi(2,03774ae7f858a9411e5ef4246b70c65aac5649980be5c17891bbec17895da008cb,03d01115d548e7561b15c38f004d734633687cf4419620095bc5b0f47070afe85a,03f28773c2d975288bc7d1d205c3748651b075fbc6610e58cddeeddf8f19405aa8))))#tmgp6ygh", "network": "bitcoin"}
