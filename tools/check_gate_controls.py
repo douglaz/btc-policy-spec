@@ -299,6 +299,12 @@ FIXTURES += [
     ("a ladder member in a Spend", text_control("08-wire-contract.md", '{"spend": {"spend": ', '{"spend": {"escape_bumps": [], "spend": '), "member 'escape_bumps' is not in the revision 5 schema"),
     ("a retired guardian field in the ceremony input", text_control("08-wire-contract.md", '"user_pubkey": "03fc5e2f', '"pin_normal_hash": "x", "user_pubkey": "03fc5e2f'), "member 'pin_normal_hash' is a retired guardian field"),
     ("an envelope at revision 4", text_control("08-wire-contract.md", '{"msg_type": "partial", "protocol_version": 5', '{"msg_type": "partial", "protocol_version": 4'), "protocol_version 4 is not the current revision 5"),
+    # OPS-23 names descriptor-backup.json's members; a reader following it refuses any other spelling (bps-ybzt).
+    ("a descriptor backup whose member is `descriptor`", text_control("08-wire-contract.md", '{"vault_descriptor": "wsh(or_i(and_v(v:pk(03a0434d', '{"descriptor": "wsh(or_i(and_v(v:pk(03a0434d'), "missing ['vault_descriptor'], unknown ['descriptor'] (OPS-23)"),
+    ("a descriptor backup with an extra member", text_control("08-wire-contract.md", '"network": "bitcoin"}\n```', '"network": "bitcoin", "wallet_id": "6c675667d48f3d9025463d26b08cc534bc536bf3d6431f9514bdb36afcad757e"}\n```'), "missing [], unknown ['wallet_id'] (OPS-23)"),
+    ("a descriptor backup without a network", text_control("08-wire-contract.md", '#tmgp6ygh", "network": "bitcoin"}', '#tmgp6ygh"}'), "missing ['network'], unknown [] (OPS-23)"),
+    ("a descriptor backup on an unsupported network", text_control("08-wire-contract.md", '#tmgp6ygh", "network": "bitcoin"}', '#tmgp6ygh", "network": "testnet4"}'), "network 'testnet4' is not one of"),
+    ("a descriptor backup naming another network than its manifest", text_control("08-wire-contract.md", '#tmgp6ygh", "network": "bitcoin"}', '#tmgp6ygh", "network": "signet"}'), "is not WIR-34's sealed 'bitcoin'"),
     # The Mermaid check reads docs/research/ too, where the whitepaper's diagrams are.
     ("an unbalanced bracket in a research diagram", text_control("docs/research/whitepaper-v2.md", 'OP["Operator"] -->', 'OP["Operator" -->'), "unbalanced []"),
 ]

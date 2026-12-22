@@ -28,6 +28,9 @@ So this gate checks, for every fenced ```json block in the set:
   * PSBT fields decode as BIP174 v0: a complete unsigned transaction, unique map
     keys, exactly one map per input/output, and no trailing bytes (WIR-5)
 
+and that WIR-43's descriptor-backup.json carries exactly OPS-23's members, a MAN-14
+network, and the descriptor and network WIR-34's manifest seals.
+
 A fixture that fails here is a fixture an implementation cannot use. Structural
 PSBT checks do not assert signatures, prevout provenance or policy acceptance.
 
@@ -305,6 +308,47 @@ def check_descriptor(text):
     return problems
 
 
+# OPS-23 names the members of descriptor-backup.json; WIR-43 is its fixture. A sealed set whose
+# backup spells a member differently is refused by every reader that follows OPS-23 (bps-ybzt).
+BACKUP_MEMBERS = {"vault_descriptor", "network"}
+NETWORKS = {1: "bitcoin", 2: "signet", 3: "regtest"}  # MAN-2's byte, MAN-14's names
+
+
+def check_descriptor_backup():
+    """Hold WIR-43 to OPS-23's members and to WIR-34's sealed descriptor and network."""
+    ops23 = re.search(r"^\*\*OPS-23\*\*.*?(?=^\*\*OPS-|\Z)",
+                      open("13-operations-and-rollout.md").read(), re.M | re.S)
+    if not ops23 or any(f"`{member}`" not in ops23.group(0)
+                        for member in BACKUP_MEMBERS | {"descriptor-backup.json"}):
+        return ["OPS-23 no longer names descriptor-backup.json, `vault_descriptor` and `network`; "
+                "update WIR-43 and BACKUP_MEMBERS with it"]
+    wir43 = re.search(r"^\*\*WIR-43\*\*.*?(?=^\*\*WIR-|^## |\Z)",
+                      open("08-wire-contract.md").read(), re.M | re.S)
+    block = wir43 and FENCE_RE.search(wir43.group(0))
+    if not block:
+        return ["WIR-43 carries no ```json fixture of descriptor-backup.json"]
+    try:
+        doc = json.loads(block.group(1), object_pairs_hook=no_duplicate_keys)
+    except ValueError as error:
+        return [f"WIR-43: {error}"]
+    if not isinstance(doc, dict):
+        return ["WIR-43: descriptor-backup.json is not one JSON object (OPS-23)"]
+    problems = []
+    if set(doc) != BACKUP_MEMBERS:
+        problems.append(f"WIR-43: members {sorted(doc)} are not exactly {sorted(BACKUP_MEMBERS)}; "
+                        f"missing {sorted(BACKUP_MEMBERS - set(doc))}, unknown "
+                        f"{sorted(set(doc) - BACKUP_MEMBERS)} (OPS-23)")
+    if "network" in doc and doc["network"] not in NETWORKS.values():
+        problems.append(f"WIR-43: network {doc['network']!r} is not one of "
+                        f"{sorted(NETWORKS.values())} (MAN-14)")
+    sealed = json.load(open("tools/protocol-vectors.json"))["descriptor_manifest"]["manifest"]
+    expected = {"vault_descriptor": sealed["vault_descriptor"], "network": NETWORKS.get(sealed["network"])}
+    for member, value in expected.items():
+        if member in doc and doc[member] != value:
+            problems.append(f"WIR-43: {member} {doc[member]!r:.40} is not WIR-34's sealed {value!r:.40}")
+    return problems
+
+
 MERMAID_RE = re.compile(r"^```mermaid\s*\n(.*?)^```", re.M | re.S)
 MERMAID_KINDS = (
     "flowchart", "graph", "sequenceDiagram", "stateDiagram-v2", "stateDiagram",
@@ -382,6 +426,11 @@ def main():
             for p in problems:
                 print(f"FAIL {where}: {p}")
             failures += len(problems)
+
+    backup_problems = check_descriptor_backup()
+    for p in backup_problems:
+        print(f"FAIL 08-wire-contract.md: {p}")
+    failures += len(backup_problems)
 
     print(f"json fixtures checked: {blocks} | failures: {failures}")
     return 1 if (failures or mermaid_failures) else 0

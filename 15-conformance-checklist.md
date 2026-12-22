@@ -1669,7 +1669,8 @@ before. They are pointers, not the requirement.
       emitted `descriptor-backup.json` and a chain view, with recovery keys for signing.
       Exercise the `descriptor-backup.json` of the sealed set (`MAN-33`), with no other ceremony
       artifact or separate network input. Take
-      both the descriptor and network from that file (`OPS-23`, `OPR-74`). For each accepted
+      both the descriptor and network from that file (`OPS-23`, `OPR-74`), and read `WIR-43`'s
+      fixture with the same reader. For each accepted
       network, demonstrate the backend identity check of `WTC-3`, including default-public
       signet challenge validation. A backup missing the network or carrying an unsupported
       value is refused. A backend identity mismatch fails visibly before recovery signing or
