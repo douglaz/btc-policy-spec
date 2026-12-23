@@ -12,17 +12,14 @@ reference, and one that does not is a different protocol.
 profile is I-JSON with bounded numbers: a JSON body MUST be valid UTF-8, every JSON number MUST be
 an integer within ±(2⁵³ − 1) with no exponent or fraction — satoshi amounts, unix timestamps,
 counts, versions, node ids — except that a request's `expiry` (`WIR-7`) and an envelope's
-`timestamp` (`NCH-11`) admit any `u64`, and a parser that silently rounds a large number is a money
-bug. Unix timestamps are integer seconds. There are no floats anywhere on the wire.
+`timestamp` (`NCH-11`) admit any `u64`. A reader MUST validate numbers before any conversion that
+would round them. Unix timestamps are integer seconds. There are no floats anywhere on the wire.
 
-The same profile binds every JSON artifact: the ceremony input, a guardian's `bundle.json`,
-`manifest.json`, `descriptor-backup.json`, `backup-index.json`, and any other JSON file a ceremony
-step writes or reads. A reader MUST refuse an artifact that is not valid UTF-8, that repeats an
-object member at any depth, or that holds, at any depth, a number outside ±(2⁵³ − 1) or one with an
-exponent or fraction. It MUST NOT round one. Neither `u64` exception above applies to an artifact.
-Every integer `MAN-2` seals is held to the same bound in every phase of `MAN-41`, so a guardian
-refuses in a configuration's TOML the value a JSON reader refuses in the manifest. A manifest of an
-older revision is read under `OPR-12`, not under this paragraph.
+The UTF-8 and number rules above also bind every JSON artifact of the current ceremony and sealed
+set, including a guardian's `bundle.json`. Neither `u64` exception applies to an artifact. An
+artifact reader MUST refuse repeated object member names at any depth. The same integer bound applies to every
+sealed integer in all phases of `MAN-41`, including values read from a guardian's TOML. The cold
+path retains the older artifact readers of `OPR-12` and `OPR-74`.
 
 A JSON example in this set fixes decoded member names, types and values. For `/healthz`,
 `API-19` states "The JSON bodies here and in `WIR-9` are decoder fixtures with fixed decoded
@@ -227,11 +224,11 @@ four keys, each optional, and the ceremony writes `MAN-23`'s default for any key
 this schema does not list is refused at every depth.
 
 `chain_backend` is one canonical socket address, `<IPv4>:<port>` or `[<IPv6>]:<port>`, and
-`ceremony assemble` MUST refuse any other text. The host is an IP address literal, never a host name:
-dotted decimal, or RFC 5952 text with an IPv4-mapped address written `::ffff:` and its dotted quad.
-There is no zone identifier. The port is nonzero, in decimal without leading zeros. The text equals
-its own round-trip rendering byte for byte, so no whitespace, control character or second spelling
-passes. The form does not decide which addresses a guardian can reach.
+`ceremony assemble` MUST refuse any other text. Write IPv4 in dotted decimal and IPv6 according to
+RFC 5952 §4, except that an IPv4-mapped IPv6 address uses `::ffff:` followed by its dotted quad.
+Zone identifiers and host names are outside this form. Write IPv4 octets and the port in decimal
+without leading zeros. The port ranges from 1 to 65 535. The text MUST equal its canonical
+rendering byte for byte. See `WTC-3` for the separate reachability check.
 
 ```json
 {
@@ -334,8 +331,7 @@ writes it for `WIR-14`'s input, and it fixes that text:
   header and no other empty line; `[[channel.nodes]]` repeats once per member, in node order;
 - `key = value` with one space on each side of the `=`; an integer in unsigned decimal without
   leading zeros; a string between double quotes; an array on one line, its elements separated by a
-  comma and one space;
-- `allowlist` holds the manifest's `hot_allowlist` in its order, then the escape descriptor.
+  comma and one space.
 
 These are left out, and nothing moves, when the ceremony input omits them: `combine_slack_secs`,
 `duress_delay_secs`, `epsilon_secs`, `delivery_horizon_secs`, `listen_addr`, `[read_auth]`,
@@ -563,8 +559,8 @@ MUST carry exactly one, the leaf. An endpoint MUST fail the handshake when its p
 list holds a second entry, or any byte after the leaf's entry whether or not it parses as one. A
 caller that presents no certificate sends an empty list. No certificate chain is validated, nothing
 is read from a trust store and no name is compared: `WIR-39`'s binding check replaces chain
-validation. A certificate whose key is not Ed25519 fails the handshake under this profile. A plaintext connection
-reaches `127.0.0.1` only.
+validation. A certificate whose key is not Ed25519 fails the handshake under this profile.
+A plaintext connection reaches `127.0.0.1` only.
 
 **WIR-39** **Certificate and binding.** Each node or coordinator process that presents a
 sealed-key binding MUST create a fresh Ed25519 key and one certificate for it at startup, keep
@@ -586,16 +582,16 @@ endorsement's, so a binding proof is never a valid signature of either kind. A s
 secp256k1 key and TLS 1.3 has no signature scheme that lets one authenticate a certificate, so the
 sealed key signs the TLS key and the handshake proves possession of the TLS key.
 
-A verifier needs only the manifest. It MUST class a peer certificate in this order, and MUST trust
-nothing else in it: the names, the serial number, the validity period and the certificate's own
-signature are not checked.
+A verifier needs only the manifest. It MUST class a peer certificate in this order. The names,
+serial number and certificate's own signature play no part in the class.
 
 1. A leaf that cannot be decoded as one DER certificate with a parameter-free Ed25519 public
    key fails the handshake. Decoding covers the two validity fields: `notBefore` and `notAfter` MUST
    each be a `UTCTime` of exactly the form `YYMMDDHHMMSSZ` or a `GeneralizedTime` of exactly the form
    `YYYYMMDDHHMMSSZ`, naming a real Gregorian date in a year from `0001` and a time from `00:00:00` to
-   `23:59:59`. Either type may carry any such year. The dates themselves are not checked: neither is
-   compared with a clock or with the other.
+   `23:59:59`. In `UTCTime`, `YY` below 50 means `20YY` and other values mean `19YY`. `GeneralizedTime`
+   admits the full four-digit year range from `0001`, including years representable as `UTCTime`.
+   The verifier compares neither date with a clock or with the other.
 2. Otherwise, a certificate that is not 324 bytes, is not version 3, or does not carry exactly
    one non-critical extension with the binding OID whose value is 64 bytes is bound to no sealed key.
 3. Otherwise it is bound to the first member, in node order, whose sealed channel key verifies the
@@ -940,8 +936,8 @@ bound to no sealed key, or failing the handshake. Among them are a certificate s
 tag by the matching key, a key that is not sealed, each key under the other role's tag, another
 manifest hash, a high-`s` proof, a proof for one TLS key carried by a certificate for another, a
 proof in DER, a P-256 key, a certificate cut short or followed by a byte, a validity field that names
-no real date, and a bound certificate whose valid dates are long past and in reverse order. The gate parses each
-certificate with an independent X.509 library, verifies each proof over the recomputed digest, and
+no real date, and a bound certificate whose valid dates are long past and in reverse order. The gate
+parses each certificate with an independent X.509 library, verifies each proof over the recomputed digest, and
 requires every published class. The digest of the first certificate:
 
 ```vector

@@ -451,7 +451,7 @@ def check_witness_weight(vector):
 
 def requirement_text(document, identifier):
     prefix = identifier.split("-")[0]
-    text = (Path(__file__).resolve().parent.parent / document).read_text()
+    text = (Path(__file__).resolve().parent.parent / document).read_bytes().decode("utf-8")
     match = re.search(rf"^\*\*{identifier}\*\*(.*?)(?=^\*\*{prefix}-\d+\*\*|\Z)", text, re.M | re.S)
     if not match:
         raise ValueError(f"{identifier}: missing owner in {document}")
@@ -470,18 +470,10 @@ def fenced(document, identifier, language):
 
 
 NETWORK_CODES = {"bitcoin": 1, "signet": 2, "regtest": 3}
-CREDENTIALS = {
-    "auth": "base64-of-rpcuser:rpcpassword",
-    "bearer_hex": "64-hex-read-credential",
-    "credential_hex": "64-hex-shared-with-the-escape-wallet",
-}
 
 
-def canonical_template(spec, node_id):
-    """WIR-15's text for one node's unsigned template, from a ceremony input like WIR-14's.
-
-    Descriptors gain only a checksum here, so the input must already spell them as MAN-39 does.
-    """
+def canonical_template(spec, node_id, placeholders):
+    """Render the WIR-14 fixture, which supplies normalized descriptors and the full PIN budget."""
     def text(value):
         if isinstance(value, list):
             return "[" + ", ".join(map(text, value)) + "]"
@@ -491,7 +483,7 @@ def canonical_template(spec, node_id):
         return (f"\n{header}\n" if header else "") + "".join(f"{k} = {text(v)}\n" for k, v in pairs)
 
     def credential(key):
-        return key, "REPLACE-ON-THE-GUARDIAN:" + CREDENTIALS[key]
+        return key, placeholders[key]
 
     guardians = sorted(spec["guardians"], key=lambda g: g["signing_pubkey"])
     own, policy = guardians[node_id], spec["policy"]
@@ -518,8 +510,7 @@ def canonical_template(spec, node_id):
     top += [(k, policy[k]) for k in local if k in policy]
     top += [("listen_port", int(own["endpoints"][0].rpartition(":")[2]))]
     top += [("listen_addr", own["listen_addr"])] if "listen_addr" in own else []
-    budget = {"max_attempts": 5, "window_secs": 3600, "backoff_schedule": [0], "lockout_secs": 900,
-              **spec.get("pin_attempt_budget", {})}
+    budget = spec["pin_attempt_budget"]
     out = ("# btc-policy-node configuration template. It holds no secret.\n"
            "# Replace each REPLACE-ON-THE-GUARDIAN value on the guardian.\n") + table("", top)
     out += table("[pin_attempt_budget]", [(k, budget[k]) for k in (
@@ -540,8 +531,10 @@ def canonical_template(spec, node_id):
 def check_canonical_template():
     """WIR-15's block is, byte for byte, the template WIR-14's input gives node 2."""
     spec = json.loads(fenced("08-wire-contract.md", "WIR-14", "json"))
-    computed = canonical_template(spec, 2).splitlines()
-    published = fenced("08-wire-contract.md", "WIR-15", "toml").splitlines()
+    owner = requirement_text("09-manifest-config-ceremony.md", "MAN-33")
+    placeholders = dict(re.findall(r"^\| `\[\w+\]` `(\w+)` \| `([^`]+)` \|$", owner, re.M))
+    computed = canonical_template(spec, 2, placeholders).splitlines(keepends=True)
+    published = fenced("08-wire-contract.md", "WIR-15", "toml").splitlines(keepends=True)
     for number, (got, shown) in enumerate(zip(computed, published), 1):
         if got != shown:
             raise ValueError(f"WIR-15 template line {number}: computed {got!r}, published {shown!r}")

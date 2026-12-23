@@ -62,7 +62,7 @@ propagating.
 | — | lock released; chain preflight (`SPN-21`) | |  |  |  |
 | 15 | not locked down | `FRAUD_SUSPECTED` / `lockdown` | `consumed` | `no` | `no` |
 | 16 | the three clock predicates, re-decided after the preflight | `COMMITMENT_EXPIRED` / `commitment_expiry`; `EXPIRY_TOO_SHORT` / `delivery_horizon` | `consumed` | `yes` | `yes` |
-| 17 | spend and Escape PSBTs decode, neither carrying an input field `SPN-8` refuses | HTTP 400 | `consumed` | `no` | `no` |
+| 17 | spend and Escape PSBT decode (`SPN-8`) | HTTP 400 | `consumed` | `no` | `no` |
 | 18 | withdrawn (`ADR-0030`); the row is kept so later gate numbers stand | — | — | — | — |
 | 19 | idempotent replay of an earlier ACCEPTED verdict (`SPN-23`) | returns it, re-stages | `consumed` | `yes` | `yes` |
 | 20 | replay of an earlier Spend refusal with an exact retained binding for the incoming Escape (`SPN-23`) | returns it | `consumed` | `no` | `no` |
@@ -100,32 +100,21 @@ these is checked after the nonce is consumed so that a request this node cannot 
 acknowledged and never relayed by a peer that could. The outbox reservation of `STO-16` follows it
 at the same gate, so a request whose relay fan-out has no room is refused before any PIN, history,
 registry or ledger work.
-A `/sign` PSBT any of whose input maps carries a `non_witness_utxo`, the full previous
-transaction of an input, does not decode as a node request, even when it is otherwise a decodable
-BIP174 PSBT and the parent it carries is consistent. It takes the existing HTTP 400 for a PSBT that
-does not decode, with an error body of `API-3`'s shape and no detail text specified (`API-5`), at
-that request kind's existing decode step: `SPN-5` gate 17 for the
-spend and the Escape, and the decode step of `SPN-43`. Each step keeps its place and its nonce,
-propagation and staging effects; no check moves before the nonce or the PIN, and the outcome depends
-on the PSBT bytes, not on the PIN. A PSBT without the field passes this check, subject to every
-other check. The failure precedes the replay lookup, so a copy matching a retained key fails here
-rather than returning that key's verdict, and it creates no replay-log entry: `SPN-24` says the log
-records "`Accepted` and the eligible spend-evaluation policy refusals", and a decode failure is
-neither. The user's signer still requires the field (`CHN-22`); the operator program strips it from
-every wire PSBT it sends (`OPR-46`, `OPR-65`). The answer to a relayed copy that fails this
-check is `NCH-27`'s.
 
-The same step refuses two more things in any input map, with the same answer, effects and order:
+At `SPN-5` gate 17 for the spend and Escape, and at `SPN-43`'s decode step for a refresh, a PSBT
+MUST fail decoding as a node request if any input map carries any of these fields.
 
-- a finalized field, `PSBT_IN_FINAL_SCRIPTSIG` or `PSBT_IN_FINAL_SCRIPTWITNESS`, whatever its value
-  and an empty one included;
-- a `PSBT_IN_WITNESS_SCRIPT` whose value is not byte for byte the vault's sealed witness script, an
-  empty one included.
+- `non_witness_utxo`, even with a consistent parent.
+- `PSBT_IN_FINAL_SCRIPTSIG` or `PSBT_IN_FINAL_SCRIPTWITNESS`, including an empty value.
+- `PSBT_IN_WITNESS_SCRIPT` with a value that differs byte for byte from the vault's sealed witness
+  script, including an empty value. The field is optional.
 
-A PSBT that carries no `PSBT_IN_WITNESS_SCRIPT` passes this check. A node signs with the sealed script
-in every case, so a stated script that differs can only mislead whoever reads the PSBT. The user's
-signer has the same duty: `CHN-22` says "The signer MUST refuse a PSBT with a `scriptSig`, a witness, a
-duplicate outpoint, a `witness_script` other than the sealed one".
+The `API-5` decode response is HTTP 400. Each decode step keeps its place and effects: no check
+moves before the nonce or the PIN. The decode step precedes replay lookup and neither relays nor
+stages the request on failure. `SPN-24` records "`Accepted` and the eligible spend-evaluation policy
+refusals", so a decode failure creates no replay entry. See `NCH-27` for the response to a relayed
+copy and `CHN-22` for the user's signing rules. `S25.Request.fits` checks envelope capacity. No
+theorem carries the PSBT field checks.
 
 **SPN-9** A request MUST satisfy `expiry ≥ now + delivery_horizon_secs`, so that a Carrier this
 node admits can still reach and be processed by every peer before it lapses. The horizon is
@@ -749,8 +738,7 @@ vault-authorized refresh over exactly these ordered outpoints — or refuse
 under the lock again, Lockdown, the two expiry predicates, decode, subordination (`SPN-45`),
 idempotent replay, reservation of retained history on a miss, pruning,
 verification, class, interval (a comparison of the values already fetched),
-feerate, signing, registration, and the response. Its decode step refuses a refresh PSBT that
-carries an input field `SPN-8` refuses, with HTTP 400 and no PIN work.
+feerate, signing, registration, and the response. `SPN-8` owns the refresh PSBT's decode checks.
 
 A fresh evaluation MUST provisionally reserve its applicable history before computing a fresh
 commitment or signing. The refresh is the principal under `STO-7`'s “exclusive provisional

@@ -281,9 +281,9 @@ authentication. The receiver MUST re-run every gate itself. Every decodable outc
 `NONCE_REPLAYED`, which is the common case for a request this node already processed — answers
 `ACCEPTED`; an undecodable payload answers `MALFORMED_PAYLOAD`. A copy that has passed every
 check before it reaches the pipeline (`NCH-18`'s envelope validation, `NCH-13`'s guard and
-decoding as a tagged request) and then fails this node's own `SPN-5` gate 17 decode,
-because a PSBT does not decode or carries an input field `SPN-8` refuses, is such a decodable
-outcome and answers `ACCEPTED`: that gate neither stages nor propagates, `NCH-40` (1) retires the
+decoding as a tagged request) and then fails this node's own `SPN-5` gate 17 PSBT decode (`SPN-8`)
+is such a decodable outcome and answers `ACCEPTED`: that gate neither stages nor propagates,
+`NCH-40` (1) retires the
 intent and memo at that non-staged exit, and `NCH-29`'s lookup then finds a vacant or settled
 memo with nothing to count. That `ACCEPTED` acknowledges receipt only: this node has not staged,
 registered or signed anything for the copy and counts the sender as no holder of it. No other

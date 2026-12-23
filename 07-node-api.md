@@ -64,10 +64,10 @@ body. On every route but `/events` the request target MUST be exactly the path: 
 without anything after it, makes the path unknown, so `/healthz?x=1`, `/healthz?` and `/sign?x=1` all
 answer 404. The query of `/events` is `API-17`'s.
 
-The `GET` routes ignore a request body. A node MUST answer them from the request line and the headers
-alone. It MUST NOT refuse a request for the body length its headers announce, wait for the body or
-read it, and it MUST close the connection after the answer, so that no body byte is read as another
-request. Malformed headers are still refused under `API-26`.
+On a `GET` route the handler MUST ignore request content. Once it has the request line and headers,
+it MUST proceed without checking a body size limit, waiting for the body or reading it. It MUST
+close the connection after responding. The header checks of `API-26` and the caller checks of
+`API-1` and `API-27` still apply. No theorem carries these request-target or connection rules.
 
 A node MUST refuse to serve at all without channel configuration and MUST claim its
 process generation (`STO-4`) after binding and before accepting its first connection.
@@ -82,7 +82,7 @@ schema (`API-5`), the admission permit (`API-4`), and the gates of `SPN-5` or `S
 under `API-27`, MUST ignore `Content-Type`, and MUST emit
 `Content-Type: application/json` on every response it produces. Every nonempty transport-error body
 has the one shape `{"error": "<detail>"}` except `/channel`'s tagged bodies (`NCH-17`). Unknown
-members in a request body MUST be refused (`API-5`).
+members in a `/sign` request body MUST be refused (`API-5`).
 
 **API-4** `/sign` MUST refuse a body larger than 1 048 576 bytes with HTTP 413 before decoding
 it, and MUST read the body through a zeroizing buffer since it carries the PIN. The handler
@@ -120,11 +120,9 @@ base64 (`WIR-5`) or not a decodable PSBT. The three length bounds belong to deco
 exceeds one is refused before any node state is read, before the nonce is examined or consumed and
 before any PIN evaluation, so it consumes no nonce and relays, stages and records nothing. No
 admissible request exceeds them, since a PIN is at most 63 bytes (`MAN-20`), and `NCH-21`'s fixed
-pad budget is sized to them. A PSBT that carries in any input map a field `SPN-8` refuses, a
-`non_witness_utxo` among them however consistent its parent, is not decodable as a node request and
-takes this HTTP 400 with an
-error body at its existing decode step (`SPN-8`); no detail text is specified for it. Everything
-decodable that is refused is a policy outcome at HTTP 200 (`API-12`), including `HISTORY_CAPACITY`.
+pad budget is sized to them. Use this same HTTP 400 with an error body for the PSBT checks at the
+decode step of `SPN-8`. No detail text is specified for these PSBT errors. Everything decodable that
+is refused is a policy outcome at HTTP 200 (`API-12`), including `HISTORY_CAPACITY`.
 
 **API-6** `/sign` MUST answer HTTP 400 when the request's padded canonical form does not fit a
 channel envelope under the federation-uniform `max_msg_bytes` (`NCH-43`), with the detail naming the
