@@ -15,6 +15,9 @@ on:
 # The formal layer (ADR-0023) needs Lean; flake.nix is the one place the toolchain and the
 # gates' Python are pinned, so every step enters the same shell a developer does.
 
+permissions:
+  contents: read
+
 jobs:
   # Build the formal layer once and share tools/formal/.lake across all shards,
   # instead of compiling it once per shard. Pull requests may
@@ -25,9 +28,11 @@ jobs:
     name: build formal layer
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
 
       - name: Compute formal build cache key
         id: formal_inputs
@@ -55,7 +60,7 @@ jobs:
         id: build_cache
         if: github.event_name == 'pull_request'
         continue-on-error: true
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: tools/formal/.lake
           key: ${{ runner.os }}-lake-${{ steps.formal_inputs.outputs.inputs }}
@@ -72,7 +77,7 @@ jobs:
       - name: Save the formal build cache
         if: steps.build_cache.outputs.cache-hit != 'true'
         continue-on-error: true
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: tools/formal/.lake
           key: ${{ runner.os }}-lake-${{ steps.formal_inputs.outputs.inputs }}
@@ -83,7 +88,7 @@ jobs:
           tar -C tools/formal -cf - .lake | gzip -1 > "${{ runner.temp }}/formal-lake.tar.gz"
 
       - name: Upload the formal build artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: formal-lake
           path: ${{ runner.temp }}/formal-lake.tar.gz
@@ -99,15 +104,15 @@ jobs:
       matrix:
         shard: [0, 1, 2, 3, 4, 5, 6]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: cachix/install-nix-action@v31
+      - uses: cachix/install-nix-action@382a9ed9481c7c1f94f68b72ef105b3417c73877 # v32.1.0
 
       - name: Prepare development shell
         run: nix develop --command true
 
       - name: Download the formal build artifact
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: formal-lake
           path: ${{ runner.temp }}
