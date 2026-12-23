@@ -344,6 +344,10 @@ VECTORS += [
     ("the default lock listed as refused", vector_control(lambda d: d["recovery_locks"]["refused"].append(4224679)), "CHN-4 refuses lock 4224679, the template parser accepts it"),
     ("a member's TLS certificate listed under another member", vector_control(lambda d: d["tls_binding"]["cases"][0].update({"class": "member-1"})), "tls_binding member-0: computed class member-0, vector says member-1"),
     ("an unbound TLS certificate listed as bound", vector_control(lambda d: d["tls_binding"]["cases"][8].update({"class": "member-0"})), "tls_binding high-s: computed class unbound, vector says member-0"),
+    ("a TLS certificate whose validity names no date listed as bound", vector_control(lambda d: next(
+        c for c in d["tls_binding"]["cases"] if c["name"] == "impossible-not-before").update({"class": "member-0"})), "tls_binding impossible-not-before: computed class refused, vector says member-0"),
+    ("a template line out of its canonical order", text_control("08-wire-contract.md", 'listen_port = 9000\nlisten_addr = "0.0.0.0:9000"\n', 'listen_addr = "0.0.0.0:9000"\nlisten_port = 9000\n'), "WIR-15 template line 24: computed 'listen_port = 9000'"),
+    ("a ceremony input its template does not follow", text_control("08-wire-contract.md", '"hot_max_per_tx": 50000000', '"hot_max_per_tx": 50000001'), "WIR-15 template line 11: computed 'hot_max_per_tx = 50000001'"),
     ("an escape-operator proof for another recipient", vector_control(lambda d: d["escape_operator"].update(recipient=8)), "escape_operator: computed listener proof differs from the vector"),
     ("a revision 4 manifest", vector_control(lambda d: d["descriptor_manifest"]["manifest"].update(protocol_version=4)), "manifest vector is not revision 5"),
     ("the sealed ladder ceiling restored", vector_control(lambda d: d["descriptor_manifest"]["manifest"].update(escape_bump_max_fee_pct=0)), "manifest fields differ from revision 5"),

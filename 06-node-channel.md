@@ -282,7 +282,7 @@ authentication. The receiver MUST re-run every gate itself. Every decodable outc
 `ACCEPTED`; an undecodable payload answers `MALFORMED_PAYLOAD`. A copy that has passed every
 check before it reaches the pipeline (`NCH-18`'s envelope validation, `NCH-13`'s guard and
 decoding as a tagged request) and then fails this node's own `SPN-5` gate 17 decode,
-because a PSBT does not decode or carries a `non_witness_utxo` (`SPN-8`), is such a decodable
+because a PSBT does not decode or carries an input field `SPN-8` refuses, is such a decodable
 outcome and answers `ACCEPTED`: that gate neither stages nor propagates, `NCH-40` (1) retires the
 intent and memo at that non-staged exit, and `NCH-29`'s lookup then finds a vacant or settled
 memo with nothing to count. That `ACCEPTED` acknowledges receipt only: this node has not staged,

@@ -78,7 +78,9 @@ before. They are pointers, not the requirement.
       group order is drawn again, never reduced or hashed. (`MAN-16`, `MAN-17`, `WIR-33`)
 - [ ] **CNF-103** Canonical descriptor fixtures reproduce lexical and alias normalization,
       checksums, hardened paths and ordered multipath; equivalent accepted spellings yield the
-      same manifest bytes, and unsupported grammar is refused. (`MAN-39`, `WIR-34`)
+      same manifest bytes, and unsupported grammar is refused. A descriptor at `MAN-39`'s depth limit
+      is accepted and one a level deeper is refused, whichever spelling states it: `v:pk(K)`,
+      `v:c:pk_k(K)` and `vc:pk_k(K)` count alike. (`MAN-39`, `WIR-34`)
 - [ ] **CNF-104** The single-SHA256 commitment vector reproduces both preimage and digest,
       including integer framing and the distinction between display-order and internal-order
       txids. (`CHN-24`, `CHN-25`, `CHN-26`, `WIR-35`)
@@ -964,8 +966,10 @@ before. They are pointers, not the requirement.
       later endpoint carries that port. Every certificate of `WIR-42`'s `tls_binding` vector gets
       its published class from the node's classifier; a handshake that offers only another
       protocol version, cipher suite, group or signature algorithm fails, and no session is
-      resumed. With `listen_addr` bound to a wildcard address, a connection arriving at an address
-      the node does not pin is closed before the handshake, and a served request names the pinned
+      resumed. A peer whose Certificate message carries its valid leaf and then a second certificate,
+      the leaf again, or bytes that are no entry fails the handshake, as server and as client. With
+      `listen_addr` bound to a wildcard address, a connection arriving at an address the node does not
+      pin is closed before the handshake, and a served request names the pinned
       endpoint as the manifest writes it; a `listen_addr` that is a host name or whose port is not
       `listen_port`, and `listen_addr` under the loopback form, refuse the start. (`NCH-44`,
       `NCH-2`, `MAN-4`, `MAN-11`, `MAN-45`, `NCH-5`, `OPS-51`, `API-1`, `WIR-38`, `WIR-39`,
@@ -976,7 +980,11 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-70** Every route answers its documented status codes and bodies — 413, 408, 400, 500
       on `/sign`; 429 and 500 on `/pending`; the tagged 400/409/429 on `/channel`; 404 and 405
       elsewhere, both with empty bodies — and the `/sign` job detached by the handler deadline
-      still commits its verdict. (`API-2`–`API-8`, `API-22`, `WIR-1`, `WIR-9`)
+      still commits its verdict. A `?` on any route but `/events`, with or without a query after it,
+      answers 404. A `GET` that announces a body, of 1 byte or of more than 1 MiB, and never sends it
+      gets the answer the same request without a body gets, without waiting, and the connection then
+      closes; body bytes that do arrive are never read as a second request.
+      (`API-2`–`API-8`, `API-22`, `WIR-1`, `WIR-9`)
 - [ ] **CNF-71** `/events` loses nothing and duplicates nothing across cursor reads, its cursor
       advances with nothing new, a re-scanned spend does not re-alert, and eviction at 1 024
       releases the key. (`API-17`, `API-18`, `WTC-20`)
@@ -1005,8 +1013,11 @@ before. They are pointers, not the requirement.
       parent-bearing copy under a fresh nonce fails at decode and replays no verdict, while the
       stripped request still replays its first `Accepted`. A relayed copy that fails a peer's gate
       17 this way is answered `ACCEPTED` with no holder counted, while a payload that is not a
-      tagged request still answers `MALFORMED_PAYLOAD`. (`SPN-5`, `SPN-8`, `SPN-43`, `API-5`,
-      `NCH-27`)
+      tagged request still answers `MALFORMED_PAYLOAD`. Repeat every case above with, in place of the
+      parent, an empty and a nonempty `PSBT_IN_FINAL_SCRIPTSIG`, an empty and a nonempty
+      `PSBT_IN_FINAL_SCRIPTWITNESS`, and an empty, a truncated and a foreign `PSBT_IN_WITNESS_SCRIPT`.
+      The same request carrying the sealed witness script, or none, is accepted. (`SPN-5`, `SPN-8`,
+      `SPN-43`, `API-5`, `NCH-27`)
 - [ ] **CNF-162** With 128 TCP connections held open across all routes, one more is not served until
       one closes. Headers of exactly 16 KiB are accepted and one byte more answers HTTP 400; headers
       completed within 5 seconds are accepted and slower ones answer HTTP 408, both with `API-3`'s
@@ -1058,12 +1069,17 @@ before. They are pointers, not the requirement.
       `ceremony assemble`, `ceremony seal`, offline verification, live-vault construction and node
       startup: a valid
       set passes in all of them, and a fixture breaking one shared rule is refused in all of them for
-      that rule, one fixture per rule. The endorsed phases also refuse a missing endorsement, one
+      that rule, one fixture per rule, among them a coordinator auth key equal to a recovery key and a
+      sealed integer of 2⁵³. The endorsed phases also refuse a missing endorsement, one
       that does not verify, and a `manifest_hash` that differs from the one recomputed, before any
-      local check runs. A set that passes the shared rules and breaks one local startup check is
-      refused at that node alone, with an error naming the local check. A phase that skips a shared
+      local check runs. A set that passes the shared rules, with one host's filled configuration
+      breaking one local startup check, is refused at that node alone, with an error naming the local
+      check. A
+      ceremony input that breaks one timing relation of `MAN-35`'s template check, each in turn at its
+      boundary, is refused by `ceremony assemble`, and by `ceremony seal` when `ceremony.json` was
+      edited after assembly; neither writes anything. A phase that skips a shared
       rule, or applies a stricter private copy of one, fails.
-      (`MAN-41`, `MAN-6`, `MAN-9`, `MAN-11`, `MAN-31`, `OPR-13`)
+      (`MAN-41`, `MAN-6`, `MAN-9`, `MAN-10`, `MAN-11`, `MAN-31`, `MAN-35`, `WIR-1`, `OPR-13`)
 - [ ] **CNF-78** The ceremony accepts a valid independent 2-of-3 escape bundle supplied through
       the bundle path and a valid independent single-sig escape. It accepts both single-sig
       representations in `MAN-26`, whose compatibility rule is "Assembly MUST normalize it to the
@@ -1101,13 +1117,18 @@ before. They are pointers, not the requirement.
       without a descriptor. Refuse a cosigner inventory with missing, extra, repeated or
       mismatched entries, including a later entry's fingerprint inconsistent with its origin;
       a scalar fingerprint on a multisig descriptor; and a bundle carrying both fingerprint
-      forms. Each case is otherwise valid. (`CHN-2`, `MAN-4`, `MAN-26`, `MAN-27`)
+      forms. Refuse a `chain_backend` that is a host name, has no port or port zero, spells an address or
+      a port in a second way, carries a zone identifier, or holds a space, a line feed or another
+      control character. Each case is otherwise valid.
+      (`CHN-2`, `MAN-4`, `MAN-8`, `MAN-26`, `MAN-27`, `WIR-14`)
 - [ ] **CNF-81** Only `bitcoin`, `signet` and `regtest` are accepted as the network, with every
       alias, testnet and custom signet refused naming the allowed set; the code bytes are `1`,
       `2`, `3`. (`MAN-14`, `WIR-27`)
 - [ ] **CNF-82** `ceremony seal` interrupted before any artifact leaves a directory with no sealed set,
       interrupted after leaves one complete set, refuses an existing `sealed/` even when
-      byte-identical, and two overlapping runs cannot publish each other's remnant. (`MAN-32`)
+      byte-identical, and two overlapping runs cannot publish each other's remnant. Under a umask of
+      `000` and one of `022`, every directory `ceremony assemble` and `ceremony seal` create is `0700`
+      and every file `0600`, and a copy of the sealed set with other modes still verifies. (`MAN-32`)
       *(reference: the staging fail-point seam)*
 - [ ] **CNF-83** `key new` and `escape-wallet init` create each secret file owner-only from its first
       byte, never over an existing file and never through a symbolic link. Every file `ceremony
@@ -1116,7 +1137,12 @@ before. They are pointers, not the requirement.
       generation, and each template's credential keys hold their exact placeholders. A template whose
       `auth`, `bearer_hex` or `credential_hex` holds anything else is refused by `ceremony seal` and by
       offline verification, and a ceremony input carrying any member its schema does not list,
-      a credential included, is refused by `ceremony assemble`. (`MAN-27`, `MAN-33`, `MAN-34`, `MAN-35`)
+      a credential included, is refused by `ceremony assemble`. For each file of `MAN-33`'s size table,
+      one of exactly its maximum is read, and one a byte longer is refused by every reader before it
+      is parsed and is never written by the ceremony. Each JSON artifact is refused with a repeated
+      member at any depth, and each that holds a number with 2⁵³, a fraction or an exponent in its
+      place. Rendering `WIR-14`'s input reproduces `WIR-15`'s block byte for byte.
+      (`MAN-27`, `MAN-33`, `MAN-34`, `MAN-35`, `WIR-1`, `WIR-14`, `WIR-15`)
 - [ ] **CNF-84** The guardian reads the two PINs once at its ceremony, with echo suppressed on a
       terminal, each of 1 to 63 bytes, and never prompts again; two equal PINs end the ceremony
       with no bundle published; no signing secret, channel secret, PIN or PIN digest appears in any file the ceremony writes
@@ -1794,12 +1820,17 @@ before. They are pointers, not the requirement.
       seed or a key. (`OPR-91`, `OPR-86`, `DUR-38`)
 - [ ] **CNF-184** `backup verify` names the file at the first failure for a missing file, an
       extra file, a hash mismatch, a wrong generation, a descriptor backup that disagrees with the
-      manifest and a node template holding a secret; with neither optional proof it reports
+      manifest, an index with an unknown or repeated member at either level, and a node template that
+      holds a secret, is empty, belongs to another generation or another node, or states its own
+      values in another TOML spelling (a byte-order mark, an inline table, a hexadecimal integer, a
+      reordered key or an added comment). Rewrite the index to match in each of these cases, so that
+      the hashes alone do not catch it. With neither optional proof it reports
       incomplete and exits `3`; with a cold proof signed by too few recovery keys, or older than
       `--max-age-secs`, it exits `1`; with both proofs passing it exits `0`. A recovery-key holder
       signs `backup challenge`'s PSBT only after seeing that its input spends no output the chain
       holds. `retire plan` contacts no node and no backend, refuses each successor fault `OPR-93`
-      lists, and never replaces an existing record. (`OPR-92`, `OPR-93`, `OPR-73`, `OPR-4`)
+      lists, and never replaces an existing record.
+      (`OPR-92`, `OPR-93`, `OPR-73`, `OPR-4`, `MAN-33`, `MAN-35`)
 
 ## Deployment and rollout
 

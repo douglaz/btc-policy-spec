@@ -62,7 +62,7 @@ propagating.
 | — | lock released; chain preflight (`SPN-21`) | |  |  |  |
 | 15 | not locked down | `FRAUD_SUSPECTED` / `lockdown` | `consumed` | `no` | `no` |
 | 16 | the three clock predicates, re-decided after the preflight | `COMMITMENT_EXPIRED` / `commitment_expiry`; `EXPIRY_TOO_SHORT` / `delivery_horizon` | `consumed` | `yes` | `yes` |
-| 17 | spend and Escape PSBTs decode, neither carrying a `non_witness_utxo` (`SPN-8`) | HTTP 400 | `consumed` | `no` | `no` |
+| 17 | spend and Escape PSBTs decode, neither carrying an input field `SPN-8` refuses | HTTP 400 | `consumed` | `no` | `no` |
 | 18 | withdrawn (`ADR-0030`); the row is kept so later gate numbers stand | — | — | — | — |
 | 19 | idempotent replay of an earlier ACCEPTED verdict (`SPN-23`) | returns it, re-stages | `consumed` | `yes` | `yes` |
 | 20 | replay of an earlier Spend refusal with an exact retained binding for the incoming Escape (`SPN-23`) | returns it | `consumed` | `no` | `no` |
@@ -114,6 +114,18 @@ records "`Accepted` and the eligible spend-evaluation policy refusals", and a de
 neither. The user's signer still requires the field (`CHN-22`); the operator program strips it from
 every wire PSBT it sends (`OPR-46`, `OPR-65`). The answer to a relayed copy that fails this
 check is `NCH-27`'s.
+
+The same step refuses two more things in any input map, with the same answer, effects and order:
+
+- a finalized field, `PSBT_IN_FINAL_SCRIPTSIG` or `PSBT_IN_FINAL_SCRIPTWITNESS`, whatever its value
+  and an empty one included;
+- a `PSBT_IN_WITNESS_SCRIPT` whose value is not byte for byte the vault's sealed witness script, an
+  empty one included.
+
+A PSBT that carries no `PSBT_IN_WITNESS_SCRIPT` passes this check. A node signs with the sealed script
+in every case, so a stated script that differs can only mislead whoever reads the PSBT. The user's
+signer has the same duty: `CHN-22` says "The signer MUST refuse a PSBT with a `scriptSig`, a witness, a
+duplicate outpoint, a `witness_script` other than the sealed one".
 
 **SPN-9** A request MUST satisfy `expiry ≥ now + delivery_horizon_secs`, so that a Carrier this
 node admits can still reach and be processed by every peer before it lapses. The horizon is
@@ -738,7 +750,7 @@ under the lock again, Lockdown, the two expiry predicates, decode, subordination
 idempotent replay, reservation of retained history on a miss, pruning,
 verification, class, interval (a comparison of the values already fetched),
 feerate, signing, registration, and the response. Its decode step refuses a refresh PSBT that
-carries a `non_witness_utxo`, with HTTP 400 and no PIN work (`SPN-8`).
+carries an input field `SPN-8` refuses, with HTTP 400 and no PIN work.
 
 A fresh evaluation MUST provisionally reserve its applicable history before computing a fresh
 commitment or signing. The refresh is the principal under `STO-7`'s “exclusive provisional

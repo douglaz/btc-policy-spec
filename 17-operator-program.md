@@ -1463,7 +1463,8 @@ the fix at the first failure: `backup-index.json` lists every file the set requi
 a safe name, with matching hashes and no file beside them; the set loads as a live vault would
 (`OPR-10`–`OPR-13`); the index's generation is the manifest hash, and equals
 `--expect-generation` when given; `descriptor-backup.json` carries the manifest's descriptor and
-network (`OPS-23`); every node template holds no secret (`MAN-33`); and the escape and Hot
+network (`OPS-23`); every node template passes `MAN-35`'s template check against that manifest, so
+one that is empty, comes from another generation or holds a secret is refused; and the escape and Hot
 descriptors derive. Two proofs are optional. `--cold-proof` requires the challenge signed by
 enough recovery keys to satisfy the Recovery branch (`CHN-1`), its age within `[−300,
 --max-age-secs]` seconds (default 86 400). `--escape-wallet` requires the named wallet, on the

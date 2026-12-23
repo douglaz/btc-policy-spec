@@ -60,7 +60,16 @@ table: the model has no caller identity (`API-27`).
 | `POST` | `/channel` | when the node has a `[channel]` configuration, which every production node has (`MAN-8`) |
 
 An unknown path answers 404 and a wrong method on a known path answers 405, both with an empty
-body. A node MUST refuse to serve at all without channel configuration and MUST claim its
+body. On every route but `/events` the request target MUST be exactly the path: a `?` in it, with or
+without anything after it, makes the path unknown, so `/healthz?x=1`, `/healthz?` and `/sign?x=1` all
+answer 404. The query of `/events` is `API-17`'s.
+
+The `GET` routes ignore a request body. A node MUST answer them from the request line and the headers
+alone. It MUST NOT refuse a request for the body length its headers announce, wait for the body or
+read it, and it MUST close the connection after the answer, so that no body byte is read as another
+request. Malformed headers are still refused under `API-26`.
+
+A node MUST refuse to serve at all without channel configuration and MUST claim its
 process generation (`STO-4`) after binding and before accepting its first connection.
 
 A node MUST check a request in this order on every route: method and path, then `API-26`'s header
@@ -111,8 +120,9 @@ base64 (`WIR-5`) or not a decodable PSBT. The three length bounds belong to deco
 exceeds one is refused before any node state is read, before the nonce is examined or consumed and
 before any PIN evaluation, so it consumes no nonce and relays, stages and records nothing. No
 admissible request exceeds them, since a PIN is at most 63 bytes (`MAN-20`), and `NCH-21`'s fixed
-pad budget is sized to them. A PSBT that carries a `non_witness_utxo` in any input map
-is not decodable as a node request, however consistent its parent, and takes this HTTP 400 with an
+pad budget is sized to them. A PSBT that carries in any input map a field `SPN-8` refuses, a
+`non_witness_utxo` among them however consistent its parent, is not decodable as a node request and
+takes this HTTP 400 with an
 error body at its existing decode step (`SPN-8`); no detail text is specified for it. Everything
 decodable that is refused is a policy outcome at HTTP 200 (`API-12`), including `HISTORY_CAPACITY`.
 

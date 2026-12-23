@@ -15,6 +15,15 @@ counts, versions, node ids — except that a request's `expiry` (`WIR-7`) and an
 `timestamp` (`NCH-11`) admit any `u64`, and a parser that silently rounds a large number is a money
 bug. Unix timestamps are integer seconds. There are no floats anywhere on the wire.
 
+The same profile binds every JSON artifact: the ceremony input, a guardian's `bundle.json`,
+`manifest.json`, `descriptor-backup.json`, `backup-index.json`, and any other JSON file a ceremony
+step writes or reads. A reader MUST refuse an artifact that is not valid UTF-8, that repeats an
+object member at any depth, or that holds, at any depth, a number outside ±(2⁵³ − 1) or one with an
+exponent or fraction. It MUST NOT round one. Neither `u64` exception above applies to an artifact.
+Every integer `MAN-2` seals is held to the same bound in every phase of `MAN-41`, so a guardian
+refuses in a configuration's TOML the value a JSON reader refuses in the manifest. A manifest of an
+older revision is read under `OPR-12`, not under this paragraph.
+
 A JSON example in this set fixes decoded member names, types and values. For `/healthz`,
 `API-19` states "The JSON bodies here and in `WIR-9` are decoder fixtures with fixed decoded
 values; live values follow the field definitions below." Its insignificant
@@ -217,6 +226,13 @@ leaves the table out. The optional `pin_attempt_budget` carries `MAN-23`'s
 four keys, each optional, and the ceremony writes `MAN-23`'s default for any key it omits. A member
 this schema does not list is refused at every depth.
 
+`chain_backend` is one canonical socket address, `<IPv4>:<port>` or `[<IPv6>]:<port>`, and
+`ceremony assemble` MUST refuse any other text. The host is an IP address literal, never a host name:
+dotted decimal, or RFC 5952 text with an IPv4-mapped address written `::ffff:` and its dotted quad.
+There is no zone identifier. The port is nonzero, in decimal without leading zeros. The text equals
+its own round-trip rendering byte for byte, so no whitespace, control character or second spelling
+passes. The form does not decide which addresses a guardian can reach.
+
 ```json
 {
   "network": "signet",
@@ -308,39 +324,58 @@ this schema does not list is refused at every depth.
 }
 ```
 
-**WIR-15** An abbreviated node configuration template of the sealed set (`MAN-7`, `MAN-8`,
-`MAN-33`, `MAN-35`), before the guardian host replaces its placeholders:
+**WIR-15** **Canonical template.** A configuration template (`MAN-35`) has exactly one text for the
+values it carries. The block below is the whole of `node-2.unsigned.toml` as `ceremony assemble`
+writes it for `WIR-14`'s input, and it fixes that text:
+
+- UTF-8 without a byte-order mark, LF line endings, one final LF, and the two comment lines shown as
+  the only comment;
+- the keys and tables shown, each once and in this order, with one empty line before each table
+  header and no other empty line; `[[channel.nodes]]` repeats once per member, in node order;
+- `key = value` with one space on each side of the `=`; an integer in unsigned decimal without
+  leading zeros; a string between double quotes; an array on one line, its elements separated by a
+  comma and one space;
+- `allowlist` holds the manifest's `hot_allowlist` in its order, then the escape descriptor.
+
+These are left out, and nothing moves, when the ceremony input omits them: `combine_slack_secs`,
+`duress_delay_secs`, `epsilon_secs`, `delivery_horizon_secs`, `listen_addr`, `[read_auth]`,
+`[escape_operator]` and that table's `tls_pubkey_hex`. No value a template admits needs a TOML
+escape, and a text that uses one is not canonical. In an unsigned template every
+`channel_endorsement` is the empty string; the sealed template differs in those values only.
+`tools/check_vectors.py` rebuilds the block from `WIR-14`'s input and compares every byte.
 
 ```toml
 # btc-policy-node configuration template. It holds no secret.
 # Replace each REPLACE-ON-THE-GUARDIAN value on the guardian.
-listen_port = 9000
-descriptor = "wsh(...)#checksum"
-allowlist = ["wpkh([1a2b3c4d]tpub.../*)", "wpkh([7c1a2b3d]tpub.../*)"]
-escape_descriptor = "wpkh([7c1a2b3d]tpub.../*)"
+protocol_version = 5
+network = "signet"
+policy_version = 1
+descriptor = "wsh(or_i(and_v(v:pk(03fc5e2fff5b575098ed1cceaced54879c37e1c34e9b32ac8fe47dbba044c1d255),multi(3,02498d9441d6875c3017fc36a8f3e8d6546b731b4511712177aa564be75d3f4cab,025a91a7a117c5abd5b6e316e1c6c74e694bb9e6942f26e87e0d35e74fb5721c7f,02d040af73fc1445504b93253dc7293d18f990d94d771c910f7cbd1a5fa2250d5f,02ef4336d5eb130f3771724ada64c47be39d00865a37124304f829cdd4d4f8a25d,03b36e06f9459383589cd7d2c04114f148734dd3e83a180249bd7097dcfa78843a)),and_v(v:older(4224679),multi(2,039fc64f0580c29f0d71d350d1cb845b1478af03184d14b35c14f8e1c125e17b14,02ad8a0509ed7b295d649a607650bff9791e45c8a9be0d2848f648dac2ff844003,02c54ca1b4cefe53acff165b3885cf0fdca6874d82cd99a3e0622c56d7b2cac377))))#e30wu2dl"
+escape_descriptor = "wsh(sortedmulti(2,[e8b5f0dc]tpubD6NzVbkrYhZ4XJYvY7znb2ZM7E5sLwXakaaFuk978bpKv1mvo9CNy8Bbe4tuZZ7GY3pe1kYzaqm3U8yZG6r4Fo8VSWzdKHZHdapvakz6nka/*,[02e62151]tpubD6NzVbkrYhZ4WX2qCbbbsgAGXBpEUERfD7MchX3d5cRfaMkhAP9iLUpUjmd3tGypNgMAz47Zuxs2cpSere9yGCNFBwKWvwBfPyjRdQp6X2y/*,[2bd696e5]tpubD6NzVbkrYhZ4XMnY1ZSrrq16wjStWngtVQ1nbqv6nc2TmahuUts5n18tCwrJyGf8m8F6syY6ypWbAJwgbNLeS9KiN9G2YGhd1sCYtqHszd7/*))#jhatdms6"
+allowlist = ["wpkh([1a2b3c4d]tpubD8THQQqNN2prHGuUY7SvJNtYhe4tpvS4ugBTMhnatHWJxod8MVTnPqnAX7xvFZdzKUkzxXLxVbNqgTj2TnmL8uiXi7DBnt8FNqtxzeYmeaR/*)#40h8d79h", "wsh(sortedmulti(2,[e8b5f0dc]tpubD6NzVbkrYhZ4XJYvY7znb2ZM7E5sLwXakaaFuk978bpKv1mvo9CNy8Bbe4tuZZ7GY3pe1kYzaqm3U8yZG6r4Fo8VSWzdKHZHdapvakz6nka/*,[02e62151]tpubD6NzVbkrYhZ4WX2qCbbbsgAGXBpEUERfD7MchX3d5cRfaMkhAP9iLUpUjmd3tGypNgMAz47Zuxs2cpSere9yGCNFBwKWvwBfPyjRdQp6X2y/*,[2bd696e5]tpubD6NzVbkrYhZ4XMnY1ZSrrq16wjStWngtVQ1nbqv6nc2TmahuUts5n18tCwrJyGf8m8F6syY6ypWbAJwgbNLeS9KiN9G2YGhd1sCYtqHszd7/*))#jhatdms6"]
+coordinator_auth_pubkey = "03e3c22d7bc80830bc3542871db9d0fb1bd4be2078bc9153d207d8ad7a201a5b23"
 max_derivation_index = 1000
-hold_secs = 86400
-duress_delay_secs = 43200
-epsilon_secs = 60
-combine_slack_secs = 3600
-delivery_horizon_secs = 60
 hot_max_per_tx = 50000000
 hot_max_per_window = 100000000
 hot_window_secs = 172800
-max_commitment_age_secs = 172800
 refresh_min_interval_secs = 2592000
 refresh_max_feerate = 100
-policy_version = 1
-protocol_version = 5
-escape_feerate_floor = 20
 escape_coverage_pct = 95
-network = "signet"
-coordinator_auth_pubkey = "038a3ba5c99568d26602f4cf8038371da3c86057a96eb1b6a8de1b4f1be723c236"
+escape_feerate_floor = 20
+hold_secs = 86400
+max_commitment_age_secs = 172800
+combine_slack_secs = 3600
+duress_delay_secs = 43200
+epsilon_secs = 60
+delivery_horizon_secs = 60
+listen_port = 9000
+listen_addr = "0.0.0.0:9000"
 
 [pin_attempt_budget]
 max_attempts = 5
 window_secs = 3600
 backoff_schedule = [0]
+lockout_secs = 900
 
 [chain_backend]
 rpc_addr = "127.0.0.1:38332"
@@ -356,19 +391,45 @@ credential_hex = "REPLACE-ON-THE-GUARDIAN:64-hex-shared-with-the-escape-wallet"
 tls_pubkey_hex = "86c329d533c54843354039bb4806ed65d9ba29b4378b2601758e34ea61c634f9"
 
 [channel]
-node_id = 0
-expected_manifest_hash = "2b08029ab38efa8839c7302a727861d742fd513950250def274f18a7dbe22feb"
+node_id = 2
+expected_manifest_hash = "f07b8d1bc57f4b8c50da90d928480b57c1b65ff780d53dd6909c2b1b68575a0d"
 max_msg_bytes = 1048576
 
 [[channel.nodes]]
 node_id = 0
-signing_pubkey = "031b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f"
-channel_pubkey = "024d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"
-channel_endorsement = "3044..."
-endpoints = ["guardian-0.example:9000"]
-```
+signing_pubkey = "02498d9441d6875c3017fc36a8f3e8d6546b731b4511712177aa564be75d3f4cab"
+channel_pubkey = "03d17a3ed4a39f52f13ffceaef580fb4dd2900b9c9ec3866d9f6378fbf26f9b806"
+channel_endorsement = ""
+endpoints = ["guardian-1.example:9000"]
 
-(TOML is not checked by the fixture gate; the elisions above are in TOML only.)
+[[channel.nodes]]
+node_id = 1
+signing_pubkey = "025a91a7a117c5abd5b6e316e1c6c74e694bb9e6942f26e87e0d35e74fb5721c7f"
+channel_pubkey = "03b082ff41e29d927b199eb9391548e2c600920a979eb3e5342dbc7f538a42200b"
+channel_endorsement = ""
+endpoints = ["guardian-3.example:9000"]
+
+[[channel.nodes]]
+node_id = 2
+signing_pubkey = "02d040af73fc1445504b93253dc7293d18f990d94d771c910f7cbd1a5fa2250d5f"
+channel_pubkey = "037b43d7c7757fc217465e7f800c2997d34474099d9c38e3a11946a4e2b0e0312f"
+channel_endorsement = ""
+endpoints = ["guardian-0.example:9000"]
+
+[[channel.nodes]]
+node_id = 3
+signing_pubkey = "02ef4336d5eb130f3771724ada64c47be39d00865a37124304f829cdd4d4f8a25d"
+channel_pubkey = "030b9790d49dbdcb615f06cd0c7af5128be81a4f23b3c5a952109a860bf8205fd7"
+channel_endorsement = ""
+endpoints = ["guardian-2.example:9000"]
+
+[[channel.nodes]]
+node_id = 4
+signing_pubkey = "03b36e06f9459383589cd7d2c04114f148734dd3e83a180249bd7097dcfa78843a"
+channel_pubkey = "02e634f6ba7d1ec6f48e0c23e260719379633034566cbde456857ff54fe410878b"
+channel_endorsement = ""
+endpoints = ["guardian-4.example:9000"]
+```
 
 **WIR-43** Example `descriptor-backup.json` for the sealed set (`MAN-33`). `OPS-23` owns its shape: "one
 JSON object containing `vault_descriptor` (the full canonical descriptor, `CHN-6`) and `network`
@@ -497,9 +558,12 @@ these settings:
 | connection use | one request and response on a node listener. The escape operator uses the session in `WIR-41` |
 
 A listener MUST ask every caller for a certificate and MUST let a caller that presents none finish
-the handshake as a caller bound to no sealed key. No certificate chain is validated, nothing is read
-from a trust store and no name is compared: `WIR-39`'s binding check replaces chain validation. A
-certificate whose key is not Ed25519 fails the handshake under this profile. A plaintext connection
+the handshake as a caller bound to no sealed key. A Certificate message that presents a certificate
+MUST carry exactly one, the leaf. An endpoint MUST fail the handshake when its peer's certificate
+list holds a second entry, or any byte after the leaf's entry whether or not it parses as one. A
+caller that presents no certificate sends an empty list. No certificate chain is validated, nothing
+is read from a trust store and no name is compared: `WIR-39`'s binding check replaces chain
+validation. A certificate whose key is not Ed25519 fails the handshake under this profile. A plaintext connection
 reaches `127.0.0.1` only.
 
 **WIR-39** **Certificate and binding.** Each node or coordinator process that presents a
@@ -527,7 +591,11 @@ nothing else in it: the names, the serial number, the validity period and the ce
 signature are not checked.
 
 1. A leaf that cannot be decoded as one DER certificate with a parameter-free Ed25519 public
-   key fails the handshake.
+   key fails the handshake. Decoding covers the two validity fields: `notBefore` and `notAfter` MUST
+   each be a `UTCTime` of exactly the form `YYMMDDHHMMSSZ` or a `GeneralizedTime` of exactly the form
+   `YYYYMMDDHHMMSSZ`, naming a real Gregorian date in a year from `0001` and a time from `00:00:00` to
+   `23:59:59`. Either type may carry any such year. The dates themselves are not checked: neither is
+   compared with a clock or with the other.
 2. Otherwise, a certificate that is not 324 bytes, is not version 3, or does not carry exactly
    one non-critical extension with the binding OID whose value is 64 bytes is bound to no sealed key.
 3. Otherwise it is bound to the first member, in node order, whose sealed channel key verifies the
@@ -871,7 +939,8 @@ class a verifier holding that manifest MUST give it: bound to member *i*, bound 
 bound to no sealed key, or failing the handshake. Among them are a certificate signed under each
 tag by the matching key, a key that is not sealed, each key under the other role's tag, another
 manifest hash, a high-`s` proof, a proof for one TLS key carried by a certificate for another, a
-proof in DER, a P-256 key, and a certificate cut short or followed by a byte. The gate parses each
+proof in DER, a P-256 key, a certificate cut short or followed by a byte, a validity field that names
+no real date, and a bound certificate whose valid dates are long past and in reverse order. The gate parses each
 certificate with an independent X.509 library, verifies each proof over the recomputed digest, and
 requires every published class. The digest of the first certificate:
 

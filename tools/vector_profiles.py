@@ -449,13 +449,104 @@ def check_witness_weight(vector):
             raise ValueError(f"shape table row t={row['t']} differs from CHN-34's formula")
 
 
-def requirement(document, identifier):
+def requirement_text(document, identifier):
     prefix = identifier.split("-")[0]
     text = (Path(__file__).resolve().parent.parent / document).read_text()
     match = re.search(rf"^\*\*{identifier}\*\*(.*?)(?=^\*\*{prefix}-\d+\*\*|\Z)", text, re.M | re.S)
     if not match:
         raise ValueError(f"{identifier}: missing owner in {document}")
-    return " ".join(match[1].split())
+    return match[1]
+
+
+def requirement(document, identifier):
+    return " ".join(requirement_text(document, identifier).split())
+
+
+def fenced(document, identifier, language):
+    blocks = re.findall(rf"^```{language}\n(.*?)^```", requirement_text(document, identifier), re.M | re.S)
+    if len(blocks) != 1:
+        raise ValueError(f"{identifier}: {len(blocks)} {language} blocks, expected one")
+    return blocks[0]
+
+
+NETWORK_CODES = {"bitcoin": 1, "signet": 2, "regtest": 3}
+CREDENTIALS = {
+    "auth": "base64-of-rpcuser:rpcpassword",
+    "bearer_hex": "64-hex-read-credential",
+    "credential_hex": "64-hex-shared-with-the-escape-wallet",
+}
+
+
+def canonical_template(spec, node_id):
+    """WIR-15's text for one node's unsigned template, from a ceremony input like WIR-14's.
+
+    Descriptors gain only a checksum here, so the input must already spell them as MAN-39 does.
+    """
+    def text(value):
+        if isinstance(value, list):
+            return "[" + ", ".join(map(text, value)) + "]"
+        return f'"{value}"' if isinstance(value, str) else str(value)
+
+    def table(header, pairs):
+        return (f"\n{header}\n" if header else "") + "".join(f"{k} = {text(v)}\n" for k, v in pairs)
+
+    def credential(key):
+        return key, "REPLACE-ON-THE-GUARDIAN:" + CREDENTIALS[key]
+
+    guardians = sorted(spec["guardians"], key=lambda g: g["signing_pubkey"])
+    own, policy = guardians[node_id], spec["policy"]
+    nodes = [{"node_id": i, **{k: g[k] for k in ("signing_pubkey", "channel_pubkey")},
+              "channel_endorsement": "", "endpoints": g["endpoints"]} for i, g in enumerate(guardians)]
+    keys = ",".join(node["signing_pubkey"] for node in nodes)
+    body = (f"wsh(or_i(and_v(v:pk({spec['user_pubkey']}),multi({(len(nodes) + 1) // 2},{keys})),"
+            f"and_v(v:older({spec['recovery_timelock']}),multi(2,{','.join(spec['recovery_pubkeys'])}))))")
+    vault, escape = (d + "#" + checksum(d) for d in (body, spec["escape_descriptor"]))
+    hot = sorted({d + "#" + checksum(d) for d in spec["hot_allowlist"]} - {escape})
+    manifest_hash = tagged_hash("btc-policy/manifest/v0", manifest_preimage(
+        {**policy, "wallet_id": hashlib.sha256(vault.encode()).hexdigest(), "protocol_version": REVISION,
+         "coordinator_auth_pubkey": spec["coordinator_auth_pubkey"],
+         "network": NETWORK_CODES[spec["network"]], "nodes": nodes}, hot, escape)).hex()
+    local = ("combine_slack_secs", "duress_delay_secs", "epsilon_secs", "delivery_horizon_secs")
+    top = [("protocol_version", REVISION), ("network", spec["network"]),
+           ("policy_version", policy["policy_version"]), ("descriptor", vault),
+           ("escape_descriptor", escape), ("allowlist", hot + [escape]),
+           ("coordinator_auth_pubkey", spec["coordinator_auth_pubkey"])]
+    top += [(k, policy[k]) for k in (
+        "max_derivation_index", "hot_max_per_tx", "hot_max_per_window", "hot_window_secs",
+        "refresh_min_interval_secs", "refresh_max_feerate", "escape_coverage_pct",
+        "escape_feerate_floor", "hold_secs", "max_commitment_age_secs")]
+    top += [(k, policy[k]) for k in local if k in policy]
+    top += [("listen_port", int(own["endpoints"][0].rpartition(":")[2]))]
+    top += [("listen_addr", own["listen_addr"])] if "listen_addr" in own else []
+    budget = {"max_attempts": 5, "window_secs": 3600, "backoff_schedule": [0], "lockout_secs": 900,
+              **spec.get("pin_attempt_budget", {})}
+    out = ("# btc-policy-node configuration template. It holds no secret.\n"
+           "# Replace each REPLACE-ON-THE-GUARDIAN value on the guardian.\n") + table("", top)
+    out += table("[pin_attempt_budget]", [(k, budget[k]) for k in (
+        "max_attempts", "window_secs", "backoff_schedule", "lockout_secs")])
+    out += table("[chain_backend]", [("rpc_addr", own["chain_backend"]), credential("auth")])
+    if spec.get("read_auth"):
+        out += table("[read_auth]", [credential("bearer_hex")])
+    if "escape_operator" in spec:
+        link = spec["escape_operator"]
+        out += table("[escape_operator]", [("recipient", link["recipient"]), ("endpoint", link["endpoint"]),
+                                           credential("credential_hex")]
+                     + [(k, link[k]) for k in ("tls_pubkey_hex",) if k in link])
+    out += table("[channel]", [("node_id", node_id), ("expected_manifest_hash", manifest_hash),
+                               ("max_msg_bytes", policy["max_msg_bytes"])])
+    return out + "".join(table("[[channel.nodes]]", node.items()) for node in nodes)
+
+
+def check_canonical_template():
+    """WIR-15's block is, byte for byte, the template WIR-14's input gives node 2."""
+    spec = json.loads(fenced("08-wire-contract.md", "WIR-14", "json"))
+    computed = canonical_template(spec, 2).splitlines()
+    published = fenced("08-wire-contract.md", "WIR-15", "toml").splitlines()
+    for number, (got, shown) in enumerate(zip(computed, published), 1):
+        if got != shown:
+            raise ValueError(f"WIR-15 template line {number}: computed {got!r}, published {shown!r}")
+    if len(computed) != len(published):
+        raise ValueError(f"WIR-15 template: computed {len(computed)} lines, published {len(published)}")
 
 
 def wire_profile():

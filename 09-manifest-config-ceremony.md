@@ -190,8 +190,9 @@ node-local by decision (`ADR-0018`).
 differs from the federation's fails the `MAN-11` hash check at startup rather than serving and
 silently agreeing on nothing.
 
-**MAN-8** `[chain_backend]` has `rpc_addr` (a `host:port` socket address) and `auth` (base64 of
-`user:password` for HTTP Basic), both mandatory when present. `[channel]` has:
+**MAN-8** `[chain_backend]` has `rpc_addr` (the socket address form `WIR-14` fixes for
+`chain_backend`) and `auth` (base64 of `user:password` for HTTP Basic), both mandatory when present.
+`[channel]` has:
 
 | key | type | required | default |
 |---|---|---|---|
@@ -236,7 +237,8 @@ the configuration's validity and an escape-operator entry. A node with no `[esca
 is not refused merely for an empty interval.
 
 **MAN-10** Role collision MUST be refused at load, comparing curve points: the coordinator auth
-key equal to the user key, to any node key, or to the channel key this node's guardian holds.
+key equal to the user key, to any recovery key, to any node key, or to the channel key this node's
+guardian holds.
 
 **MAN-11** With `[channel]` the node MUST additionally verify at startup, in this order, the shared
 checks of `MAN-41` over the sealed values its configuration carries and then its local checks.
@@ -484,12 +486,21 @@ not synced to disk, so a host power loss can leave an incomplete `sealed/`; the 
 refusal then requires the operator to inspect and remove it. Every artifact is re-derivable from the
 assembly folder's public `ceremony.json` and the endorsements. The parent namespace is `MAN-40`.
 
+The output of both ceremony commands is owner-only. Every directory `ceremony assemble` and
+`ceremony seal` create, the assembly folder, the staging directory and so `sealed/`, MUST have mode
+`0700`, and every file they write mode `0600`, whatever the umask. The modes are the writer's duty:
+a reader MUST NOT refuse a public artifact, or a copy of one, for its mode. A filesystem that keeps
+no meaningful mode bits is `MAN-40`'s case.
+
 **MAN-33** The sealed set MUST be these public files and nothing else: `manifest.json` (`MAN-5`);
 `descriptor.txt`, `wallet-id.txt`, `manifest-hash.txt`, `coordinator-auth.pubkey`;
 `descriptor-backup.json` (`OPS-23`), which pairs the sealed vault descriptor with the network in one
 file; one configuration template `node-<id>.toml` per node (`MAN-35`); and `backup-index.json`, an
-object whose `generation` is `manifest_hash` and whose `files` maps every other file's name to the
-lowercase hex SHA-256 of its bytes. The set is its own backup (`OPS-24`): every file is regenerated
+object with exactly two members: `generation`, which is `manifest_hash`, and `files`, an object that
+maps the name of every other file of the set, each once, to the lowercase hex SHA-256 of its bytes.
+Both objects are closed: a reader MUST refuse an unknown or duplicate member in either, and a member
+of `files` that names no other file of the set is unknown. The set is its own backup (`OPS-24`):
+every file is regenerated
 from the verified state at each seal, never copied from a sibling, so an edited sibling is never
 laundered into it.
 
@@ -507,6 +518,20 @@ Each credential is written only on the guardian host that uses it, into that hos
 template (`MAN-35`). Deliberately absent from every artifact: every guardian's keys and PIN digests,
 which exist only in its memory (`MAN-15`); the coordinator auth secret (`MAN-27`); the escape wallet
 secrets and the recovery keys; and every credential the table above lists.
+
+Each public ceremony file has one maximum size, counted over its stored bytes with any trailing
+newline:
+
+| file | maximum, bytes |
+|---|---|
+| `manifest.json` | 131 072 |
+| `ceremony.json`, `node-<id>.unsigned.toml`, `node-<id>.toml` | 262 144 |
+| `descriptor.txt`, `descriptor-backup.json`, `backup-index.json` | 16 384 |
+| `wallet-id.txt`, `manifest-hash.txt`, `coordinator-auth.pubkey`, `endorsement-<id>.txt` | 256 |
+
+A file of exactly its maximum is within it. The ceremony MUST refuse to write a larger one, and every
+reader MUST refuse a larger one before it parses any of it. The limits hold for the ceremony input
+wherever it is read, for the assembly folder (`MAN-29`), for the sealed set and for every copy.
 
 **MAN-34** A secret file the ceremony or the program writes — the coordinator auth key of `key new`,
 the escape wallet's session credential and TLS seed — MUST be created owner-only from birth, with
@@ -528,6 +553,25 @@ optional key whose value the ceremony asked for (`MAN-27`: "It MUST ask for ever
 that silently defaults a sealed value fails the manifest-hash check at every node's startup
 (`MAN-2`); only the unsealed optional keys are left to their defaults, and the generated file says so
 in a comment.
+
+**Template check.** `ceremony assemble` and `ceremony seal` MUST hold every template they render to
+this check before they write anything, and `backup verify` (`OPR-92`) MUST hold every template of the
+set to it. A template passes only when all of these hold:
+
+1. Its bytes are the canonical text `WIR-15` fixes for the values it carries. An empty file, another
+   TOML spelling of the same values, and a comment or key of its own all fail.
+2. It matches the manifest. Its descriptor, every value `MAN-2` seals, `expected_manifest_hash` and
+   every member's entry with its endorsement equal the manifest's; its `allowlist` is the manifest's
+   `hot_allowlist` and then the escape descriptor; its `node_id` is the id in its file name; and its
+   `listen_port` is the port of that node's first endpoint.
+3. Each credential key holds its placeholder (`MAN-33`).
+4. Its node-local values are admissible under every condition of `MAN-9` that reads one of the six
+   timing values `MAN-7` lists as node-local, with `MAN-7`'s default for a key the template omits, and
+   under the rules for the attempt budget (`MAN-23`), `rpc_addr` (`MAN-8`), `listen_addr` (`MAN-45`),
+   the public keys of `[escape_operator]` (`MAN-42`) and `[read_auth]` only under the routable form (`MAN-46`).
+
+The check compares no template with another. A configuration filled in on a guardian host is no longer
+a template, and `WIR-15` does not bind its text.
 
 On the guardian host the Operator copies the node's template to the host's RAM disk, replaces each
 placeholder with that host's value, and makes the file owner-only. The node MUST refuse, at start, a
@@ -588,6 +632,14 @@ the context admits them) or public extended keys with optional origin, path and 
 with BIP389 multipath permitted. Private keys, `addr`, `raw`, `combo` and private library
 extensions are outside this profile.
 
+A descriptor nested more than 32 deep is outside this grammar and MUST be refused. The depth is
+counted on the rendering defined below: it is the number of expressions on the longest path from the
+outermost descriptor expression to a leaf, both ends included. Each descriptor function, each
+Miniscript fragment, each wrapper letter and each brace pair of a `tr` tree counts one; a key
+expression, an integer and a hash count none. `wpkh(K)` is 1 deep, and
+`wsh(and_v(v:pk(A),pk(B)))` is 4 deep through `wsh`, `and_v`, `v` and `pk`. Equivalent input spellings
+have the depth of their one rendering: `v:c:pk_k(K)` counts as `v:pk(K)`, which is 2.
+
 Rendering MUST apply these rules to the parsed tree:
 
 - Emit fragment names in lowercase, parentheses and commas without spaces, integer arguments
@@ -634,8 +686,9 @@ audit record (`OPS-35`); it MUST NOT chmod or delete an operator-created path.
 MUST run in every phase, so that no phase seals or serves what another refuses.
 
 - The unsigned phase, `ceremony assemble` (`MAN-27`), applies the descriptor, policy, network, identity,
-  endpoint and preimage checks: `CHN-1` to `CHN-8`, the sealed ranges of `MAN-9`, `MAN-4`, `MAN-10`,
-  `MAN-11`'s node and key checks, `MAN-14`, `MAN-28` and `MAN-39`. No endorsement exists yet.
+  endpoint and preimage checks: `CHN-1` to `CHN-8`, the sealed ranges of `MAN-9`, the integer bound of
+  `WIR-1`, `MAN-4`, `MAN-10`, `MAN-11`'s node and key checks, `MAN-14`, `MAN-28` and `MAN-39`. No
+  endorsement exists yet.
 - The endorsed phases, `ceremony seal` (`MAN-31`), offline verification, live-vault construction
   (`OPR-13`) and node startup, apply the same checks plus every channel endorsement (`MAN-6`) and the
   recomputed manifest hash (`MAN-2`), before any local check.
@@ -647,6 +700,11 @@ the `listen_addr` checks (`MAN-45`), the match of the
 signing and channel keys its guardian holds (`MAN-18`, `MAN-19`), `MAN-14`'s pilot rule, the local items of `MAN-11` and its bind,
 chain-backend access (`WTC-3`), and the configuration file's inode and attribute checks (`STO-4`). A
 sealed set that offline verification accepts MUST pass the shared checks at node startup.
+
+The ceremony also runs `MAN-35`'s template check, so a timing relation that no node would accept fails
+at `ceremony assemble`, or at `ceremony seal` when `ceremony.json` was edited in between, and not
+first at a guardian's start. That check adds nothing to the sealed verdict, and the node still runs
+its whole local list on the configuration it is given.
 
 **MAN-42** **`[escape_operator]`.** The optional top-level table of `MAN-7` that provisions the
 escape-operator session of `DUR-38`. It carries exactly three things: the **recipient**, the
