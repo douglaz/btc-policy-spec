@@ -540,14 +540,14 @@ evidence boundary of Tier 2 (`SEC-10`).
 (`NCH-38`, `F3`), and an unrelated Refresh can advance the coordinator-nonce high-water past a
 live Carrier (`SPN-12`, `F4`).
 
-**SEC-50** **The full UTXO-set scan remains the fallback**: `WTC-6` says "a bounded delta walk of at
-most 32 blocks from a cached anchor whose block is still active" precedes it. A node whose backend
-cannot serve the descriptor wallet pays the cold scan to seed its first cache, and after that only
-when the cached anchor's block leaves the active chain or a walk is discarded; a latched node also
-cold-scans from the latch setting until a scan has replaced its cache, and a repair that keeps
-failing adds none (`WTC-6`, `WTC-9`). `WTC-6` says "Bitcoin Core serialises it process-wide". The
-risk is availability, not theft, and the scan's mainnet cost is an implementation's to measure
-before it relies on the fallback.
+**SEC-50** The full UTXO-set scan remains a fallback. `WTC-6` lists "a bounded delta walk of at
+most 32 blocks from a cached anchor whose block is still active" before the cold scan.
+`WTC-9` says "Failure alone MUST NOT request another cold scan". Core can make a caller wait
+for another scan and can leave an unowned operation uncancellable. The availability cost
+includes the time to get a complete scan and catch up. Automatic Escape needs a current cache:
+`WTC-5` says it "MUST refuse if the cache's anchor is not the current tip". A usable backend,
+an available scan slot, a scan that eventually returns a valid result and enough time for
+delta walks to reach the observed tip are premises of readiness. No theorem bounds that time.
 
 **SEC-51** **Real-chain evidence is an implementation property.** Which paths an implementation
 has exercised on a public chain, and which only on regtest, is recorded by that implementation;

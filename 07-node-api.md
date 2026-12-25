@@ -375,7 +375,7 @@ The JSON bodies here and in `WIR-9` are decoder fixtures with fixed decoded valu
 values follow the field definitions below.
 
 ```json
-{"serving": true, "locked_down": false, "last_deadline_tick": 1757456400, "generation_claimed": true, "vault_wallet_serving": true}
+{"serving": true, "locked_down": false, "last_deadline_tick": 1757456400, "generation_claimed": true, "vault_wallet_serving": true, "vault_chain_sync": {"state": "ready", "percent": null, "automatic_escape_chain_ready": true}}
 ```
 
 `serving` is the constant `true`; `locked_down` is the Lockdown latch; `last_deadline_tick` is
@@ -387,14 +387,28 @@ the async runtime is scheduling, because that thread is independent of the runti
 (`STO-4`); `vault_wallet_serving` is whether the watch-only descriptor wallet is serving the
 vault-unspent cache, `false` while the node has fallen back to the full UTXO-set scan
 (`WTC-6`), fed from the fallback counter the cache refresher already keeps. The handler reads
-four atomics, takes no lock, and answers while every other lock is held.
+published values, takes no lock, makes no backend calls, and answers while every other lock
+is held.
+
+`vault_chain_sync` is one snapshot published by the cache refresher alone. Its `state` is
+`never_synced` while there is no cache and no scan has started, `scanning` during a full
+scan or while waiting for a busy backend, `stalled` while that scan is reported stalled or
+awaiting a retry after failure, `catching_up` while a cache exists but is not confirmed at the
+latest observed tip, and `ready` when a cache matches a successfully observed current tip.
+A usable current cache takes precedence over background work. A failed tip check clears readiness.
+`percent` is the reported whole
+percentage, 0 through 100, for an active scan or `null` when unavailable or inapplicable.
+`automatic_escape_chain_ready` is true exactly in `ready`. When false, the guardian MUST
+show that Automatic Escape is unavailable from its current cache, including at startup.
+When true it reports the chain prerequisite only. `WTC-5` still says the fire-time read
+"MUST refuse if the cache's anchor is not the current tip".
 
 Under the routable form of `MAN-4`, and only there, the body carries one more member, `peers`:
 `OPS-75`'s peer-delivery report, one row for every other member in node order. A loopback node's
 `/healthz` has no `peers`. A routable decoder fixture:
 
 ```json
-{"serving": true, "locked_down": false, "last_deadline_tick": 1757456400, "generation_claimed": true, "vault_wallet_serving": true, "peers": [{"member": 1, "ok": true, "failing_since": null}, {"member": 2, "ok": false, "failing_since": 1757456380}]}
+{"serving": true, "locked_down": false, "last_deadline_tick": 1757456400, "generation_claimed": true, "vault_wallet_serving": true, "vault_chain_sync": {"state": "ready", "percent": null, "automatic_escape_chain_ready": true}, "peers": [{"member": 1, "ok": true, "failing_since": null}, {"member": 2, "ok": false, "failing_since": 1757456380}]}
 ```
 
 `member` is the peer's node id; `failing_since` is the unix second at which a delivery to that
@@ -409,7 +423,11 @@ release pass; a stale heartbeat beside `locked_down: true` is the signal of a po
 node (`DUR-9`). Adding a field requires the `DUR-1` test: if a pre-`T` duress carrier could
 change it, it does not belong here. `vault_wallet_serving` passes that test because the cache
 refresher reads no PIN, duress or arm state, and the byte-identity assertion of `CNF-41` covers
-it. `peers` is admitted on the same test because `OPS-75` requires that "The report MUST be derived
+it. `vault_chain_sync` uses only the cache refresher's own chain observations, clock and scan
+state. No ingress, arm, release or fire path may drive or delay its publication, and neither
+`/sign` nor `/channel` reads it. On the premise of the same starting cache and the same
+backend replies, clock and refresh schedule, the new snapshot and chain warning are
+PIN-uniform. No theorem carries this projection. `peers` is admitted on the same test because `OPS-75` requires that "The report MUST be derived
 from transport outcomes alone": its rows change only with what the links do, never with PIN class,
 arm state or content. That holds on the premise that the twin's links answer alike; no theorem
 carries it, and the formal `/healthz` observation (`S25.ObservationBody`) does not include

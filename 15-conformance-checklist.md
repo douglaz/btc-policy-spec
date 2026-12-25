@@ -1264,13 +1264,31 @@ before. They are pointers, not the requirement.
       block arriving during a discarded wallet read is walked, and a walk that covers less — a
       walk of no block below that tip included — is discarded for the cold scan; a refresh that
       finds the repair latch set and no cold scan published since it set cold-scans and starts an
-      attempt, whatever cache it holds,
-      and while the latch is set no wallet read replaces the cache; a refresh that finds an
-      attempt in progress starts no second one; an attempt whose cold scan or wallet call fails
-      or times out, before the re-import or during it, ends and leaves any latch set, and the
-      next attempt starts only from a cold scan the cache itself needs, so a build or repair that
-      keeps failing costs no scan of its own; a wallet holding no completion marker is not
-      latched; and the fire path never scans the UTXO set. (`WTC-5`–`WTC-9`, `DEF-21`)
+      attempt, whatever cache it holds. Assert that an active attempt excludes a second one,
+      an unfinished wallet supplies no read, and a failed wallet operation preserves the latch
+      and resumes without a second cold scan while its plan remains valid. Replace the settled
+      block and require a new cold result. Clear the latch only after a completed repair.
+      A wallet with no completion marker never latches. (`WTC-5`–`WTC-9`, `DEF-21`)
+- [ ] **CNF-185** Drive the production scan supervisor and cache refresher with a controlled
+      monotonic clock and scripted backend. Run the Operator rows through the real scan entry
+      point. Record backend calls, connection lifetimes, cache anchors and wallet checkpoints.
+
+      | Input | Required observation |
+      |---|---|
+      | A full scan advances slowly for several hours. Its consumer stops waiting after the first reported percentage. | A prompt syncing report includes that percentage. The original start connection remains open, with no duplicate start or cancellation. The node publishes only after the complete reply. |
+      | The scan captures A. More blocks arrive than two delta walks can cover, adding and spending watched outputs. | Publish A, then advance from each published anchor; the last cache matches the new tip and its complete inventory, including immature coinbase. At every stale intermediate anchor the fire read refuses without making a scan call. Replace A in a twin and require that its result supplies no cache. |
+      | Several progress connections time out or drop while the scan connection remains open. | No stall or replacement start follows from the failed progress reads. A later complete result publishes on the original connection even without a final percentage. |
+      | Drop the start connection while the backend remains busy, then release the reservation. | No result is inferred from status or installed. A fresh start succeeds after the reservation clears and supplies the only inventory. |
+      | A competing scan returns `−8` to our start. In a second case an idle status reservation does the same. | Wait and retry without aborting, consuming the stall retry, or publishing the other scan's result. A late abort after our scan has ended cannot hit a competing scan. |
+      | Continuous valid samples show the same work position through the stall window. The next attempt takes longer than the first window to advance. | Warn, back off and retry with a larger window, then finish. Where cancellation cannot name the owned operation, show the warning and keep the connection open until the operation ends before retrying. |
+      | Interrupt the wallet job after a committed range, first by replacing the background worker with its volatile state discarded, then by stopping Core during the next range. Include an import with its registration or marker reply lost. | Reconcile the actual descriptors and marker, retry from the first unproved range, and leave the wallet unusable until completion is proved. Completed ranges survive either interruption. A reported short range advances no checkpoint. |
+      | Replace the last checked history block while retaining S. Then load a wallet whose timestamp filter skips a block with a watched output. | The old prefix end supplies no coverage. The wallet cannot serve before the replacement and omitted history are proved; once served it contains that output. |
+      | Load a wallet after months offline, with unavailable progress and a busy duplicate load. | The load connection survives the old deadline. No duplicate successful load or early wallet read occurs. After catch-up the reopened wallet accounts for deposits from the offline interval. |
+      | Hold a quick reply open past 60 seconds, including a reply that drips bytes, during a progressing scan. | The quick call fails at its deadline and supplies no evidence. The next quick call can succeed. The scan connection stays open. |
+      | Sample health before the first scan, during a scan, during catch-up, after a stall and at a ready tip. Repeat each with a pre-`T` armed twin and an idle twin, with the same cache inputs, backend replies, clock and refresh schedule. | The five states and chain-readiness boolean match `API-19`. An unavailable sample uses `null` for percent. Simultaneously held node locks do not delay health. Complete response bytes match in the twins, and neither `/sign` nor `/channel` acquires a scan dependency. |
+      | On an unchanged tip, the Operator's scan takes hours. In separate runs detach the Operator while it runs, truncate the response, or exceed the cap. | Show progress while attached and keep the worker after detach. Accept the valid complete reply, withhold the truncated and capped replies, and keep ordinary query deadlines. When a new block invalidates the inventory bracket, enforce its existing refusal and retry rules. |
+
+      (`WTC-4`–`WTC-9`, `STO-14`, `API-19`, `API-20`, `OPR-32`, `OPR-50`, `OPR-82`)
 - [ ] **CNF-92** The vault-unspent snapshot is discarded if the tip or the mempool sequence
       moved, retried once, then fails closed. Change authorization order and eligibility for
       the retry, including a new txid first, and assert that both looks stay within the original
@@ -1287,7 +1305,8 @@ before. They are pointers, not the requirement.
       holding only that coinbase, below 100 a spend refuses and refresh is the no-op,
       exit `0` with no authorization and the coin counted as held back; it
       prices both shapes at their preflighted vsizes, and leaves the backend's UTXO set and
-      mempool unchanged. Exercise `OPR-32`'s "closed, read-only set of exactly ten calls"
+      mempool unchanged. Exercise `OPR-32`'s "closed,
+      read-only set of exactly ten methods"
       using its method inventory. For spend, exercise `OPR-33`'s "no composer omits a scanned coin
       from that validation"; Spend selection is in `CNF-157`. For refresh, exercise its "The entire
       stable confirmed inventory MUST be validated before any refresh filtering"; eligibility
@@ -1937,7 +1956,7 @@ transaction agreed** (`CNF-5`–`CNF-12`, `CNF-51`, `CNF-59`, `CNF-76`, `CNF-77`
 `CNF-58`, `CNF-139`, `CNF-165`, `CNF-178`), **a
 secret escaped** (`CNF-78`, `CNF-83`–`CNF-85`, `CNF-95`, `CNF-116`, `CNF-117`, `CNF-169`,
 `CNF-174`, `CNF-180`, `CNF-181`), **the chain
-misread** (`CNF-87`–`CNF-92`, `CNF-151`, `CNF-154`), **the exit lost** (`CNF-96`, `CNF-126`,
+misread** (`CNF-87`–`CNF-92`, `CNF-151`, `CNF-154`, `CNF-185`), **the exit lost** (`CNF-96`, `CNF-126`,
 `CNF-140`, `CNF-166`, `CNF-171`, `CNF-183`), **a coin spent
 twice or a sweep under-covered by the coordinator** (`CNF-118`–`CNF-122`), the ingress and claim
 invariants (`CNF-107`, `CNF-110`, `CNF-111`), and the epistemic pair without which every other

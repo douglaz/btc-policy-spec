@@ -152,7 +152,8 @@ Tier 2 of SILENCE (`DUR-1`). No theorem carries this.
 (`WTC-20`); the vault-authorized txid set (`SPN-33`), with its generation bound to the retained
 lineage at authorization and checked by `DUR-29`; the vault-unspent cache and its anchor
 (`WTC-5`); the watchtower cursor, owned by its driver task (`WTC-13`); the Lockdown latch, the
-deadline heartbeat, the generation flag and the wallet-serving flag as atomics (`API-19`).
+deadline heartbeat, the generation flag and the wallet-serving flag as atomics (`API-19`); the cache-sync snapshot
+(`API-19`).
 
 **STO-9** Lock order MUST be sign lock, then store lock, wherever both are held; the fire pass's
 release loop holds the sign lock across nested store acquisitions and that ordering is
@@ -162,10 +163,7 @@ await-aware MUST NOT be held across an await — in a language whose lock guards
 sendable across await points the compiler enforces this, except for the runtime's root future;
 (2) such a lock MUST NOT be acquired on an async runtime worker at all — no language enforces
 this, so every driver pass, the `/events` alert-queue read and the outbox propagation reached
-from `/sign` and `/channel` run their lock touches inside dedicated blocking sections. One
-named exception: the startup vault-unspent warm (`STO-14`) locks on the root future for a
-multi-second scan, harmless only because it runs before the listener binds, and it MUST NOT be
-extended past the serving boundary. An implementation SHOULD carry a debug-only assertion that
+from `/sign` and `/channel` run their lock touches inside dedicated blocking sections. An implementation SHOULD carry a debug-only assertion that
 rule (2) holds, via a thread-local marker set by every blocking-pool spawn, because no runtime
 API distinguishes a worker from a pool thread. The state locks MUST NOT be replaced with
 await-aware locks, which would delete the compile-time tripwire for rule (1), and the chain RPC
@@ -237,9 +235,11 @@ under each PIN. Run the reads before taking the release locks and compare genera
 existing nested release holdings (`STO-9`, `DUR-29`). Certificate and history faults do not
 gate the dedicated Lockdown tick.
 
-**STO-14** Before the drivers start the node MAY warm the vault-unspent cache synchronously with
-a cold scan, logging and continuing on failure. This is safe only because reboot-death
-guarantees a fresh process holds no armed schedule that the warm could delay.
+**STO-14** Start the cache refresher with an immediate first pass after the startup checks.
+Serving MUST NOT wait for a full scan or for the descriptor wallet to load or build. A cache
+without a confirmed inventory at the current tip cannot supply Automatic Escape's denominator.
+`WTC-5` says it "MUST refuse if the cache's anchor is not the current tip". The availability
+report is in `API-19`.
 
 ## What is deliberately not persisted
 

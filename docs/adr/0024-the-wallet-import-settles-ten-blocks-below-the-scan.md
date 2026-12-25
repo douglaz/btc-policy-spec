@@ -48,6 +48,10 @@ after the loop against the captured one.
 
 ## Decision
 
+Decisions 4, 5, 6 and 9 are amended by `ADR-0034`; their earlier wording is retained below
+as the record of the previous implementation contract.
+
+
 **1. The settled depth is 10 blocks, and it is a cost setting, not a finality assumption.** Let the
 scan anchor `A` be the block the cold scan read at and the settled block `S` the block 10 below it,
 or genesis on a shorter chain. A reorg no deeper than 10 leaves that import's completion marker in
@@ -80,13 +84,13 @@ the wallet.** `WTC-8` already required a marker whose anchor was active; the mar
 `S` instead of at the scan tip, and carries the birthday of the import that left it. **Any** held
 marker whose anchor is active satisfies `WTC-8`'s marker clause — "at least one marker whose anchor
 is still active" — which is one of the conditions `WTC-8` sets for the wallet to be usable, not the
-whole of them. `WTC-9` latches a repair only when no held marker's anchor is active. `WTC-9`: "a shallower reorg landing during a read is caught by the read's own tip
+whole of them. `WTC-9` latches a repair only when no held marker's anchor is active. `WTC-9` once said "a shallower reorg landing during a read is caught by the read's own tip
 bracket" — `WTC-6`'s read is discarded unless the tip captured before the listing is still the tip
 when the reconciliation ends, so a reorg mid-read is caught there and needs no latch.
 
 Trusting any marker is sound only because of decision 5.
 
-**5. A repair never starts later than the wallet already covers.** `WTC-7`: "A repair never starts
+**5. A repair never starts later than the wallet already covers.** `WTC-7` once said "A repair never starts
 later than the wallet already covers". When a repair's birthday is not below the lowest birthday a
 held marker carries, it imports **only** a new marker and leaves the descriptors alone; otherwise it
 re-imports the descriptors from its own birthday. So the floor the wallet scans from never rises,
@@ -123,24 +127,24 @@ full-range rule makes beside the point — a block arriving during the walk is o
 walk was given and is the next refresh's.)
 
 **9. The repair latch is for a wallet that was built, and a failed attempt starts no scan of its
-own (2026-10-02).** `WTC-9`: "If the wallet holds a completion marker and none it holds has an
+own (2026-10-02).** `WTC-9` once said "If the wallet holds a completion marker and none it holds has an
 anchor on the active chain the node MUST latch a repair". Read without its first clause the
 condition held, with nothing to check, of a wallet that holds no marker — the wallet before its
 first build, and the one a first build that failed leaves — so a first build ran as a repair.
-`WTC-9` now says otherwise: "A wallet holding no completion marker is not latched, `WTC-8` already
+`WTC-9` once said "A wallet holding no completion marker is not latched, `WTC-8` already
 keeping it out of use". `BtcPolicy.VaultUnspent.unbuilt_wallet_never_latches` is the rule in the
 model.
 
 Under the latch, the node scans of its own until one cold scan has replaced the cache, and no
-further. `WTC-9`: "From the latch setting until a cold scan has replaced the cache, every refresh
+further. `WTC-9` once said "From the latch setting until a cold scan has replaced the cache, every refresh
 with no attempt in progress starts a repair attempt from a cold scan, whatever cache it holds".
 The rule is a state, not a count: worded as the first refresh after the latch sets, it let a
 refresh that followed a first scan which failed to publish walk on from the cache held before the
 latch, which a wallet read may have left, and a consultation found it. After that scan the cache
-is advanced without the wallet, and `WTC-9`: "the next attempt starts only from a cold scan
+is advanced without the wallet, and `WTC-9` once said "the next attempt starts only from a cold scan
 `WTC-6` itself reaches with none in progress, and starts no scan of its own". A wallet holding no
 marker has its first build, and every retry of it, started the same way. The owner took the
-consequence with the rule, and `WTC-9` states it: "A failed build or repair is therefore not
+consequence with the rule, and `WTC-9` once said "A failed build or repair is therefore not
 retried while delta walks succeed; the cache does not depend on the wallet."
 `BtcPolicy.VaultUnspent.latched_unscanned_serves_cold`,
 `BtcPolicy.VaultUnspent.failed_attempt_starts_no_scan`,
@@ -227,7 +231,7 @@ diverges and must move in its own repository*.
 Rejected on the repair cost. A cold scan reads at the tip, so the marker it leaves is unseated by the
 very next block that gets orphaned. In a wallet holding only that marker — what a fresh import and a
 cold start leave — no held marker's anchor is then active, which is the case `WTC-9` latches on.
-`WTC-9`: "If the wallet holds a completion marker and none it holds has an anchor on the active
+`WTC-9` once said "If the wallet holds a completion marker and none it holds has an anchor on the active
 chain the node MUST latch a repair, keep the wallet out of use until a cold scan and re-import have
 rebuilt it". So the
 wallet goes out of use for one cold scan and one re-import, however shallow the reorg was, where the
@@ -385,7 +389,7 @@ cold-scanned where a node walks. `BtcPolicy.VaultUnspent.serve` now takes the wa
 own argument, and `BtcPolicy.Exhibits.VaultUnspentCache.block_during_wallet_read_is_walked` is the
 case.
 
-**An attempt has a lifecycle, and the re-import is held to its cold scan.** `WTC-9`: "At most one
+**An attempt has a lifecycle, and the re-import is held to its cold scan.** `WTC-9` once said "At most one
 attempt, whether a repair or a first build, is in progress at a time." The model's state holds the
 cold scan the attempt in progress started from (`BtcPolicy.VaultUnspent.State`), a refresh that
 finds one in progress starts no other (`BtcPolicy.VaultUnspent.attempt_in_progress_not_restarted`),

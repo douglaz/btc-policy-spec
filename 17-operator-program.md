@@ -328,15 +328,16 @@ multisig UX are out of scope; this document names no device.
 composition in `spend plan` and `refresh plan`, the watch of `OPR-51`, `balance`, maturity
 reporting and `recover plan`, and the chain reads of `recover finalize` — MUST be a closed,
 read-only set of exactly ten
-calls: `getblockchaininfo`, `getbestblockhash`, `scantxoutset` over the definite vault script,
+methods: `getblockchaininfo`, `getbestblockhash`, `scantxoutset start` over the definite vault script
+and `scantxoutset status` only,
 `gettxout(txid, vout, true)`, `getblockhash(height)`, block-qualified
 `getrawtransaction(txid, false, blockhash)`, `getblockheader(blockhash, true)`,
 `estimatesmartfee(6, "CONSERVATIVE")` and
 `getmempoolinfo`, and the targeted `gettxspendingprevout` lookup below, through one private funnel with a fixed request id under Basic auth with no
 CR or LF. No generic method string, no batch, no wallet endpoint, no mutating or broadcasting
-method, no cache, no background work. A `null` result is admissible only for `gettxout`. The
-design is safe only while the set stays read-only: one mutating method reopens delivery
-semantics.
+method or cache. The one background job allowed is the full scan supervisor of `OPR-50`.
+A `null` result is admissible only for `gettxout` and `scantxoutset status`. The design is safe
+only while the set stays read-only: one mutating method reopens delivery semantics.
 
 Three paths sit outside this funnel, each with its own client and none reachable from it:
 `recover finalize`'s broadcast client (`OPR-75`); and, on the escape wallet's machine and
@@ -896,15 +897,25 @@ continues. `NotSent` is reachable ONLY when connect fails before any request byt
 written; once connect returns, every timeout, partial write, read or framing failure is
 possible delivery. No single endpoint's `NotSent` authorizes anything (`OPR-51`).
 
-**OPR-50** The bounded HTTP exchange creates ONE monotonic deadline before connect and spends
-it across connect, writes, status line, headers and the whole body, recomputing before every
-blocking operation and never resetting. It accumulates the entire raw response into one
+**OPR-50** For ingress use the caller's deadline. For ordinary backend calls, including scan
+progress, use the quick-call rule of `WTC-4` ("one 60-second deadline from before connect
+through the complete reply"). Compute either monotonic deadline before connect and spend it
+across connect, writes, status line, headers and the whole body, recomputing before every
+blocking operation and never resetting.
+
+The full scan uses `WTC-4`'s background supervision ("with no total deadline, retaining the
+original connection until the complete reply or a transport failure"). Show the Operator that
+it is syncing, with percentage when available, and report stalls. The Operator can stop
+waiting without cancelling the worker or closing its scan connection. The worker owns only
+the backend exchange and sends no ingress. `OPR-32`'s "read-only set" precludes an abort call.
+The scan supplies evidence only under `OPR-82`, which requires that "The scan and all evidence
+reads MUST belong to that bracket, before its closing tip read."
+
+Every exchange, the full scan included, accumulates the entire raw response into one
 pre-reserved zeroizing allocation of exactly `cap + 1` that never grows; crossing the cap is a
 typed ambiguous failure that still preserves a valid status with an absent body. Caps: 64 KiB
-for `/sign`; 16 MiB for backend reads. Deadlines: the caller's for ingress; 60 seconds for
-ordinary backend reads in `OPR-32`'s method inventory ("a closed, read-only set"), and
-600 seconds for its full scan alone. A status line is exactly `HTTP/1.0` or `HTTP/1.1` plus one
-three-digit code in `100..=599`. Completion is end of stream within both bounds — a parseable JSON prefix is not completeness. After end of
+for `/sign`; 16 MiB for backend reads. A status line is exactly `HTTP/1.0` or `HTTP/1.1` plus one
+three-digit code in `100..=599`. Completion is end of stream within the applicable bounds — a parseable JSON prefix is not completeness. After end of
 stream the header block must be complete: any transfer-encoding, more than one
 content-length, or a malformed content-length yields an absent body; exactly one valid
 content-length must equal the received body length; field names match case-insensitively
