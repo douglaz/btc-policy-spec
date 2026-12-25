@@ -216,7 +216,7 @@ is memory-hard for that reason.
 |---|---|---|---|
 | Lockdown deadline driver (`DUR-7`) | 1 s, absolute, first tick immediate | never | no — never reset |
 | fire pass (`SPN-39`, `DUR-21`) | 1 s | yes | yes |
-| watchtower scan (`WTC-17`) | 10 s, first pass immediate | yes | yes |
+| watchtower scan (`WTC-17`) | 10 s, first pass immediate, no wait while behind (`WTC-14`) | yes | yes |
 | vault-unspent cache refresh (`WTC-6`) | 10 s | yes | yes |
 
 The **Lockdown deadline driver MUST run on a dedicated operating-system thread** that is not

@@ -74,6 +74,12 @@ window after each stall retry of the same work, with no fixed maximum. Reset it 
 completes or is superseded by different work. On transient failure or cancellation, retry
 indefinitely, using delays of 1 second doubled on each consecutive failure up to 60 seconds.
 
+An operation can end while its connection stays open and silent, for example when a network device
+has dropped an idle connection. When successful samples show for one whole stall window that the
+operation is not running, and no complete reply has come, report it, treat the connection as lost and
+retry, counting a stall retry. This infers no result: the fresh start supplies it, and wallet work is
+first reconciled under `WTC-7`.
+
 A busy reply waits for the prior operation to end and retries with the same backoff, without
 charging a stall retry. Core's `scantxoutset start` error −8 can mean another scan or a reservation
 held briefly by a progress read. Global status carries no owner or recoverable scan result. If the
@@ -115,7 +121,8 @@ is one that fails any proof (`WTC-12`), and the refresh falls through to the col
 completes becomes the cache even where it ends below the tip, and any later delta walk starts from
 that cache, for as many walks as the new blocks need. A cache whose anchor is not the current tip is
 refused at fire time (`WTC-5`). Unfinished wallet work holds up neither the delta walk nor the cold
-scan.
+scan. A running cold scan does not hold up the delta walk: each refresh tries the walk again from the
+cached anchor, so one failed block read does not make the cache wait for the whole scan.
 
 Every path MUST serve an immature coinbase output paying the vault script, since `DUR-22` counts it:
 the wallet's unspent listing MUST request immature coinbase outputs, which a default listing leaves
@@ -135,7 +142,10 @@ the earlier of this birthday and the lowest birthday carried by a held completio
 If already-proven wallet coverage suffices at that floor, the repair writes only a new marker.
 
 Before registering descriptors, re-prove S active and durably record the wallet identity, watched
-descriptors, S and the birthday in storage tied to the backend wallet. Register a descriptor only if
+descriptors, S and the birthday in storage tied to the backend wallet. Keep this record and the
+checkpoints below out of the wallet's descriptors, where `WTC-8` admits "only completion markers
+otherwise". In Core a label on the vault script's address can hold them. Registering that script's
+descriptor replaces the label, so pass the record as the new label. Register a descriptor only if
 the wallet lacks it or holds it with too late a birthday, then verify registration from wallet
 state. If registration also scans history, an interrupted or unacknowledged registration MUST be
 reconciled from wallet state before retry. Descriptor presence proves registration only. Where the
@@ -261,7 +271,10 @@ highest still-active anchor, drops everything above it, and re-scans from there 
 message; if no anchor matches — a reorg deeper than 100 blocks — it clears and re-scans from
 genesis rather than wedging or silently advancing.
 
-**WTC-14** A pass whose tip is below the newest anchor MUST return without advancing; a pass
+**WTC-14** A pass MUST cover at most 144 blocks, from the cursor's next height. A pass that
+completes below the tip it captured commits its cursor and alerts like any other, and the next pass
+starts at once, so a failure during a scan from genesis repeats one pass and not the whole chain.
+A pass whose tip is below the newest anchor MUST return without advancing; a pass
 whose captured tip's hash is no longer the active hash at that height when the scan ends MUST
 discard its candidate cursor — a block arriving on top during the scan is not such a change,
 and is the next pass's range; a pass that errors keeps the unadvanced cursor so the same range

@@ -390,12 +390,11 @@ vault-unspent cache, `false` while the node has fallen back to the full UTXO-set
 published values, takes no lock, makes no backend calls, and answers while every other lock
 is held.
 
-`vault_chain_sync` is one snapshot published by the cache refresher alone. Its `state` is
-`never_synced` while there is no cache and no scan has started, `scanning` during a full
-scan or while waiting for a busy backend, `stalled` while that scan is reported stalled or
-awaiting a retry after failure, `catching_up` while a cache exists but is not confirmed at the
-latest observed tip, and `ready` when a cache matches a successfully observed current tip.
-A usable current cache takes precedence over background work. A failed tip check clears readiness.
+`vault_chain_sync` is one snapshot published by the cache refresher alone. Its `state` is the
+first of these that applies: `ready` when the cache matches a successfully observed current tip;
+`stalled` while a full scan is reported stalled or awaits a retry after failure; `scanning` during
+a full scan or while it waits for a busy backend; `catching_up` while a cache exists; and
+`never_synced` otherwise. A failed tip check clears readiness.
 `percent` is the reported whole
 percentage, 0 through 100, for an active scan or `null` when unavailable or inapplicable.
 `automatic_escape_chain_ready` is true exactly in `ready`. When false, the guardian MUST

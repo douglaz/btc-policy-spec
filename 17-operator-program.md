@@ -424,11 +424,18 @@ needs no prevouts.
 chain: `getblockhash` at its height returns another hash, or none because the chain is now shorter.
 That one check covers the scan's own block and every walked block, since each is its ancestor. Then
 scan again. Make this check whenever no block occupies the next height, or a walked header does not
-name the inventory's block. If the inventory's block is still active, then in the first case read
-the tip again, and in the second refuse: the reply is bad evidence. Any other error reply, and any
-reply that fails another check of the walk, is also a terminal refusal. A walk call that gets no
-complete reply proves nothing: keep the inventory, report the failure and repeat the call with the
-retry delays of `WTC-4`.
+name the inventory's block. If the inventory's block is still active, then in the first case report
+it and read the tip again after a retry delay of `WTC-4`, and in the second refuse: the reply is bad
+evidence. Any other error reply, and any reply that fails another check of the walk, is also a
+terminal refusal.
+
+**Unanswered calls.** From a complete scan until a bracket is accepted and any fee reads after it
+are done, a call is **unanswered** when its deadline passes or its connection is lost before the
+complete reply, or when the backend replies that it can serve no call at the moment. In Core those
+replies are error −28 while it starts and HTTP 503 while its work queue is full. An unanswered call
+proves nothing and has not failed. Keep the inventory and any open bracket, report it, and repeat
+the same call with the retry delays of `WTC-4`. Otherwise one timeout among a bracket's many calls
+would cost a scan of hours.
 
 **The bracket.** Open a bracket only when the inventory stands at the tip. The caller supplies each
 coin's outpoint, confirmation height, value and script from the inventory, and fresh reads of the
@@ -463,8 +470,8 @@ bracket; only observed tip movement permits a fresh bracket and new evidence. Th
 in the chain reads governed here and the positive leaf tip mismatch specified by `OPR-39`. A null
 provides no evidence of tip movement. Discard every observation of the invalidated bracket and keep
 the inventory. Bring it forward by the walk, then start the next bracket from fresh reads. In a
-bracket, every other error is terminal. An erroneous header alone is not observed tip movement and
-does not authorize a retry.
+bracket, every other error is terminal; an unanswered call is not an error. An erroneous header
+alone is not observed tip movement and does not authorize a retry.
 
 For every caller, at most three brackets per invocation may open at the same tip, with no sleep,
 backoff or scheduler between brackets. A new block always earns a fresh bracket, so ordinary block
@@ -639,12 +646,12 @@ The reasons are exactly:
   opening; or when any other read of a scanned coin or of the pending change returns null.
   Only the opening read of a mature root is excepted; closing reads and the reads of a
   verified immature coinbase are covered;
-- a backend refusal: `OPR-32`'s unavailable, over-limit or malformed spender-lookup reasons
-  for a lookup that fails or replies outside its shape, spending-transaction bytes that do not
-  decode included; any other backend call of the composition, the scan, the tip and chain
-  reads, the coin reads, the `OPR-82` evidence calls and the fee reads included, that fails or
-  replies outside its shape, with its step named; `OPR-50`'s per-reply cap; or initial block
-  download;
+- a backend refusal, which an unanswered call of `OPR-82` is not: `OPR-32`'s unavailable, over-limit
+  or malformed spender-lookup reasons for a lookup that fails or replies outside its shape,
+  spending-transaction bytes that do not decode included; any other backend call of the composition,
+  the scan, the tip and chain reads, the coin reads, the `OPR-82` evidence calls and the fee reads
+  included, that fails or replies outside its shape, with its step named; `OPR-50`'s per-reply cap;
+  or initial block download;
 - `unconfirmed vault view changed`, when `OPR-82`'s third bracket at one tip is used up on
   observed tip movement;
 - the budget refusal of `OPR-84`, naming the limit;
@@ -728,13 +735,14 @@ runs within these limits, each per bracket except the last:
   reply buffers, decoder
   work, parent evidence, every PSBT, signer clones and serialization.
 
-Each budget is charged before the call or allocation it covers. Exhaustion is a local refusal,
-`composition budget exhausted` naming the limit, with exit `1` before the preview, the user
-key, the PIN and ingress; it never yields a truncated view or an omitted coin. These budgets
-are distinct from `OPR-50`'s per-reply cap and `OPR-35`'s bounds and add no invocation deadline
+Each budget is charged before the call or allocation it covers. A call repeated because it was
+unanswered (`OPR-82`) is charged once, and its lost replies are not charged. Exhaustion is a local
+refusal, `composition budget exhausted` naming the limit, with exit `1` before the preview, the user
+key, the PIN and ingress; it never yields a truncated view or an omitted coin. These budgets are
+distinct from `OPR-50`'s per-reply cap and `OPR-35`'s bounds and add no invocation deadline
 (`OPR-82`). They do not apply to refresh or the watch after dispatch (`OPR-51`). The full scan and
-the walk of `OPR-82` are charged only to peak live memory, and the walk holds one block at a time.
-A total over brackets or walked blocks would refuse a wallet because blocks arrived.
+the walk of `OPR-82` are charged only to peak live memory, and the walk holds one block at a time. A
+total over brackets or walked blocks would refuse a wallet because blocks arrived.
 
 **OPR-85** **What the Operator is told.** Help text and the runbook MUST carry this list:
 

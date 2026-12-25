@@ -285,8 +285,8 @@ it publishes to `/events` MUST be pin-independent (`NCH-16`).
 **SEC-18** `/events` carries on-chain watchtower alerts and one channel diagnostic, and nothing
 about pending or armed state (`API-18`).
 
-**SEC-19** `/healthz` is four atomic loads and MUST stay free of duress-dependent content
-(`API-20`). The residual is co-residency latency, which reflects what else the host is doing and is
+**SEC-19** `/healthz` reads published values without a lock (`API-19`) and MUST stay free of
+duress-dependent content (`API-20`). The residual is co-residency latency, which reflects what else the host is doing and is
 equally present on every surface and on the TCP accept.
 
 **SEC-20** `/pending` lists sorted opaque ids only (`API-21`). Its list is equal across normal and
