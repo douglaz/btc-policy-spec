@@ -201,7 +201,9 @@ preference (`WTC-6`): a node-owned **watch-only descriptor wallet** read with on
 and a since-block reconciliation, with the tip unchanged and an active completion-marker anchor; else a
 bounded delta walk of at most 32 blocks from a cached anchor that is still active; else a
 full UTXO-set scan of the vault script (in Bitcoin Core, `scantxoutset`), published to the cache
-before the slower wallet build. A cache whose anchor is not the current tip is refused at fire time
+at the scan's own block before the wallet build. New blocks are applied by successive delta walks
+(`WTC-6`). Long operations use `WTC-4`'s "no total deadline" supervision and the initial chain
+readiness is visible in `API-19`. A cache whose anchor is not the current tip is refused at fire time
 (`WTC-5`). Every path serves "an immature coinbase output paying the vault script" (`WTC-6`),
 because the Escape's coverage check counts it. The repair latch can restrict those paths (`WTC-9`).
 A wallet import uses a settled block ten blocks below its scan anchor for accounting

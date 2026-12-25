@@ -103,7 +103,9 @@ cold **full UTXO-set scan** for the vault script. Supervise one cold scan at a t
 its wallet build. Check that hash at its height on the active chain. A failed check due to
 missing evidence leaves publication pending. A proven replacement of the anchor discards the
 result. New blocks above that anchor are processed in successive delta walks, however many
-walks it takes. While a cold scan is outstanding no second source may publish ahead of it.
+walks it takes. A refresh may advance an existing cache by another eligible source while a
+cold scan is outstanding. If that produces a newer proved cache on the same active chain,
+retain it for serving and keep the completed scan at its own anchor as the seed for wallet work.
 The delta walk covers every height above
 the cache's anchor through the lesser of the tip captured when the walk starts and 32 blocks
 above that anchor. A pending wallet operation does not hold up the fallback. A walk that covers less is discarded

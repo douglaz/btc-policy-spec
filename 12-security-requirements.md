@@ -547,7 +547,7 @@ for another scan and can leave an unowned operation uncancellable. The availabil
 includes the time to get a complete scan and catch up. Automatic Escape needs a current cache:
 `WTC-5` says it "MUST refuse if the cache's anchor is not the current tip". A usable backend,
 an available scan slot, a scan that eventually returns a valid result and enough time for
-delta walks to reach the observed tip are premises of readiness. No theorem bounds that time.
+delta walks to reach the observed tip are premises of cold-path readiness. No theorem bounds that time.
 
 **SEC-51** **Real-chain evidence is an implementation property.** Which paths an implementation
 has exercised on a public chain, and which only on regtest, is recorded by that implementation;

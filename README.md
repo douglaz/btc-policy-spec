@@ -87,7 +87,7 @@ is worse than no check.
 | `07-node-api.md` | The node's HTTP surface: `/sign`, `/channel`, `/events`, `/healthz`, `/pending` |
 | `08-wire-contract.md` | JSON bodies, canonical byte encodings, tagged hashes, and the frozen vectors the gate executes |
 | `09-manifest-config-ceremony.md` | The manifest and its preimage, node configuration, key derivation, and the setup ceremony |
-| `10-watchtower-and-chain.md` | The chain backend contract, the watchtower, reorg handling, fee signals |
+| `10-watchtower-and-chain.md` | Chain backend, supervised scans, resumable wallet history, watchtower, reorgs, fee signals |
 | `11-state-and-persistence.md` | What a node holds, where, and what survives what: RAM-only state and reboot-death |
 | `12-security-requirements.md` | The threat model, the load-bearing invariants, and the residual risks, as requirements |
 | `13-operations-and-rollout.md` | The runbook, the rollout ladder and its gates, deployment (transport, hosts, images), migration, key custody, the freeze, the review, the alpha, dependency policy |
@@ -151,6 +151,7 @@ requirements. For wire-shape precedence, see the introduction to `08-wire-contra
 | `0031` | Multi-host transport over mutual TLS 1.3, authenticated read surfaces, a default export window, and the escape-wallet custodian's session |
 | `0032` | A guardian is one process from its ceremony to its death: a drawn key and PINs held in memory only |
 | `0033` | The routable TLS, read-credential and escape-operator profiles (`F74`), a ceremony that seals public files only, and the operator kit's command surface |
+| [`0034`](docs/adr/0034-supervise-long-chain-scans.md) | Long scan supervision, wallet history checkpoints, Automatic Escape chain readiness |
 
 **Read `ADR-0012` before `05-duress-and-lockdown.md`**, and read its "Accepted residuals" section
 before treating any silence or theft claim as settled.

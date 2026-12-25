@@ -129,9 +129,10 @@ About ten seconds per scan against signet's 72-million-output set, serialised pr
 Bitcoin Core, so five nodes sharing one backend queued behind each other past a readiness
 deadline; every restart and every periodic refresh repeated it.
 
-**Prohibition** — the steady state MUST be served by a node-owned watch-only descriptor wallet
-with the full scan as cold-start and repair fallback (`WTC-6`); the fire path MUST never scan
-(`WTC-5`).
+**Prohibition** — use `WTC-6`'s ordered cache sources, starting with the "node-owned
+**watch-only descriptor wallet**" when it is usable. Startup follows `STO-14`: "Serving MUST NOT
+wait for a full scan or for the descriptor wallet to load or build." The fire-time read follows
+`WTC-5`: "MUST refuse rather than scan the UTXO set on the combine path".
 
 *Reference: `btc-policy-hn8`, `btc-policy-nvr`; `vault-node`
 `chain::refresh_vault_unspent_cache_mode`.*
@@ -275,7 +276,20 @@ every lock (`SPN-20`, `SPN-21`).
 A reorg landing between the cold scan and the wallet import could import a birthday proven on an
 abandoned fork, leaving an output permanently unwatched and inflating apparent coverage.
 
-**Prohibition** — the import MUST be bracketed by re-proving the settled block, and the walk
-above it MUST end at the scan anchor (`WTC-7`).
+**Prohibition** — `WTC-7` requires "a walk of the blocks above S proven to end at A itself"
+and says "Before registering descriptors, re-prove S active". `WTC-8` requires the completion
+marker to be "imported only after the history is proved and both S and the checked range end
+are re-proved active".
 
 *Reference: `btc-policy-hn8` review; `vault-node` `chain::import_vault_descriptors`.*
+
+### DEF-23 — A progressing scan could be discarded on every attempt
+
+Fixed deadlines could repeatedly stop a progressing scan or import. Checking a scan's anchor
+for equality to the latest tip would also discard a complete snapshot whenever another block
+arrived. These guardian cases were identified by code inspection. Core's snapshot anchor and
+descriptor registration before history completion were exercised on regtest.
+
+**Prohibition** — `WTC-4` requires "no total deadline" for long operations. `WTC-6` requires
+publication "at the scan's own `(height, hash)`". `WTC-7` says "Descriptor presence proves
+registration only" and owns the durable history checkpoint. (`ADR-0034`, `CNF-185`.)

@@ -528,9 +528,9 @@ _Avoid_: start date, wallet creation time, rescan timestamp
 
 **Completion marker**:
 An inert descriptor a wallet import leaves behind, carrying the owner hash, its settled block and
-its birthday. A held marker whose settled block is still active is one of the conditions `WTC-8`
-sets for the wallet to be usable, not the whole of them, and any such marker serves, whichever
-import left it.
+its birthday. One of the conditions for wallet use is `WTC-8`'s "at least one marker whose
+anchor is active". The marker follows the history proof. A checkpoint records the last proved
+range before completion (`WTC-7`).
 _Avoid_: checkpoint, note, wallet anchor
 
 **Refusal**:

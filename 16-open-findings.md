@@ -152,7 +152,10 @@ restoring capacity means rotating to a successor vault.
 **F9. CONTINGENT — five RAM-only security states would need durability before restart.**
 (`btc-policy-juq`.) If `F8` resolves to recoverable nodes, the states of `STO-2` plus watchtower
 catch-up must become durable, monotonic and rollback-resistant before restart is supported;
-each alone reopens a theft or brute-force path if missed. Under the owner's 2026-12-13 decision on
+each alone reopens a theft or brute-force path if missed. Resuming wallet history in the same
+guardian's background worker is covered by `WTC-7` and `CNF-185`. Resuming a signing guardian
+after process death needs an owner decision. `ADR-0032` decision 5 says "After it dies, no copy
+can bring it back". Under the owner's 2026-12-13 decision on
 `F8`, a node built before the lifecycle ADR is one-shot, so this requirement does not arise for it.
 The finding stays contingent: `OPS-62` records it as not applicable only if that ADR chooses
 one-shot nodes.
@@ -334,6 +337,13 @@ The owner decided on 2026-12-18 to defer it (`ADR-0031` decision 6). No route is
 routes of `OPS-30` stay the only ones, and the finding stays open so that the gap stays recorded.
 Evidence from runs on independent hosts that an Operator needs a route the three do not give reopens
 it.
+
+**F75. OWNER DECISION — a progressing Operator scan can finish after its bracket has moved.**
+`OPR-50` gives a full scan a supervisor. `OPR-82` still requires "The scan and all evidence
+reads MUST belong to that bracket" and "Observed tip movement invalidates the bracket".
+A scan that always spans a new block therefore can finish and still exhaust the inventory
+attempts. Using its inventory in a later bracket needs an owner decision. No theorem carries
+an end-to-end availability guarantee for this command.
 
 ## Withdrawn findings
 
