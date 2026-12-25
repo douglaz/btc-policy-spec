@@ -1249,9 +1249,12 @@ before. They are pointers, not the requirement.
       cursor rewinds to the fork point; a reorg deeper than 100 re-scans from genesis; each of
       the three chain proofs discards the pass on failure; a block arriving on top during a scan
       keeps the pass while a replaced block at the captured tip height discards it; and a panic
-      anywhere in a pass resets the cursor to genesis. Scan from genesis over 1,000 blocks and fail one
-      block read in every 300: the cursor reaches the tip, no committed pass is read again, and a spend
-      in an early pass alerts before the last pass ends. (`WTC-12`–`WTC-14`, `DEF-6`)
+      anywhere in a pass resets the cursor to genesis. Capture tip A, serve the scan from fork B, and
+      return to A before the pass makes its tip comparison: the pass is discarded, and no spend that
+      only B holds alerts or settles, both when the range reaches A's height and when it ends below.
+      Scan from genesis over 1,000 blocks and fail one block read in every 300: the cursor reaches the
+      tip, no committed pass is read again, and a spend in an early pass alerts before the last pass
+      ends. (`WTC-12`–`WTC-14`, `DEF-6`)
       *(reference: `reorg-watchtower-cursor`)*
 - [ ] **CNF-90** A package is the candidate alone, its unconfirmed ancestors are resident and
       authorized, more than 24 ancestors is refused, a replacement spends exactly the resident

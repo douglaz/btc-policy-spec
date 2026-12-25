@@ -282,6 +282,13 @@ is retried and no block is skipped; a pass that panics, anywhere in it and the t
 included, resets the cursor to genesis. The alert queue's dedup makes every redundant re-scan
 harmless.
 
+The tip comparison alone does not tie the scanned range to the captured tip: a chain that is
+replaced during the scan and then comes back passes it, while the range belongs to the abandoned
+fork. When the range reaches the captured tip's height, its last scanned hash MUST therefore equal
+the captured tip's hash. When the range ends below that height, the last of the three checks of
+`WTC-12` MUST be made after the tip comparison. A pass that fails either discards its candidate
+cursor and publishes no alert or settlement from the range.
+
 ## The fee signal
 
 **WTC-15** The only fee reading a node acts on is its own backend's current standalone relay
