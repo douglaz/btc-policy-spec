@@ -66,25 +66,24 @@ percentages are not evidence of advance.
 
 Progress is a higher backend-reported percentage or work position in the same operation, or a
 completed, validated stage. Start measuring a stall from the first successful sample for that
-operation and reset on advance. A stall requires successful samples of the active operation with
-no advance for 10 monotonic minutes. A failed or unanswered progress read breaks that interval
-and MUST NOT cancel the operation. Warn on a stall and schedule a retry. Resume monitoring if
-the operation advances and accept a valid completion even after a warning. Double the stall
+operation and reset on advance. A stall requires successful samples of the active operation with no
+advance for 10 monotonic minutes. A failed or unanswered progress read breaks that interval and MUST
+NOT cancel the operation. On a stall, warn and keep the connection open: the operation can still
+advance, and its valid completion is still accepted. Retry only once it has ended. Double the stall
 window after each stall retry of the same work, with no fixed maximum. Reset it when that work
 completes or is superseded by different work. On transient failure or cancellation, retry
 indefinitely, using delays of 1 second doubled on each consecutive failure up to 60 seconds.
 
 A busy reply waits for the prior operation to end and retries with the same backoff, without
 charging a stall retry. Core's `scantxoutset start` error −8 can mean another scan or a reservation
-held briefly by a progress read. Global status carries no owner or recoverable scan result.
-If the start connection is lost, wait for the backend to allow a fresh start. A terminal reply
-or backend evidence that the prior operation ended is required before retrying an already
-running operation. On a stall, cancel only when the backend can target the job that this caller
-started or exclusive admission proves no other job can take its place before cancellation.
-An open connection and a status sample do not establish this for Core's unscoped
-`scantxoutset abort`. If safe cancellation is unavailable, keep the connection open and the retry
-pending until the operation ends. An idle answer, or 100 percent, never substitutes for its
-complete result.
+held briefly by a progress read. Global status carries no owner or recoverable scan result. If the
+start connection is lost, wait for the backend to allow a fresh start. A terminal reply or backend
+evidence that the prior operation ended is required before retrying an already running operation.
+Cancel a stalled operation only when the backend can target the job that this caller started, or
+when exclusive admission proves no other job can take its place before cancellation. An open
+connection and a status sample do not establish this for Core's unscoped `scantxoutset abort`.
+Without that proof, wait for the operation to end by itself. An idle answer, or 100 percent, never
+substitutes for its complete result.
 
 ## The vault's coins
 
@@ -93,31 +92,34 @@ script, anchored to the `(height, hash)` it was computed at, and MUST serve ever
 from that cache: the coverage denominator (`DUR-22`) MUST refuse rather than scan the UTXO set
 on the combine path, and MUST refuse if the cache's anchor is not the current tip.
 
-**WTC-6** The cache MUST be served, in order of preference, by: a node-owned **watch-only
-descriptor wallet** read with one unspent listing and a since-block reconciliation, discarded
-unless the tip captured before the listing is still the tip when the reconciliation ends, and
-re-proving after the read that a completion marker's anchor is still active (`WTC-8`); a
-bounded delta walk of at most 32 blocks from a cached anchor whose block is still active; or a
-cold **full UTXO-set scan** for the vault script. Supervise one cold scan at a time under
-`WTC-4`. A complete scan MUST be published at the scan's own `(height, hash)` before starting
-its wallet build. Check that hash at its height on the active chain. A failed check due to
-missing evidence leaves publication pending. Proof that the anchor is no longer active
-discards the result, including when the active chain has shortened below its height.
-New blocks above that anchor are processed in successive delta walks, however many walks it
-takes. A refresh may advance an existing cache by another eligible source while a
-cold scan is outstanding. If that produces a newer proved cache on the same active chain,
-retain it for serving and keep the completed scan at its own anchor as the seed for wallet work.
-The delta walk covers every height above
-the cache's anchor through the lesser of the tip captured when the walk starts and 32 blocks
-above that anchor. A pending wallet operation does not hold up the fallback. A walk that covers less is discarded
-whole, as is one that fails any proof
-(`WTC-12`), and the refresh falls through to the cold scan. A walk that completes becomes the
-cache even where it ends below the tip, and any later delta walk starts from that cache; a cache
-whose anchor is not the current tip is refused at fire time (`WTC-5`). While the repair latch is
-set or a build or repair attempt is in progress, `WTC-9` restricts this order. Every path MUST
-serve an immature coinbase output paying the vault script, since `DUR-22` counts it: the wallet's
-unspent listing MUST request immature coinbase outputs, which a default listing leaves out
-(measured on Bitcoin Core through 100 confirmations, while its cold scan returns them), and the
+**WTC-6** The cache MUST be served, in order of preference, by: a node-owned **watch-only descriptor
+wallet** read with one unspent listing and a since-block reconciliation, discarded unless the tip
+captured before the listing is still the tip when the reconciliation ends, and re-proving after the
+read that a completion marker's anchor is still active (`WTC-8`); a bounded delta walk of at most 32
+blocks from a cached anchor whose block is still active; or a cold **full UTXO-set scan** for the
+vault script. While the repair latch is set or a build or repair attempt is in progress, `WTC-9`
+restricts this order.
+
+Supervise one cold scan at a time under `WTC-4`. Before using a complete scan, check that its block
+is active at its height. A check that gets no answer proves nothing: keep the scan and repeat the
+check. Discard the scan only on proof that its block is not active, which includes an active chain
+now shorter than its height. New blocks above it never discard it. A scan that passes MUST be
+published at the scan's own `(height, hash)` before its wallet build starts, with one exception. If
+another source of this order has meanwhile advanced the cache to a later block of the same active
+chain, keep that cache for serving and use the scan only as the seed for wallet work. The exception
+does not apply while `WTC-9` requires the scan to replace the cache.
+
+The delta walk covers every height above the cache's anchor through the lesser of the tip captured
+when the walk starts and 32 blocks above that anchor. A walk that covers less is discarded whole, as
+is one that fails any proof (`WTC-12`), and the refresh falls through to the cold scan. A walk that
+completes becomes the cache even where it ends below the tip, and any later delta walk starts from
+that cache, for as many walks as the new blocks need. A cache whose anchor is not the current tip is
+refused at fire time (`WTC-5`). Unfinished wallet work holds up neither the delta walk nor the cold
+scan.
+
+Every path MUST serve an immature coinbase output paying the vault script, since `DUR-22` counts it:
+the wallet's unspent listing MUST request immature coinbase outputs, which a default listing leaves
+out (measured on Bitcoin Core through 100 confirmations, while its cold scan returns them), and the
 delta walk takes a coinbase transaction's outputs like any other transaction's.
 
 **WTC-7** The wallet MUST be created with private keys disabled, blank, descriptor-based, not
@@ -132,23 +134,23 @@ import covers every output a reorg that leaves S active can make live. A repair 
 the earlier of this birthday and the lowest birthday carried by a held completion marker.
 If already-proven wallet coverage suffices at that floor, the repair writes only a new marker.
 
-Before registering descriptors, re-prove S active and durably record the wallet identity,
-watched descriptors, S and the birthday in storage tied to the backend wallet. Register only missing descriptors or a required
-earlier birthday, then verify registration from wallet state. If registration also scans
-history, an interrupted or unacknowledged registration MUST be reconciled from wallet state
-before retry. Descriptor presence proves registration only. Where the backend takes a time
-rather than a height for historical coverage, count coverage only from a scan starting no
-later than the birthday block.
+Before registering descriptors, re-prove S active and durably record the wallet identity, watched
+descriptors, S and the birthday in storage tied to the backend wallet. Register a descriptor only if
+the wallet lacks it or holds it with too late a birthday, then verify registration from wallet
+state. If registration also scans history, an interrupted or unacknowledged registration MUST be
+reconciled from wallet state before retry. Descriptor presence proves registration only. Where the
+backend takes a time rather than a height for historical coverage, count coverage only from a scan
+starting no later than the birthday block.
 
-Scan unproved history from the birthday through a tip captured after registration and after
-the wallet starts following connected blocks. Use contiguous inclusive height ranges of at
-most 144 blocks. Advance the durable checkpoint only after wallet effects are durable and the
-backend has proved the entire requested range on the active chain, recording its ending height
-and hash. A short, failed, or unacknowledged range advances nothing. Resume the first unproved
-range after interruption, including after Bitcoin Core restarts. An inactive checkpoint rewinds
-to a still-active proved prefix or the birthday. An inactive S invalidates the import plan.
-A valid checkpoint is bound to the same wallet state and descriptor set. These checkpoints
-hold backend wallet progress only and confer no signing authority.
+Scan unproved history from the birthday through a tip captured after registration and after the
+wallet starts following connected blocks. Use contiguous inclusive height ranges of at most 144
+blocks. Advance the durable checkpoint only after wallet effects are durable and the backend has
+proved the entire requested range on the active chain, recording its ending height and hash. A
+short, failed, or unacknowledged range advances nothing. Resume the first unproved range after
+interruption, including after Bitcoin Core restarts. If a checkpoint's block is no longer active, go
+back to the highest checkpoint whose block is, or to the birthday if none is. An inactive S
+invalidates the import plan. A valid checkpoint is bound to the same wallet state and descriptor
+set. These checkpoints hold backend wallet progress only and confer no signing authority.
 
 The wallet MUST account for blocks from the last proved range through the tip it reports,
 including after loading or reorganizing. If the backend's automatic catch-up can skip
@@ -170,18 +172,19 @@ anchor is active. An active marker supplies the import's coverage floor. The wal
 reports".
 
 **WTC-9** If the wallet holds a completion marker and none it holds has an anchor on the active
-chain, the node MUST latch a repair. A wallet with no marker does not latch. Re-prove that at
-least one marker's anchor is active after every wallet read. While the latch is set no wallet
-read may replace the cache. The first repair uses a cold scan even if a cache exists, and must
-publish it before rebuilding the wallet. After publication, the cache follows the delta and
-fallback paths of `WTC-6` while wallet work continues. A first build starts from a cold scan
-reached by `WTC-6` when a usable wallet can be created.
+chain, the node MUST latch a repair. A wallet with no marker does not latch. Re-prove that at least
+one marker's anchor is active after every wallet read. While the latch is set no wallet read may
+replace the cache. The repair starts with a cold scan, whatever cache the node holds. From the latch
+until that scan is published, no other source may advance or replace the cache, and the scan
+replaces it whatever its height. After publication, the cache follows the delta and fallback paths
+of `WTC-6` while wallet work continues. A first build starts no cold scan of its own: once a wallet
+can be created, it uses the result of a scan that `WTC-6` runs.
 
-At most one build or repair is in progress. A transient failure leaves any repair latch set,
-and MUST resume from the same scan and durable import progress while that evidence is valid.
-Failure alone MUST NOT request another cold scan. If the evidence no longer supplies an
-active import plan, obtain a new cold result under `WTC-6` and retry. Only completion of the
-latched wallet repair under `WTC-8` clears the latch.
+At most one build or repair is in progress. A transient failure leaves any repair latch set, and
+MUST resume from the same scan and durable import progress while that evidence is valid. Failure
+alone MUST NOT request another cold scan. If the evidence no longer supplies an active import plan,
+run a new cold scan under `WTC-6` and retry from its result. Only completion of the latched wallet
+repair under `WTC-8` clears the latch.
 
 **WTC-10** The **vault unspent** read the sweep uses MUST take one consistent snapshot: capture
 the mempool txid set and its sequence number; read confirmed candidates from the cache at the
@@ -375,12 +378,10 @@ floor remain under `WTC-10` and `DUR-22`.
 
 **WTC-29** The composer MUST bound what it retains: the projected size of retained full parent
 transactions at most 64 MiB, refused before allocation; each composed shape's maximum finalized
-vsize at most 100 000 vB. The coordinator's HTTP client for the backend MUST create one monotonic
-deadline before connecting (60 seconds; 600 for the full scan), cap the entire raw response (16
-MiB), frame strictly at end of stream, and hold the response in one zeroizing allocation that never
-grows (`DEF-8`). That cap bounds the wire, not the heap a decoded reply costs (`F1`). The Spend
-composition also runs within `OPR-84`'s per-invocation budgets, which do bound decoded data and peak
-live memory.
+vsize at most 100 000 vB. `OPR-50` owns the deadlines, reply cap, framing and allocation of the
+coordinator's HTTP client for the backend (`DEF-8`). That cap bounds the wire, not the heap a
+decoded reply costs (`F1`). The Spend composition also runs within `OPR-84`'s budgets, which do
+bound decoded data and peak live memory.
 
 **WTC-30** The composer MUST verify the backend's chain identity exactly as a node does
 (`WTC-3`) before it reads anything, refuse during initial block download, and read the backend's

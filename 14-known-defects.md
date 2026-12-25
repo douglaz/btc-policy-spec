@@ -288,8 +288,10 @@ are re-proved active".
 Fixed deadlines could repeatedly stop a progressing scan or import. Checking a scan's anchor
 for equality to the latest tip would also discard a complete snapshot whenever another block
 arrived. These guardian cases were identified by code inspection. Core's snapshot anchor and
-descriptor registration before history completion were exercised on regtest.
+descriptor registration before history completion were exercised on regtest. The Operator program
+had the same defect: its scan had to finish and be used within one tip.
 
 **Prohibition** — `WTC-4` requires "no total deadline" for long operations. `WTC-6` requires
 publication "at the scan's own `(height, hash)`". `WTC-7` says "Descriptor presence proves
-registration only" and owns the durable history checkpoint. (`ADR-0034`, `CNF-185`.)
+registration only" and owns the durable history checkpoint. For the Operator, `OPR-82` keeps a
+complete scan "while that block is on the active chain". (`ADR-0034`, `CNF-185`.)

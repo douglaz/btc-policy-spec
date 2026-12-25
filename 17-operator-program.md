@@ -327,17 +327,21 @@ multisig UX are out of scope; this document names no device.
 **OPR-32** The program's chain backend — the one every coordinator command reads through:
 composition in `spend plan` and `refresh plan`, the watch of `OPR-51`, `balance`, maturity
 reporting and `recover plan`, and the chain reads of `recover finalize` — MUST be a closed,
-read-only set of exactly ten
+read-only set of exactly eleven
 methods: `getblockchaininfo`, `getbestblockhash`, `scantxoutset start` over the definite vault script
 and `scantxoutset status` only,
-`gettxout(txid, vout, true)`, `getblockhash(height)`, block-qualified
+`gettxout(txid, vout, true)`, `getblockhash(height)`, `getblock(blockhash, 0)`, block-qualified
 `getrawtransaction(txid, false, blockhash)`, `getblockheader(blockhash, true)`,
 `estimatesmartfee(6, "CONSERVATIVE")` and
 `getmempoolinfo`, and the targeted `gettxspendingprevout` lookup below, through one private funnel with a fixed request id under Basic auth with no
 CR or LF. No generic method string, no batch, no wallet endpoint, no mutating or broadcasting
-method or cache. The one background job allowed is the full scan supervisor of `OPR-50`.
+method, no cache, no background work: a scan belongs to the command that started it (`OPR-50`).
 A `null` result is admissible only for `gettxout` and `scantxoutset status`. The design is safe
 only while the set stays read-only: one mutating method reopens delivery semantics.
+
+Only the walk of `OPR-82` may call `getblock`, and only at verbosity 0. A serialized block is at
+most 4 000 000 bytes by consensus, so its hex always fits `OPR-50`'s 16 MiB reply cap. The decoded
+verbosities can exceed that cap on a valid block, which would end the walk and lose the scan.
 
 Three paths sit outside this funnel, each with its own client and none reachable from it:
 `recover finalize`'s broadcast client (`OPR-75`); and, on the escape wallet's machine and
@@ -368,7 +372,7 @@ equality passes." The entire stable confirmed inventory MUST be validated before
 filtering; age filtering MUST NOT narrow a spend's or its mandatory Escape's inputs. `DUR-22` says
 "Apply the protected-value rule independently of which coins the coordinator includes (`OPR-33`)."
 Each inventory pass invokes `OPR-82`'s "over a caller-supplied coin set inside one tip bracket",
-including "at most three brackets per invocation, with no sleep, backoff or scheduler" and "The
+including "at most three brackets per invocation may open at the same tip" and "The
 chain info MUST NOT report initial block download". Before other chain reads, the composer validates
 chain identity as a node does (`WTC-3`: "the backend's reported chain equals the sealed `network`,
 and on signet its `signet_challenge` equals the default public signet's"). It sorts the scan and
@@ -401,17 +405,41 @@ path's root whose opening read is null, also use the complete scan's value and s
 positive opening reads.
 
 **OPR-82** The program MUST validate independent chain evidence over a caller-supplied coin set
-inside one tip bracket. The caller supplies each coin's scanned outpoint, confirmation height,
-value and script, the chain info and captured before-tip. The scan and all evidence reads MUST
-belong to that bracket, before its closing tip read. Accept only a coherent view: the chain
-info's tip, the scan's anchor, the captured before-tip, every other tip read and the closing tip
-MUST agree. The chain info MUST NOT report initial block download. A coherent backend that is
-behind but does not report that flag can pass; this contract imposes no freshness threshold.
-This contract makes no mempool-inclusive `gettxout` call and requires no composer
-empty-set refusal or Escape preflight.
-`balance`, maturity reporting and `recover` MUST use this contract without composer
-preconditions, including the mempool-spent-coin refusal of `OPR-34` ("MUST refuse the WHOLE
-inventory").
+inside one tip bracket. That set is the **scanned inventory**: the result of one complete full scan
+(`OPR-50`), brought forward to the tip block by block. Where another clause of this document names
+the scan's coins, rows, anchor or tip, it means this inventory and the block it stands at.
+
+**The walk.** A complete scan is a valid starting inventory at its own `(height, hash)` while that
+block is on the active chain, however many blocks have arrived since it began. Until
+`getbestblockhash` returns the block the inventory stands at, take the next height, however many
+that needs. Resolve its `getblockhash` and obtain `getblock(blockhash, 0)`. The header MUST hash to
+that block hash and name the inventory's block as its previous block, and the transactions MUST give
+the header's merkle root. Then, for each transaction in block order, remove every inventory coin its
+inputs spend and add every output paying the vault script, a coinbase's included, with its outpoint,
+height, value and script. The inventory then stands at that block. The previous-block checks and the
+bracket's tip reads below supply `WTC-12`'s "three checks". Coins leave by outpoint, so the walk
+needs no prevouts.
+
+**Losing the inventory.** Discard it only on proof that the block it stands at has left the active
+chain: `getblockhash` at its height returns another hash, or none because the chain is now shorter.
+That one check covers the scan's own block and every walked block, since each is its ancestor. Then
+scan again. Make this check whenever no block occupies the next height, or a walked header does not
+name the inventory's block. If the inventory's block is still active, then in the first case read
+the tip again, and in the second refuse: the reply is bad evidence. Any other error reply, and any
+reply that fails another check of the walk, is also a terminal refusal. A walk call that gets no
+complete reply proves nothing: keep the inventory, report the failure and repeat the call with the
+retry delays of `WTC-4`.
+
+**The bracket.** Open a bracket only when the inventory stands at the tip. The caller supplies each
+coin's outpoint, confirmation height, value and script from the inventory, and fresh reads of the
+chain info and the before-tip. All evidence reads MUST belong to that bracket, before its closing
+tip read. Accept only a coherent view: the chain info's tip, the inventory's block, the captured
+before-tip, every other tip read and the closing tip MUST agree. The chain info MUST NOT report
+initial block download. A coherent backend that is behind but does not report that flag can pass;
+this contract imposes no freshness threshold. This contract makes no mempool-inclusive `gettxout`
+call and requires no composer empty-set refusal or Escape preflight. `balance`, maturity reporting
+and `recover` MUST use this contract without composer preconditions, including the
+mempool-spent-coin refusal of `OPR-34` ("MUST refuse the WHOLE inventory").
 
 For every supplied coin at confirmation height `h`, resolve `getblockhash(h)` and obtain
 `getrawtransaction(txid, false, blockhash)` at that hash. Verify the creating transaction's txid
@@ -429,18 +457,23 @@ height equal to `p`, and a valid `mediantime`; for `h > 0`, the hash MUST equal 
 header's `previousblockhash`. At `h = 0`, use the confirming genesis block itself.
 Chain-info time, wall time and height estimates MUST NOT substitute for header MTP.
 
-Missing, stale, inactive, malformed, mismatched or failed evidence invalidates the whole
-evidence set, never a reason to skip a coin or call it too young. Observed tip movement
-invalidates the bracket; only observed tip movement permits a fresh bracket and new evidence.
-This includes movement in the chain reads governed here and the positive leaf tip mismatch specified
-by `OPR-39`. A null provides no evidence of tip movement. Discard the entire invalidated bracket,
-including all inventory and evidence. Start any next bracket from fresh reads. Every other error is
-terminal. An erroneous header alone is not observed tip movement and does not authorize a retry. For
-every caller, the limit is at most three brackets per invocation, with no sleep, backoff or
-scheduler. This count includes the first bracket and all retries from these triggers. The existing
-`OPR-50` deadlines apply per call without an additional invocation deadline. Exhaustion is a
-local refusal with exit `1`, not an inconclusive watch. The program MUST report the evidence
-failure; it MUST NOT omit a coin, report success or present exhaustion as a no-nag-due maturity result.
+Missing, stale, inactive, malformed, mismatched or failed evidence invalidates the whole evidence
+set, never a reason to skip a coin or call it too young. Observed tip movement invalidates the
+bracket; only observed tip movement permits a fresh bracket and new evidence. This includes movement
+in the chain reads governed here and the positive leaf tip mismatch specified by `OPR-39`. A null
+provides no evidence of tip movement. Discard every observation of the invalidated bracket and keep
+the inventory. Bring it forward by the walk, then start the next bracket from fresh reads. In a
+bracket, every other error is terminal. An erroneous header alone is not observed tip movement and
+does not authorize a retry.
+
+For every caller, at most three brackets per invocation may open at the same tip, with no sleep,
+backoff or scheduler between brackets. A new block always earns a fresh bracket, so ordinary block
+arrival never exhausts this limit. A backend that keeps reporting movement but shows no new tip
+does. Report each discarded bracket, each discarded inventory and the height each walk has reached
+as it happens. The Operator can stop at any point (`OPR-50`). The `OPR-50` deadlines apply per call
+without an additional invocation deadline. Exhaustion is a local refusal with exit `1`, not an
+inconclusive watch. The program MUST report the evidence failure; it MUST NOT omit a coin, report
+success or present exhaustion as a no-nag-due maturity result.
 
 **OPR-34** Subject to the `OPR-39` Spend case, a scanned confirmed vault coin absent from the UTXO
 set at the same tip MUST refuse the WHOLE inventory — never silently omit it, never diagnose "wait
@@ -529,8 +562,8 @@ never merely from a script paying the vault — exclude external unconfirmed dep
 resident parent and change of unconfirmed change are outside the supported shape. `OPR-33`
 remains the confirmed inventory path. Refresh does not use this path.
 
-1. Use `OPR-33`'s chain identity, opening tip and complete successful confirmed scan, with its
-   scan tag equal to the opening tip. Read every scanned coin at opening with mempool included.
+1. Use `OPR-33`'s chain identity and `OPR-82`'s scanned inventory, standing at the bracket's
+   opening tip. Read every scanned coin at opening with mempool included.
    Use `OPR-82`'s independent block-qualified evidence at that tip to validate exact outpoints,
    values, scripts and maturity. Take this path only when the opening read of at least one
    mature root returns null. Any immature scanned coin must be a verified immature coinbase.
@@ -612,8 +645,8 @@ The reasons are exactly:
   reads, the coin reads, the `OPR-82` evidence calls and the fee reads included, that fails or
   replies outside its shape, with its step named; `OPR-50`'s per-reply cap; or initial block
   download;
-- `unconfirmed vault view changed`, when the third bracket is used up on observed tip
-  movement;
+- `unconfirmed vault view changed`, when `OPR-82`'s third bracket at one tip is used up on
+  observed tip movement;
 - the budget refusal of `OPR-84`, naming the limit;
 - `this search found no covering set`, `no covering set exists` and `the payment cannot be
   funded`, as `OPR-83` defines them.
@@ -625,11 +658,12 @@ Landed refusals outside composition keep their own reasons: the destination and 
 empty set (`OPR-33`), the fee cap and classification (`OPR-38`) and the wire size (`OPR-46`). A refusal remains terminal. Do not read again to look for tip
 movement after a terminal failure. No failure permits omission or partial inventory.
 
-When observed tip movement discards a bracket, the next bracket redoes the scan, the opening
+When observed tip movement discards a bracket, the next bracket opens on the inventory that
+`OPR-82` has brought forward. It redoes the opening
 reads, the spender lookup, the parent proof and selection from fresh reads and may select
 different inputs. The preview is always the final bracket's. No observations from the
-discarded bracket may be reused. The invocation's bracket count and `OPR-84`'s cumulative
-budgets carry over. A parent that confirmed between brackets leaves an ordinary confirmed
+discarded bracket may be reused. `OPR-84`'s per-bracket budgets start afresh. A parent that
+confirmed between brackets leaves an ordinary confirmed
 coin, which is not required; a replacement parent is proved afresh and its change is
 required. The spender lookup is tipless. If the parent confirms before that lookup and no
 spender is returned, this supplies no retry evidence. The retry adds no diagnostic read and
@@ -682,24 +716,25 @@ If no candidate passes, refuse with exactly one of these reasons:
 Each carries `OPR-38`'s report of `I`. The bounded search can miss a covering set that exists.
 
 **OPR-84** **Composition budgets.** The Spend composition of `OPR-33`, `OPR-39` and `OPR-83`
-runs within these limits per invocation:
+runs within these limits, each per bracket except the last:
 
-- 1 024 scanned rows per bracket, checked on the scan reply before any per-coin read;
-- 21 524 backend calls: three brackets of at most 7 174 calls each (seven per scanned row and
-  five fixed, plus the spender lookup and the leaf read, less the closing read each null root
-  does not get) and two fee reads;
-- 1 GiB of cumulative raw replies and 256 MiB of cumulative decoded data;
-- 128 MiB of unique parent evidence per bracket;
-- 512 MiB of peak live memory, charging every coexisting allocation: reply buffers, decoder
+- 1 024 inventory rows, checked when the bracket opens and before any per-coin read;
+- 7 173 backend calls (seven per row and four fixed, plus the spender lookup and the leaf
+  read, less the closing read each null root does not get), and two fee reads after the accepted
+  bracket;
+- 1 GiB of raw replies and 256 MiB of decoded data;
+- 128 MiB of unique parent evidence;
+- 512 MiB of peak live memory over the whole invocation, charging every coexisting allocation:
+  reply buffers, decoder
   work, parent evidence, every PSBT, signer clones and serialization.
 
 Each budget is charged before the call or allocation it covers. Exhaustion is a local refusal,
 `composition budget exhausted` naming the limit, with exit `1` before the preview, the user
 key, the PIN and ingress; it never yields a truncated view or an omitted coin. These budgets
 are distinct from `OPR-50`'s per-reply cap and `OPR-35`'s bounds and add no invocation deadline
-(`OPR-82`). They do not apply to refresh or the watch after dispatch (`OPR-51`). Under the
-cumulative decoded limit a third bracket after two tip movements can refuse a wallet that the first
-bracket admitted.
+(`OPR-82`). They do not apply to refresh or the watch after dispatch (`OPR-51`). The full scan and
+the walk of `OPR-82` are charged only to peak live memory, and the walk holds one block at a time.
+A total over brackets or walked blocks would refuse a wallet because blocks arrived.
 
 **OPR-85** **What the Operator is told.** Help text and the runbook MUST carry this list:
 
@@ -739,7 +774,8 @@ bracket admitted.
     until they confirm.
 14. Refusals name no coin. Reconcile independently; an input record from an earlier Spend
     (`OPR-54`) can help, and a refused attempt writes none.
-15. A Spend is refused with the budget reason whenever the scan returns more than 1 024 rows,
+15. A Spend is refused with the budget reason whenever more than 1 024 confirmed coins are at
+    the vault address,
     whatever the amount. Anyone who knows the vault address can cause this, for example with
     1 025 deposits of 546 sat (559 650 sat).
 16. The pending parent is proved vault-authorized by user and quorum signatures, not proved to
@@ -903,13 +939,18 @@ through the complete reply"). Compute either monotonic deadline before connect a
 across connect, writes, status line, headers and the whole body, recomputing before every
 blocking operation and never resetting.
 
-The full scan uses `WTC-4`'s background supervision ("with no total deadline, retaining the
-original connection until the complete reply or a transport failure"). Show the Operator that
-it is syncing, with percentage when available, and report stalls. The Operator can stop
-waiting without cancelling the worker or closing its scan connection. The worker owns only
-the backend exchange and sends no ingress. `OPR-32`'s "read-only set" precludes an abort call.
-The scan supplies evidence only under `OPR-82`, which requires that "The scan and all evidence
-reads MUST belong to that bracket, before its closing tip read."
+The full scan runs inside the command. It follows `WTC-4`'s rules for a long operation: it runs
+"with no total deadline, retaining the original connection until the complete reply or a transport
+failure", with the same separate progress reads, stall warning and retry delays. If another scan is
+running, wait for it to end, then start this command's own. Show whether the program is waiting or
+scanning, with the percentage when available, and report stalls.
+
+The Operator may interrupt at any time, during the scan, the walk or a bracket (`OPR-82`). The
+command then ends with exit `1`, having composed, sent and deleted nothing on that unfinished
+inventory, and says so. If its scan was running, it also says that Bitcoin Core may still be
+finishing that scan, that the result is lost, and that a later run will wait for it to end before
+starting its own. The program never aborts a scan, its own included: `OPR-32`'s "read-only set" has
+no abort call.
 
 Every exchange, the full scan included, accumulates the entire raw response into one
 pre-reserved zeroizing allocation of exactly `cap + 1` that never grows; crossing the cap is a
@@ -1186,7 +1227,8 @@ time eligibility, not signature sufficiency or every other transaction-validity 
 not use the refresh transaction's sequence.
 
 The maturity population is the confirmed chain UTXO set from `scantxoutset` over the vault
-script. A confirmed coin whose vault spend is in the mempool keeps counting until that spend
+script, brought forward to the accepted tip by `OPR-82`. A confirmed coin whose vault spend is in
+the mempool keeps counting until that spend
 confirms. Mempool arrival, eviction or residency for days MUST NOT remove the coin or restart
 its countdown. Earliest maturity is over this chain-unspent set. Maturity reporting MUST run
 `OPR-82` on that population independently of composition: "This contract makes no

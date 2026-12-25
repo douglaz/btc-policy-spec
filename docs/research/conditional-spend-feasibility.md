@@ -132,7 +132,7 @@ already-authorized bytes cannot return”.
 
 The one-parent view uses `OPR-32`'s targeted `gettxspendingprevout` as its tenth method and
 `OPR-39`'s positive leaf read to tie the verified parent to the complete scan. A failed
-bracket gives no inventory to a retry. The closed method list still excludes a generic
+bracket gives none of its evidence to a retry. The closed method list still excludes a generic
 wallet or full mempool download. The watch keeps one output, whose null is inconclusive
 (`OPR-51`). The same proof can supply a named claw-back leaf (`OPR-68`). The
 authorization record retains ordered outpoints for Spend and claw-back (`OPR-54`).

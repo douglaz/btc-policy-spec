@@ -151,7 +151,7 @@ requirements. For wire-shape precedence, see the introduction to `08-wire-contra
 | `0031` | Multi-host transport over mutual TLS 1.3, authenticated read surfaces, a default export window, and the escape-wallet custodian's session |
 | `0032` | A guardian is one process from its ceremony to its death: a drawn key and PINs held in memory only |
 | `0033` | The routable TLS, read-credential and escape-operator profiles (`F74`), a ceremony that seals public files only, and the operator kit's command surface |
-| [`0034`](docs/adr/0034-supervise-long-chain-scans.md) | Long scan supervision, wallet history checkpoints, Automatic Escape chain readiness |
+| [`0034`](docs/adr/0034-supervise-long-chain-scans.md) | Long scan supervision, wallet history checkpoints, Automatic Escape chain readiness, and an Operator scan carried forward to the tip |
 
 **Read `ADR-0012` before `05-duress-and-lockdown.md`**, and read its "Accepted residuals" section
 before treating any silence or theft claim as settled.

@@ -152,10 +152,7 @@ restoring capacity means rotating to a successor vault.
 **F9. CONTINGENT — five RAM-only security states would need durability before restart.**
 (`btc-policy-juq`.) If `F8` resolves to recoverable nodes, the states of `STO-2` plus watchtower
 catch-up must become durable, monotonic and rollback-resistant before restart is supported;
-each alone reopens a theft or brute-force path if missed. Resuming wallet history in the same
-guardian's background worker is covered by `WTC-7` and `CNF-185`. Resuming a signing guardian
-after process death needs an owner decision. `ADR-0032` decision 5 says "After it dies, no copy
-can bring it back". Under the owner's 2026-12-13 decision on
+each alone reopens a theft or brute-force path if missed. Under the owner's 2026-12-13 decision on
 `F8`, a node built before the lifecycle ADR is one-shot, so this requirement does not arise for it.
 The finding stays contingent: `OPS-62` records it as not applicable only if that ADR chooses
 one-shot nodes.
@@ -338,13 +335,6 @@ routes of `OPS-30` stay the only ones, and the finding stays open so that the ga
 Evidence from runs on independent hosts that an Operator needs a route the three do not give reopens
 it.
 
-**F75. OWNER DECISION — a progressing Operator scan can finish after its bracket has moved.**
-`OPR-50` gives a full scan a supervisor. `OPR-82` still requires "The scan and all evidence
-reads MUST belong to that bracket" and "Observed tip movement invalidates the bracket".
-A scan that always spans a new block therefore can finish and still exhaust the inventory
-attempts. Using its inventory in a later bracket needs an owner decision. No theorem carries
-an end-to-end availability guarantee for this command.
-
 ## Withdrawn findings
 
 Never reused. Listed so an older citation still resolves.
@@ -392,3 +382,4 @@ Never reused. Listed so an older citation still resolves.
 | `F73` | the escape-operator session had no configuration home. | Decided: provisioned node-locally in `[escape_operator]`, held by the escape wallet's custodian and never the coordinator, authenticated on one connection. `MAN-42`, `DUR-38`, `OPS-60`, `OPR-86`, `DOM-10`; `ADR-0031` decision 5. The encodings are `F74` |
 | `F74` | the byte-level profiles of `ADR-0031`'s mechanisms were open. | Decided: the TLS profile `WIR-38`; the certificate and its binding to a sealed key `WIR-39`; the read credential `MAN-46` and its header `WIR-40`; the `[escape_operator]` keys `MAN-42` and the exchange `WIR-41`; the bind address `MAN-45` and the served callers `API-1`; the peer-delivery report `API-19`, `OPS-75`; vectors `WIR-42`. `ADR-0033` |
 | `F68` | a coercer holding the coordinator could make Lockdown due at a moment it chose, through an old ordinary record, a replay of an old hot spend after the arm, or an old hot spend whose window shut unfired at the first arm. | Corrected at `DUR-13`, `DUR-14`, `DUR-7`, `SPN-23`, `SPN-32`, `SEC-37`, `CNF-47`, `ADR-0028`; [archived narrative](docs/archive/closed-findings.md) |
+| `F75` | an Operator scan that spanned a new block could finish and still never be used. | Decided: a complete scan stays valid while its block is active and is brought forward block by block. `OPR-82`, `OPR-32`, `OPR-39`, `OPR-50`, `OPR-84`; `ADR-0034` decision 4 |

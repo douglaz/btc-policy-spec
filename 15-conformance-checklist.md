@@ -1264,7 +1264,9 @@ before. They are pointers, not the requirement.
       block arriving during a discarded wallet read is walked, and a walk that covers less — a
       walk of no block below that tip included — is discarded for the cold scan; a refresh that
       finds the repair latch set and no cold scan published since it set cold-scans and starts an
-      attempt, whatever cache it holds. Assert that an active attempt excludes a second one,
+      attempt, whatever cache it holds. While that scan runs let new blocks arrive, and assert that the
+      held cache is not advanced and that the scan replaces it. Assert that an active attempt
+      excludes a second one,
       an unfinished wallet supplies no read, and a failed wallet operation preserves the latch
       and resumes without a second cold scan while its plan remains valid. Replace the settled
       block and require a new cold result. Clear the latch only after a completed repair.
@@ -1286,9 +1288,13 @@ before. They are pointers, not the requirement.
       | Load a wallet after months offline, with unavailable progress and a busy duplicate load. | The load connection survives the old deadline. No duplicate successful load or early wallet read occurs. After catch-up the reopened wallet accounts for deposits from the offline interval. |
       | Hold a quick reply open past 60 seconds, including a reply that drips bytes, during a progressing scan. | The quick call fails at its deadline and supplies no evidence. The next quick call can succeed. The scan connection stays open. |
       | Sample health before the first scan, during a scan, during catch-up, after a stall and at a ready tip. Repeat each with a pre-`T` armed twin and an idle twin, with the same cache inputs, backend replies, clock and refresh schedule. | The five states and chain-readiness boolean match `API-19`. An unavailable sample uses `null` for percent. Simultaneously held node locks do not delay health. Complete response bytes match in the twins, and neither `/sign` nor `/channel` acquires a scan dependency. |
-      | On an unchanged tip, the Operator's scan takes hours. In separate runs detach the Operator while it runs, truncate the response, or exceed the cap. | Show progress while attached and keep the worker after detach. Accept the valid complete reply, withhold the truncated and capped replies, and keep ordinary query deadlines. When a new block invalidates the inventory bracket, enforce its existing refusal and retry rules. |
+      | The Operator's scan takes hours and is anchored at A. Meanwhile more than 32 blocks arrive. They add vault outputs, spend scanned coins, create and spend one coin in the same block, and pay a coinbase to the vault. In separate runs truncate the scan reply or exceed its cap. | Progress is shown and the start call is made once. The walked inventory equals a fresh scan at the new tip, and the command succeeds from evidence reads that all fall inside one bracket at that tip. Truncated and capped replies supply no inventory. Ordinary query deadlines still apply. |
+      | During the Operator's walk, serve in separate runs a block with the wrong hash, one with a vault deposit removed, and one whose previous block is not the inventory's while that block is still active. In another run let one walk call time out. | Each bad block is a refusal with exit `1` and no reported inventory. The timed-out call is reported and repeated, and the walk completes without a second scan. |
+      | A new block arrives inside each of four successive Operator brackets, then none does. In a twin the backend reports movement in three brackets while the tip stays the same. | No second scan is started. Each discarded bracket is reported, none of its evidence is reused, and the fifth bracket is accepted. The twin refuses with exit `1` after its third bracket. |
+      | Replace the Operator's scan block, in a second run a walked block with one at the same height and nothing above it, and in a third shorten the chain below the inventory. | The inventory is discarded and the loss reported. Only a new complete scan supplies the next one. |
+      | Interrupt the Operator program during its scan, during the walk and during a bracket. After the first, run it again while the backend is still scanning. | Each ends with exit `1`, having composed, sent and deleted nothing, and says so. The first also says that the backend may still be finishing the scan. No abort call is made. The later run shows that scan's progress, waits for it to end, then starts its own and uses only its own result. |
 
-      (`WTC-4`–`WTC-9`, `STO-14`, `API-19`, `API-20`, `OPR-32`, `OPR-50`, `OPR-82`, `DEF-23`)
+      (`WTC-4`–`WTC-9`, `STO-14`, `API-19`, `API-20`, `OPR-32`, `OPR-50`, `OPR-82`, `OPR-84`, `DEF-23`)
 - [ ] **CNF-92** The vault-unspent snapshot is discarded if the tip or the mempool sequence
       moved, retried once, then fails closed. Change authorization order and eligibility for
       the retry, including a new txid first, and assert that both looks stay within the original
@@ -1306,7 +1312,7 @@ before. They are pointers, not the requirement.
       exit `0` with no authorization and the coin counted as held back; it
       prices both shapes at their preflighted vsizes, and leaves the backend's UTXO set and
       mempool unchanged. Exercise `OPR-32`'s "closed,
-      read-only set of exactly ten methods"
+      read-only set of exactly eleven methods"
       using its method inventory. For spend, exercise `OPR-33`'s "no composer omits a scanned coin
       from that validation"; Spend selection is in `CNF-157`. For refresh, exercise its "The entire
       stable confirmed inventory MUST be validated before any refresh filtering"; eligibility
@@ -1340,14 +1346,16 @@ before. They are pointers, not the requirement.
 
       Mine the verified parent between the spender lookup and leaf read. The positive leaf
       now has one confirmation and a different tip. Assert that the composer discards the
-      whole bracket without a closing or diagnostic read and starts a complete fresh
-      confirmed bracket. Verify that the confirmed inputs, full previous transactions and
+      whole bracket without a closing or diagnostic read, walks the new block without a second
+      scan and starts a fresh confirmed bracket. Verify that the confirmed inputs, full previous
+      transactions and
       values all come from that new bracket, including a second mature coin that confirmed
       in the new block. Use only the newly checked confirmed inventory. Exercise the same
       retry with a different-tip leaf that is still unconfirmed. Then interleave an observed
-      chain-read tip change with positive leaf tip changes. Exhaust the shared budget on
-      the third bracket with a leaf mismatch, report `unconfirmed vault view changed` and
-      exit `1` before signature, PIN or ingress. There is no fourth scan. For a null leaf, or
+      chain-read tip change with positive leaf tip changes, with the tip back at the same hash
+      each time. Exhaust the shared limit on the third bracket at that tip with a leaf mismatch,
+      report `unconfirmed vault view changed` and exit `1` before signature, PIN or ingress.
+      There is no fourth bracket. For a null leaf, or
       a parent mined before the tipless lookup returns no spender, provide no other observed
       tip movement. Assert terminal refusal with no extra tip read and no new bracket.
       (`OPR-33`, `OPR-39`, `OPR-43`, `OPR-50`, `OPR-82`)
@@ -1377,7 +1385,8 @@ before. They are pointers, not the requirement.
       canonical outpoint list. With 700 coins of 100,000 sat, refuse with `no covering set
       exists`; with a payment above the whole inventory, `the payment cannot be funded`; with
       1,025 scanned rows, the budget refusal naming the row limit before any per-coin read.
-      Charge every budget before its call or allocation and refuse before the preview, the
+      Check that no budget carries over from a discarded bracket or grows with the number of walked
+      blocks. Charge every budget before its call or allocation and refuse before the preview, the
       user key, the PIN and ingress, naming no outpoint. Exercise a fresh bracket after tip
       movement that selects different inputs and previews only the final bracket. Check each
       Spend-notice condition, including item 17 for a left-out former change below 10
@@ -1755,12 +1764,12 @@ before. They are pointers, not the requirement.
 
       Check `OPR-82`'s "At `h = 0`, use the confirming genesis block itself" without a negative
       predecessor-height lookup. Reorg between the scan, parent/header reads and closing tip
-      read; reject a mismatched scan anchor or mixed view under `OPR-82`'s "the chain info's
-      tip, the scan's anchor, the captured before-tip, every other tip read and the closing tip
+      read; reject a mismatched inventory block or mixed view under `OPR-82`'s "the chain info's
+      tip, the inventory's block, the captured before-tip, every other tip read and the closing tip
       MUST agree". For composition and independent balance, maturity and recovery callers
       separately, exercise a coherent fresh bracket after observed movement and movement
-      exhausting `OPR-82`'s "at most three brackets per invocation, with no sleep, backoff or
-      scheduler". Assert the actual bracket count and no delay or scheduling. An erroneous
+      exhausting `OPR-82`'s "at most three brackets per invocation may open at the same tip".
+      Assert the actual bracket count and no delay or scheduling between brackets. An erroneous
       header without observed movement remains terminal without a retry: `OPR-82` says
       "An erroneous header alone is not observed tip movement and does not authorize a retry."
       Assert whole-evidence refusal, exit `1` and an evidence-failure report, with no omitted

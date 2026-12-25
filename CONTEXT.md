@@ -84,9 +84,14 @@ once; the floor is the sealed coverage percentage of it. Leaving a coin out of a
 removes it from the floor.
 
 **Inventory bracket**:
-One attempt to validate an inventory from an opening tip through its closing checks (`OPR-82`). A
-well-formed positive change leaf tagged to a different tip invalidates that attempt (`OPR-39`). A
-retry takes fresh observations and counts toward the same limit.
+One attempt to validate the scanned inventory from an opening tip through its closing checks
+(`OPR-82`). A well-formed positive change leaf tagged to a different tip invalidates that attempt
+(`OPR-39`). A retry takes fresh observations and keeps the inventory, brought forward to the new tip.
+
+**Scanned inventory**:
+Every confirmed unspent output paying the vault script, as the Operator program holds it: one complete
+full scan plus the blocks walked since (`OPR-82`). It includes immature coinbases, which the stable
+confirmed inventory of `OPR-33` leaves out.
 
 **Authorization record**:
 The private append-only file written before request delivery (`OPR-54`). A Spend entry includes its
