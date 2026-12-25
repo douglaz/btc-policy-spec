@@ -289,6 +289,10 @@ the captured tip's hash. When the range ends below that height, the last of the 
 `WTC-12` MUST be made after the tip comparison. A pass that fails either discards its candidate
 cursor and publishes no alert or settlement from the range.
 
+One limit remains for the shorter range. If the chain switches back to the abandoned fork between
+those two reads, both pass. The next reconciliation that finds the fork inactive moves the cursor
+back (`WTC-13`), but it withdraws no alert or settlement already published.
+
 ## The fee signal
 
 **WTC-15** The only fee reading a node acts on is its own backend's current standalone relay
