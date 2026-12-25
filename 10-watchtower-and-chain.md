@@ -101,9 +101,10 @@ bounded delta walk of at most 32 blocks from a cached anchor whose block is stil
 cold **full UTXO-set scan** for the vault script. Supervise one cold scan at a time under
 `WTC-4`. A complete scan MUST be published at the scan's own `(height, hash)` before starting
 its wallet build. Check that hash at its height on the active chain. A failed check due to
-missing evidence leaves publication pending. A proven replacement of the anchor discards the
-result. New blocks above that anchor are processed in successive delta walks, however many
-walks it takes. A refresh may advance an existing cache by another eligible source while a
+missing evidence leaves publication pending. Proof that the anchor is no longer active
+discards the result, including when the active chain has shortened below its height.
+New blocks above that anchor are processed in successive delta walks, however many walks it
+takes. A refresh may advance an existing cache by another eligible source while a
 cold scan is outstanding. If that produces a newer proved cache on the same active chain,
 retain it for serving and keep the completed scan at its own anchor as the seed for wallet work.
 The delta walk covers every height above
@@ -144,8 +145,8 @@ the wallet starts following connected blocks. Use contiguous inclusive height ra
 most 144 blocks. Advance the durable checkpoint only after wallet effects are durable and the
 backend has proved the entire requested range on the active chain, recording its ending height
 and hash. A short, failed, or unacknowledged range advances nothing. Resume the first unproved
-range after interruption, including after Bitcoin Core restarts. A replaced checkpoint rewinds
-to a still-active proved prefix or the birthday. A replaced S invalidates the import plan.
+range after interruption, including after Bitcoin Core restarts. An inactive checkpoint rewinds
+to a still-active proved prefix or the birthday. An inactive S invalidates the import plan.
 A valid checkpoint is bound to the same wallet state and descriptor set. These checkpoints
 hold backend wallet progress only and confer no signing authority.
 
