@@ -1249,12 +1249,13 @@ before. They are pointers, not the requirement.
       cursor rewinds to the fork point; a reorg deeper than 100 re-scans from genesis; each of
       the three chain proofs discards the pass on failure; a block arriving on top during a scan
       keeps the pass while a replaced block at the captured tip height discards it; and a panic
-      anywhere in a pass resets the cursor to genesis. Capture tip A. Serve the
-      scan, and any check of the range's end made before the tip comparison, from fork B, which shares
-      the range's expected parent and differs at its last scanned height. Return to A for the tip
-      comparison and keep A active to the end of the pass: the pass is discarded, the cursor does not
-      advance, and no spend that only B holds alerts or settles, both when the range reaches A's
-      height and when it ends below.
+      anywhere in a pass resets the cursor to genesis. Capture tip A. Serve the scan, and any check of
+      the range's end made before the tip comparison, from fork B, which shares the range's expected
+      parent and differs at its last scanned height. Return to A for the tip comparison and keep A
+      active to the end of the pass: the pass is discarded, the cursor does not advance, and no spend
+      that only B holds alerts or settles, both when the range reaches A's height and when it ends
+      below. When the range reaches A's height, the result is the same if the chain is back on B for
+      every read after the tip comparison.
       Scan from genesis over 1,000 blocks and fail one block read in every 300: the cursor reaches the
       tip, no committed pass is read again, and a spend in an early pass alerts before the last pass
       ends. (`WTC-12`–`WTC-14`, `DEF-6`)
