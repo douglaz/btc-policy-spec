@@ -679,7 +679,7 @@ before. They are pointers, not the requirement.
       unreadable, when package acceptance fails, when the chain reorgs under it, and when the write
       or the sync of `STO-4`'s latch attribute fails, which poisons nothing; every
       subsequent spend and refresh is `FRAUD_SUSPECTED` and the in-flight Escape combine is not
-      blocked. (`DUR-7`, `DUR-19`, `DUR-32`, `STO-4`) *(reference: `fire-time-failure`,
+      blocked. (`DUR-7`, `DUR-9`, `DUR-19`, `DUR-32`, `STO-4`) *(reference: `fire-time-failure`,
       `reorg-duress-lockdown`)*
 - [ ] **CNF-49** A sign lock or store lock poisoned by a panic makes the fire pass release
       NOTHING, forces the Lockdown latch through the lock-free path, stops the driver passes, and
@@ -1682,8 +1682,9 @@ before. They are pointers, not the requirement.
       procedure's ordering. (`OPR-66`, `OPR-76`)
 - [ ] **CNF-123** `status` reports an unreachable node rather than dropping it and does not
       hang; it reports each `state` of `vault_chain_sync`, an absent one and a malformed one, and
-      only a chain-ready node leaves `status: ok`; a node that leaves `catching_up` on the second
-      read passes, and two nodes that never leave it end the command after one period; `pending`
+      only a chain-ready node leaves `status: ok`; a node that leaves `catching_up` or `scanning` on
+      the second read passes, one that latches Lockdown or stops answering in that period is
+      reported so, and two nodes that never become ready end the command after one period; `pending`
       shows per-node divergence; both diff against the authorization record,
       which every authorizing command writes before its first request byte; help states that a
       pending id is insufficient to identify coins. Verify that Spend writes the versioned list in
@@ -1861,8 +1862,8 @@ before. They are pointers, not the requirement.
       authorization record lacks, a `peers` row with a non-null `failing_since` and then `null`
       (raised then cleared), a Recovery-path spend, an unrecognized spend the record does not
       explain, and a dropped event; a condition at a new level is raised again and an event is
-      raised once. A node that is not chain-ready is raised once at each level and not again when
-      only its percentage changes, stays raised while it is unreachable, and is cleared once it is
+      raised once. A node that is not chain-ready is raised again when its level changes and not when
+      only its percentage does, stays raised while it is unreachable, and is cleared once it is
       chain-ready. No line carries a txid, commitment id, node timestamp, credential or PIN. Exit
       is `0` with no raise and `3` with one. The `--on-alert` program receives exactly two
       arguments and exactly the three `BTC_POLICY_ALERT_*` variables, an empty standard input and

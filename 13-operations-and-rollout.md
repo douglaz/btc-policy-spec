@@ -20,7 +20,7 @@ on `/healthz` for liveness, the Lockdown latch and chain readiness, on `/pending
 accepted candidates against what they authorized (an id they did not authorize is `OPS-19`), and
 on `/events` for watchtower alerts, keeping the returned cursor per node. A node that stops
 answering is presumed dead and counted against the federation budget (`OPS-5`). A node that is not
-chain-ready is alive, but `API-19` says "Automatic Escape is unavailable from its current cache":
+chain-ready (`OPR-52`) is alive, but `API-19` says "Automatic Escape is unavailable from its current cache":
 check its Bitcoin Core and the progress it reports. The operator program's `status` command is that
 poll (`OPR-52`). These polling and cursor duties end for a predecessor at `OPR-66`'s retirement
 boundary: "MUST stop polling the predecessor's nodes"; live-vault duties continue.

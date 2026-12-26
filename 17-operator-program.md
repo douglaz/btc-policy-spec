@@ -1061,22 +1061,25 @@ ATTENTION when any node does not answer, is not serving, is locked down, has a h
 than `--stale-secs` (default 60 seconds) or none, has fallen back from its vault wallet
 (`API-19`), is not chain-ready as defined below, reports a peer link failing (`OPS-75`) or alerts
 it has not consumed, or holds a pending id the authorization record does not hold (`OPR-53`).
-Every value it prints is a closed status word, a count or a node index, or a locally computed figure: it prints no
-peer-chosen bytes (`OPR-8`).
+Every value it prints is a closed status word, a count or a node index, a locally computed figure,
+or the scan percentage of `API-19`, checked and printed as an integer from 0 through 100: it prints no peer-chosen bytes
+(`OPR-8`).
 
-Each node's line MUST say whether the chain prerequisite of Automatic Escape holds there, with
-`vault_chain_sync`'s `state` in words and its `percent` when it is a number (`API-19`). A node is
-**chain-ready** when its last `/healthz` answer in the poll has `state` `ready` and
-`automatic_escape_chain_ready` `true`. A `vault_chain_sync` that is absent, or that `API-19`'s
-definitions do not admit, is reported as not reported and is not chain-ready. The line MUST NOT say
-that an Escape will succeed: `API-19` says of a true value that it "reports the chain prerequisite
-only".
+A node's last `/healthz` answer in the poll decides every field read from it. Each node's line MUST
+say whether the chain prerequisite of Automatic Escape holds there, with `vault_chain_sync`'s
+`state` in words and its `percent` when it is a number (`API-19`). A node is **chain-ready** when
+that answer has `state` `ready` and `automatic_escape_chain_ready` `true`. A `vault_chain_sync` that
+is absent, or that `API-19`'s definitions do not admit, is reported as not reported and is not
+chain-ready. The line MUST NOT say that an Escape will succeed: `API-19` says of a true value that
+it "reports the chain prerequisite only".
 
-A new block puts a healthy node in `catching_up` for a moment. When every node has been read, the
-command MUST read `/healthz` again, once a second, at each node whose last answer was `catching_up`,
-until it is no longer `catching_up` or 15 seconds have passed since the first of these reads began.
-The period is one for the whole poll, not one per node. A node still `catching_up` at its end is not
-chain-ready: a node that cannot read its backend's tip stays there for as long as it holds a cache.
+A new block takes a healthy node out of `ready` for a moment, to `catching_up`, or to `scanning`
+while a full scan runs beside its cache. When every node has been read, the command MUST read
+`/healthz` again, once a second, at each node whose last answer has one of these two states, until
+the state is another one or 15 seconds have passed since the first of these reads began. The period
+is one for the whole poll: these reads do not wait for each other, and the end of the period ends
+them. A node whose last read there got no answer is unreachable. A node still in one of the two
+states at the end is not chain-ready.
 
 **OPR-53** `pending` presents the accepted-candidate set PER NODE and diffs it against the
 authorization record (`OPR-54`). Per-node disagreement MUST be presented rather than merged
@@ -1180,9 +1183,9 @@ btc-policy-operator watch --sealed <DIR> [--key <PATH>] [--bearers <PATH>] [--jo
 ```
 
 Each poll reads every node as `status` does (`OPR-52`), with the same read authentication, and
-polls follow one another `--interval` seconds apart (default 30): once with `--once`, `--count`
-times with `--count`, and until stopped otherwise. `--once` and `--count` exclude each other. It
-assesses every poll into alerts of these classes:
+polls follow one another `--interval` seconds apart (default 30, counted from the end of a poll):
+once with `--once`, `--count` times with `--count`, and until stopped otherwise. `--once` and
+`--count` exclude each other. It assesses every poll into alerts of these classes:
 
 | class | kind | raised while, or when |
 |---|---|---|
