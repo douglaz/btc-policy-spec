@@ -310,7 +310,7 @@ and mempool observations.
 The same-node claim in `DUR-28` is limited to automatic authorization of members of the first
 complete checked cohort. Late material and authority from different nodes can yield two transactions
 on one branch. The storage, timing and PIN-work obligations of `STO-7` remain open at production
-level. The linked retirement proof relies on the `WTC-10` coherent-view contract and the permanent
+level. The linked retirement proof relies on `WTC-10`'s "active-prefix recheck" and the permanent
 prefix premise in `DUR-22`.
 
 **F71. OWNER DECISION — no non-terminal route moves a whole vault.** (`OPS-30`, `OPS-59`, `OPR-66`;
@@ -383,3 +383,4 @@ Never reused. Listed so an older citation still resolves.
 | `F74` | the byte-level profiles of `ADR-0031`'s mechanisms were open. | Decided: the TLS profile `WIR-38`; the certificate and its binding to a sealed key `WIR-39`; the read credential `MAN-46` and its header `WIR-40`; the `[escape_operator]` keys `MAN-42` and the exchange `WIR-41`; the bind address `MAN-45` and the served callers `API-1`; the peer-delivery report `API-19`, `OPS-75`; vectors `WIR-42`. `ADR-0033` |
 | `F68` | a coercer holding the coordinator could make Lockdown due at a moment it chose, through an old ordinary record, a replay of an old hot spend after the arm, or an old hot spend whose window shut unfired at the first arm. | Corrected at `DUR-13`, `DUR-14`, `DUR-7`, `SPN-23`, `SPN-32`, `SEC-37`, `CNF-47`, `ADR-0028`; [archived narrative](docs/archive/closed-findings.md) |
 | `F75` | an Operator scan that spanned a new block could finish and still never be used. | Decided: a complete scan stays valid while its block is active and is brought forward block by block. `OPR-82`, `OPR-32`, `OPR-39`, `OPR-50`, `OPR-84`; `ADR-0034` decision 4 |
+| `F76` | whole-pool view checks, a genesis watch start and a short cache reorg made readiness depend on unrelated chain or mempool size. | Specification resolved in `ADR-0035`, `WTC-6`, `WTC-10`, `WTC-13` and `DUR-29`. Implementation evidence belongs to `CNF-89`, `CNF-91` and `CNF-92`. |

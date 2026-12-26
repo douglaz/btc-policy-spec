@@ -502,7 +502,8 @@ _Avoid_: watch (bare), monitor
 
 **Watchtower cursor**:
 The `(height, hash)` anchors of the top of a node's scanned chain range and its next height, held in
-RAM and reconciled against the active chain before every pass (`WTC-13`, `WTC-14`).
+RAM and reconciled against the active chain before every pass (`WTC-13`, `WTC-14`). The watchtower
+start height is fixed at startup under `WTC-13`.
 _Avoid_: cursor (bare), scan height, chain pointer
 
 **Cache anchor**:

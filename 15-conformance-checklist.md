@@ -1245,20 +1245,24 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-88** A Recovery-path spend is classified from the empty branch selector in the
       witness and takes precedence even when its txid is authorized; a vault spend the node
       REFUSED alerts as unrecognised; a spend the node accepted does not. (`WTC-17`–`WTC-19`)
-- [ ] **CNF-89** A spend re-landing at or below the cursor after a reorg is still classified; the
-      cursor rewinds to the fork point; a reorg deeper than 100 re-scans from genesis; each of
-      the three chain proofs discards the pass on failure; a block arriving on top during a scan
-      keeps the pass while a replaced block at the captured tip height discards it; and a panic
-      anywhere in a pass resets the cursor to genesis. Capture tip A. Serve the scan, and any check of
+- [ ] **CNF-89** Start far above genesis. Assert the first read range starts 144 blocks below the
+      startup tip and a theft in the next block alerts by the second pass. Place a spend below the
+      start height and require no read or alert for it on startup. Replace a scanned block and
+      re-land its spend at or below the old cursor. Assert rewind and classification. In separate
+      runs replace every anchor, shorten the tip enough to lower the reset height, and inject
+      a panic during the final tip comparison. Assert the reset height in each run by block
+      call trace. Fail each of the three range proofs in turn and assert no cursor advance or
+      alert. An extension during a scan keeps the pass. A replacement of the captured tip
+      discards it. Capture tip A. Serve the scan, and any check of
       the range's end made before the tip comparison, from fork B, which shares the range's expected
       parent and differs at its last scanned height. Return to A for the tip comparison and keep A
       active to the end of the pass: the pass is discarded, the cursor does not advance, and no spend
       that only B holds alerts or settles, both when the range reaches A's height and when it ends
       below. When the range reaches A's height, the result is the same if the chain is back on B for
       every read after the tip comparison.
-      Scan from genesis over 1,000 blocks and fail one block read in every 300: the cursor reaches the
-      tip, no committed pass is read again, and a spend in an early pass alerts before the last pass
-      ends. (`WTC-12`–`WTC-14`, `DEF-6`)
+      On a startup chain shorter than the lookback, include genesis. Extend a chain beyond one
+      pass and fail a block read in a later pass. The same range is retried, no committed pass
+      is read again, and an earlier alert is visible before catch-up completes. (`WTC-12`–`WTC-14`, `DEF-6`)
       *(reference: `reorg-watchtower-cursor`)*
 - [ ] **CNF-90** A package is the candidate alone, its unconfirmed ancestors are resident and
       authorized, more than 24 ancestors is refused, a replacement spends exactly the resident
@@ -1279,7 +1283,16 @@ before. They are pointers, not the requirement.
       an unfinished wallet supplies no read, and a failed wallet operation preserves the latch
       and resumes without a second cold scan while its plan remains valid. Replace the settled
       block and require a new cold result. Clear the latch only after a completed repair.
-      A wallet with no completion marker never latches. (`WTC-5`–`WTC-9`, `DEF-21`)
+      A wallet with no completion marker never latches.
+
+      | Cache test with the wallet path unavailable | Required result |
+      |---|---|
+      | Replace 1, 2, 100 and 101 blocks above a cache anchor in separate runs. | For the first three, read exactly the disconnected suffix by hash, then walk the active branch and match a fresh inventory at the resulting anchor without a scan. For 101, call the cold scan without disconnecting a 101st block. No fire read serves an intermediate stale inventory. |
+      | Create and spend one vault output in a disconnected block, and spend a pre-fork vault coin in that block. Include an immature coinbase below the fork and another on the disconnected branch. | The same-block output and disconnected coinbase disappear, the spent pre-fork coin returns and the active immature coinbase stays counted. Match a cold scan. |
+      | Omit one disconnected block, omit one input prevout, or replace the proved common block during disconnect before the forward proof, in separate runs. | No disconnected state is published. The refresh falls back to a cold scan. |
+      | Return a cold scan whose anchor has been replaced within the disconnect bound. Run again under a repair latch awaiting a cold publication. | First run recovers an active cache without importing from the inactive scan. The latched twin takes a new cold scan. |
+
+      (`WTC-5`–`WTC-9`, `WTC-11`, `WTC-12`, `DEF-21`, `DEF-25`)
 - [ ] **CNF-185** Drive the production scan supervisor and cache refresher with a controlled
       monotonic clock and scripted backend. Run the Operator rows through the real scan entry
       point. Record backend calls, connection lifetimes, cache anchors and wallet checkpoints.
@@ -1287,7 +1300,7 @@ before. They are pointers, not the requirement.
       | Input | Required observation |
       |---|---|
       | A full scan advances slowly for several hours. Its consumer stops waiting after the first reported percentage. | A prompt syncing report includes that percentage. The original start connection remains open, with no duplicate start or cancellation. The node publishes only after the complete reply. With no prior cache, the fire read refuses throughout the wait. |
-      | The scan captures A. More blocks arrive than two delta walks can cover, adding and spending watched outputs. | Publish A, then advance from each published anchor; the last cache matches the new tip and its complete inventory, including immature coinbase. At every stale intermediate anchor the fire read refuses without making a scan call. Replace A or shorten the chain below it in two twins and require that the result supplies no cache. In another twin, advance an existing cache during the scan and assert that publication does not roll it back. |
+      | The scan captures A. More blocks arrive than two delta walks can cover, adding and spending watched outputs. | Publish A, then advance from each published anchor; the last cache matches the new tip and its complete inventory, including immature coinbase. At every stale intermediate anchor the fire read refuses without making a scan call. Replace A or shorten the chain below it beyond the disconnect bound in two twins and require that the result supplies no cache. In another twin, advance an existing cache during the scan and assert that publication does not roll it back. |
       | Several progress connections time out or drop while the scan connection remains open. | No stall or replacement start follows from the failed progress reads. A later complete result publishes on the original connection even without a final percentage. |
       | Drop the start connection while the backend remains busy, then release the reservation. | No result is inferred from status or installed. A fresh start succeeds after the reservation clears and supplies the only inventory. |
       | The backend ends our scan, but no reply arrives and the start connection stays open. In a twin do the same to one wallet history range. | After one stall window of samples that show no running operation, the loss is reported and a fresh start runs. Status supplies no result. The twin repeats that range from its checkpoint. A sample that shows the operation running restarts the window. |
@@ -1307,11 +1320,19 @@ before. They are pointers, not the requirement.
       | Interrupt the Operator program during its scan, during the walk and during a bracket. After the first, run it again while the backend is still scanning. | Each ends with exit `1`, having composed, sent and deleted nothing, and says so. The first also says that the backend may still be finishing the scan. No abort call is made. The later run shows that scan's progress, waits for it to end, then starts its own and uses only its own result. |
 
       (`WTC-4`–`WTC-9`, `STO-14`, `API-19`, `API-20`, `OPR-32`, `OPR-50`, `OPR-82`, `OPR-84`, `DEF-23`)
-- [ ] **CNF-92** The vault-unspent snapshot is discarded if the tip or the mempool sequence
-      moved, retried once, then fails closed. Change authorization order and eligibility for
-      the retry, including a new txid first, and assert that both looks stay within the original
-      capped enumeration and shared call allowance, counting failed confirmation and scan calls.
-      (`WTC-10`)
+- [ ] **CNF-92** Drive the production view, reservation, authorization and handoff with a scripted
+      backend and trace the calls and effects.
+
+      | Input | Required result |
+      |---|---|
+      | Thousands of unrelated residents with arrivals faster than a view takes. Repeat with the same named observations and an empty unrelated pool. | Both views and handoffs accept with the same named query counts. No full pool read. |
+      | In separate runs change the tip, a cached coin reply, an authorized output reply, a target input reply, or an authorized ancestor's resident or confirmed status. Vary null, value, script and confirmed flag in prevout cases. | Inject each change across the collections, then in a separate run after preparation but before handoff. The changed collection or stale permit is refused. A second failed collection closes the view. No effect uses that evidence. |
+      | Change a pinned local generation before each of reservation, authorization and handoff. | No effect uses the stale permit. |
+      | Vary the standalone requirement while each fresh fee test still passes. Then move it across the exact final threshold, including after authentication for export. | The first handoff succeeds. The second refuses if the fresh applicable test fails. No below-floor submission or wrongly classified export. |
+      | A retirement certificate takes multiple linked reads while unrelated arrivals continue. Extend its tip during collection in one twin, replace it in another. | Commit with the linked prefix proved at the current tip in the extension case. No commit on replacement. Assert the original scan range, byte and call charges. |
+      | Force the retry and change authorization order and eligibility, including a new txid first. | Both looks stay within the original capped enumeration and shared byte and call allowances, counting failures. |
+
+      (`WTC-10`, `WTC-15`, `DUR-22`, `DUR-29`, `DUR-37`, `DUR-38`, `STO-7`, `DEF-24`)
 - [ ] **CNF-93** Against a live backend: exercise the whole-inventory refusal for a scanned
       mempool-spent coin outside the Spend case of `OPR-39`, and leave an immature coinbase out
       of confirmed composition instead of refusing (`OPR-33`):
@@ -1499,8 +1520,10 @@ before. They are pointers, not the requirement.
       `PSBT_INCONSISTENT` / `policy_version` after signature verification and before the nonce
       log records anything; the same request as a relay receipt creates no receipt state and
       answers the peer nothing distinguishable. (`API-15`, `SPN-5`)
-- [ ] **CNF-109** Ancestry validation of a candidate with `K` unconfirmed parents issues exactly
-      one mempool membership read, asserted by call count and not by timing. (`WTC-24`)
+- [ ] **CNF-109** Trace ancestry validation with multiple unconfirmed parents and a diamond.
+      Batched observations name each required key once per collection, reuse positive prevouts
+      for residency and issue no full mempool read. In the replacement path, a missing parent
+      with neither positive confirmation nor residency evidence refuses. (`WTC-24`)
 - [ ] **CNF-110** An abnormal exit injected between the alternate-signature claim and its
       resolution leaves no pending marker behind, and the guard never clears a newer
       generation, a completed resolution or a spent mismatch. (`NCH-42`)

@@ -49,7 +49,8 @@ after the loop against the captured one.
 ## Decision
 
 Decisions 4, 5, 6 and 9 are amended by `ADR-0034`; their earlier wording is retained below
-as the record of the previous implementation contract.
+as the record of the previous implementation contract. `ADR-0035` amends
+decision 7's reset height and decision 8's delta starting point.
 
 
 **1. The settled depth is 10 blocks, and it is a cost setting, not a finality assumption.** Let the

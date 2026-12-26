@@ -441,12 +441,13 @@ Commit retirement of `f` only if the node's journal contains no local partial au
 for egress for any transaction in `f`'s envelope, across every input, role and commitment. The exact
 bytes of a node-authorized transaction `X` MUST prove it is outside that envelope and consumes
 at least one input of `f`. Require the linked `WTC-10` observation of `X` in block `(h,b)`
-of the named tip `(H₀,t)`, with `h ≤ H₀` and `H₀ − h + 1 ≥ 10`. The confirming block
+of the certificate's named tip `(H₀,t)`, with `h ≤ H₀` and `H₀ − h + 1 ≥ 10`. The confirming block
 counts as one. Retirement relies on the premise that every later canonical chain retains
 that original tip's prefix through `H₀ − 9`. Neither `WTC-7`'s settled depth nor a bound
 on each individual rollback implies this premise.
 
-Retirement MUST atomically recheck the journal and the permit bindings in `DUR-29`. It
+Commit only with the certificate applicable to the current tip under `WTC-10`. Retirement MUST
+atomically recheck the journal and the permit bindings in `DUR-29`. It
 stores the permanent envelope and input mask, the `(X,h,b,H₀,t)` certificate and its block
 anchor. It prohibits automatic Escape authorization for that envelope even after rebirth
 or an expiry or commitment change. A conclusive reorg
@@ -532,7 +533,9 @@ A fee that meets neither test, and missing or inconclusive evidence, including a
 the complete witness and repeat the checks on the exact witnessed transaction at its actual size:
 `Broadcast` requires its current standalone mempool acceptance, and `ExportEscapeParent` (`DUR-38`)
 the checked below-floor result, which is a fee below the standalone requirement and never below the
-sealed floor. `S25.CheckedTx.preWitnessFee` and `S25.Candidate.finalHandoff` are the two checks. No
+sealed floor. Each authorization uses its current `WTC-15` reading. At handoff, apply the
+applicable exact-transaction check again with current evidence, including a fresh fee reading
+for a below-floor export. `S25.CheckedTx.preWitnessFee` and `S25.Candidate.finalHandoff` are the two checks. No
 theorem carries that a fee they admit relays or confirms.
 
 **DUR-28** Automatic Escape finalization requires
@@ -575,12 +578,13 @@ and sending.
 
 For an automatic Escape release, finalization and handoff, pin the relevant registry, selection,
 ledger, authorized-lineage and view generations and the exact transaction and sighash bindings.
-Take backend observations outside node locks. At the reservation or retirement commit and again
-at authorization under the existing release lock ownership, compare the pinned view (including
-tip and mempool sequence) and generations with the current checked observations and local state.
-A change invalidates the permit for a new authorization. Each new attempt to obtain such a
-permit is bounded by `WTC-10` and must read the complete applicable history again. This rule
-joins checked observations and local execution; the backend can move after the check.
+At reservation, retirement commit, partial authorization and final handoff, obtain a fresh
+`WTC-10` bracket outside node locks after slow work. Take applicable current fee or exact
+acceptance evidence before the closing collection and tip read, including after session
+authentication for an export. Under the existing release lock ownership immediately compare the
+pinned tip, cache binding, relevant observations and node-local generations to the fresh view and
+local state. A change invalidates that permit. Each new attempt to obtain one is bounded by
+`WTC-10` and reads the complete applicable history again. The backend can move after the check.
 
 Before any local partial can leave, the node MUST atomically claim its reserved slot and record
 its exact commitment, transaction bytes and non-witness txid, user-signature hash, input,
@@ -661,8 +665,8 @@ which is past the concealment horizon. That interval is empty unless
 `MAN-9`'s. At the defaults it is `(T + 60, T + 180]` (`MAN-7`). The node records the recipient
 and the result as a
 public post-horizon effect; the `/events` schema is unchanged. It MUST NOT submit a below-floor
-parent standalone or export it to anyone else. Every check of `DUR-29` and `DUR-37` applies at the
-export, and a missing or invalid session refuses it. An export is neither a broadcast nor a
+parent standalone or export it to anyone else. At export apply `DUR-29` and `DUR-37`, which
+requires "a fresh fee reading for a below-floor export". A missing or invalid session refuses it. An export is neither a broadcast nor a
 settlement. What the escape operator does next is `OPR-86`.
 
 **The session.** `[escape_operator]` provisions it node-locally (`MAN-42`), and a node without that
@@ -703,7 +707,8 @@ from is a premise. No theorem carries that the escape operator is reachable insi
 what it does with the parent.
 
 **DUR-31** A selected Escape MUST NOT be marked broadcast. On every pass that finds a selected
-Escape due (`SPN-38`, `SPN-39`) the node re-classifies that Escape: confirmed ⇒
+Escape due (`SPN-38`, `SPN-39`) the node re-classifies that Escape by named observations under
+`WTC-10`: confirmed ⇒
 the paired spend's Hold and every conflicting
 hot candidate are cleared (`SPN-33`) and that Escape stays resident so an in-window
 reorg permits a new attempt; resident in the mempool ⇒ nothing; otherwise ⇒

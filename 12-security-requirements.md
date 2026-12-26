@@ -172,7 +172,9 @@ manifest: envelope signatures by endorsed channel keys (`NCH-5`, `NCH-11`), part
 against recomputed sighashes (`NCH-24`).
 
 **SEC-6** **Node to chain.** Each node runs its own backend and is its own watchtower; a node that
-cannot read the chain fails closed (`WTC-1`).
+cannot read the chain fails closed (`WTC-1`). For watchtower startup coverage, `WTC-13` says
+"A spend confirmed before the start height raises no alert at that guardian on that
+confirmation." No theorem carries alert coverage.
 
 **SEC-7** **The ceremony** is trusted (`MAN-37`). "Trusted until the wrench" describes the
 operating coordinator, not the setup tool.
@@ -427,8 +429,9 @@ can include admissions from different windows; the counterexample belongs to `AD
 conformance case is `CNF-58`. No theorem bounds completed outflow.
 
 **SEC-34** **The hostile-at-wrench crippled Escape.** The coordinator can compose a compliant but
-crippled Escape; the coverage threshold and feerate floor bound it, and it can still strand up to
-`100 − escape_coverage_pct` percent of the vault in Recovery limbo. It can also compose an Escape
+crippled Escape. Its coverage threshold applies to the checked protected value, with the
+sampling limit in `WTC-10`: "the reads across keys need not all have been true at one instant."
+Even a compliant Escape can leave coins for Recovery. It can also compose an Escape
 below the current standalone fee requirement, which leaves the federation as an export to the escape
 operator (`DUR-38`), whose session the escape wallet's custodian holds (`MAN-42`). If no such
 operator is present in the window, or the node was provisioned with none, the sweep does not happen
@@ -540,8 +543,8 @@ evidence boundary of Tier 2 (`SEC-10`).
 (`NCH-38`, `F3`), and an unrelated Refresh can advance the coordinator-nonce high-water past a
 live Carrier (`SPN-12`, `F4`).
 
-**SEC-50** The full UTXO-set scan remains a fallback. `WTC-6` lists "a bounded delta walk of at
-most 32 blocks from a cached anchor whose block is still active" before the cold scan.
+**SEC-50** The full UTXO-set scan remains a fallback. `WTC-6` permits
+"a bounded disconnect when the anchor is inactive" before the cold scan.
 `WTC-9` says "Failure alone MUST NOT request another cold scan". Core can make a caller wait
 for another scan and can leave an unowned operation uncancellable. The availability cost
 includes the time to get a complete scan and catch up. Automatic Escape needs a current cache:

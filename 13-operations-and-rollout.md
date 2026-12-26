@@ -582,7 +582,7 @@ addresses a wrench that begins mid-spend while the normal PIN is in RAM. Hardwar
 |---|---|
 | 1 | the freeze (`OPS-64`) alone; external review is at stage 9, not here (`ADR-0017`) |
 | 2 | stage 1, plus the independent runtime and transport (`OPS-50`, `OPS-51`); it holds no funds, so coordinator hardening and caps do not gate it |
-| 3 | stage 2, plus the coordinator host (`OPS-54`), written funding caps (`OPS-41`, `OPS-56`) and the single-snapshot ancestry read (`WTC-24`) |
+| 3 | stage 2, plus the coordinator host (`OPS-54`), written funding caps (`OPS-41`, `OPS-56`) and the batched ancestry check (`WTC-24`) |
 | 4 | stage 3, plus the sealed image (`OPS-53`), migration tooling (`OPS-59`) and the wallet-fallback field on `/healthz` (`API-19`) |
 | 5 | the lifecycle decision closed (`OPS-62`), the lifecycle drill (`OPS-63`), and the durable-state work if the decision requires it |
 | 6–8 | stage 5, plus alert consumption (`OPR-60`) and refresh-maturity monitoring (`OPR-62`) |

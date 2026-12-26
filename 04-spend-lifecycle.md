@@ -660,7 +660,7 @@ fire pass, the package test and the send read one due test. Redundant broadcast 
 is the designed steady state; a duplicate-rejection whose transaction is now visible is treated as
 settled.
 
-An Escape's finalization also repeats `DUR-37`'s checks on the exact witnessed transaction. A
+For an Escape, apply the finalization and fresh handoff checks under `DUR-29` and `DUR-37`. A
 standalone Escape is then broadcast. For a CPFP Escape `DUR-37`'s below-floor result takes the place
 of the mempool test; the node MUST NOT submit it, and it leaves only under `DUR-38`. A hot candidate
 or a refresh is marked broadcast only when the backend accepted that exact

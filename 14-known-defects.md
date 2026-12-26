@@ -91,7 +91,8 @@ unconfirmed after its combine window was never re-broadcast; scans began at gene
 pass; and policy evaluated `witness_utxo` without chain verification.
 
 **Prohibition** — the cursor MUST hold block-hash anchors and rewind on mismatch (`WTC-13`); a
-scan MUST prove the chain it scanned (`WTC-12`); the armed Escape MUST re-broadcast within its
+scan MUST prove the chain it scanned (`WTC-12`). For startup coverage, `WTC-13` says
+"The first pass includes the start height. There is no earlier backfill." The armed Escape MUST re-broadcast within its
 window (`DUR-31`); confirmed prevouts MUST be cross-checked against the chain before evaluation
 (`SPN-25`).
 
@@ -292,6 +293,23 @@ descriptor registration before history completion were exercised on regtest. The
 had the same defect: its scan had to finish and be used within one tip.
 
 **Prohibition** — `WTC-4` requires "no total deadline" for long operations. `WTC-6` requires
-publication "at the scan's own `(height, hash)`". `WTC-7` says "Descriptor presence proves
+publication "at the scan's own `(height, hash)`" when the scan's anchor remains active. `WTC-7` says "Descriptor presence proves
 registration only" and owns the durable history checkpoint. For the Operator, `OPR-82` keeps a
 complete scan "while that block is on the active chain". (`ADR-0034`, `CNF-185`.)
+
+### DEF-24 — Unrelated traffic could close an Escape view
+
+In one regtest trial per implementation with 150,000 unrelated mempool residents, the Escape
+never reached the mempool in its 60-second window. Whole-pool sequence changes invalidated the
+view without changing its decision inputs.
+
+**Prohibition** — `WTC-10` says "Unrelated mempool arrivals, eviction and residency MUST NOT
+invalidate a view at any size or rate." `DUR-29` applies the fresh check at handoff.
+(`ADR-0035`, `CNF-92`, `bps-sfrx7`.)
+
+### DEF-25 — One replaced block could cost a guardian a cold scan
+
+An inactive cache anchor forced a full UTXO-set scan if the wallet could not serve.
+
+**Prohibition** — apply `WTC-6`'s "bounded disconnect when the anchor is inactive" before
+falling back to a scan. (`ADR-0035`, `CNF-91`, `bps-owt6t`.)

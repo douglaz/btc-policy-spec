@@ -20,13 +20,17 @@ backend interoperates if it provides the same contract.
 | operation | contract | reference RPC |
 |---|---|---|
 | broadcast | push a fully signed transaction; malformed input is an error, never a panic | `sendrawtransaction` |
+| tip | the active chain's height and hash from one reading | `getblockchaininfo` |
 | tip height | the active chain's height | `getblockcount` |
 | block hash at height | the ACTIVE chain's hash, or none if no block occupies it (Core error −8 ⇒ none) | `getblockhash` |
 | standalone relay requirement | the lowest feerate at which this node's mempool currently accepts a transaction on its own, in sat/kvB: the larger of its mempool minimum and its relay minimum; what `WTC-15` reads | `getmempoolinfo` `mempoolminfee` |
 | spends of scripts in a height range | every spend of the watched scripts, with witness and prevout, plus the proven `(height, hash)` chain (`WTC-12`) | `getblockhash` + `getblock` verbosity 3 |
+| block by hash with prevouts | the named block and its parent, transactions and input prevouts, including on a disconnected branch where data and undo are available. Missing evidence is an error | `getblock` verbosity 3 |
 | prevout | an unspent output INCLUDING this node's mempool, with a confirmed flag; batched | `gettxout` with `include_mempool = true` |
-| vault unspent | confirmed vault outputs plus unconfirmed outputs whose parent is vault-authorized (`WTC-10`) | cache + `gettxout` + `getrawmempool` |
-| mempool transaction | raw bytes iff resident in this node's mempool; batched "first resident of these" from one snapshot | `getrawmempool`, `getrawtransaction` |
+| confirmed-only prevout | an unspent output at the active tip, ignoring the mempool, with a confirmed flag; batched | `gettxout` with `include_mempool = false` |
+| vault unspent | confirmed vault outputs plus unconfirmed outputs whose parent is vault-authorized (`WTC-10`) | cache + batched `gettxout` |
+| mempool membership | residency of each named txid; batched; Core error −5 from this call means absent | `getmempoolentry` |
+| mempool transaction | raw bytes for a named txid whose residency is established in the applicable read; a byte lookup alone proves no residency | `getmempoolentry` + `getrawtransaction` |
 | mempool spender | for each outpoint, the txid of the transaction in this node's mempool that spends it, or none; batched; names the resident that `WTC-25` tests | `gettxspendingprevout` |
 | transaction confirmed | in the active chain (Core −5 ⇒ false) | `getrawtransaction` verbose |
 | package acceptance | mempool-acceptance test of a package | `testmempoolaccept` |
@@ -102,20 +106,43 @@ on the combine path, and MUST refuse if the cache's anchor is not the current ti
 wallet** read with one unspent listing and a since-block reconciliation, discarded unless the tip
 captured before the listing is still the tip when the reconciliation ends, and re-proving after the
 read that a completion marker's anchor is still active (`WTC-8`); a bounded delta walk of at most 32
-blocks from a cached anchor whose block is still active; or a cold **full UTXO-set scan** for the
+blocks from the cached anchor, with a bounded disconnect when the anchor is inactive; or a cold **full UTXO-set scan** for the
 vault script. While the repair latch is set or a build or repair attempt is in progress, `WTC-9`
 restricts this order.
 
 Supervise one cold scan at a time under `WTC-4`. Before using a complete scan, check that its block
-is active at its height. A check that gets no answer proves nothing: keep the scan and repeat the
-check. Discard the scan only on proof that its block is not active, which includes an active chain
-now shorter than its height. New blocks above it never discard it. A scan that passes MUST be
+is active at its height. A check that gets no answer proves nothing. Keep the scan and repeat the
+check. A proved inactive scan anchor, including one above the active tip, may seed only the
+disconnect and delta path below. The result cannot seed wallet work or satisfy a latch that still
+requires a cold publication under `WTC-9`. If neither use is available or the disconnect or delta
+fails, discard the scan and fall back to a new cold scan. New blocks above an active scan anchor
+never discard it. A scan whose own anchor is active MUST be
 published at the scan's own `(height, hash)` before its wallet build starts, with one exception. If
 another source of this order has meanwhile advanced the cache to a later block of the same active
 chain, keep that cache for serving and use the scan only as the seed for wallet work. The exception
 does not apply while `WTC-9` requires the scan to replace the cache.
 
-The delta walk covers every height above the cache's anchor through the lesser of the tip captured
+For an inactive anchor, take a private copy of the inventory and follow the anchor block's
+own parent links, starting with the block at the anchor. Find the first block on that path
+proved active at its height, undoing at most 100 blocks. Prove each read by `WTC-12` and
+check activity by hash at height, treating a proved shorter chain as absence at that
+height. To undo a block, visit its transactions in reverse order. Remove each vault output
+it created and restore each vault coin it spent from the input's exact prevout, whether or
+not the restored coinbase is mature. Coinbase inputs restore nothing. A coin created and
+spent in one block is first restored and then removed. Never publish the private copy on
+the disconnected branch.
+
+After the disconnect, walk forward from the proved active ancestor. A missing reply or
+prevout, unproved block or parent, lack of an active ancestor within the limit, or failure of the
+forward proof discards the entire repair for the cold scan. For a zero-block forward walk,
+re-prove the resulting anchor active after undo. If there is a forward walk, its first
+parent and final active hash checks also prove the common ancestor. Publish the complete
+result at its proved active anchor only if no newer cache publication superseded its base.
+Any intermediate cache below the tip remains subject to `WTC-5`. Prefer an existing
+usable cache over a disconnected scan if that cache is already at or beyond the recovered
+result on the active chain.
+
+The delta walk covers every height above its active starting anchor through the lesser of the tip captured
 when the walk starts and 32 blocks above that anchor. A walk that covers less is discarded whole, as
 is one that fails any proof (`WTC-12`), and the refresh falls through to the cold scan. A walk that
 completes becomes the cache even where it ends below the tip, and any later delta walk starts from
@@ -196,21 +223,43 @@ alone MUST NOT request another cold scan. If the evidence no longer supplies an 
 run a new cold scan under `WTC-6` and retry from its result. Only completion of the latched wallet
 repair under `WTC-8` clears the latch.
 
-**WTC-10** The **vault unspent** read the sweep uses MUST take one consistent snapshot: capture
-the mempool txid set and its sequence number; read confirmed candidates from the cache at the
-current tip; re-validate each with a batched prevout read keeping only watched, confirmed
-outputs; add every output paying a watched script from mempool transactions in the authorized
-set whose prevout is unconfirmed; then require the tip and the mempool sequence to be unchanged,
-retrying once and failing closed otherwise. Unconfirmed external deposits are excluded by
-construction. A sweep attempt and every retirement certificate it accepts MUST use this same
-named view, including the tip `(H, t)`, mempool sequence and node-local generations in `DUR-29`.
-Discard that attempt's evidence if the view check fails. The one retry is of the whole view.
+**WTC-10** The sweep's checked view MUST name the active tip `(H, t)` and the cache at that tip.
+Pin the applicable local facts under `DUR-29`. Read the tip, collect the relevant observations
+twice, then read the tip again. Use batched named reads in both collections. Accept only when
+the tips and the complete keyed observations agree, with no required reply missing or failed.
+On failure retry the whole view once, then fail closed.
+
+The observations are the mempool-inclusive prevout replies (null, or value, script and
+confirmed flag) for every cached coin, vault output of a transaction in the pinned authorized
+set, and target input. Include every additional prevout the decision uses, the residency and
+active-confirmation facts used for named authorized ancestors and the target's own classification
+(`DUR-31`), and any applicable named spender or confirmed-only prevout used in ancestry
+validation. Compare the same keys and reply fields in both collections. Discover any additional
+keys before the compared collections, and refuse a collection that requires evidence outside
+that key set. Read the cache coins as watched, confirmed outputs and add the watched unconfirmed
+outputs of the pinned authorized transactions only on positive unconfirmed prevout replies.
+A positive unconfirmed reply establishes both residency of that output's parent and the
+output's unspentness. Unconfirmed external deposits supply no watched balance.
+
+Two equal collections show agreement at the sampled reads. The bracket supplies no atomic
+mempool snapshot or proof that a fact never changed. A fact that changes and returns between
+samples can be missed. The agreed watched balance can lead to a smaller or larger
+`D_e` than a balance at an intermediate instant; the reads across keys need not all have
+been true at one instant. Coverage is over the agreed observations with `DUR-22`'s retained
+accounting, and every target value still needs its own grounding. The fresh checks of
+`DUR-29` and the exact handoff checks of `DUR-37` limit the use of that evidence. No theorem
+carries point-in-time mempool coherence or a coverage bound against an unsampled balance.
+
+Unrelated mempool arrivals, eviction and residency MUST NOT invalidate a view at any size
+or rate. Fire-time reads MUST be keyed by the evidence the decision needs, with no read or
+enumeration whose work is proportional to unrelated residents. The standalone requirement
+is read separately under `WTC-15`.
 
 For retirement (`DUR-22`), the first look MUST fix an ordered list of at most 256 distinct
-candidate txids from the node's pinned authorization history for the entire pass. The whole-view
-retry MUST recheck only those txids, in that order, using refreshed eligibility, confirmation
-replies and checks against the refreshed view. Discard the first look's evidence before reusing
-its scan buffers. The retry MUST NOT add a newly authorized txid or enumerate from the new order.
+candidate txids from the node's pinned authorization history for the entire pass. The retry
+MUST recheck only those txids, in that order, with refreshed eligibility. The retry MUST NOT
+add a newly authorized txid or enumerate from the new order. Release discarded evidence before
+reusing its buffers.
 For each eligible txid `X`, use the `WTC-2` confirming-block operation and then the existing
 watched-spend scan over the contiguous range `[h, H]`.
 
@@ -223,11 +272,8 @@ fit that share. If a share holds `L` heights, the shared retirement call allowan
 RPCs and two bounding hash reads, plus one hash read and one block read per admitted height.
 A failed reply still charges the fixed allowance and a failed scan charges its admitted heights.
 Independently enforce the reservation for actual data and buffers, including retained certificate
-bytes. Abandon a scan that cannot fit. At commit use the confirmation and linked range
-actually returned by the accepted coherent look of that pass. Apply the scan checks to that
-range and its own end-of-scan active hash observation. Recheck the candidate against
-the original enumeration and the full range length and reservation. A discarded look supplies
-no commit evidence.
+bytes. Abandon a scan that cannot fit. At commit recheck eligibility in the original enumeration
+and charge the range and its retained bytes to that reservation.
 For `h > 0`, obtain the expected parent through the existing block-hash-at-height operation
 at `h − 1`. Check the scan by `WTC-12`. The first scanned `(height, hash)` MUST be the returned `(h, b)`
 and the last MUST be the named `(H, t)`. Bind the inclusion of `X` to the exact hash `b`.
@@ -237,18 +283,25 @@ An end-of-scan check against the then-active hash at `H` cannot replace the comp
 Run the calls under `WTC-4` and within the reserved history work and byte budget (`STO-7`).
 Leave a record counted if the range cannot be checked within budget or a call supplies no
 usable evidence. A partial scan, a missing or inactive reply, mismatched txid or height,
-mixed links or timeout MUST supply no retirement. Required sweep data follows the whole-view
-retry and closed failure above.
+mixed links or timeout MUST supply no retirement. The certificate depends only on the chain and pinned
+local authorization facts. Its own named tip is fixed before the scan. An extension above it
+allows the scan to finish and the certificate to be used at a later view that re-proves its
+tip hash active at that height. Make that proof inside the fresh tip bracket before commit. If the tips differ,
+charge the hash read to the second look’s fixed allowance for that candidate. Reuse no
+check beyond the shared call allowance. Reuse the reserved certificate instead of scanning the range again. A different
+active hash at that height or a proved shorter chain invalidates the certificate. An inconclusive
+read supplies no retirement. Unrelated mempool activity cannot discard the certificate.
+The commit still requires the current view and local bindings of `DUR-29`.
 
-`S25.NodeState.checkRetirement` takes the certificate's chain link and view stamp as inputs. No
-theorem carries the scan, its links, its byte accounting or the coherence of each view: they are
-obligations of the backend and of the node that reads it.
+`S25.NodeState.checkRetirement` takes the chain link and the view stamp of the evidence supplied
+at commit as inputs. The stamp denotes its checked applicability to that view. No theorem
+carries the scan, the active-prefix recheck, the byte accounting or view coherence.
 
 ## Reorgs
 
 **WTC-11** A node MUST detect a reorg at every point where it binds a result to a chain: a
 block hash at a height that no longer matches; a header height accepted only if that block is
-still active at it; a delta walk whose block's `previousblockhash` is not the cached parent; a
+still active at it; a block whose parent fails the link required by a disconnect or forward walk; a
 wallet that holds completion markers none of whose anchors is still active (`WTC-8`).
 Retirement binds an exact confirming block through the `WTC-10` linked check. Revalidate
 pending proof and permit bindings on view changes. For committed masks, a checked change
@@ -261,25 +314,38 @@ expected parent (closing a fork below the range that rebuilt taller); each later
 the loop the hash at the last height still equals the last scanned hash (closing a scan that ran
 entirely on an abandoned fork, including one that returned to the captured tip). Coinbase inputs
 are skipped; every other input MUST carry a prevout, and a missing one is an error, never a
-silent negative.
+silent negative. At genesis use the chain's genesis block in place of the parent check.
+A disconnect under `WTC-6` instead reads by exact hash on the old branch. Require block data
+bound to the requested hash and height, with its transactions, parent link and complete
+prevouts, and follow that link at the preceding height. Its active-chain proof is made at
+the ancestor and after the forward walk as specified in `WTC-6`.
 
 **WTC-13** The watchtower **cursor** MUST hold the `(height, hash)` anchors of the top of its
-scanned range — at most 101, contiguous — and its next height, in RAM only; a process restart
-scans from genesis. Before each pass the cursor MUST be reconciled: one hash read at the newest
-anchor detects any in-window reorg; on mismatch the cursor walks newest to oldest for the
-highest still-active anchor, drops everything above it, and re-scans from there with a loud
-message; if no anchor matches — a reorg deeper than 100 blocks — it clears and re-scans from
-genesis rather than wedging or silently advancing.
+scanned range, at most 101 contiguous anchors, and its next height, in RAM only. Capture
+a tip at guardian startup and fix the **start height** at 144 blocks below it, or genesis
+on a shorter chain. The first pass includes the start height. There is no earlier backfill.
+A spend confirmed before the start height raises no alert at that guardian on that
+confirmation. This startup coverage assumes a single RAM-only guardian lifetime and
+funding after its ceremony (`ADR-0032`, `MAN-37`).
+
+Before every pass, reconcile the newest anchor by an active hash read. On a mismatch or
+proved shorter chain, search newest to oldest for the highest still-active anchor, drop
+the later anchors and resume at the next height with a loud message. If none matches,
+clear the anchors with a loud message and restart at the lower of the fixed start height
+and 144 blocks below the current tip, floored at genesis. Use the same reset after a
+panic. Obtain the active hash at the height before the restart range for its expected
+parent unless starting at genesis, and prove the range under `WTC-12`. A failed hash read
+cannot establish that an anchor was removed.
 
 **WTC-14** A pass MUST cover at most 144 blocks, from the cursor's next height. A pass that
 completes below the tip it captured commits its cursor and alerts like any other, and the next pass
-starts at once, so a failure during a scan from genesis repeats one pass and not the whole chain.
+starts at once.
 A pass whose tip is below the newest anchor MUST return without advancing; a pass
 whose captured tip's hash is no longer the active hash at that height when the scan ends MUST
 discard its candidate cursor — a block arriving on top during the scan is not such a change,
 and is the next pass's range; a pass that errors keeps the unadvanced cursor so the same range
 is retried and no block is skipped; a pass that panics, anywhere in it and the tip comparison
-included, resets the cursor to genesis. The alert queue's dedup makes every redundant re-scan
+included, resets the cursor under `WTC-13`. The alert queue's dedup makes every redundant re-scan
 harmless.
 
 The tip comparison alone does not tie the scanned range to the captured tip: a chain that is
@@ -298,7 +364,9 @@ back (`WTC-13`), but it withdraws no alert or settlement already published.
 **WTC-15** The only fee reading a node acts on is its own backend's current standalone relay
 requirement (`WTC-2`), which it reads for `DUR-37`'s standalone and CPFP checks. The reading is
 local evidence: nodes at the same tip can read different values, and each decides only its own
-authority (`OVR-9`). A node MUST NOT use a fee estimator or arrival order for any decision. An error
+authority (`OVR-9`). Each check uses its own current reading, with a fresh one at final handoff.
+Do not include the requirement in the equality checks of `WTC-10` or `DUR-29`. A node MUST
+NOT use a fee estimator or arrival order for any decision. An error
 or an absent reading is inconclusive evidence, which grants no partial authority (`DUR-37`).
 
 **WTC-16** The coordinator's composer (`CHN-20`) MAY use a fee estimator for the RATE it composes
@@ -311,7 +379,7 @@ below the quote. That rate never enters a node decision.
 ## Watchtower
 
 **WTC-17** Every node MUST scan its own chain every 10 seconds, first pass immediate, for every
-spend of the vault's script, and classify each spend with this precedence: a witness whose
+spend of the vault's script in the range assigned by `WTC-13` and `WTC-14`, and classify each spend with this precedence: a witness whose
 branch selector is the empty push (`CHN-9`) is a `RECOVERY_PATH_SPEND`, even if the txid is in
 the authorized set; otherwise a txid NOT in the node's vault-authorized set is an
 `UNRECOGNIZED_SPEND`; otherwise no alert. The recovery exit is never swallowed, because stolen
@@ -322,7 +390,7 @@ evaluation. Only `t` of `n` nodes sign a legitimate spend, so "I did not sign it
 − t` honest nodes; and a spend a node REFUSED was evaluated, so "I evaluated it" would let an
 attacker fanning a theft to honest nodes suppress its own alert. The authorized set is the txids of
 every spend, Escape and refresh this node accepted (`SPN-33`). A legitimate spend is accepted by all
-`n` and alerts nowhere; a theft the honest nodes refuse is in nobody's set and alerts everywhere.
+`n` and alerts nowhere; a theft the honest nodes refuse is in nobody's set and alerts at each guardian that proves the block in its watched range.
 
 **WTC-19** Recovery-branch identification MUST read the witness, not the script: both branches
 share one scriptPubKey. A witness with fewer than two elements reads as non-recovery, which is
@@ -350,19 +418,19 @@ unconfirmed ancestors are already in this node's mempool and Bitcoin Core's pack
 rejects a package that re-lists present ancestry, while a singleton acceptance test still
 evaluates the candidate against its full in-mempool ancestor set.
 
-**WTC-24** Before assembling, a node MUST validate the candidate's ancestry: for a candidate, every
-prevout MUST exist (unknown or spent is an error), and an unconfirmed parent MUST be resident in the
-mempool AND in the vault-authorized set — an unconfirmed external deposit is excluded because its
-parent can be replaced out from under the spend; for a candidate that replaces a mempool-resident
-vault-authorized transaction (`WTC-25`) — a refresh over a resident refresh — a parent absent from
-the mempool is confirmed, and the resident's own inputs are read as unspent for the replacement.
-Diamond ancestry is deduplicated, and more than 24 distinct ancestors is an error, one below Bitcoin
-Core's default ancestor limit. Every parent MUST be resolved against ONE mempool snapshot — a
-batched membership read — and never by one full mempool query per parent: every one-second fire tick
-inside an Escape's window can re-run this validation, so an Escape sweeping `K` coins would
-otherwise pay `K` full mempool pulls per tick, worst under exactly the congestion that makes the
-combine window tightest, and `N` successive snapshots are also less coherent than one. A parent
-absent from the snapshot still means confirmed.
+**WTC-24** Before assembling, a node MUST validate the candidate's ancestry. Every candidate input MUST have a live prevout. Unknown or spent is an error,
+subject to the replacement rule below. Every unconfirmed parent MUST be resident and in the
+vault-authorized set. A positive unconfirmed prevout proves residency. In the replacement case
+of `WTC-25`, prove the resident is the spender of its exact inputs before treating them as
+unspent for the replacement. Ground those inputs with confirmed-only prevouts or with the exact
+outputs of proved resident authorized parents. Absence from the mempool alone supplies no
+confirmation evidence. Resolve internal edges from each proved resident authorized transaction's exact inputs and
+parent outputs. An internal output already spent by that resident need not read unspent.
+Deduplicate diamond ancestry and refuse more than 24 distinct ancestors.
+
+Resolve named observations in batches, using `WTC-10` for the Escape view and the same two
+collections and tip bracket over the applicable ancestry observations for ordinary assembly.
+Use the whole-view retry and closed failure of `WTC-10`. No assembly reads the full mempool.
 
 **WTC-25** Refresh is the only class that replaces. A replacement — a refresh over a resident
 refresh of the same coins — MUST spend exactly the same ordered outpoints as the resident

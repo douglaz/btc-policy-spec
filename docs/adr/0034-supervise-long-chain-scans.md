@@ -4,7 +4,8 @@ Status: accepted 2026-12-25. Decision recorded in `bps-ke584`.
 
 A total RPC deadline repeatedly defeated operations whose work exceeded it. On a guardian,
 Automatic Escape can be unavailable until the first inventory finishes. Serving and chain
-readiness are separate observations in `API-19`.
+readiness are separate observations in `API-19`. `ADR-0035` amends decision 2 for a
+guardian's inactive scan anchor.
 
 ## Decision
 
