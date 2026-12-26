@@ -41,7 +41,7 @@ and the new one was then unwatched, permanently.
 **And `WTC-14`'s tip test had two readings.** "A pass whose captured tip hash changes during the
 scan MUST discard its candidate cursor" can mean *the hash at the captured height changed* or *the
 chain tip is no longer the captured tip*. The second reading discards a pass any time a block
-arrives on top while the loop runs — which is every pass of a `WTC-13` genesis re-scan on mainnet,
+arrives on top while the loop runs — which was every pass of the former genesis re-scan on mainnet,
 so the cursor can never finish one. The reference implementation took the first reading. The formal
 model took the second: at the base commit of this amendment its pass compared the tip hash read
 after the loop against the captured one.
@@ -62,9 +62,10 @@ claim about when Bitcoin is final: shallower means more repairs, deeper means a 
 birthday has to cover. It is held to its declaration —
 `BtcPolicy.VaultUnspent.settledDepth` — by the copies gate.
 
-This is **not** `WTC-13`'s cursor window. `WTC-13`: "if no anchor matches — a reorg deeper than 100
-blocks — it clears and re-scans from genesis rather than wedging or silently advancing." That window
-bounds how far the watchtower cursor can rewind before it gives up and re-scans the whole chain; it
+The watchtower cursor has its own window. At the time of this decision `WTC-13` said
+"if no anchor matches — a reorg deeper than 100 blocks — it clears and re-scans from genesis rather
+than wedging or silently advancing." That window bounds how far the watchtower cursor can rewind
+before it resets; it
 is about *finding spends* and it costs a re-scan. The settled depth bounds how far a reorg can reach
 before a *wallet import* stops vouching for itself; it is about *counting coins* and it costs a cold
 scan and a re-import. Two windows, two costs, two numbers, and they move independently.
@@ -355,8 +356,8 @@ moved — it compared the chain tip read after the loop. Nothing that implements
 belongs in this repository, so this paragraph is the whole of what this repository does about the
 divergence; the work is tracked in `btc-policy-rust`.
 
-**The tip-test change is the one with a liveness consequence.** Under the withdrawn reading a
-`WTC-13` genesis re-scan on mainnet never completes, because a block arrives on top of every pass
+**The tip-test change is the one with a liveness consequence.** Under the withdrawn reading the former
+genesis re-scan on mainnet never completes, because a block arrives on top of every pass
 long enough to matter. That is a wedge, not a slowdown, and it is why the tip test is a guard
 parameter with a trace under each value rather than a wording fix.
 

@@ -106,8 +106,8 @@ on the combine path, and MUST refuse if the cache's anchor is not the current ti
 wallet** read with one unspent listing and a since-block reconciliation, discarded unless the tip
 captured before the listing is still the tip when the reconciliation ends, and re-proving after the
 read that a completion marker's anchor is still active (`WTC-8`); a bounded delta walk of at most 32
-blocks from the cached anchor, with a bounded disconnect when the anchor is inactive; or a cold **full UTXO-set scan** for the
-vault script. While the repair latch is set or a build or repair attempt is in progress, `WTC-9`
+blocks from the cached anchor, with a bounded disconnect when the anchor is inactive; or a cold
+**full UTXO-set scan** for the vault script. While the repair latch is set or a build or repair attempt is in progress, `WTC-9`
 restricts this order.
 
 Supervise one cold scan at a time under `WTC-4`. Before using a complete scan, check that its block
@@ -286,10 +286,10 @@ usable evidence. A partial scan, a missing or inactive reply, mismatched txid or
 mixed links or timeout MUST supply no retirement. The certificate depends only on the chain and pinned
 local authorization facts. Its own named tip is fixed before the scan. An extension above it
 allows the scan to finish and the certificate to be used at a later view that re-proves its
-tip hash active at that height. Make that proof inside the fresh tip bracket before commit. If the tips differ,
-charge the hash read to the second look’s fixed allowance for that candidate. Reuse no
-check beyond the shared call allowance. Reuse the reserved certificate instead of scanning the range again. A different
-active hash at that height or a proved shorter chain invalidates the certificate. An inconclusive
+tip hash active at that height. Make that proof inside the fresh tip bracket before commit.
+If the tips differ, charge the hash read to the second look’s fixed allowance for that candidate.
+Reuse the reserved certificate within the shared allowance. A different active hash at that
+height or a proved shorter chain invalidates the certificate. An inconclusive
 read supplies no retirement. Unrelated mempool activity cannot discard the certificate.
 The commit still requires the current view and local bindings of `DUR-29`.
 
@@ -379,8 +379,8 @@ below the quote. That rate never enters a node decision.
 ## Watchtower
 
 **WTC-17** Every node MUST scan its own chain every 10 seconds, first pass immediate, for every
-spend of the vault's script in the range assigned by `WTC-13` and `WTC-14`, and classify each spend with this precedence: a witness whose
-branch selector is the empty push (`CHN-9`) is a `RECOVERY_PATH_SPEND`, even if the txid is in
+spend of the vault's script in the range assigned by `WTC-13` and `WTC-14`, and classify each
+spend with this precedence: a witness whose branch selector is the empty push (`CHN-9`) is a `RECOVERY_PATH_SPEND`, even if the txid is in
 the authorized set; otherwise a txid NOT in the node's vault-authorized set is an
 `UNRECOGNIZED_SPEND`; otherwise no alert. The recovery exit is never swallowed, because stolen
 recovery keys are otherwise silent and that detection is the watchtower's most important job.
@@ -390,7 +390,8 @@ evaluation. Only `t` of `n` nodes sign a legitimate spend, so "I did not sign it
 − t` honest nodes; and a spend a node REFUSED was evaluated, so "I evaluated it" would let an
 attacker fanning a theft to honest nodes suppress its own alert. The authorized set is the txids of
 every spend, Escape and refresh this node accepted (`SPN-33`). A legitimate spend is accepted by all
-`n` and alerts nowhere; a theft the honest nodes refuse is in nobody's set and alerts at each guardian that proves the block in its watched range.
+`n` and alerts nowhere; a theft the honest nodes refuse is in nobody's set and alerts at each
+guardian that proves the block in its watched range.
 
 **WTC-19** Recovery-branch identification MUST read the witness, not the script: both branches
 share one scriptPubKey. A witness with fewer than two elements reads as non-recovery, which is
@@ -418,14 +419,14 @@ unconfirmed ancestors are already in this node's mempool and Bitcoin Core's pack
 rejects a package that re-lists present ancestry, while a singleton acceptance test still
 evaluates the candidate against its full in-mempool ancestor set.
 
-**WTC-24** Before assembling, a node MUST validate the candidate's ancestry. Every candidate input MUST have a live prevout. Unknown or spent is an error,
-subject to the replacement rule below. Every unconfirmed parent MUST be resident and in the
+**WTC-24** Before assembling, a node MUST validate the candidate's ancestry. Every candidate input
+MUST have a live prevout. Unknown or spent is an error, subject to the replacement rule below. Every unconfirmed parent MUST be resident and in the
 vault-authorized set. A positive unconfirmed prevout proves residency. In the replacement case
 of `WTC-25`, prove the resident is the spender of its exact inputs before treating them as
 unspent for the replacement. Ground those inputs with confirmed-only prevouts or with the exact
 outputs of proved resident authorized parents. Absence from the mempool alone supplies no
-confirmation evidence. Resolve internal edges from each proved resident authorized transaction's exact inputs and
-parent outputs. An internal output already spent by that resident need not read unspent.
+confirmation evidence. Resolve internal edges from the exact inputs and parent outputs of each
+proved resident authorized transaction. An internal output already spent by that resident need not read unspent.
 Deduplicate diamond ancestry and refuse more than 24 distinct ancestors.
 
 Resolve named observations in batches, using `WTC-10` for the Escape view and the same two

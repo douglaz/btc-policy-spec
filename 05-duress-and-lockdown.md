@@ -535,8 +535,8 @@ the complete witness and repeat the checks on the exact witnessed transaction at
 the checked below-floor result, which is a fee below the standalone requirement and never below the
 sealed floor. Each authorization uses its current `WTC-15` reading. At handoff, apply the
 applicable exact-transaction check again with current evidence, including a fresh fee reading
-for a below-floor export. `S25.CheckedTx.preWitnessFee` and `S25.Candidate.finalHandoff` are the two checks. No
-theorem carries that a fee they admit relays or confirms.
+for a below-floor export. `S25.CheckedTx.preWitnessFee` and `S25.Candidate.finalHandoff` are
+the two checks. No theorem carries that a fee they admit relays or confirms.
 
 **DUR-28** Automatic Escape finalization requires
 `≥ t` distinct eligible signers on every input. `DUR-29` owns which held witnesses are eligible. The
@@ -666,8 +666,8 @@ which is past the concealment horizon. That interval is empty unless
 and the result as a
 public post-horizon effect; the `/events` schema is unchanged. It MUST NOT submit a below-floor
 parent standalone or export it to anyone else. At export apply `DUR-29` and `DUR-37`, which
-requires "a fresh fee reading for a below-floor export". A missing or invalid session refuses it. An export is neither a broadcast nor a
-settlement. What the escape operator does next is `OPR-86`.
+requires "a fresh fee reading for a below-floor export". A missing or invalid session refuses
+it. An export is neither a broadcast nor a settlement. What the escape operator does next is `OPR-86`.
 
 **The session.** `[escape_operator]` provisions it node-locally (`MAN-42`), and a node without that
 table has no session and never exports. Custody is governed by `OPS-60`. A session is one connection, which the node

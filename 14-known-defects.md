@@ -143,9 +143,8 @@ wait for a full scan or for the descriptor wallet to load or build." The fire-ti
 With the armed Escape not resident, the residency check parsed the entire mempool on each
 one-second tick, worst under the congestion that makes the combine window tightest.
 
-**Prohibition** — mempool residency MUST be read by txid, batched from one snapshot (`WTC-2`), never
-by one whole-mempool read per transaction. *The ancestry walk still issues one full mempool read per
-input parent — `btc-policy-zzv`.*
+**Prohibition** — `WTC-2` defines the batched membership read as "residency of each named txid".
+`WTC-24` says "No assembly reads the full mempool."
 
 *Reference: `btc-policy-nvr`; `vault-node` `chain::mempool_resident`.*
 

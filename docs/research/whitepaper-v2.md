@@ -196,13 +196,9 @@ coordinator reads `/pending` from every node (`API-21`, `OPS-2`).
 
 ### 3.5 What a node reads from the chain
 
-Each node keeps its own view of the vault's unspent outputs, served in a fixed order of
-preference (`WTC-6`): a node-owned **watch-only descriptor wallet** read with one unspent listing
-and a since-block reconciliation, with the tip unchanged and an active completion-marker anchor; else a
-bounded delta walk of at most 32 blocks from a cached anchor that is still active; else a
-full UTXO-set scan of the vault script (in Bitcoin Core, `scantxoutset`), published to the cache
-at the scan's own block before the wallet build. New blocks are applied by successive delta walks
-(`WTC-6`). Long operations use `WTC-4`'s "no total deadline" supervision and the initial chain
+Each node keeps a vault-unspent cache. `WTC-6` orders its sources, from the "node-owned
+**watch-only descriptor wallet**" through a delta walk with "a bounded disconnect when the
+anchor is inactive" to a "cold **full UTXO-set scan**". Long operations use `WTC-4`'s "no total deadline" supervision and the initial chain
 readiness is visible in `API-19`. A cache whose anchor is not the current tip is refused at fire time
 (`WTC-5`). Every path serves "an immature coinbase output paying the vault script" (`WTC-6`),
 because the Escape's coverage check counts it. The repair latch can restrict those paths (`WTC-9`).
