@@ -399,7 +399,7 @@ retained history.
 **DUR-21** Before ANY automatic partial of a selected Escape is released, the node MUST establish
 that Escape's admissibility in this order. It MUST release nothing of it and advance no release
 bookkeeping if any step fails. Evaluate each target's own gates on the shared history and view.
-The steps are as follows. One mempool read finds whether the exact Escape is resident; the sweep
+The steps are as follows. Named observations (`WTC-10`) find whether the exact Escape is resident; the sweep
 environment of `DUR-22` is
 computed, refusing on conflicting claims, missing target grounding, a retirement mask, a
 certificate-removal fault, or an

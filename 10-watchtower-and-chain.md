@@ -115,7 +115,7 @@ is active at its height. A check that gets no answer proves nothing. Keep the sc
 check. A proved inactive scan anchor, including one above the active tip, may seed only the
 disconnect and delta path below. The result cannot seed wallet work or satisfy a latch that still
 requires a cold publication under `WTC-9`. If neither use is available or the disconnect or delta
-fails, discard the scan and fall back to a new cold scan. New blocks above an active scan anchor
+is proved impossible, discard the scan and fall back to a new cold scan. New blocks above an active scan anchor
 never discard it. A scan whose own anchor is active MUST be
 published at the scan's own `(height, hash)` before its wallet build starts, with one exception. If
 another source of this order has meanwhile advanced the cache to a later block of the same active
@@ -132,9 +132,12 @@ not the restored coinbase is mature. Coinbase inputs restore nothing. A coin cre
 spent in one block is first restored and then removed. Never publish the private copy on
 the disconnected branch.
 
-After the disconnect, walk forward from the proved active ancestor. A missing reply or
-prevout, unproved block or parent, lack of an active ancestor within the limit, or failure of the
-forward proof discards the entire repair for the cold scan. For a zero-block forward walk,
+After the disconnect, walk forward from the proved active ancestor. A block or prevout the
+backend reports it does not have, an unproved block or parent, lack of an active ancestor within the
+limit, or failure of the forward proof discards the entire repair for the cold scan. A read that gets
+no answer, or any other error, discards only that attempt. That refresh still falls through to the
+cold scan. Keep the cache or the finished scan the repair started from and repeat the repair on each
+later refresh until a newer cache is published. For a zero-block forward walk,
 re-prove the resulting anchor active after undo. If there is a forward walk, its first
 parent and final active hash checks also prove the common ancestor. Publish the complete
 result at its proved active anchor only if no newer cache publication superseded its base.
@@ -215,7 +218,8 @@ replace the cache. The repair starts with a cold scan, whatever cache the node h
 until that scan is published, no other source may advance or replace the cache, and the scan
 replaces it whatever its height. After publication, the cache follows the delta and fallback paths
 of `WTC-6` while wallet work continues. A first build starts no cold scan of its own: once a wallet
-can be created, it uses the result of a scan that `WTC-6` runs.
+can be created, it uses the result of a scan that `WTC-6` runs. If the only scan's anchor was
+replaced, the node serves without the wallet until `WTC-6` runs another.
 
 At most one build or repair is in progress. A transient failure leaves any repair latch set, and
 MUST resume from the same scan and durable import progress while that evidence is valid. Failure
@@ -253,8 +257,9 @@ carries point-in-time mempool coherence or a coverage bound against an unsampled
 
 Unrelated mempool arrivals, eviction and residency MUST NOT invalidate a view at any size
 or rate. Fire-time reads MUST be keyed by the evidence the decision needs, with no read or
-enumeration whose work is proportional to unrelated residents. The standalone requirement
-is read separately under `WTC-15`.
+enumeration whose work is proportional to unrelated residents. The work does grow with the cached
+coins and with the vault outputs of the pinned authorized set: its compared collections read each
+key at most four times, the retry included. The standalone requirement is read separately under `WTC-15`.
 
 For retirement (`DUR-22`), the first look MUST fix an ordered list of at most 256 distinct
 candidate txids from the node's pinned authorization history for the entire pass. The retry
@@ -288,7 +293,7 @@ mixed links or timeout MUST supply no retirement. The certificate depends only o
 local authorization facts. Its own named tip is fixed before the scan. An extension above it
 allows the scan to finish and the certificate to be used at a later view that re-proves its
 tip hash active at that height. Make that proof inside the fresh tip bracket before commit.
-If the tips differ, charge the hash read to the second look’s fixed allowance for that candidate.
+If the tips differ, charge the hash read to the second look’s fixed allowance for that candidate, and supply no retirement if that allowance is spent.
 Reuse the reserved certificate within the shared allowance. A different active hash at that
 height or a proved shorter chain invalidates the certificate. An inconclusive
 read supplies no retirement. Unrelated mempool activity cannot discard the certificate.
@@ -334,7 +339,8 @@ proved shorter chain, search newest to oldest for the highest still-active ancho
 the later anchors and resume at the next height with a loud message. If none matches,
 clear the anchors with a loud message and restart at the lower of the fixed start height
 and 144 blocks below the current tip, floored at genesis. Use the same reset after a
-panic. If that range starts lower than the startup height, classify its spends too. Obtain the active hash at the height before the restart range for its expected
+panic. If that range starts lower than the startup height, classify its spends too. The replacement blocks of a
+reorganization are not read below the restart height. Obtain the active hash at the height before the restart range for its expected
 parent unless starting at genesis, and prove the range under `WTC-12`. A failed hash read
 cannot establish that an anchor was removed.
 

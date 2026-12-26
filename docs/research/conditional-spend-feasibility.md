@@ -123,7 +123,7 @@ can still finalize the exact authorized transaction independently of that node.
 | The view moves or the parent later disappears. | `OPR-39` admits a fresh bracket for a positive leaf tip mismatch under the shared `OPR-82` limit. A null leaf or absent spender stays terminal. | An old verdict proves no later existence or construction guarantee. |
 
 [WTC-24](../../10-watchtower-and-chain.md) says “more than 24 distinct ancestors
-is an error” and “Every parent MUST be resolved against ONE mempool snapshot”.
+is an error” and “Resolve named observations in batches”.
 The deep fixture's tail has 24 ancestors while a candidate spending it has 25.
 Its remaining confirmed value cannot cover the full denominator. Removing that
 tail from selection therefore cannot help. Changed membership does not revoke

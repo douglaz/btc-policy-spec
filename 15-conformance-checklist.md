@@ -1288,9 +1288,10 @@ before. They are pointers, not the requirement.
 
       | Cache test with the wallet path unavailable | Required result |
       |---|---|
-      | Replace 1, 2, 100 and 101 blocks above a cache anchor in separate runs. | For the first three, read exactly the disconnected suffix by hash, then walk the active branch and match a fresh inventory at the resulting anchor without a scan. For 101, call the cold scan without disconnecting a 101st block. No fire read serves an intermediate stale inventory. |
+      | In separate runs replace the top 1, 2, 100 and 101 blocks of the cached chain, the anchor block included. | For the first three, read exactly the disconnected suffix by hash, then walk the active branch and match a fresh inventory at the resulting anchor without a scan. For 101, call the cold scan without disconnecting a 101st block. No fire read serves an intermediate stale inventory. |
       | Create and spend one vault output in a disconnected block, and spend a pre-fork vault coin in that block. Include an immature coinbase below the fork and another on the disconnected branch. | The same-block output and disconnected coinbase disappear, the spent pre-fork coin returns and the active immature coinbase stays counted. Match a cold scan. |
       | Omit one disconnected block, omit one input prevout, or replace the proved common block during disconnect before the forward proof, in separate runs. | No disconnected state is published. The refresh falls back to a cold scan. |
+      | Let one disconnected block read time out, with the cache as the start and again with a finished scan whose anchor was replaced. | The cache or the scan is kept and that refresh requests a cold scan. The next refresh completes the repair without waiting for the scan to end. In a twin where the read never succeeds, the cold scan supplies the cache. |
       | Return a cold scan whose anchor has been replaced within the disconnect bound. Run again under a repair latch awaiting a cold publication. | First run recovers an active cache without importing from the inactive scan. The latched twin takes a new cold scan. |
 
       (`WTC-5`–`WTC-9`, `WTC-11`, `WTC-12`, `DEF-21`, `DEF-25`)
