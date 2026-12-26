@@ -1039,12 +1039,12 @@ the command's output or exit status.
 ## `status` and `pending`
 
 **OPR-52** `status` MUST poll every one of the `n` nodes — not a quorum, never through the
-coordinator's own view — on `/healthz` for liveness, the Lockdown latch and the wallet
-fallback (`API-19`), on `/pending` for accepted candidates, and on `/events` for alerts,
-retaining the returned cursor per node. A node that does not answer MUST be reported as
-unreachable and MUST NOT be silently dropped from the comparison, and the command MUST NOT
-hang on it (`OPS-2`). These polling and cursor duties are subject to `OPR-66`'s retirement
-boundary: "MUST stop polling the predecessor's nodes".
+coordinator's own view — on `/healthz` for liveness, the Lockdown latch, the wallet
+fallback and the chain readiness of Automatic Escape (`API-19`), on `/pending` for accepted
+candidates, and on `/events` for alerts, retaining the returned cursor per node. A node that does
+not answer MUST be reported as unreachable and MUST NOT be silently dropped from the comparison,
+and the command MUST NOT hang on it (`OPS-2`). These polling and cursor duties are subject to
+`OPR-66`'s retirement boundary: "MUST stop polling the predecessor's nodes".
 
 ```
 btc-policy-operator status --sealed <DIR> [--key <PATH>] [--bearers <PATH>] [--journal <PATH>]
@@ -1059,10 +1059,24 @@ needs neither. `status` writes one line per node and a federation summary, and i
 `status: ok` with exit `0` or `status: ATTENTION` with exit `3` (`OPR-4`). It reports
 ATTENTION when any node does not answer, is not serving, is locked down, has a heartbeat older
 than `--stale-secs` (default 60 seconds) or none, has fallen back from its vault wallet
-(`API-19`), reports a peer link failing (`OPS-75`) or alerts it has not consumed, or holds a
-pending id the authorization record does not hold (`OPR-53`). Every value it prints is a
-closed status word, a count or a node index, or a locally computed figure: it prints no
+(`API-19`), is not chain-ready as defined below, reports a peer link failing (`OPS-75`) or alerts
+it has not consumed, or holds a pending id the authorization record does not hold (`OPR-53`).
+Every value it prints is a closed status word, a count or a node index, or a locally computed figure: it prints no
 peer-chosen bytes (`OPR-8`).
+
+Each node's line MUST say whether the chain prerequisite of Automatic Escape holds there, with
+`vault_chain_sync`'s `state` in words and its `percent` when it is a number (`API-19`). A node is
+**chain-ready** when its last `/healthz` answer in the poll has `state` `ready` and
+`automatic_escape_chain_ready` `true`. A `vault_chain_sync` that is absent, or that `API-19`'s
+definitions do not admit, is reported as not reported and is not chain-ready. The line MUST NOT say
+that an Escape will succeed: `API-19` says of a true value that it "reports the chain prerequisite
+only".
+
+A new block puts a healthy node in `catching_up` for a moment. When every node has been read, the
+command MUST read `/healthz` again, once a second, at each node whose last answer was `catching_up`,
+until it is no longer `catching_up` or 15 seconds have passed since the first of these reads began.
+The period is one for the whole poll, not one per node. A node still `catching_up` at its end is not
+chain-ready: a node that cannot read its backend's tip stays there for as long as it holds a cache.
 
 **OPR-53** `pending` presents the accepted-candidate set PER NODE and diffs it against the
 authorization record (`OPR-54`). Per-node disagreement MUST be presented rather than merged
@@ -1175,6 +1189,7 @@ assesses every poll into alerts of these classes:
 | `GUARDIAN_UNREACHABLE_OR_STALE` | condition, per node | the node does not answer, is not serving, answers `/pending` with HTTP 500, or has a heartbeat older than `--stale-secs` (default 60) or none |
 | `QUORUM_LOSSES_REDUCED` | condition, federation | any node is not live; its level says how many are lost and whether a signing quorum remains |
 | `LOCKED_DOWN` | condition, per node | the node reports `locked_down`; it stays raised while that node is unreachable |
+| `AUTOMATIC_ESCAPE_UNAVAILABLE` | condition, per node | the node answers and is not chain-ready (`OPR-52`); its level is the reported `state`, or `not reported`; it stays raised, at its last level, while that node is unreachable |
 | `CHANNEL_FRESHNESS_REJECT_BURST` | condition, per node | the node's channel freshness rejects (`API-18`) grew by at least `--burst` (default 3) within `--burst-secs` (default 300) |
 | `UNREQUESTED_PENDING_COMMITMENT` | condition, per node | the node holds a pending id the authorization record does not (`OPR-53`) |
 | `PEER_DELIVERY_FAILING` | condition, per node and peer | the node's `peers` row for that peer has a `failing_since` that is not `null` (`API-19`, `OPS-75`) |

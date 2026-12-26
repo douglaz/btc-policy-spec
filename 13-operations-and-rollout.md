@@ -16,11 +16,13 @@ recover, or rotate to a successor vault.
 ## Routine
 
 **OPS-2** The Operator MUST poll every node — not a quorum, never through the coordinator alone —
-on `/healthz` for liveness and the Lockdown latch, on `/pending` to diff accepted candidates
-against what they authorized (an id they did not authorize is `OPS-19`), and on `/events` for
-watchtower alerts, keeping the returned cursor per node. A node that stops answering is presumed
-dead and counted against the federation budget (`OPS-5`). The operator program's `status` command is
-that poll (`OPR-52`). These polling and cursor duties end for a predecessor at `OPR-66`'s retirement
+on `/healthz` for liveness, the Lockdown latch and chain readiness, on `/pending` to diff
+accepted candidates against what they authorized (an id they did not authorize is `OPS-19`), and
+on `/events` for watchtower alerts, keeping the returned cursor per node. A node that stops
+answering is presumed dead and counted against the federation budget (`OPS-5`). A node that is not
+chain-ready is alive, but `API-19` says "Automatic Escape is unavailable from its current cache":
+check its Bitcoin Core and the progress it reports. The operator program's `status` command is that
+poll (`OPR-52`). These polling and cursor duties end for a predecessor at `OPR-66`'s retirement
 boundary: "MUST stop polling the predecessor's nodes"; live-vault duties continue.
 
 **OPS-3** A `RECOVERY_PATH_SPEND` alert means recovery keys are being used. If the Operator did
