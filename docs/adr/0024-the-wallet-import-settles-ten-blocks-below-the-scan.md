@@ -62,7 +62,7 @@ claim about when Bitcoin is final: shallower means more repairs, deeper means a 
 birthday has to cover. It is held to its declaration —
 `BtcPolicy.VaultUnspent.settledDepth` — by the copies gate.
 
-The watchtower cursor has its own window. At the time of this decision `WTC-13` said
+The watchtower cursor has its own window. `WTC-13` once said
 "if no anchor matches — a reorg deeper than 100 blocks — it clears and re-scans from genesis rather
 than wedging or silently advancing." That window bounds how far the watchtower cursor can rewind
 before it resets; it

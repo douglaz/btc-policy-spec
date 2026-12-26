@@ -236,8 +236,9 @@ active-confirmation facts used for named authorized ancestors and the target's o
 (`DUR-31`), and any applicable named spender or confirmed-only prevout used in ancestry
 validation. Compare the same keys and reply fields in both collections. Discover any additional
 keys before the compared collections, and refuse a collection that requires evidence outside
-that key set. Read the cache coins as watched, confirmed outputs and add the watched unconfirmed
-outputs of the pinned authorized transactions only on positive unconfirmed prevout replies.
+that key set. Keep cached coins only on positive prevout replies confirming the watched
+output. Add watched unconfirmed outputs only from pinned authorized transactions and only
+on positive unconfirmed prevout replies.
 A positive unconfirmed reply establishes both residency of that output's parent and the
 output's unspentness. Unconfirmed external deposits supply no watched balance.
 
@@ -324,8 +325,8 @@ the ancestor and after the forward walk as specified in `WTC-6`.
 scanned range, at most 101 contiguous anchors, and its next height, in RAM only. Capture
 a tip at guardian startup and fix the **start height** at 144 blocks below it, or genesis
 on a shorter chain. The first pass includes the start height. There is no earlier backfill.
-A spend confirmed before the start height raises no alert at that guardian on that
-confirmation. This startup coverage assumes a single RAM-only guardian lifetime and
+A spend confirmed before the start height raises no alert on startup. This coverage
+assumes a single RAM-only guardian lifetime and
 funding after its ceremony (`ADR-0032`, `MAN-37`).
 
 Before every pass, reconcile the newest anchor by an active hash read. On a mismatch or
@@ -333,7 +334,7 @@ proved shorter chain, search newest to oldest for the highest still-active ancho
 the later anchors and resume at the next height with a loud message. If none matches,
 clear the anchors with a loud message and restart at the lower of the fixed start height
 and 144 blocks below the current tip, floored at genesis. Use the same reset after a
-panic. Obtain the active hash at the height before the restart range for its expected
+panic. If that range starts lower than the startup height, classify its spends too. Obtain the active hash at the height before the restart range for its expected
 parent unless starting at genesis, and prove the range under `WTC-12`. A failed hash read
 cannot establish that an anchor was removed.
 

@@ -173,8 +173,7 @@ against recomputed sighashes (`NCH-24`).
 
 **SEC-6** **Node to chain.** Each node runs its own backend and is its own watchtower; a node that
 cannot read the chain fails closed (`WTC-1`). For watchtower startup coverage, `WTC-13` says
-"A spend confirmed before the start height raises no alert at that guardian on that
-confirmation." No theorem carries alert coverage.
+"A spend confirmed before the start height raises no alert on startup." No theorem carries alert coverage.
 
 **SEC-7** **The ceremony** is trusted (`MAN-37`). "Trusted until the wrench" describes the
 operating coordinator, not the setup tool.

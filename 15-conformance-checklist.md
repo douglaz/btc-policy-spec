@@ -1251,7 +1251,8 @@ before. They are pointers, not the requirement.
       re-land its spend at or below the old cursor. Assert rewind and classification. In separate
       runs replace every anchor, shorten the tip enough to lower the reset height, and inject
       a panic during the final tip comparison. Assert the reset height in each run by block
-      call trace. Fail each of the three range proofs in turn and assert no cursor advance or
+      call trace. Confirm a theft below the startup height on the shortened chain and require an alert
+      from the lowered reset range. Fail each of the three range proofs in turn and assert no cursor advance or
       alert. An extension during a scan keeps the pass. A replacement of the captured tip
       discards it. Capture tip A. Serve the scan, and any check of
       the range's end made before the tip comparison, from fork B, which shares the range's expected
