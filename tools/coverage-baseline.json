@@ -1,5 +1,5 @@
 {
-  "max_uncovered_ratcheted": 134,
-  "recorded": "2026-12-25",
+  "max_uncovered_ratcheted": 133,
+  "recorded": "2026-12-26",
   "note": "Lower is better. Raise only deliberately, with a reason."
 }
