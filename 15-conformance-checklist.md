@@ -1682,10 +1682,11 @@ before. They are pointers, not the requirement.
       procedure's ordering. (`OPR-66`, `OPR-76`)
 - [ ] **CNF-123** `status` reports an unreachable node rather than dropping it and does not
       hang; it reports each `state` of `vault_chain_sync`, an absent one and a malformed one, and
-      only a chain-ready node leaves `status: ok`; a node that leaves `catching_up` or `scanning` on
-      the second read passes, one that latches Lockdown or stops answering in that period is
-      reported so, and two nodes that never become ready end the command after one period; `pending`
-      shows per-node divergence; both diff against the authorization record,
+      only a chain-ready node leaves `status: ok`; a node that is chain-ready on the second read
+      passes, one that latches Lockdown or stops answering during these reads is reported so,
+      one that answers slowly and stays `scanning` is reported as scanning and not as unreachable,
+      and two nodes that never become chain-ready end the command after one period and one read's
+      time limit; `pending` shows per-node divergence; both diff against the authorization record,
       which every authorizing command writes before its first request byte; help states that a
       pending id is insufficient to identify coins. Verify that Spend writes the versioned list in
       the exact approved input order, with 36 raw bytes per input plus framing. Refresh does not add

@@ -1073,13 +1073,12 @@ is absent, or that `API-19`'s definitions do not admit, is reported as not repor
 chain-ready. The line MUST NOT say that an Escape will succeed: `API-19` says of a true value that
 it "reports the chain prerequisite only".
 
-A new block takes a healthy node out of `ready` for a moment, to `catching_up`, or to `scanning`
-while a full scan runs beside its cache. When every node has been read, the command MUST read
-`/healthz` again, once a second, at each node whose last answer has one of these two states, until
-the state is another one or 15 seconds have passed since the first of these reads began. The period
-is one for the whole poll: these reads do not wait for each other, and the end of the period ends
-them. A node whose last read there got no answer is unreachable. A node still in one of the two
-states at the end is not chain-ready.
+A new block takes a healthy node out of `ready` for a moment. When every node has been read, the
+command MUST read `/healthz` again, once a second, at each node that answered and is not
+chain-ready, until it is chain-ready. The reads of one node do not wait for those of another. No
+such read begins later than 15 seconds after the first of them in the poll, and one that is open
+then keeps the time limit of a first read. A node is unreachable when its last read fails or
+reaches that limit.
 
 **OPR-53** `pending` presents the accepted-candidate set PER NODE and diffs it against the
 authorization record (`OPR-54`). Per-node disagreement MUST be presented rather than merged
