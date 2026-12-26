@@ -91,8 +91,7 @@ unconfirmed after its combine window was never re-broadcast; scans began at gene
 pass; and policy evaluated `witness_utxo` without chain verification.
 
 **Prohibition** — the cursor MUST hold block-hash anchors and rewind on mismatch (`WTC-13`); a
-scan MUST prove the chain it scanned (`WTC-12`). For startup coverage, `WTC-13` says
-"The first pass includes the start height. There is no earlier backfill." The armed Escape MUST re-broadcast within its
+scan MUST prove the chain it scanned (`WTC-12`). For startup coverage, `WTC-13` says "There is no earlier backfill." The armed Escape MUST re-broadcast within its
 window (`DUR-31`); confirmed prevouts MUST be cross-checked against the chain before evaluation
 (`SPN-25`).
 
