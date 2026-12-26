@@ -1686,7 +1686,10 @@ before. They are pointers, not the requirement.
       passes, one that latches Lockdown or stops answering during these reads is reported so,
       one that answers slowly and stays `scanning` is reported as scanning and not as unreachable,
       and two nodes that never become chain-ready end the command after one period and one read's
-      time limit; `pending` shows per-node divergence; both diff against the authorization record,
+      time limit; a node whose heartbeat is within `--stale-secs` when it is read, and past it
+      before the poll ends, is not shown as stale; a commitment absent from the record when the poll
+      begins, then submitted here and present in a `/pending` answer of that same poll, is not
+      reported as unrecognized; `pending` shows per-node divergence; both diff against the authorization record,
       which every authorizing command writes before its first request byte; help states that a
       pending id is insufficient to identify coins. Verify that Spend writes the versioned list in
       the exact approved input order, with 36 raw bytes per input plus framing. Refresh does not add

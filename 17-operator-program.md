@@ -1065,8 +1065,9 @@ Every value it prints is a closed status word, a count or a node index, a locall
 or the scan percentage of `API-19`, checked and printed as an integer from 0 through 100: it prints no peer-chosen bytes
 (`OPR-8`).
 
-A node's last `/healthz` answer in the poll decides every field read from it. Each node's line MUST
-say whether the chain prerequisite of Automatic Escape holds there, with `vault_chain_sync`'s
+A node's last `/healthz` answer in the poll decides every field read from it. The age of its
+heartbeat is taken at the time that read began, so the rest of the poll does not age it. Each
+node's line MUST say whether the chain prerequisite of Automatic Escape holds there, with `vault_chain_sync`'s
 `state` in words and its `percent` when it is a number (`API-19`). A node is **chain-ready** when
 that answer has `state` `ready` and `automatic_escape_chain_ready` `true`. A `vault_chain_sync` that
 is absent, or that `API-19`'s definitions do not admit, is reported as not reported and is not
@@ -1074,17 +1075,20 @@ chain-ready. The line MUST NOT say that an Escape will succeed: `API-19` says of
 it "reports the chain prerequisite only".
 
 A new block takes a healthy node out of `ready` for a moment. When every node has been read, the
-command MUST read `/healthz` again, once a second, at each node that answered and is not
-chain-ready, until it is chain-ready. The reads of one node do not wait for those of another. No
-such read begins later than 15 seconds after the first of them in the poll, and one that is open
-then keeps the time limit of a first read. A node is unreachable when its last read fails or
-reaches that limit.
+command MUST read `/healthz` again at each node that answered and is not chain-ready, until it is
+chain-ready. Each further one of these reads of a node begins one second after the one before it
+began, or as soon as that one ends if it takes longer, so no older answer replaces a newer one. The
+reads of one node do not wait for those of another. No such read begins later than 15 seconds after
+the first of them in the poll, and one that is open then keeps the time limit of a first read. A
+node is unreachable when its last read fails or reaches that limit.
 
 **OPR-53** `pending` presents the accepted-candidate set PER NODE and diffs it against the
 authorization record (`OPR-54`). Per-node disagreement MUST be presented rather than merged
 into one list: one node holding a candidate the others do not is the arm-split shape
 `ADR-0012` cares about, and the divergence is itself the signal. The outcomes are: agreed
-across all `n`; divergent; unrecognized — present at nodes, absent from the record. `status`
+across all `n`; divergent; unrecognized — present at nodes, absent from the record. The
+record MUST be read after the last `/pending` answer: a commitment that this coordinator submits
+during the poll is recorded before it is sent (`OPR-54`), so it is not unrecognized. `status`
 already reports the unrecognized outcome as a count beside each node (`OPR-52`); the per-node
 presentation and the divergent outcome are `pending`'s.
 
