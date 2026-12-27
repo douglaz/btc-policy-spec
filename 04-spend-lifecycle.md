@@ -848,8 +848,8 @@ not subject to the Hold and has no PIN, which is why it needs these two bounds i
 (`ADR-0006`). The cap is an absolute sealed `sat/vB`, and that supersedes the form `ADR-0012`'s
 refresh section first proposed — "a small multiple of the node's fee estimate". A multiple of a
 per-node backend estimate diverges between honest nodes by construction, and it cannot be audited
-at seal time; `ADR-0012`'s historical instruction does not override this requirement (`README`, *The
-decisions this specification is built on*).
+at seal time; `ADR-0012`'s historical instruction does not override this requirement 
+(`docs/decisions.md`).
 
 **SPN-48** A refresh is registered as ONE candidate — not hot, not duress, born open — with fire
 window `[now, min(expiry, now + combine_slack_secs)]`, no Escape, no hot reservation, and a

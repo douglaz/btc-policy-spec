@@ -193,8 +193,7 @@ Nor does a history marker keep an attribution owning no quote out of the
 unquoted count when the attribution is read. Between the id and its verb,
 KNOWN is read, UNREAD leaves the phrase unread, and any other single word is
 refused, subject to the consult and possessive rules above. For withdrawn
-wording, follow README.md's "Quoting withdrawn wording" under "Requirement
-conventions". Neither withdrawn-wording form creates a forward attribution. A qualifying
+wording, follow "Quoting withdrawn wording" in docs/requirement-conventions.md. Neither withdrawn-wording form creates a forward attribution. A qualifying
 suffix nevertheless checks its paired span against the suffix owner's current body,
 subject to the same explicitly cited root-document exception. To leave historical wording
 outside that check, omit the qualifying suffix and use no earlier forward attribution
@@ -250,7 +249,7 @@ This needs at least MIN_QUOTE_CHARS characters between those marks. Write the
 quotation marks curly, use a direct `says "…"` opener, or leave just ` and `
 between the quotations to keep this example green.
 
-Both rules read root Markdown, `docs/adr/*.md`, `docs/research/*.md`, and the Lean docstrings under
+Both rules read root Markdown, `docs/*.md`, `docs/adr/*.md`, `docs/research/*.md`, and the Lean docstrings under
 `tools/formal/` -- `/-- ... -/` and `/-! ... -/`, not `--` comments -- because a docstring
 quoting a requirement drifts from it the same way. Requirement bodies come from
 root Markdown alone: neither an ADR nor a docstring owns a requirement. ADRs
@@ -317,7 +316,7 @@ NOUN = r"rule|claim|wording|statement|sentence|words|text"
 # groups 6-8 hold the id, intervening words and speech verb. WORD admits letters in any case
 # and script with internal hyphens and apostrophes, but no combining marks. scan_chunk()
 # refuses the words unless an unquoted `reads`/`read` makes the phrase a consult.
-# UNREAD leaves the phrase no attribution: `once` is README.md's withdrawn-wording form;
+# UNREAD leaves the phrase no attribution: `once` is the conventions' withdrawn-wording form;
 # after a passive auxiliary the id is what is spoken of ("`DUR-31` are stated").
 KNOWN = r"own|now|also|still|itself|only|explicitly|currently"
 UNREAD = r"once|is|are|was|were|be|been|being"
@@ -419,7 +418,7 @@ def norm(s):
 
 
 def sources(rev=None):
-    """Every text the gate reads, as {path: text}: root Markdown, `docs/adr/*.md`,
+    """Every text the gate reads, as {path: text}: root Markdown, `docs/*.md`, `docs/adr/*.md`,
     `docs/research/*.md` and the Lean sources under `tools/formal/`."""
     os.chdir(ROOT)
     def read(f):
@@ -427,7 +426,7 @@ def sources(rev=None):
             return subprocess.run(["git", "show", f"{rev}:{f}"],
                                   capture_output=True, text=True).stdout
         return open(f).read()
-    paths = (glob.glob("*.md") + glob.glob("docs/adr/*.md") + glob.glob("docs/research/*.md")
+    paths = (glob.glob("*.md") + glob.glob("docs/*.md") + glob.glob("docs/adr/*.md") + glob.glob("docs/research/*.md")
              + glob.glob("tools/formal/**/*.lean", recursive=True) + [V1_REQUIREMENTS])
     return {f: read(f) for f in paths}
 
@@ -444,6 +443,7 @@ def load(rev=None, files=None):
             reqs.setdefault(k, (f, v))
     reqs.update({ARCHIVED + k: (V1_REQUIREMENTS, v)
                  for k, v in bodies(files[V1_REQUIREMENTS]).items()})
+    docs.update(group(lambda f: os.path.dirname(f) == "docs" and f.endswith(".md")))
     docs.update(group(lambda f: os.path.dirname(f) == "docs/adr" and f.endswith(".md")))
     docs.update(group(lambda f: os.path.dirname(f) == "docs/research" and f.endswith(".md")))
     lean, nested = {}, []
@@ -700,7 +700,7 @@ def report(docs, reqs, lean, nested, found=None, names=None, archive=None):
     if bad:
         print(f"\nFAIL: {len(bad)} unverifiable quoted attribution(s). Quote the "
               "requirement's own words, or cite it without quoting. To quote withdrawn "
-              "wording, see README.md, Requirement conventions.")
+              "wording, see docs/requirement-conventions.md.")
     for f, rid in cut:
         print(f"  {f} quotation after `{rid}` is cut by nested straight quotes; "
               "write the inner quotes curly")
@@ -724,8 +724,8 @@ def report(docs, reqs, lean, nested, found=None, names=None, archive=None):
         print(f"\nFAIL: {len(worded)} attribution(s) with a word between the id and its verb "
               "that the gate does not read. Between them it reads only "
               f"{KNOWN.replace('|', ', ')}. Drop the word and carry the requirement's own "
-              "words, or use a summary verb; to quote withdrawn wording, see README.md, "
-              "Requirement conventions.")
+              "words, or use a summary verb; to quote withdrawn wording, see "
+              "docs/requirement-conventions.md.")
     if bad or cut or refused:
         return 1
     in_lean = sum(f.endswith(".lean") for f in checked)

@@ -145,7 +145,7 @@ def renumber(root):
 def swap_copy(root):
     """One copy made unrecognisable and a valid one added in the same file: the per-file hit
     count is unchanged, so only the shape scan can see it."""
-    path = root / "README.md"
+    path = root / "docs/gates.md"
     replace_once(path, "`POL-20`'s `(2 − 1/t)`", "`POL-20`'s `(3 − one/t)`")
     path.write_text(path.read_text() + "\nThe coefficient is `(2 − 1/t)`.\n")
 
@@ -239,10 +239,10 @@ COPIES = [
     ("freshness copy in CNF-61", text_control("15-conformance-checklist.md", "An envelope one second outside `[now − 300, now + 60]`", "An envelope one second outside `[now − 300, now + 61]`"), "15-conformance-checklist.md publishes 61 where Figures.future emits [60]"),
     ("inequality-form shape copy in MAN-9", text_control("09-manifest-config-ceremony.md", "n ≠ 2t − 1", "n ≠ 2t − 2"), "09-manifest-config-ceremony.md publishes 2 where Figures.offset emits [1]"),
     ("node limit copy in CNF-79", text_control("15-conformance-checklist.md", "`t ≥ 2, n = 2t − 1, n ≤ 15`", "`t ≥ 2, n = 2t − 1, n ≤ 16`"), "15-conformance-checklist.md publishes 16 where Figures.nodeLimit emits [15]"),
-    ("coefficient copy in README", text_control("README.md", "`POL-20`'s `(2 − 1/t)`", "`POL-20`'s `(3 − 1/t)`"), "README.md publishes 3 where Figures.upperMultiple emits [2]"),
-    ("a copy with a wrong operand", text_control("README.md", "`POL-20`'s `(2 − 1/t)`", "`POL-20`'s `(2 − 2/t)`"), "README.md publishes 2 where Figures.c0Numerator emits [1]"),
-    ("a copy that stops matching", text_control("README.md", "`POL-20`'s `(2 − 1/t)`", "`POL-20`'s `(2 − one/t)`"), "stopped matching: {'README.md': (1, 0)}"),
-    ("a malformed copy swapped for a valid one in the same file", swap_copy, "README.md carries '(3 − one/t)', shaped like \\((\\d+) − (\\d+)/t\\) but not matching it"),
+    ("coefficient copy in the gate guide", text_control("docs/gates.md", "`POL-20`'s `(2 − 1/t)`", "`POL-20`'s `(3 − 1/t)`"), "gates.md publishes 3 where Figures.upperMultiple emits [2]"),
+    ("a copy with a wrong operand", text_control("docs/gates.md", "`POL-20`'s `(2 − 1/t)`", "`POL-20`'s `(2 − 2/t)`"), "gates.md publishes 2 where Figures.c0Numerator emits [1]"),
+    ("a copy that stops matching", text_control("docs/gates.md", "`POL-20`'s `(2 − 1/t)`", "`POL-20`'s `(2 − one/t)`"), "stopped matching: {'docs/gates.md': (1, 0)}"),
+    ("a malformed copy swapped for a valid one in the same file", swap_copy, "gates.md carries '(3 − one/t)', shaped like \\((\\d+) − (\\d+)/t\\) but not matching it"),
     ("a malformed new copy", text_control("00-overview.md", "**OVR-11** Covenants are out of scope.", "**OVR-11** Covenants are out of scope; the coefficient is `(2 − 2/t)`."), "00-overview.md publishes 2 where Figures.c0Numerator emits [1]"),
     ("a new copy without the baseline", text_control("00-overview.md", "**OVR-11** Covenants are out of scope.", "**OVR-11** Covenants are out of scope; the federation is `n = 2t − 1`."), "new copies found, not recorded"),
     ("equality turned into a refusal in DOM-8", text_control("01-domain-model.md", "exactly `n = 2t − 1` members", "exactly `n ≠ 2t − 1` members"), "copies of n = (\\d+)t − (\\d+) stopped matching"),

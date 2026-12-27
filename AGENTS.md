@@ -15,8 +15,8 @@ before landing. A failed detached run holds the next landing. In the Reviewer ro
 only in your own clone.
 
 Run each command unpiped so its exit status belongs to the gate. The pinned shell is required
-for Lean and the gates' Python libraries. A missing toolchain is a red gate. See the
-README's *Gates* section for the formal inputs, cache and planted control.
+for Lean and the gates' Python libraries. A missing toolchain is a red gate. See
+`docs/gates.md` for the formal inputs, cache and planted control.
 
 A formalized clause's home is its Lean declaration in `tools/formal/`, tagged `@[req "SPN-38"]`
 (`ADR-0023`). Change the declaration and the Markdown together; a theorem that stops proving is
@@ -119,7 +119,7 @@ Single-context: `CONTEXT.md` and `docs/adr/` at the root. See `docs/agents/domai
 
 ## Conventions with a home already
 
-- Identifiers, retention, withdrawn ids → `README.md`, *Requirement conventions*.
+- Identifiers, retention, withdrawn ids → `docs/requirement-conventions.md`.
 - Vocabulary, overloaded and banned words → `CONTEXT.md`.
 - Decisions and what was rejected to reach them → `docs/adr/`.
 - What an implementation must demonstrate → `15-conformance-checklist.md`.

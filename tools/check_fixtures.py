@@ -366,7 +366,7 @@ def check_mermaid():
     """
     problems = 0
     count = 0
-    for f in (sorted(glob.glob("*.md")) + sorted(glob.glob("docs/adr/*.md"))
+    for f in (sorted(glob.glob("*.md")) + sorted(glob.glob("docs/*.md")) + sorted(glob.glob("docs/adr/*.md"))
               + sorted(glob.glob("docs/research/*.md"))):
         text = open(f).read()
         for m in MERMAID_RE.finditer(text):
@@ -401,7 +401,7 @@ def main():
     failures = 0
     blocks = 0
 
-    for f in sorted(glob.glob("*.md")) + sorted(glob.glob("docs/adr/*.md")):
+    for f in sorted(glob.glob("*.md")) + sorted(glob.glob("docs/*.md")) + sorted(glob.glob("docs/adr/*.md")):
         text = open(f).read()
         for i, m in enumerate(FENCE_RE.finditer(text), 1):
             blocks += 1

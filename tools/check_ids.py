@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Requirement-identifier gate.
 
-Enforces the README's append-only convention mechanically:
+Enforces the set's append-only convention mechanically:
 
   * every requirement id is defined exactly once      (duplicate ids)
   * every cited id is defined somewhere               (dangling citations)
@@ -10,7 +10,7 @@ Enforces the README's append-only convention mechanically:
 
 Identifiers are append-only. Deleting a requirement is permitted -- the gap in
 the sequence IS the tombstone -- so a withdrawn id may be absent, but it must be
-listed in the README's withdrawn-identifier index, which this gate checks.
+listed in the withdrawn-identifier index of docs/requirement-conventions.md, which this gate checks.
 
 Run from anywhere; it locates the repository root from its own path.
 Exit status 0 = clean, 1 = failures.
@@ -47,6 +47,8 @@ STALE_RE = re.compile(r"(withdrawn\s+(?:with\s+)?)?`((?:%s)-\d+[a-z]?)`(\s+once\
 ADR_RE = re.compile(r"`?ADR-(\d{4})`?")
 WITHDRAWN_RE = re.compile(r"^\|\s*`?((?:%s)-\d+[a-z]?)`?\s*\|" % NS, re.M)
 
+CONVENTIONS = "docs/requirement-conventions.md"
+
 
 def docs():
     os.chdir(ROOT)
@@ -59,7 +61,7 @@ MARKER_RE = re.compile(r"^(<<<<<<< |=======$|>>>>>>> )", re.M)
 def conflict_markers():
     """A merge once shipped with its markers still in a document; every other gate was green."""
     hits = []
-    for f in sorted(glob.glob("*.md")) + sorted(glob.glob("docs/adr/*.md")) + sorted(glob.glob("tools/*")):
+    for f in sorted(glob.glob("*.md")) + sorted(glob.glob("docs/adr/*.md")) + sorted(glob.glob("docs/*.md")) + sorted(glob.glob("tools/*")):
         if os.path.isfile(f) and MARKER_RE.search(open(f, errors="replace").read()):
             hits.append(f)
     return hits
@@ -69,6 +71,7 @@ def main():
     markers = conflict_markers()
     print(f"CONFLICT MARKERS: {markers or 'none'}")
     root_md, adr_md = docs()
+    guides = sorted(glob.glob("docs/*.md"))
 
     defined, dupes = {}, []
     for f in root_md:
@@ -80,25 +83,25 @@ def main():
                 defined[rid] = f
 
     cited = set()
-    for f in root_md + adr_md + sorted(glob.glob("docs/research/*.md")):
+    for f in root_md + adr_md + guides + sorted(glob.glob("docs/research/*.md")):
         cited.update(m.group(1) for m in CITE_RE.finditer(open(f).read()))
 
-    # An id may be cited after deletion only if the README records it as
+    # An id may be cited after deletion only if the conventions record it as
     # withdrawn. That index is what keeps an old citation resolvable once the
     # text is gone (the gap in the sequence is the tombstone, not a paragraph).
     withdrawn = set()
-    if os.path.exists("README.md"):
-        readme = open("README.md").read()
-        idx = readme.find("Withdrawn identifiers")
+    if os.path.exists(CONVENTIONS):
+        text = open(CONVENTIONS).read()
+        idx = text.find("## Withdrawn identifiers")
         if idx != -1:
-            withdrawn = {m.group(1) for m in WITHDRAWN_RE.finditer(readme[idx:])}
+            withdrawn = {m.group(1) for m in WITHDRAWN_RE.finditer(text[idx:])}
 
     dangling = sorted(c for c in cited if c not in defined and c not in withdrawn)
 
     # The numbered documents, the vocabulary and the summary state current rules, and a
-    # withdrawn requirement is none. README's index, ADRs and research records may name one.
-    # README's *Quoting withdrawn wording* forms, and "withdrawn [with] `X`", say what it is.
-    stale = sorted({(f, m.group(2)) for f in root_md if f != "README.md"
+    # withdrawn requirement is none. The index, ADRs and research records may name one.
+    # The *Quoting withdrawn wording* forms, and "withdrawn [with] `X`", say what it is.
+    stale = sorted({(f, m.group(2)) for f in root_md
                     for m in STALE_RE.finditer(open(f).read())
                     if not m.group(1) and not m.group(3)
                     and m.group(2) in withdrawn and m.group(2) not in defined})
@@ -132,7 +135,7 @@ def main():
 
     adrs = {os.path.basename(p)[:4] for p in adr_md}
     bad_adrs = set()
-    for f in root_md + adr_md:
+    for f in root_md + adr_md + guides:
         for m in ADR_RE.finditer(open(f).read()):
             if m.group(1) not in adrs:
                 bad_adrs.add(m.group(1))

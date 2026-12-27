@@ -790,8 +790,8 @@ owns its conformance status and runtime limitations.
 **Orientation:** [`README.md`](../../README.md), [`executive-summary.md`](../../executive-summary.md),
 [`CONTEXT.md`](../../CONTEXT.md) for vocabulary.
 
-**Decisions:** every ADR from `ADR-0001` to `ADR-0033` is in [`docs/adr/`](../adr/), indexed in the
-README. The ones this paper leans on most:
+**Decisions:** every ADR from `ADR-0001` to `ADR-0033` is in [`docs/adr/`](../adr/), indexed in
+[`docs/decisions.md`](../decisions.md). The ones this paper leans on most:
 [`ADR-0012`](../adr/0012-model-b-spend-and-duress-architecture.md) (Model B and the two-track machine),
 [`ADR-0014`](../adr/0014-hot-spend-bound.md) (the Hot budget),
 [`ADR-0021`](../adr/0021-the-compromise-and-loss-matrix-and-what-the-set-does-not-defend.md) (the compromise-and-loss matrix),

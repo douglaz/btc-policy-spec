@@ -87,7 +87,7 @@ commitments. `ADR-0026` decision 6's HotClock Hold check (`SPN-38`, `POL-18`) st
   registry (`SPN-32`, decision 8, amending `ADR-0026` decision 6). Revision `4` allowed it.
 - The fee cap now runs before the per-transaction Hot cap (`POL-6`), so a spend that breaks both is
   refused `FEE_EXCEEDS_CAP`, which does not stage.
-- The identifiers of the removed rules are withdrawn (`README.md`, *Withdrawn identifiers*) and are
+- The identifiers of the removed rules are withdrawn (`docs/requirement-conventions.md`, *Withdrawn identifiers*) and are
   never reused.
 - Protocol v1 is preserved at one commit, and `docs/archive/v1-protocol-rev4.md` says how to check
   it. `ADR-0001` to `ADR-0029` keep their text. Where one describes the ladder, the claw-back or a

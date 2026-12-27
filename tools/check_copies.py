@@ -297,7 +297,7 @@ def main():
     for pattern, groups in ANYWHERE:
         hits = 0
         counts[pattern] = {}
-        for file in sorted(glob.glob(str(ROOT / "*.md"))) + sorted(glob.glob(str(ROOT / "docs/adr/*.md"))):
+        for file in sorted(glob.glob(str(ROOT / "*.md"))) + sorted(glob.glob(str(ROOT / "docs/*.md"))) + sorted(glob.glob(str(ROOT / "docs/adr/*.md"))):
             body = " ".join(open(file).read().split()).translate(SUPERSCRIPT)
             for match in re.finditer(pattern, body):
                 hits += 1

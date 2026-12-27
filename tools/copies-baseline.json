@@ -23,7 +23,7 @@
     "older\\((\\d+)\\)(?!` (?:would be|by name|carries no))": {
       "02-onchain-contract.md": 1,
       "08-wire-contract.md": 3,
-      "README.md": 1
+      "docs/gates.md": 1
     },
     "older\\((\\d+)\\)` (?:would be|by name)": {
       "02-onchain-contract.md": 1,
@@ -31,7 +31,7 @@
     },
     "\\((\\d+) − (\\d+)/t\\)": {
       "03-policy-checks.md": 2,
-      "README.md": 1,
+      "docs/gates.md": 1,
       "docs/adr/0023-a-formalized-clause-lives-in-lean-and-the-markdown-renders-it.md": 1
     },
     "(\\d+) \\| \\(1 << (\\d+)\\)": {

@@ -603,7 +603,7 @@ _Avoid_: backup test, key audit, recovery drill (that is `OPS-27`, opening the R
 
 **Specification gate**:
 A command in `tools/` that refuses an inconsistent or invalid specification artifact and is run
-by `tools/check-all.sh`. Bare *gate* means this in `README.md`, `AGENTS.md` and `tools/`; in a
+by `tools/check-all.sh`. Bare *gate* means this in `README.md`, `AGENTS.md`, `docs/gates.md` and `tools/`; in a
 requirement it is qualified, because the set also uses *gate* for a runtime refusal — the
 **release gate** (`DUR-8`), the ingress gates of `SPN-5` — and those are requirements, not checks.
 
