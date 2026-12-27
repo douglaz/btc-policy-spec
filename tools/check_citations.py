@@ -14,7 +14,7 @@ citation resolves to a real identifier. `check_obligations.py` is satisfied --
 no duty is being assigned. The sentence reads fluently. Only the relationship
 between the claim and the cited text is broken.
 
-TWO RULES, deliberately narrow.
+THREE RULES, deliberately narrow.
 
   QUOTED   A quoted phrase attributed to `X` must appear in X's own body.
            Hard failure when a span read as a quote does not occur there;
@@ -24,6 +24,11 @@ TWO RULES, deliberately narrow.
            before the next attribution, is unverifiable by construction.
            Hard failure when find() reports it; no exemption list is kept.
            Unquoted `reads` or `read` is a consult and is not counted.
+
+  LINKED   A quoted phrase no attribution precedes in its chunk must appear in the
+           body of the last requirement id before it, whatever words join them:
+           `OVR-1`, whose rule is "<a false phrase>", and `OVR-1` does not
+           "<a false phrase>" both go red naming OVR-1. See LINKED QUOTATIONS.
 
 A forward attribution takes the verb form ("`WIR-1` says ..."), a possessive form
 ("`WIR-1`'s rule that ..." or "`WIR-1`'s \"...\"") or the colon form
@@ -61,10 +66,21 @@ claims must verify. A qualifying suffix claims the current body's wording even b
 withdrawn wording or a forward attribution to another owner; it is not merely a cross-reference.
 Only the paired quote immediately before the suffix is checked by this pass. Multiple-id or
 qualified parentheses, words between quote and parenthesis, no intervening whitespace,
-quotes below MIN_WORDS, and quotes crossing chunks are not covered. Nested or stray marks
+quotes below MIN_WORDS, and quotes crossing chunks are not covered by this pass. Nested or stray marks
 can cause misses or new false reds: an inch-mark pair immediately before a suffix can be
 read as a quotation. Write inch marks as ″ and avoid nested quotation marks of the same kind.
 
+LINKED QUOTATIONS. scan_linked_chunk() reads the quotes both passes above leave alone: those
+with no attribution before them outside a quotation, and no qualifying suffix. The last
+backticked requirement or ADR id before the quote, itself outside a quotation, is the one
+the quote is held to; an id in a parenthesis that closes before the quote is passed over.
+Nothing is checked when that id is an ADR, stands in another table cell, or is followed by an
+UNREAD word and a speech verb or by `'s withdrawn wording`, which covers both forms of
+docs/requirement-conventions.md. So a quotation that is not the
+requirement's -- an error string, another program's text -- goes before the id, or after
+the id in parentheses. A second quote in the chunk belongs to the same id. FROZEN RECORDS
+are not read by this pass: they paraphrase a requirement around words since amended. It pairs marks
+with QUOTE alone, so a stray straight mark can hide a quote or make prose read as one.
 
 Between an id and its speech verb, KNOWN and UNREAD match case-sensitively.
 KNOWN is `own|now|also|still|itself|only|explicitly|currently`; UNREAD is
@@ -114,13 +130,14 @@ quotation, or a landed refused word, selects all the landed findings.
 Otherwise the chunk contributes the landed unquoted attributions and all the
 earlier findings, listing each unquoted file:id signature once. Fixing one red
 can therefore reveal the other reading's findings. The verified-attribution
-count is the landed reading's checked-attribution count plus one for each qualifying
-suffix span checked, even when a forward attribution also checks that quote. The script prints quotation faults and
+count is the landed reading's checked-attribution count plus one for each linked quote
+and each qualifying suffix span checked, even when a forward attribution also checks the
+latter. The script prints quotation faults and
 refused words first and returns before the names and unquoted checks if any
 remain anywhere in the tree.
-For example, `DOM-1` requires "the coordinator `POL-18` reads first"; `OVR-1`
-says that "this phrase OVR-1 does not contain at all"; `DOM-1` says the rule applies
-prints one diagnostic, naming OVR-1.
+For example, `SPN-30` requires "below the time ratchet (`DUR-7`) that `SPN-38` reads the
+close against"; `OVR-1` says that "this phrase OVR-1 does not contain at all"; `DOM-1` says
+the rule applies prints one diagnostic, naming OVR-1.
 
 In the landed reading, a colon or direct-possessive quotation with no closing
 mark in its chunk is refused, naming its owner: words past a SPLIT boundary (a
@@ -143,16 +160,14 @@ contract: a wrong SUMMARY. "`WIR-30` forbids the server resolving eligibility
 that way" reverses `WIR-30`'s meaning, uses a summary verb, and carries no quote
 -- no lexical signal separates it from a correct summary. That one was the worst
 defect of 2026-09-03 and it stays a review problem. Two or more words between
-the id and its verb, other than lower-case `no longer`, leave the phrase unread,
-neither checked nor counted (`bps-68a`): `OVR-1` now also says "<a false phrase>",
-`OVR-1` No longer says "<a false phrase>" and `OVR-1` NO LONGER says "<a false
-phrase>" all stay green. A word outside KNOWN after a possessive names a part
+the id and its verb, other than lower-case `no longer`, leave the phrase no
+attribution (`bps-68a`): `OVR-1` now also says the rule applies stays green, and only
+the LINKED rule reads its quote. A word outside KNOWN after a possessive names a part
 of the requirement, neither read nor refused: `DUR-14`'s update reads the
 resident register stays green. A combining mark is not a letter, so decomposed
-`naïvely` (`nai`, U+0308, `vely`) leaves the phrase unread too, and so does a
+`naïvely` (`nai`, U+0308, `vely`) leaves the phrase no attribution too, and so does a
 token holding a decimal digit, or a comma or parenthesis, between the id and its
-verb: `OVR-1` v2 says "<a false phrase>" and `OVR-1`, also, says "<a false
-phrase>" stay green. Nor does it check
+verb: `OVR-1` v2 says the rule applies stays green. Nor does it check
 a colon or direct-possessive attribution whose quotes all fall short of MIN_WORDS
 ("`MAN-3`: "currently `4`""): the attribution is skipped, neither checked nor
 counted as unquoted, since these forms carry a quote by construction and never
@@ -336,6 +351,10 @@ ATTRIB = re.compile(
 CONSULTS = {"reads", "read"}
 # Single-id suffix only; no words or additional ids inside the parenthesis.
 SUFFIX_ID = re.compile(r"\s+\(`((?:%s)-\d+[a-z]?)`\)" % NS)
+# The linked rule's owners. An ADR takes the quotes after it and is checked by nothing.
+CITED_ID = re.compile(r"`((?:%s)-\d+[a-z]?|ADR-\d{4})`" % NS)
+# The two withdrawn-wording forms of docs/requirement-conventions.md, read after the id.
+WITHDRAWN = re.compile(r"\s+(?:%s)\s+(?:%s)\b|'s\s+withdrawn\s+wording\b" % (UNREAD, SPEECH))
 # A bullet whose items end in ";" is one sentence to any splitter, which lets
 # one item's attribution collect the next item's quote. Break on list markers
 # and blank lines as well as sentence enders.
@@ -597,6 +616,41 @@ def scan_suffix_chunk(docs, reqs, f, sent):
     return bad, checked
 
 
+def scan_linked_chunk(docs, reqs, f, sent):
+    """Check each quote no attribution precedes against the last id cited before it."""
+    bad, checked = [], []
+    if frozen(f):
+        return bad, checked
+    qms = list(QUOTE.finditer(sent))
+    def outside(ms):
+        return [m for m in ms if not any(qm.start() < m.start() < qm.end() for qm in qms)]
+    attributed = min((a.start() for a in outside(ATTRIB.finditer(sent))), default=len(sent))
+    cited = outside(CITED_ID.finditer(sent))
+    docpool = [norm(docs[d]) for d in DOC.findall(sent) if d in docs]
+    for qm in qms:
+        q = qm.group(1) or qm.group(2)
+        if (qm.start() > attributed or len(norm(q).split()) < MIN_WORDS
+                or SUFFIX_ID.match(sent, qm.end())):
+            continue
+        for m in reversed([m for m in cited if m.end() <= qm.start()]):
+            gap, nested = QUOTE.sub("", sent[m.end():qm.start()]), 1
+            while nested:
+                gap, nested = re.subn(r"\([^()]*\)", "", gap)
+            if ")" not in gap:
+                break
+        else:
+            continue
+        owner = m.group(1)
+        if owner.startswith("ADR-") or "|" in gap or WITHDRAWN.match(sent, m.end()):
+            continue
+        frags = [x for x in (p.strip() for p in re.split(r"\.\.\.|…", norm(q))) if x]
+        checked.append(f)
+        if not frags or not any(all(fr in body for fr in frags)
+                                for body in owned(reqs, f, owner) + docpool):
+            bad.append((f, owner, norm(q)[:95]))
+    return bad, checked
+
+
 def find(docs, reqs, scan=None):
     """Return (unverified_quotes, cut_quotations, refusals, unquoted_attributions,
     files_of_checked_attributions). A refusal is (file, id, words): the words between the id and
@@ -622,9 +676,10 @@ def find(docs, reqs, scan=None):
             refused.extend(r)
             unquoted.extend(u)
             checked.extend(landed[4])
-            suffix_bad, suffix_checked = scan_suffix_chunk(docs, reqs, f, sent)
-            bad.extend(suffix_bad)
-            checked.extend(suffix_checked)
+            for scan_more in (scan_suffix_chunk, scan_linked_chunk):
+                more_bad, more_checked = scan_more(docs, reqs, f, sent)
+                bad.extend(more_bad)
+                checked.extend(more_checked)
     return bad, cut, refused, unquoted, checked
 
 

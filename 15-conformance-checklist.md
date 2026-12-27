@@ -1084,37 +1084,39 @@ before. They are pointers, not the requirement.
       edited after assembly; neither writes anything. A phase that skips a shared
       rule, or applies a stricter private copy of one, fails.
       (`MAN-41`, `MAN-6`, `MAN-9`, `MAN-10`, `MAN-11`, `MAN-31`, `MAN-35`, `WIR-1`, `OPR-13`)
-- [ ] **CNF-78** The ceremony accepts a valid independent 2-of-3 escape bundle supplied through
-      the bundle path and a valid independent single-sig escape. It accepts both single-sig
-      representations in `MAN-26`, whose compatibility rule is "Assembly MUST normalize it to the
-      one-entry array before checking independence". Also accept an otherwise valid independent
-      bundle with the schematic policy `wsh(or_i(pk(A),and_v(v:pk(B),pk(C))))`, substituting valid
-      ranged extended public keys with origins for A, B and C and supplying the matching
-      inventory. These letters are policy placeholders, not executable key strings. The case
-      permits A alone or B and C together, with no single threshold over those keys. Its
+- [ ] **CNF-78** The ceremony accepts a valid independent 2-of-3 escape descriptor and a valid
+      independent single-sig escape descriptor, each supplied as `WIR-14`'s `escape_descriptor`
+      alone, with the cosigners read from it (`MAN-26`). Also accept an otherwise valid independent
+      descriptor with the schematic policy `wsh(or_i(pk(A),and_v(v:pk(B),pk(C))))`, substituting
+      valid ranged extended public keys with origins for A, B and C. These letters are policy
+      placeholders, not executable key strings. The case permits A alone or B and C together, with
+      no single threshold over those keys. Its
       acceptance exercises `MAN-26`: "Subject to these bundle preconditions and all other ceremony
       validation requirements, including `MAN-27`, `POL-8` and all of `MAN-28`, the ceremony MUST
       accept any escape descriptor in the public grammar; it MUST NOT require a single numeric
       threshold, classify the spending policy, or add a policy-eligibility test".
+      Refuse each of these accepted inputs once a separate cosigner inventory is added, even one
+      that matches the descriptor: `MAN-27` says "A member the input schema does not list MUST be
+      refused at every depth".
       Require evidence for every cosigner under
       `MAN-28`: "every compared key and its role, the scanned range and branches, the per-cosigner
       verdict and the overall verdict, and the residual limits of the check".
       Each negative case starts from an otherwise valid independent multisig bundle, changes
-      only the condition under test, and places the offending cosigner beyond the first array
-      entry and first distinct descriptor key expression. Refuse a later cosigner sharing a
+      only the condition under test, and places the offending cosigner beyond the first distinct
+      descriptor key expression. Refuse a later cosigner sharing a
       master fingerprint with an earlier one; a later cosigner's derived key equal to a node key;
       and a later cosigner sharing a hot-wallet fingerprint. Retain cases for equality with the
       user, recovery and coordinator auth keys, for available ancestor-key overlap, and for
       derived or ancestor overlap with the hot wallet. Exercise overlap at the inclusive upper
-      bound and on a non-first multipath branch. Update matching bundle metadata when changing
-      a descriptor so that these cases fail independence, not inventory validation.
+      bound and on a non-first multipath branch. Omit or recompute the checksum when
+      changing a descriptor so that these cases fail independence, not `MAN-39`'s checksum check.
       Refuse a mixed descriptor whose first key is ranged with origin and a later key is definite
       or origin-less; also refuse wholly definite and key-less descriptors, and equal escape/hot
       descriptors. These whole-descriptor cases use otherwise suitable inputs wherever the
       targeted defect permits them. A shared-seed case MUST exhibit a detectable key equality or
       fingerprint match, not demand detection of unrelated paths. The report carries `MAN-28`'s
       limit: "The evidence MUST NOT claim seed independence or physical device separation".
-      (`DOM-11`, `MAN-26`, `MAN-27`, `MAN-28`)
+      (`DOM-11`, `MAN-26`, `MAN-27`, `MAN-28`, `MAN-39`, `WIR-14`)
 - [ ] **CNF-79** The ceremony refuses a federation shape other than `t ≥ 2, n = 2t − 1, n ≤ 15`
       — 9-of-17 and 1-of-1 by name — a ranged vault key, a zero-port endpoint or one outside the
       stage's transport form, two nodes on one port, and an escape bundle of the wrong role or

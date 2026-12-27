@@ -95,6 +95,7 @@ delivery = ('The state starts “definitely not sent”, advances to “possibly
             'line or body is decoded — and never moves backward')
 man_inner = ('Unsealed they were not adjustable either — `OPS-1` states '
              '“Once a vault is sealed, nothing an Operator can do reconfigures it”, and')
+ratchet = 'below the time ratchet (`DUR-7`) that `SPN-38` reads the close against'
 # Long cases defeat the bounded matcher; near and far strays distinguish
 # attribution repair from a length-only change. Delayed openers require
 # repair at reads too. A following mark counts as a direct opener where
@@ -141,7 +142,7 @@ cases = [
      "OVR-1", "attributes", 0),
     # Red only under the earlier pairing: dropping that reading turns it green.
     ("unintroduced quotation with inner attribution preserves later false quote",
-     f'`DOM-1` requires "the coordinator `POL-18` reads first"; `OVR-1` says that "{false}"',
+     f'`SPN-30` requires "{ratchet}"; `OVR-1` says that "{false}"',
      "OVR-1", "attributes", 0),
     ("second quotation ending in reads",
      f'`OVR-1` says "{good}" and "{false} when `DOM-1` reads" here',
@@ -387,7 +388,32 @@ cases += [
      "OVR-1", "worded:no longer", 0),
     ("curly apostrophe word refused", f'`OVR-1` doesn’t read "{good}"',
      "OVR-1", "worded:doesn’t", 0),
-    ("token with a digit is no word", f'`OVR-1` v2 says "{good}"', None, "attributes", 0),
+    ("token with a digit leaves a linked quotation", f'`OVR-1` v2 says "{false}"',
+     "OVR-1", "attributes", 0),
+]
+# A quotation no attribution precedes is held to the last open id before it. The first two
+# are the forms that carried false quotations of MAN-26 in CNF-78 and of SPN-34 in DUR-34.
+cases += [
+    ("relative clause checks false quote",
+     f'It accepts both forms in `OVR-1`, whose compatibility rule is "{false}"', "OVR-1", "attributes", 0),
+    ("negated verb checks false quote", f'It is pruned, since `OVR-1` does not "{false}"',
+     "OVR-1", "attributes", 0),
+    ("relative clause verifies genuine quote", f'`OVR-1`, whose first rule is "{good}"',
+     None, "attributes", 1),
+    ("summary verb verifies genuine quote", f'`OVR-1` requires “{good}”', None, "attributes", 1),
+    ("second linked quote is checked", f'`OVR-1` requires "{good}" and "{false}"',
+     "OVR-1", "attributes", 0),
+    ("linked quote belongs to the last id", f'`OVR-1` and `DOM-1` require "{good}"',
+     "DOM-1", "attributes", 0),
+    ("id in a closed parenthesis links nothing", f'The rule (`OVR-1`) prints "{false}"',
+     None, "attributes", 0),
+    ("id in an open parenthesis links its quote", f'The rule (`OVR-1`: it needs "{false}")',
+     "OVR-1", "attributes", 0),
+    ("nearer ADR takes the quote", f'`OVR-1` follows `ADR-0031`, which decides "{false}"',
+     None, "attributes", 0),
+    ("id in another table cell links nothing", f'| `OVR-1` | "{false}" |', None, "attributes", 0),
+    ("possessive withdrawn-wording form stays unread",
+     f'`OVR-1`\'s withdrawn wording "{false}"', None, "attributes", 0),
 ]
 # A skipped inner attribution must not end the outer owner's quotations.
 for form in ["'s", " says", ":"]:
@@ -427,7 +453,7 @@ for source in ["citation-probe.md", "tools/formal/S25Core/CitationProbe.lean",
         # Quotation faults print before the unquoted check; fixing the quote reveals it.
         for quote, owner, kind in [(false, "OVR-1", "attributes"),
                                    (good, "DOM-1", "unquoted")]:
-            text = ('`DOM-1` requires "the coordinator `POL-18` reads first"; '
+            text = (f'`SPN-30` requires "{ratchet}"; '
                     f'`OVR-1` says that "{quote}"; `DOM-1` says the rule applies')
             path.write_text(f"/-- {text}. -/\n" if source.endswith(".lean") else text + ".\n")
             verify(f"unquoted attribution beside earlier quotation ({kind})", source,
@@ -581,6 +607,9 @@ entry("an archived quotation in a frozen record", appended(ADR_V1, f'`{rid}` say
 for file in [OVERVIEW, PROOFS, WHITEPAPER]:
     entry(f"an archived quotation in {file}", appended(file, f'`{rid}` says "{words}".'), 1,
           f"  {file} attributes to {rid} a phrase {rid} does not contain")
+entry("a linked quotation in a frozen record", appended(ADR_V1, f'`{rid}` requires "{false}".'), 0)
+entry("a linked quotation in a live record", appended(PROOFS, f'`{rid}` requires "{false}".'), 1,
+      f"  {PROOFS} attributes to {rid} a phrase {rid} does not contain")
 entry("a false quotation in a frozen record", appended(ADR_V1, f'`{rid}` says "{false}".'), 1,
       f"  {ADR_V1} attributes to {rid} a phrase {rid} does not contain")
 

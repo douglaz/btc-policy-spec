@@ -765,7 +765,8 @@ matched pair inherits its mark. That binding has limits. On a node on which no h
 arms before a pending spend's partial is released, that spend can finalize, unmarked by the
 binding, when:
 - the retained key is already pruned when gate 12 looks, for example after a forward wall-clock
-  step past the commitment's expiry, since `SPN-34` does not "choose a log-pruning clock";
+  step past the commitment's expiry, since `STO-6` has the replay log "pruned at commitment
+  expiry";
 - the spend or Escape bytes of the duress request, or of an ordinary copy refused at gate
   13, 14 or 16 whose holder decision would otherwise inherit the mark, differ from every retained
   key for that spend's transaction and expiry, so no exact lookup matches (`SPN-23`: "a hash alone

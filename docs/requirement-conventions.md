@@ -43,7 +43,7 @@ list in `16-open-findings.md`.
 **Quoting withdrawn wording.** Where a trap justifies keeping withdrawn wording inline, quote it
 as `` `X` once said "…" `` or `` `X`'s withdrawn wording "…" ``, in a sentence of its own,
 without a qualifying single-id suffix; or move it to `docs/archive/`. Neither form creates
-a forward attribution. After another forward attribution in the same chunk, the quote is
+a forward attribution or a linked quotation. After another forward attribution in the same chunk, the quote is
 that attribution's and is checked against its current text. A qualifying single-id suffix
 creates an additional current-text claim even beside withdrawn wording: its paired quote
 is checked against the suffix owner's current body, subject to the explicitly cited
