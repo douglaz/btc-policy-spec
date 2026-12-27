@@ -135,8 +135,18 @@ new proposal keeps that bound from a state that holds it.
 The transport-identity theorems (`NCH-44`, `ADR-0031` decision 1) feed none of the six laws. They
 are needed because the laws are stated over the messages a node receives and are silent on which
 connection may deliver one. The link the transport authenticates is an input to these checks.
-`S25.Federation.run` delivers every message on the loopback link, so these theorems establish no
-routable federation property.
+
+A federation run is not limited to loopback. The link is the field `S25.StepEnv.link`, whose
+default value is loopback, and each `S25.FederationAction.attempt` and
+`S25.FederationAction.deliver` of a run takes an environment of its own. The laws carried over
+every federation run (1, 3 and 5) take no premise about the link or the manifest's transport form,
+so they cover every link value, mutual TLS on routable endpoints included. Two limits remain:
+
+- No exhibit executes a federation run on routable endpoints. `S25.Exhibits.linkIdentity` runs
+  single steps of `S25.Node.step`.
+- `S25.FederationAction.deliver` does not require the link to be one admitted for the message's
+  sender. The laws also cover a run that delivers on a link not admitted for that sender; that
+  step emits no effects, by `S25.unadmittedChannelInert`. No theorem composes the theorems below over a run.
 
 - `S25.admittedLinkPinned` says what `S25.Policy.admitsLink` accepts, by definition: loopback under
   the loopback form, or TLS at one of this node's pinned endpoints with a certificate bound to the
