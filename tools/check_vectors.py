@@ -93,7 +93,7 @@ def parse(block):
 def main():
     os.chdir(ROOT)
     checked, fenced, failures = 0, 0, 0
-    for f in sorted(glob.glob("*.md")) + sorted(glob.glob("docs/adr/*.md")):
+    for f in sorted(glob.glob("*.md")) + sorted(glob.glob("docs/*.md")) + sorted(glob.glob("docs/adr/*.md")):
         text = open(f).read()
         for m in FENCE_RE.finditer(text):
             fenced += 1

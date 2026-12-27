@@ -1,8 +1,10 @@
 # btc-policy — specification set
 
 A language-neutral specification for a self-hosted Bitcoin **soft vault**: a user key plus a
-`t`-of-`n` federation of policy-enforcing signer nodes, with a timelocked recovery path, a duress response that is silent within the scope of `SEC-10`, and a node-to-node channel that assembles and broadcasts every spend. It runs on
-today's consensus rules — standard P2WSH Miniscript, no covenants.
+`t`-of-`n` federation of policy-enforcing signer nodes, with a timelocked recovery path that needs
+no node, a duress response that is silent within the scope of `SEC-10`, and a node-to-node channel
+that assembles and broadcasts every spend the nodes sign. It runs on today's consensus rules —
+standard P2WSH Miniscript, no covenants.
 
 The set describes **Protocol v2**, numeric schema revision `5` (`ADR-0030`). Protocol v1, revision
 `4`, is preserved at one commit; `docs/archive/v1-protocol-rev4.md` says where and how to check it.
@@ -59,8 +61,9 @@ Lean proofs in `tools/formal/`. Run the full gate unpiped in the pinned shell:
 nix develop --command bash tools/check-all.sh
 ```
 
-Once a full run has cached the proofs, `--quick` checks a change that leaves them alone. CI runs
-the full gate, and it breaks a document on purpose to prove that each gate can fail.
+Once a full run has cached the proofs, `--quick` checks a change that touches neither
+`tools/formal/` nor the pinned toolchain. CI runs the full gate, and it breaks a document on
+purpose to prove that each gate can fail.
 [`docs/gates.md`](docs/gates.md) says what each gate refuses and how the cache works.
 
 ## Decisions
@@ -97,9 +100,9 @@ Every requirement here wears the same costume — a MUST, a stable identifier, a
   2026-09-09, and have not yet been read against a second implementation; `17` was read against
   one on 2026-12-22. Weight accordingly.
 
-**A green conformance checklist certifies the requirements that are written down.** It says
-nothing about what is missing, and what is missing is by construction whatever nobody has noticed
-yet. `F14` records how the reference project's own documents drifted, and the gates exist
+**A green conformance checklist certifies only what its items check.** Some written requirements
+have no item yet (`tools/coverage-baseline.json` caps how many), and it says nothing about a
+requirement that is missing, which is by construction whatever nobody has noticed yet. `F14` records how the reference project's own documents drifted, and the gates exist
 because reading did not catch it.
 
 ## Requirement conventions

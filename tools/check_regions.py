@@ -207,7 +207,7 @@ def main(write=False):
     os.chdir(ROOT)
     index, regions = load_formal()
     seen, frozen_seen, failures = {}, [], 0
-    for f in sorted(glob.glob("*.md")) + sorted(glob.glob("docs/adr/*.md")):
+    for f in sorted(glob.glob("*.md")) + sorted(glob.glob("docs/*.md")) + sorted(glob.glob("docs/adr/*.md")):
         lines = open(f).read().split("\n")
         try:
             found = list(find_regions(lines))
