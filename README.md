@@ -3,8 +3,8 @@
 A language-neutral specification for a self-hosted Bitcoin **soft vault**: a user key plus a
 `t`-of-`n` federation of policy-enforcing signer nodes, with a timelocked recovery path that needs
 no node, a duress response that is silent within the scope of `SEC-10`, and a node-to-node channel
-that assembles and broadcasts every spend the nodes sign. It runs on today's consensus rules —
-standard P2WSH Miniscript, no covenants.
+in which the nodes assemble the spends they sign. It runs on today's consensus rules — standard
+P2WSH Miniscript, no covenants.
 
 The set describes **Protocol v2**, numeric schema revision `5` (`ADR-0030`). Protocol v1, revision
 `4`, is preserved at one commit; `docs/archive/v1-protocol-rev4.md` says where and how to check it.
@@ -77,7 +77,7 @@ before treating any silence or theft claim as settled.
 
 ## How much to trust this
 
-Every requirement here wears the same costume — a MUST, a stable identifier, a conformance item.
+Every requirement here wears the same costume — a MUST and a stable identifier.
 **The confidence behind them is not uniform, and the formatting hides that.**
 
 - **The node protocol (`02`–`12`) was extracted from a running implementation** exercised on
@@ -101,9 +101,10 @@ Every requirement here wears the same costume — a MUST, a stable identifier, a
   one on 2026-12-22. Weight accordingly.
 
 **A green conformance checklist certifies only what its items check.** Some written requirements
-have no item yet (`tools/coverage-baseline.json` caps how many), and it says nothing about a
-requirement that is missing, which is by construction whatever nobody has noticed yet. `F14` records how the reference project's own documents drifted, and the gates exist
-because reading did not catch it.
+have no item yet (`tools/check_coverage.py` reports them), and it says nothing about a
+requirement that is missing, which is by construction whatever nobody has noticed yet. `F14`
+records how the reference project's own documents drifted, and the gates exist because reading
+did not catch it.
 
 ## Requirement conventions
 
