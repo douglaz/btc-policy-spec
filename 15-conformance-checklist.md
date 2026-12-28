@@ -1615,12 +1615,16 @@ before. They are pointers, not the requirement.
       input is not acceptance; `spend plan` opens no signing secret and reads no PIN; `spend submit`
       never opens the user key, re-validates the signed pair and every user signature against the
       sealed vault, and a pair altered after signing, or whose display or ordered txids differ from
-      the ones it validated, aborts before the PIN. (`OPR-29`, `OPR-42`, `OPR-43`, `OPR-44`,
-      `OPR-45`)
+      the ones it validated, aborts before the PIN. With `--save`, an existing path is refused; an
+      empty PIN leaves no file behind and the same command then runs; a run killed at the PIN prompt
+      leaves a file that `freeze` refuses; after a definite no-delivery the file is there and
+      `freeze` takes it. (`OPR-29`, `OPR-42`, `OPR-43`, `OPR-44`, `OPR-45`, `OPR-90`)
 - [ ] **CNF-120** Every attempt sends byte-identical bytes under `min(now + 60 s, aggregate)`;
       `400` and `413` advance the delivery state and continue; `NONCE_REPLAYED` stops only after a
       possible delivery; where a node with two endpoints refuses with `HISTORY_CAPACITY` at the
-      first, its second gets no request and the next node's acceptance is taken; a mismatched
+      first, its second gets no request and the next node's acceptance is taken; `--node` starts at
+      the node it names and still reaches the ones before it, and an index the manifest does not have
+      is refused before the PIN; a mismatched
       `accepted` continues; `NotSent` occurs only when connect fails; the wire PSBTs carry no
       `non_witness_utxo` and an oversize request is refused locally before ingress; the clocks are
       sampled once and the expected commitment id is computed locally; a response crossing the cap
@@ -1693,7 +1697,9 @@ before. They are pointers, not the requirement.
       time limit; a node whose heartbeat is within `--stale-secs` when it is read, and past it
       before the poll ends, is not shown as stale; a commitment absent from the record when the poll
       begins, then submitted here and present in a `/pending` answer of that same poll, is not
-      reported as unrecognized; `pending` shows per-node divergence; both diff against the authorization record,
+      reported as unrecognized; `pending` shows per-node divergence; an id the record lacks is
+      printed by neither command, and `pending` gives it one local name at every node that lists it; a
+      node listing 512 ids is counted and one listing 513 is `more than 512`; both diff against the authorization record,
       which every authorizing command writes before its first request byte; help states that a
       pending id is insufficient to identify coins. Verify that Spend writes the versioned list in
       the exact approved input order, with 36 raw bytes per input plus framing. Refresh does not add
@@ -1870,7 +1876,9 @@ before. They are pointers, not the requirement.
       authorization record lacks, a `peers` row with a non-null `failing_since` and then `null`
       (raised then cleared), a Recovery-path spend, an unrecognized spend the record does not
       explain, and a dropped event; a condition at a new level is raised again and an event is
-      raised once. A node that is not chain-ready is raised again when its level changes and not when
+      raised once. An unrecorded id that a node's last answer did not hold raises
+      `UNREQUESTED_PENDING_COMMITMENT` again, and the same list a second time does not. A node that is
+      not chain-ready is raised again when its level changes and not when
       only its percentage does, stays raised while it is unreachable, and is cleared once it is
       chain-ready. No line carries a txid, commitment id, node timestamp, credential or PIN. Exit
       is `0` with no raise and `3` with one. The `--on-alert` program receives exactly two
@@ -1891,7 +1899,8 @@ before. They are pointers, not the requirement.
       accepts a recovery key only for the recovery artifact, and rewrites no PSBT when any one
       fails. (`OPR-30`, `OPR-31`, `OPR-23`, `OPR-29`)
 - [ ] **CNF-182** `freeze` refuses a saved file for another wallet and a saved `expiry` already
-      passed, both before the PIN; it reuses the saved `expiry`, a fresh nonce and fresh
+      passed, both before the PIN; a pair that expires while the PIN is typed is refused with nothing
+      sent; it reuses the saved `expiry`, a fresh nonce and fresh
       authentication. Give the command equal delivery and chain observations for both PINs and
       require byte-identical output and the same exit status. (`OPR-90`, `OPS-74`)
 - [ ] **CNF-183** `escape-wallet init` writes the credential and seed as new owner-only files and

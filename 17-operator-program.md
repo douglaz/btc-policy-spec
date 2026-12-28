@@ -841,16 +841,24 @@ btc-policy-operator spend plan --sealed <DIR> --core <IP:PORT> --core-auth <PATH
 
 btc-policy-operator spend submit --sealed <DIR> --key <PATH> --hot <PSBT> --escape <PSBT>
   --core <IP:PORT> --core-auth <PATH> --journal <PATH>
-  --valid-secs <POSITIVE_U64> --watch-grace-secs <POSITIVE_U64> [--save <NEW_PATH>]
+  --valid-secs <POSITIVE_U64> --watch-grace-secs <POSITIVE_U64> [--node <INDEX>]
+  [--save <NEW_PATH>]
 ```
 
 `spend plan` composes and writes; it opens no signing secret, reads no PIN and sends nothing to
 a node. Into a directory it creates, and refuses if it exists, it writes `hot.psbt` and
 `escape.psbt`, the unsigned pair carrying every input's full previous transaction (`CHN-22`), and
 `request.json`, the Spend arm of `OPR-20` over them. `spend submit` takes the two PSBTs back
-signed, authorizes, relays and watches; its `--valid-secs` is the request TTL. `--save` writes
+signed, authorizes, relays and watches; its `--valid-secs` is the request TTL. `--node` names the
+member at which the offer of `OPR-48` starts, by its index in the manifest; without it the offer
+starts at the first. An index the manifest does not have exits `1` before the PIN. `--save` writes
 the signed pair and the request's `expiry` to a new file for `OPR-90`; the file carries no PIN,
-nonce or coordinator signature. A zero amount, a zero TTL or grace, an overflowing `TTL + grace`,
+nonce or coordinator signature. A path that exists is refused. The pair is written before the PIN
+and the `expiry` once the clock sample of `OPR-47` gives it, at the two steps `OPR-43` names. A file
+without its `expiry` is unfinished, and `freeze` refuses it. When the command ends by its own refusal
+before its first delivery attempt, it MUST remove the file it made, so that the same command can run
+again. From that attempt on it keeps the file, after a definite no-delivery too (`OPR-51`), since
+`freeze` can still send that pair. A zero amount, a zero TTL or grace, an overflowing `TTL + grace`,
 a non-loopback backend address, and a destination or policy refusal all exit `1` BEFORE any
 signing secret is opened.
 
@@ -874,6 +882,7 @@ parse → load secret-free artifacts → read the two signed PSBTs
 → PIN → open credential → wall-clock then monotonic sample
 → build one request with one fresh nonce → authenticate → drop credential
 → compute the local expected commitment id → actual-request preflight
+→ add the expiry to the saved pair if asked
 → authorization record → pre-ingress warning → first /sign byte
 ```
 
@@ -917,6 +926,9 @@ fallible work between. Checked arithmetic derives `expiry = wall + TTL`, the agg
 deadline `monotonic + TTL`, and the watch deadline `ingress deadline + grace`. Watch grace is
 a positive deployment input that MUST be at least the maximum combine slack plus the 60-second
 poll cadence; the program enforces positivity and arithmetic, the runbook proves the floor.
+Where the sealed node templates show `combine_slack_secs` (`MAN-7`), the program SHOULD warn on
+stderr, before the confirmation, of a grace below the longest of them plus that cadence. It MUST NOT
+refuse for it, since a node's own configuration can differ from its template.
 The request carries one fresh 32-byte nonce from the operating system's CSPRNG and is
 authenticated (`WIR-31`). For routable delivery, also create the invocation's `WIR-39` TLS
 identity before dropping the coordinator credential. Drop the credential BEFORE the first request byte. The
@@ -925,8 +937,10 @@ identity and the exact stripped wire PSBT; a peer-returned id is never trusted o
 
 **OPR-48** **Delivery.** One caller-supplied ABSOLUTE aggregate deadline bounds the whole
 ordered offer (`API-16`). The request is serialized once and every attempt sends byte-identical
-bytes and the same nonce, in manifest node and endpoint order; only the `Host` header differs. The
-endpoints passed over, and the stops, are `OPR-49`'s. Immediately before each endpoint the client
+bytes and the same nonce, in manifest node and endpoint order; only the `Host` header differs. With
+`--node` (`OPR-42`) the order starts at that node, runs to the last and goes on from the first, so
+every node keeps its turn. The endpoints passed over, and the stops, are `OPR-49`'s. Immediately
+before each endpoint the client
 recomputes `min(now + 60 s, aggregate)` from the clock — never rebased from a remaining duration,
 with the addition checked so a clock near the representable end clamps to the aggregate — and spends
 that absolute instant on the bounded exchange. An endpoint reached at or after the aggregate is
@@ -1032,19 +1046,23 @@ second-PIN freeze:
 
 ```
 btc-policy-operator freeze --sealed <DIR> --key <PATH> --request <PATH> --core <IP:PORT>
-  --core-auth <PATH> --journal <PATH> --watch-grace-secs <POSITIVE_U64>
+  --core-auth <PATH> --journal <PATH> --watch-grace-secs <POSITIVE_U64> [--node <INDEX>]
 ```
 
 `--request` names the file `spend submit --save` wrote (`OPR-42`). The command MUST refuse a file
 whose wallet id is not the live vault's, and MUST refuse, before the PIN, when the saved
-`expiry` is not later than its wall-clock sample. It then runs `spend submit`'s sequence
+`expiry` is not later than the wall clock, read for this check alone. The one sample of `OPR-47`
+still follows the PIN and sets the deadlines; the command refuses again, sending nothing, when the
+pair expired in between. It then runs `spend submit`'s sequence
 (`OPR-43`) from reading the signed pair onward, with every check of `OPR-44`–`OPR-51`: the pair is
 validated and displayed again, confirmed, and sent under the PIN now typed, one fresh nonce
 and fresh coordinator authentication, with the saved `expiry` in place of a new one, as
 `OPS-74`'s first form requires, and `OPR-47`'s TTL taken as that `expiry` less the wall-clock
 sample. The program MUST use the same output and exit logic for either PIN. Compare output
 and exit status for equal delivery and chain observations under `OPR-51`; the local command
-has no PIN-class verdict. `DUR-1` scopes the node's pre-`T` observations. No theorem carries
+has no PIN-class verdict. An acceptance ends the offer (`OPR-49`), and a node that already accepted
+the pair can accept it again. When some nodes are locked down after a freeze and others are not, the
+Operator starts the next one at a node that is not, with `--node` (`OPR-42`). `DUR-1` scopes the node's pre-`T` observations. No theorem carries
 the command's output or exit status.
 
 ## `status` and `pending`
@@ -1076,6 +1094,13 @@ Every value it prints is a closed status word, a count or a node index, a locall
 or the scan percentage of `API-19`, checked and printed as an integer from 0 through 100: it prints no peer-chosen bytes
 (`OPR-8`).
 
+A node chooses the length of its `/pending` list and the time of its heartbeat, so a number taken
+from either could spell a short PIN. `status` and `pending` MUST print a count of pending ids as a
+number only up to 512, and as `more than 512` above it: at the defaults of `MAN-8` a node holds 1,024
+candidates, two for each Spend. `status` MUST give the age of a heartbeat in seconds only up to
+`--stale-secs`, and above it say only that it is older. This bounds what a hostile node can write
+into the output and does not remove it: a number up to the bound is still the node's choice.
+
 A node's last `/healthz` answer in the poll decides every field read from it. The age of its
 heartbeat is taken at the time that read began, so the rest of the poll does not age it. Each
 node's line MUST say whether the chain prerequisite of Automatic Escape holds there, with `vault_chain_sync`'s
@@ -1094,7 +1119,15 @@ the first of them in the poll, and one that is open then keeps the time limit of
 node is unreachable when its last read fails or reaches that limit.
 
 **OPR-53** `pending` presents the accepted-candidate set PER NODE and diffs it against the
-authorization record (`OPR-54`). Per-node disagreement MUST be presented rather than merged
+authorization record (`OPR-54`):
+
+```
+btc-policy-operator pending --sealed <DIR> --journal <PATH> [--key <PATH>] [--bearers <PATH>]
+```
+
+It reads with the authentication of `status` (`OPR-52`). When it ran to its end it exits `0`, whatever
+it found (`OPR-4`), and its text says the outcome. A node whose list could not be read MUST be named
+as unread, and an id is then not agreed across all `n`. Per-node disagreement MUST be presented rather than merged
 into one list: one node holding a candidate the others do not is the arm-split shape
 `ADR-0012` cares about, and the divergence is itself the signal. The outcomes are: agreed
 across all `n`; divergent; unrecognized — present at nodes, absent from the record. The
@@ -1102,6 +1135,15 @@ record MUST be read after the last `/pending` answer: a commitment that this coo
 during the poll is recorded before it is sent (`OPR-54`), so it is not unrecognized. `status`
 already reports the unrecognized outcome as a count beside each node (`OPR-52`); the per-node
 presentation and the divergent outcome are `pending`'s.
+
+`pending` MUST print a commitment id only when the authorization record holds it. An id the record
+does not hold is 32 bytes that a node chose, and a node that received a PIN can write it there
+(`OPR-8`). `pending` MUST show each such id under a local name, `unrecognized 1`, `unrecognized 2`
+and so on, numbered by the sorted order of those ids over all nodes of the run, so that one id has one
+name at every node and the divergence stays visible. A name has no meaning in another run. The order
+and the repeats of a node's answer MUST NOT reach the output. Where a node lists more than 512
+distinct ids, its unrecognized ones are named only if another node, listing no more than that, holds
+them too.
 
 **OPR-54** The **authorization record** is an append-only local file on the coordinator host
 (`--journal`) in which `spend submit`, `freeze` and `refresh submit` write the expected commitment id, the ordered txids,
@@ -1215,14 +1257,16 @@ inside `hold_secs`. The classes are:
 | `LOCKED_DOWN` | condition, per node | the node reports `locked_down`; it stays raised while that node is unreachable |
 | `AUTOMATIC_ESCAPE_UNAVAILABLE` | condition, per node | the node answers and is not chain-ready (`OPR-52`); its level is the reported `state`, or `not reported`; it stays raised, at its last level, while that node is unreachable |
 | `CHANNEL_FRESHNESS_REJECT_BURST` | condition, per node | the node's channel freshness rejects (`API-18`) grew by at least `--burst` (default 3) within `--burst-secs` (default 300) |
-| `UNREQUESTED_PENDING_COMMITMENT` | condition, per node | the node holds a pending id the authorization record does not (`OPR-53`) |
+| `UNREQUESTED_PENDING_COMMITMENT` | condition, per node | the node holds a pending id the authorization record does not (`OPR-53`); its level is fixed and carries no count |
 | `PEER_DELIVERY_FAILING` | condition, per node and peer | the node's `peers` row for that peer has a `failing_since` that is not `null` (`API-19`, `OPS-75`) |
-| `RECOVERY_PATH_SPEND` | event | a node reports a Recovery-path spend not reported before (`API-18`, `OPS-3`) |
+| `RECOVERY_PATH_SPEND` | event | a node reports a Recovery-path spend that this node had not reported before (`API-18`, `OPS-3`) |
 | `UNRECOGNIZED_SPEND` | event | a node reports an unrecognized spend that the authorization record does not explain (`OPR-60`) |
 | `EVENT_GAP` | event | a node's alert queue dropped events this watch had not consumed (`OPR-60`) |
 
 A condition is raised when it starts, raised again when its level changes, and cleared when it
-ends; an event is raised once and never cleared. `PEER_DELIVERY_FAILING` is how the Operator
+ends; an event is raised once and never cleared. `UNREQUESTED_PENDING_COMMITMENT` is also raised
+again when the node lists an unrecorded id that its last answer did not hold, so that the hook runs
+for a second theft. One Recovery-path spend can raise one event for each node that reports it. `PEER_DELIVERY_FAILING` is how the Operator
 meets `OPS-75`'s "the Operator MUST alert on a link that stays failed", and it reads only the
 condition the node already reports, so the watch adds no threshold of its own; it clears when
 that `failing_since` is `null` again, and no line carries the node's timestamp.
@@ -1310,7 +1354,7 @@ btc-policy-operator refresh plan --sealed <DIR> --core <IP:PORT> --core-auth <PA
 
 btc-policy-operator refresh submit --sealed <DIR> --key <PATH> --psbt <PSBT> [--psbt <PSBT> …]
   --core <IP:PORT> --core-auth <PATH> --journal <PATH>
-  --valid-secs <POSITIVE_U64> --watch-grace-secs <POSITIVE_U64>
+  --valid-secs <POSITIVE_U64> --watch-grace-secs <POSITIVE_U64> [--node <INDEX>]
 ```
 
 `refresh plan` validates, selects and partitions as below and writes each batch, in sending
