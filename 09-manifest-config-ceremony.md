@@ -672,7 +672,7 @@ MUST run in every phase, so that no phase seals or serves what another refuses.
 
 - The unsigned phase, `ceremony assemble` (`MAN-27`), applies the descriptor, policy, network, identity,
   endpoint and preimage checks: `CHN-1` to `CHN-8`, the sealed ranges of `MAN-9`, the integer bound of
-  `WIR-1`, `MAN-4`, `MAN-10`, `MAN-11`'s node and key checks, `MAN-14`, `MAN-28` and `MAN-39`. No
+  `WIR-1`, `MAN-4`, `MAN-10`, `NCH-6`, `MAN-11`'s node and key checks, `MAN-14`, `MAN-28` and `MAN-39`. No
   endorsement exists yet.
 - The endorsed phases, `ceremony seal` (`MAN-31`), offline verification, live-vault construction
   (`OPR-13`) and node startup, apply the same checks plus every channel endorsement (`MAN-6`) and the

@@ -144,6 +144,11 @@ outright (`MAN-3`: "No vault was ever sealed at revision 1, 2 or 3"). A later re
 program keeps operating a revision-4 vault's cold path (`OPS-31`), and the descriptor backup
 (`OPS-23`), including its network, suffices for it (`OPR-74`).
 
+The same holds for a set of the current revision that an earlier version of the program sealed and a
+check added since refuses, such as a repeated channel key (`NCH-6`). The cold path MUST leave such a
+check out where it does not bear on Recovery. Every live command refuses the set: its vault is then
+operated by the version that sealed it, or left through Recovery.
+
 **OPR-13** Live-vault construction runs the endorsed phase of `MAN-41`'s shared validator. It MUST
 refuse unless all of the following hold, checked before any network I/O: (1) `descriptor.txt` parses
 as a definite descriptor whose canonical rendering equals the manifest's `vault_descriptor`; (2) it
@@ -940,6 +945,11 @@ mismatched `accepted` is not acceptance — it keeps that attempt's possible del
 continues. `NotSent` is reachable ONLY when connect fails before any request byte could be
 written; once connect returns, every timeout, partial write, read or framing failure is
 possible delivery. No single endpoint's `NotSent` authorizes anything (`OPR-51`).
+
+Where the manifest pins several endpoints for a node, a `200` refusal ends the attempts at that node,
+and a loop that continues goes on at the next node. The other endpoints lead to the same node: once it
+has consumed the nonce they could answer only `NONCE_REPLAYED`, which would stop the loop before the
+remaining nodes were asked.
 
 **OPR-50** For ingress use the caller's deadline. For ordinary backend calls, including scan
 progress, use the quick-call rule of `WTC-4` ("one 60-second deadline from before connect

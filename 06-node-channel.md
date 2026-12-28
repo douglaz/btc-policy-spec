@@ -43,7 +43,9 @@ endorsement and no challenge-response handshake: possession of the channel key i
 message by the envelope signature.
 
 **NCH-6** A node's channel key MUST differ from the coordinator auth key, compared as curve
-points so that an uncompressed spelling cannot hide reuse (`MAN-10`).
+points so that an uncompressed spelling cannot hide reuse (`MAN-10`). No two members may have the
+same channel key, compared the same way: `NCH-4` derives each from its own node's signing key, so a
+repeat shows that one member's entry holds another's key.
 
 ## Sending
 
