@@ -858,7 +858,7 @@ and the `expiry` once the clock sample of `OPR-47` gives it, at the two steps `O
 without its `expiry` is unfinished, and `freeze` refuses it. When the command ends by its own refusal
 before the offer of `OPR-48` begins, it MUST remove the file it made, so that the same command can run
 again. Once the offer has begun it keeps the file, even when every endpoint was `NotSent` (`OPR-51`),
-since `freeze` can still send that pair. A zero amount, a zero TTL or grace, an overflowing `TTL + grace`,
+since `freeze` can still send that pair until its `expiry`. A zero amount, a zero TTL or grace, an overflowing `TTL + grace`,
 a non-loopback backend address, and a destination or policy refusal all exit `1` BEFORE any
 signing secret is opened.
 
@@ -874,7 +874,8 @@ Between the two the user's signer validates, displays and signs (`OPR-23`, `OPR-
 `spend submit`:
 
 ```
-parse → load secret-free artifacts → read the two signed PSBTs
+parse → load secret-free artifacts → warn of a short watch grace (OPR-47)
+→ read the two signed PSBTs
 → validate the group as a signer does and verify every user signature
 → describe → bind that display and the ordered txids → checked preview flush
 → typed confirmation → drop every full-parent PSBT
@@ -1012,7 +1013,7 @@ secret buffer are destroyed BEFORE endpoint reporting or a potentially day-long 
 If EVERY endpoint was `NotSent`, the program does not watch: it writes and flushes exactly
 `DEFINITE NO DELIVERY: no /sign request byte was written; the earlier pre-ingress warning does
 not apply to this batch`, states that a new command may be started after connectivity
-repair, and exits `1`. For the affected batch alone, that is the one nonzero result
+repair, or with more time where the aggregate deadline left none, and exits `1`. For the affected batch alone, that is the one nonzero result
 that does not demand an independent chain check, and the only outcome that authorizes reissuing
 a signed request (`DEF-8`). A single-transaction command has one batch for this purpose. A later
 batch's no-delivery does not erase any earlier batch's history or authorize replay of the
@@ -1057,8 +1058,8 @@ btc-policy-operator freeze --sealed <DIR> --key <PATH> --request <PATH> --core <
 whose wallet id is not the live vault's, and MUST refuse, before the PIN, when the saved
 `expiry` is not later than the wall clock, read for this check alone. The one sample of `OPR-47`
 still follows the PIN and sets the deadlines; the command refuses again, sending nothing, when the
-pair expired in between. It then runs `spend submit`'s sequence
-(`OPR-43`) from reading the signed pair onward, with every check of `OPR-44`–`OPR-51`: the pair is
+pair expired in between. It gives the same warning of a short watch grace, and then runs
+`spend submit`'s sequence (`OPR-43`) from reading the signed pair onward, with every check of `OPR-44`–`OPR-51`: the pair is
 validated and displayed again, confirmed, and sent under the PIN now typed, one fresh nonce
 and fresh coordinator authentication, with the saved `expiry` in place of a new one, as
 `OPS-74`'s first form requires, and `OPR-47`'s TTL taken as that `expiry` less the wall-clock
@@ -1144,11 +1145,11 @@ presentation and the divergent outcome are `pending`'s.
 `pending` MUST print a commitment id only when the authorization record holds it. An id the record
 does not hold is 32 bytes that a node chose, and a node that received a PIN can write it there
 (`OPR-8`). Such an id gets a local name when at least one node that lists it lists no more than 512
-distinct ids. The ids so chosen, over all nodes of the run, are sorted and named `unrecognized 1`,
-`unrecognized 2` and so on, and `pending` MUST show the name wherever a node holds the id, so that one
+distinct ids. The ids so chosen, over all nodes of the run, are sorted, and the first 512 are named
+`unrecognized 1`, `unrecognized 2` and so on. `pending` MUST show the name wherever a node holds the id, so that one
 id has one name at every node and the divergence stays visible. An id without a name is not shown and
-changes no number; the output MUST still say that the node lists more than 512 and that not all of
-them are shown. A name has no meaning in another run. The order and the repeats of a node's answer
+changes no number; the output MUST still say, without a number above 512, that there are ids it does
+not show. A name has no meaning in another run. The order and the repeats of a node's answer
 MUST NOT reach the output.
 
 **OPR-54** The **authorization record** is an append-only local file on the coordinator host

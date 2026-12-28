@@ -1614,11 +1614,12 @@ before. They are pointers, not the requirement.
       with composition refusal before the user key, `SPEND` is accepted only exactly and end of
       input is not acceptance; `spend plan` opens no signing secret and reads no PIN; `spend submit`
       never opens the user key, re-validates the signed pair and every user signature against the
-      sealed vault, and a pair altered after signing, or whose display or ordered txids differ from
-      the ones it validated, aborts before the PIN. With `--save`, an existing path is refused; an
+      sealed vault, and a pair in which a signed transaction field or an input's value was altered
+      after signing, or whose display or ordered txids differ from the ones it validated, aborts before the PIN. With `--save`, an existing path is refused; an
       empty PIN leaves no file behind and the same command then runs; a run killed at the PIN prompt
       leaves a file that `freeze` refuses; after a definite no-delivery the file is there and
-      `freeze` takes it, though it holds no full previous transaction. A `non_witness_utxo` that is
+      `freeze` takes it, though it holds no full previous transaction, and so does `spend submit` a pair
+      without them. A `non_witness_utxo` that is
       present and is not its input's is refused. (`OPR-29`, `OPR-42`, `OPR-43`, `OPR-44`, `OPR-45`, `OPR-90`)
 - [ ] **CNF-120** Every attempt sends byte-identical bytes under `min(now + 60 s, aggregate)`;
       `400` and `413` advance the delivery state and continue; `NONCE_REPLAYED` stops only after a
@@ -1628,7 +1629,8 @@ before. They are pointers, not the requirement.
       is refused before the PIN; a mismatched
       `accepted` continues; `NotSent` occurs only when connect fails or the
       aggregate deadline leaves no time to open a socket; a watch grace below the floor that the
-      sealed templates give is warned of and the submission goes on; the wire PSBTs carry no
+      sealed templates give is warned of before the display, by `freeze` too, and the submission goes
+      on; the wire PSBTs carry no
       `non_witness_utxo` and an oversize request is refused locally before ingress; the clocks are
       sampled once and the expected commitment id is computed locally; a response crossing the cap
       is an ambiguous failure that keeps a valid status. For every refresh batch, the signer
@@ -1703,7 +1705,9 @@ before. They are pointers, not the requirement.
       reported as unrecognized; `pending` shows per-node divergence; an id the record lacks is
       printed by neither command, and `pending` gives it one local name at every node that lists it; a
       node listing 512 distinct ids is counted and one listing 513 is `more than 512`, its ids that no
-      other node lists get no name, and the names of the others stay the same without it; a heartbeat
+      other node lists get no name, and the names of the others stay the same without it; two nodes
+      listing 512 different ids each give no name above `unrecognized 512`, and the output says that
+      some are not shown; a heartbeat
       from the future has the age 0, and none above 512 seconds is given as a number whatever
       `--stale-secs` is; both diff against the authorization record,
       which every authorizing command writes before its first request byte; help states that a
@@ -1884,7 +1888,8 @@ before. They are pointers, not the requirement.
       explain, and a dropped event; a condition at a new level is raised again and an event is
       raised once. An unrecorded id that the last list read from a node did not hold raises
       `UNREQUESTED_PENDING_COMMITMENT` again; the same list a second time does not, nor does it after
-      a poll that could not read it. A node that is
+      a poll that could not read it. That poll writes no `cleared` line for the condition, and an
+      empty list read after it does. A node that is
       not chain-ready is raised again when its level changes and not when
       only its percentage does, stays raised while it is unreachable, and is cleared once it is
       chain-ready. No line carries a txid, commitment id, node timestamp, credential or PIN. Exit
