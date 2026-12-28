@@ -152,10 +152,11 @@ completes becomes the cache even where it ends below the tip, and any later delt
 that cache, for as many walks as the new blocks need. A cache whose anchor is not the current tip is
 refused at fire time (`WTC-5`). Unfinished wallet work holds up neither the delta walk nor the cold
 scan, and a wallet read that has not answered counts as unfinished. When a walk fails while a usable
-wallet is still being read for the new tip, the node MAY wait one refresh interval for that read
-before it starts the cold scan. A running cold scan does not hold up the delta walk: each refresh
-tries the walk again from the cached anchor, so one failed block read does not make the cache wait
-for the whole scan.
+wallet is still being read for the new tip, the node MAY wait for that read before it starts the cold
+scan, for at most one refresh interval from the first walk that failed. A later failure or a newer
+tip does not renew that wait: when it ends with no source at the tip, the scan starts. A running
+cold scan does not hold up the delta walk: each refresh tries the walk again from the cached anchor,
+so one failed block read does not make the cache wait for the whole scan.
 
 Every path MUST serve an immature coinbase output paying the vault script, since `DUR-22` counts it:
 the wallet's unspent listing MUST request immature coinbase outputs, which a default listing leaves
@@ -216,10 +217,12 @@ reports".
 
 Known residual: these conditions do not notice that a transaction was removed from the wallet at the
 backend, as Core's `removeprunedfunds` does. The descriptors, the marker and the checkpoints stay
-valid, the listing is short, and `DUR-22` counts too small a vault for as long as that wallet
-serves. Whoever can make that call can use the wallet RPC of the node's own backend, which this
-design trusts for every other reply. The operator of the backend MUST NOT edit this wallet. The
-remedy is to remove it whole: the node then builds it again from a cold scan.
+valid and the listing is short. `DUR-22` can then count too small a vault: a missing coin that no
+retained record restores is left out of its balance. Whoever can make that call can use the wallet
+RPC of the node's own backend, which this design trusts for every other reply. The operator of the
+backend MUST NOT edit this wallet. The wallet can be removed whole, and the node then builds it again
+under `WTC-9`. A short inventory that is already in the cache stays, and delta walks carry the
+omission forward, until a cold scan or the completed new wallet replaces it.
 
 **WTC-9** If the wallet holds a completion marker and none it holds has an anchor on the active
 chain, the node MUST latch a repair. A wallet with no marker does not latch. Re-prove that at least
@@ -229,18 +232,17 @@ until that scan is published, no other source may advance or replace the cache, 
 replaces it whatever its height. A cold scan already running when the latch is set MAY be that scan,
 since `WTC-6` checks its block before use. The latch counts from the wallet read that finds the
 repair due: a walk published before that read carries its own proof (`WTC-12`) and stands until the
-scan replaces it. After publication, the cache follows the delta and fallback paths
-of `WTC-6` while wallet work continues. A first build starts no cold scan of its own: once a wallet
-can be created, it uses the result of a scan that `WTC-6` runs. If the only scan's anchor was
-replaced, the node serves without the wallet until `WTC-6` runs another.
+scan replaces it. After publication, the cache follows the delta and fallback paths of `WTC-6` while
+wallet work continues. A first build starts no cold scan of its own: once a wallet can be created, it
+uses the result of a scan that `WTC-6` runs. If the only scan's anchor was replaced, the node serves
+without the wallet until `WTC-6` runs another.
 
 At most one build or repair is in progress. A transient failure leaves any repair latch set, and
 MUST resume from the same scan and durable import progress while that evidence is valid. Failure
 alone MUST NOT request another cold scan. If the evidence no longer supplies an active import plan,
 run a new cold scan under `WTC-6` and retry from its result. This holds once an import plan has been
 recorded (`WTC-7`) or the wallet holds a marker. Before that, a first build waits for the next scan
-that `WTC-6` runs. Only completion of the latched wallet
-repair under `WTC-8` clears the latch.
+that `WTC-6` runs. Only completion of the latched wallet repair under `WTC-8` clears the latch.
 
 **WTC-10** The sweep's checked view MUST name the active tip `(H, t)` and the cache at that tip.
 Pin the applicable local facts under `DUR-29`. Read the tip, collect the relevant observations
