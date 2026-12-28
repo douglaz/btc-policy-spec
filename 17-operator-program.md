@@ -1188,7 +1188,12 @@ btc-policy-operator watch --sealed <DIR> [--key <PATH>] [--bearers <PATH>] [--jo
 Each poll reads every node as `status` does (`OPR-52`), with the same read authentication, and
 polls follow one another `--interval` seconds apart (default 30, counted from the end of a poll):
 once with `--once`, `--count` times with `--count`, and until stopped otherwise. `--once` and
-`--count` exclude each other. It assesses every poll into alerts of these classes:
+`--count` exclude each other. It assesses a poll once, after its last read, the repeated `/healthz`
+reads of `OPR-52` included. Those reads delay every alert of that poll, `UNREQUESTED_PENDING_COMMITMENT`
+among them, by at most 15 seconds and one read's time limit. The freeze of `OPS-74` must still be
+submitted "before that spend is due", so an Operator who relies on this alert SHOULD choose
+`--interval` so that it, one whole poll with its hooks, and the time to answer fit well inside
+`hold_secs`. The classes are:
 
 | class | kind | raised while, or when |
 |---|---|---|
