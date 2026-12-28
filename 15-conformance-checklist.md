@@ -1617,9 +1617,10 @@ before. They are pointers, not the requirement.
       sealed vault, and a pair altered after signing, or whose display or ordered txids differ from
       the ones it validated, aborts before the PIN. (`OPR-29`, `OPR-42`, `OPR-43`, `OPR-44`,
       `OPR-45`)
-- [ ] **CNF-120** Every endpoint receives byte-identical bytes under `min(now + 60 s,
+- [ ] **CNF-120** Every attempted endpoint receives byte-identical bytes under `min(now + 60 s,
       aggregate)`; `400` and `413` advance the delivery state and continue; `NONCE_REPLAYED`
-      stops only after a possible delivery; a mismatched `accepted` continues; `NotSent` occurs
+      stops only after a possible delivery; where a node with two endpoints refuses in a `200` at the
+      first, its second gets no request and the next node's acceptance is taken; a mismatched `accepted` continues; `NotSent` occurs
       only when connect fails; the wire PSBTs carry no `non_witness_utxo` and an oversize
       request is refused locally before ingress; the clocks are sampled once and the expected
       commitment id is computed locally; a response crossing the cap is an ambiguous failure

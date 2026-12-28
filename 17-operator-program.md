@@ -144,10 +144,10 @@ outright (`MAN-3`: "No vault was ever sealed at revision 1, 2 or 3"). A later re
 program keeps operating a revision-4 vault's cold path (`OPS-31`), and the descriptor backup
 (`OPS-23`), including its network, suffices for it (`OPR-74`).
 
-The same holds for a set of the current revision that an earlier version of the program sealed and a
-check added since refuses, such as a repeated channel key (`NCH-6`). The cold path MUST leave such a
-check out where it does not bear on Recovery. Every live command refuses the set: its vault is then
-operated by the version that sealed it, or left through Recovery.
+A set of the current revision that repeats a channel key (`NCH-6`) may have been sealed by a program
+that did not check for it. `recover plan` and `recover finalize` with `--sealed` MUST leave that check
+out, because Recovery uses no channel key. Live-vault construction applies it (`OPR-13`, `MAN-41`), so
+such a vault is operated by the version that sealed it, or left through Recovery.
 
 **OPR-13** Live-vault construction runs the endorsed phase of `MAN-41`'s shared validator. It MUST
 refuse unless all of the following hold, checked before any network I/O: (1) `descriptor.txt` parses
@@ -923,9 +923,9 @@ expected commitment id is computed locally (`CHN-26`) from the final expiry, the
 identity and the exact stripped wire PSBT; a peer-returned id is never trusted or retained.
 
 **OPR-48** **Delivery.** One caller-supplied ABSOLUTE aggregate deadline bounds the whole
-ordered offer (`API-16`). The request is serialized once and every endpoint receives
+ordered offer (`API-16`). The request is serialized once and every attempted endpoint receives
 byte-identical bytes and the same nonce in manifest node and endpoint order; only the `Host`
-header differs. Immediately before each endpoint the client recomputes `min(now + 60 s,
+header differs. `OPR-49` says which endpoints are passed over. Immediately before each endpoint the client recomputes `min(now + 60 s,
 aggregate)` from the clock — never rebased from a remaining duration, with the addition
 checked so a clock near the representable end clamps to the aggregate — and spends that
 absolute instant on the bounded exchange. An endpoint reached at or after the aggregate is
@@ -947,9 +947,9 @@ written; once connect returns, every timeout, partial write, read or framing fai
 possible delivery. No single endpoint's `NotSent` authorizes anything (`OPR-51`).
 
 Where the manifest pins several endpoints for a node, a `200` refusal ends the attempts at that node,
-and a loop that continues goes on at the next node. The other endpoints lead to the same node: once it
-has consumed the nonce they could answer only `NONCE_REPLAYED`, which would stop the loop before the
-remaining nodes were asked.
+and a loop that continues goes on at the next node. Another endpoint reaches the same node and can
+answer `NONCE_REPLAYED`, which would stop the loop before the remaining nodes were asked. A replay at
+the next node can still stop it: the first node may have relayed the request there already.
 
 **OPR-50** For ingress use the caller's deadline. For ordinary backend calls, including scan
 progress, use the quick-call rule of `WTC-4` ("one 60-second deadline from before connect
