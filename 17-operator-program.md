@@ -144,10 +144,11 @@ outright (`MAN-3`: "No vault was ever sealed at revision 1, 2 or 3"). A later re
 program keeps operating a revision-4 vault's cold path (`OPS-31`), and the descriptor backup
 (`OPS-23`), including its network, suffices for it (`OPR-74`).
 
-A set of the current revision that repeats a channel key (`NCH-6`) may have been sealed by a program
-that did not check for it. `recover plan` and `recover finalize` with `--sealed` MUST leave that check
-out, because Recovery uses no channel key. Live-vault construction applies it (`OPR-13`, `MAN-41`), so
-such a vault is operated by the version that sealed it, or left through Recovery.
+A set of the current revision may have been sealed by an earlier version of the program that lacked
+a check added since. `recover plan` and `recover finalize` with `--sealed` MUST leave out such a
+check where Recovery does not depend on it. A repeated channel key (`NCH-6`) is one: Recovery uses
+no channel key. Live-vault construction applies the check (`OPR-13`, `MAN-41`), so such a vault is
+operated by the version that sealed it, or left through Recovery.
 
 **OPR-13** Live-vault construction runs the endorsed phase of `MAN-41`'s shared validator. It MUST
 refuse unless all of the following hold, checked before any network I/O: (1) `descriptor.txt` parses
@@ -923,15 +924,15 @@ expected commitment id is computed locally (`CHN-26`) from the final expiry, the
 identity and the exact stripped wire PSBT; a peer-returned id is never trusted or retained.
 
 **OPR-48** **Delivery.** One caller-supplied ABSOLUTE aggregate deadline bounds the whole
-ordered offer (`API-16`). The request is serialized once and every attempted endpoint receives
-byte-identical bytes and the same nonce in manifest node and endpoint order; only the `Host`
-header differs. `OPR-49` says which endpoints are passed over. Immediately before each endpoint the client recomputes `min(now + 60 s,
-aggregate)` from the clock — never rebased from a remaining duration, with the addition
-checked so a clock near the representable end clamps to the aggregate — and spends that
-absolute instant on the bounded exchange. An endpoint reached at or after the aggregate is
-pre-connect `NotSent` and opens no socket. There is no minimum per-endpoint slice: a short or
-nearly exhausted aggregate lets an earlier slow endpoint suppress later ones, and help text
-and the runbook MUST state that without promising endpoint fairness.
+ordered offer (`API-16`). The request is serialized once and every attempt sends byte-identical
+bytes and the same nonce, in manifest node and endpoint order; only the `Host` header differs. The
+endpoints passed over, and the stops, are `OPR-49`'s. Immediately before each endpoint the client
+recomputes `min(now + 60 s, aggregate)` from the clock — never rebased from a remaining duration,
+with the addition checked so a clock near the representable end clamps to the aggregate — and spends
+that absolute instant on the bounded exchange. An endpoint reached at or after the aggregate is
+pre-connect `NotSent` and opens no socket. There is no minimum per-endpoint slice: a short or nearly
+exhausted aggregate lets an earlier slow endpoint suppress later ones, and help text and the runbook
+MUST state that without promising endpoint fairness.
 
 **OPR-49** **Sticky delivery state.** The state starts "definitely not sent", advances to
 "possibly delivered, exact bytes" on EVERY attempt that is not `NotSent` — BEFORE the status

@@ -1617,18 +1617,18 @@ before. They are pointers, not the requirement.
       sealed vault, and a pair altered after signing, or whose display or ordered txids differ from
       the ones it validated, aborts before the PIN. (`OPR-29`, `OPR-42`, `OPR-43`, `OPR-44`,
       `OPR-45`)
-- [ ] **CNF-120** Every attempted endpoint receives byte-identical bytes under `min(now + 60 s,
-      aggregate)`; `400` and `413` advance the delivery state and continue; `NONCE_REPLAYED`
-      stops only after a possible delivery; where a node with two endpoints refuses in a `200` at the
-      first, its second gets no request and the next node's acceptance is taken; a mismatched `accepted` continues; `NotSent` occurs
-      only when connect fails; the wire PSBTs carry no `non_witness_utxo` and an oversize
-      request is refused locally before ingress; the clocks are sampled once and the expected
-      commitment id is computed locally; a response crossing the cap is an ambiguous failure
-      that keeps a valid status. For every refresh batch, the signer receives each input's full
-      previous transaction, the wire PSBT carries none, the expected commitment id is computed
-      over the stripped wire PSBT, and a batch whose worst-case shell or actual request is
-      oversize is refused locally before its first request byte. (`OPR-46`, `OPR-47`, `OPR-48`,
-      `OPR-49`, `OPR-50`, `OPR-65`)
+- [ ] **CNF-120** Every attempt sends byte-identical bytes under `min(now + 60 s, aggregate)`;
+      `400` and `413` advance the delivery state and continue; `NONCE_REPLAYED` stops only after a
+      possible delivery; where a node with two endpoints refuses with `HISTORY_CAPACITY` at the
+      first, its second gets no request and the next node's acceptance is taken; a mismatched
+      `accepted` continues; `NotSent` occurs only when connect fails; the wire PSBTs carry no
+      `non_witness_utxo` and an oversize request is refused locally before ingress; the clocks are
+      sampled once and the expected commitment id is computed locally; a response crossing the cap
+      is an ambiguous failure that keeps a valid status. For every refresh batch, the signer
+      receives each input's full previous transaction, the wire PSBT carries none, the expected
+      commitment id is computed over the stripped wire PSBT, and a batch whose worst-case shell or
+      actual request is oversize is refused locally before its first request byte. (`OPR-46`,
+      `OPR-47`, `OPR-48`, `OPR-49`, `OPR-50`, `OPR-65`)
 - [ ] **CNF-121** The pre-ingress warning is written and flushed before the first request byte;
       all endpoints `NotSent` yields the definite-no-delivery report and no watch; a
       pre-deadline null continues; exactly one final poll runs at the deadline; a report-sink
