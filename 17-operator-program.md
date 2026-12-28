@@ -856,9 +856,9 @@ the signed pair and the request's `expiry` to a new file for `OPR-90`; the file 
 nonce or coordinator signature. A path that exists is refused. The pair is written before the PIN
 and the `expiry` once the clock sample of `OPR-47` gives it, at the two steps `OPR-43` names. A file
 without its `expiry` is unfinished, and `freeze` refuses it. When the command ends by its own refusal
-before its first delivery attempt, it MUST remove the file it made, so that the same command can run
-again. From that attempt on it keeps the file, after a definite no-delivery too (`OPR-51`), since
-`freeze` can still send that pair. A zero amount, a zero TTL or grace, an overflowing `TTL + grace`,
+before the offer of `OPR-48` begins, it MUST remove the file it made, so that the same command can run
+again. Once the offer has begun it keeps the file, even when every endpoint was `NotSent` (`OPR-51`),
+since `freeze` can still send that pair. A zero amount, a zero TTL or grace, an overflowing `TTL + grace`,
 a non-loopback backend address, and a destination or policy refusal all exit `1` BEFORE any
 signing secret is opened.
 
@@ -905,7 +905,11 @@ before the confirmation. The display the Operator confirms and the ordered unsig
 is what was displayed and signed. A refusal at any of these checks aborts before the PIN is
 collected or any signed byte is relayed. That closes substitution between the signer and the
 relay without a display framework; substitution between `spend plan`'s preview and the signer
-is the signer's display's to catch (`OPR-31`). Every full-parent PSBT and the preview storage
+is the signer's display's to catch (`OPR-31`). `non_witness_utxo` MAY be absent from the pair
+`spend submit` and `freeze` read, and the pair `--save` wrote has none (`OPR-46`): the signer checked it, and each
+user signature verified here commits to the value of its input. Without it, the checks of `OPR-24`
+that need the full previous transaction are left out and the values come from `witness_utxo`. One
+that is present MUST pass them. Every full-parent PSBT and the preview storage
 are then dropped, retaining only the expected change and txid facts and the fields for the
 authorization record. For Spend, retain the ordered input outpoints of the approved
 transaction group for `OPR-54`.
@@ -926,8 +930,8 @@ fallible work between. Checked arithmetic derives `expiry = wall + TTL`, the agg
 deadline `monotonic + TTL`, and the watch deadline `ingress deadline + grace`. Watch grace is
 a positive deployment input that MUST be at least the maximum combine slack plus the 60-second
 poll cadence; the program enforces positivity and arithmetic, the runbook proves the floor.
-Where the sealed node templates show `combine_slack_secs` (`MAN-7`), the program SHOULD warn on
-stderr, before the confirmation, of a grace below the longest of them plus that cadence. It MUST NOT
+Where the sealed node templates show `combine_slack_secs` (`MAN-7`), the program MUST warn on
+stderr, before the display, of a grace below the longest of them plus that cadence. It MUST NOT
 refuse for it, since a node's own configuration can differ from its template.
 The request carries one fresh 32-byte nonce from the operating system's CSPRNG and is
 authenticated (`WIR-31`). For routable delivery, also create the invocation's `WIR-39` TLS
@@ -958,7 +962,7 @@ attempt a replay is someone else's and the loop continues. The loop otherwise st
 borrowed from the bounded zeroizing response bytes, only the local string ever retained; a
 mismatched `accepted` is not acceptance — it keeps that attempt's possible delivery and
 continues. `NotSent` is reachable ONLY when connect fails before any request byte could be
-written; once connect returns, every timeout, partial write, read or framing failure is
+written, or when the aggregate deadline of `OPR-48` leaves no time to open a socket; once connect returns, every timeout, partial write, read or framing failure is
 possible delivery. No single endpoint's `NotSent` authorizes anything (`OPR-51`).
 
 Where the manifest pins several endpoints for a node, a `200` refusal ends the attempts at that node,
@@ -1096,9 +1100,10 @@ or the scan percentage of `API-19`, checked and printed as an integer from 0 thr
 
 A node chooses the length of its `/pending` list and the time of its heartbeat, so a number taken
 from either could spell a short PIN. `status` and `pending` MUST print a count of pending ids as a
-number only up to 512, and as `more than 512` above it: at the defaults of `MAN-8` a node holds 1,024
-candidates, two for each Spend. `status` MUST give the age of a heartbeat in seconds only up to
-`--stale-secs`, and above it say only that it is older. This bounds what a hostile node can write
+number only up to 512, counting each id once, and as `more than 512` above it. That is a limit on what
+is displayed, not on what an honest node can hold. `status` MUST give the age of a heartbeat in seconds
+only up to `--stale-secs` and never above 512; beyond either it says only that the heartbeat is older
+than that limit. A heartbeat later than the time its read began has the age 0. This bounds what a hostile node can write
 into the output and does not remove it: a number up to the bound is still the node's choice.
 
 A node's last `/healthz` answer in the poll decides every field read from it. The age of its
@@ -1138,12 +1143,13 @@ presentation and the divergent outcome are `pending`'s.
 
 `pending` MUST print a commitment id only when the authorization record holds it. An id the record
 does not hold is 32 bytes that a node chose, and a node that received a PIN can write it there
-(`OPR-8`). `pending` MUST show each such id under a local name, `unrecognized 1`, `unrecognized 2`
-and so on, numbered by the sorted order of those ids over all nodes of the run, so that one id has one
-name at every node and the divergence stays visible. A name has no meaning in another run. The order
-and the repeats of a node's answer MUST NOT reach the output. Where a node lists more than 512
-distinct ids, its unrecognized ones are named only if another node, listing no more than that, holds
-them too.
+(`OPR-8`). Such an id gets a local name when at least one node that lists it lists no more than 512
+distinct ids. The ids so chosen, over all nodes of the run, are sorted and named `unrecognized 1`,
+`unrecognized 2` and so on, and `pending` MUST show the name wherever a node holds the id, so that one
+id has one name at every node and the divergence stays visible. An id without a name is not shown and
+changes no number; the output MUST still say that the node lists more than 512 and that not all of
+them are shown. A name has no meaning in another run. The order and the repeats of a node's answer
+MUST NOT reach the output.
 
 **OPR-54** The **authorization record** is an append-only local file on the coordinator host
 (`--journal`) in which `spend submit`, `freeze` and `refresh submit` write the expected commitment id, the ordered txids,
@@ -1265,8 +1271,9 @@ inside `hold_secs`. The classes are:
 
 A condition is raised when it starts, raised again when its level changes, and cleared when it
 ends; an event is raised once and never cleared. `UNREQUESTED_PENDING_COMMITMENT` is also raised
-again when the node lists an unrecorded id that its last answer did not hold, so that the hook runs
-for a second theft. One Recovery-path spend can raise one event for each node that reports it. `PEER_DELIVERY_FAILING` is how the Operator
+again when the node lists an unrecorded id that the last list read from it did not hold, so that the
+hook runs for a second theft. A poll that cannot read the node's list changes nothing in it: the
+condition stays as it was, and the next list is compared with the last one read. One Recovery-path spend can raise one event for each node that reports it. `PEER_DELIVERY_FAILING` is how the Operator
 meets `OPS-75`'s "the Operator MUST alert on a link that stays failed", and it reads only the
 condition the node already reports, so the watch adds no threshold of its own; it clears when
 that `failing_since` is `null` again, and no line carries the node's timestamp.
