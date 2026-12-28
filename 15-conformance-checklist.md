@@ -1281,13 +1281,14 @@ before. They are pointers, not the requirement.
       block arriving during a discarded wallet read is walked, and a walk that covers less — a
       walk of no block below that tip included — is discarded for the cold scan; a refresh that
       finds the repair latch set and no cold scan published since it set cold-scans and starts an
-      attempt, whatever cache it holds, where a scan already running when the latch sets may serve if
-      its block is still active, and a new one is required if it is not. While that scan runs let new
-      blocks arrive, and assert that the held cache is not advanced and that the scan replaces it.
-      Assert that an active attempt excludes a second one, an unfinished wallet supplies no read, and a failed wallet operation preserves the latch
-      and resumes without a second cold scan while its plan remains valid. Replace the settled
-      block and require a new cold result. Clear the latch only after a completed repair.
-      A wallet with no completion marker never latches.
+      attempt, whatever cache it holds, where a scan already running when the latch sets may serve
+      once its block is proved active, a new one is required if that block is proved inactive, and a
+      check with no answer is repeated with the result kept. While that scan runs let new blocks
+      arrive, and assert that the held cache is not advanced and that the scan replaces it. Assert
+      that an active attempt excludes a second one, an unfinished wallet supplies no read, and a
+      failed wallet operation preserves the latch and resumes without a second cold scan while its
+      plan remains valid. Replace the settled block and require a new cold result. Clear the latch
+      only after a completed repair. A wallet with no completion marker never latches.
 
       | Cache test with the wallet path unavailable | Required result |
       |---|---|

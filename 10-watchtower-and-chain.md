@@ -150,13 +150,13 @@ when the walk starts and 32 blocks above that anchor. A walk that covers less is
 is one that fails any proof (`WTC-12`), and the refresh falls through to the cold scan. A walk that
 completes becomes the cache even where it ends below the tip, and any later delta walk starts from
 that cache, for as many walks as the new blocks need. A cache whose anchor is not the current tip is
-refused at fire time (`WTC-5`). Unfinished wallet work holds up neither the delta walk nor the cold
-scan, and a wallet read that has not answered counts as unfinished. When a walk fails while a usable
-wallet is still being read for the new tip, the node MAY wait for that read before it starts the cold
-scan, for at most one refresh interval from the first walk that failed. A later failure or a newer
-tip does not renew that wait: when it ends with no source at the tip, the scan starts. A running
-cold scan does not hold up the delta walk: each refresh tries the walk again from the cached anchor,
-so one failed block read does not make the cache wait for the whole scan.
+refused at fire time (`WTC-5`). Unfinished wallet work, a wallet read that has not answered
+included, holds up neither the delta walk nor the cold scan, with one exception. When a walk fails
+while a usable wallet is still being read for the new tip, the node MAY wait for that read before it
+starts the cold scan, for at most one refresh interval from the first walk that failed. A later
+failure or a newer tip does not renew that wait: when it ends with no source at the tip, the scan
+starts. A running cold scan does not hold up the delta walk: each refresh tries the walk again from
+the cached anchor, so one failed block read does not make the cache wait for the whole scan.
 
 Every path MUST serve an immature coinbase output paying the vault script, since `DUR-22` counts it:
 the wallet's unspent listing MUST request immature coinbase outputs, which a default listing leaves
@@ -220,9 +220,10 @@ backend, as Core's `removeprunedfunds` does. The descriptors, the marker and the
 valid and the listing is short. `DUR-22` can then count too small a vault: a missing coin that no
 retained record restores is left out of its balance. Whoever can make that call can use the wallet
 RPC of the node's own backend, which this design trusts for every other reply. The operator of the
-backend MUST NOT edit this wallet. The wallet can be removed whole, and the node then builds it again
-under `WTC-9`. A short inventory that is already in the cache stays, and delta walks carry the
-omission forward, until a cold scan or the completed new wallet replaces it.
+backend MUST NOT edit this wallet. Removing it whole does not by itself correct the cache or start a
+cold scan: under `WTC-9` the node can build a new wallet only from an eligible scan result. Delta
+walks carry the omission forward until a cold scan or a completed new wallet publishes an inventory
+that includes the missing coin.
 
 **WTC-9** If the wallet holds a completion marker and none it holds has an anchor on the active
 chain, the node MUST latch a repair. A wallet with no marker does not latch. Re-prove that at least

@@ -1191,10 +1191,11 @@ once with `--once`, `--count` times with `--count`, and until stopped otherwise.
 `--count` exclude each other. It assesses a poll once, after its last read, the repeated `/healthz`
 reads of `OPR-52` included. The last of those reads begins at most 15 seconds after the first and
 keeps its time limit, and every alert of the poll waits for it, `UNREQUESTED_PENDING_COMMITMENT`
-included. A commitment that reaches a node just after its `/pending` read is seen only in the next
-poll. The freeze of `OPS-74` must still be submitted "before that spend is due", so an Operator who
-relies on this alert SHOULD choose `--interval` so that the rest of one poll, the interval, the whole
-next poll, their hooks and the time to answer fit well inside `hold_secs`. The classes are:
+included. A commitment that reaches a node just after its `/pending` read can be reported from that
+node no earlier than by the next poll's read. The freeze of `OPS-74` must still be submitted "before
+that spend is due", so an Operator who relies on this alert SHOULD choose `--interval` so that the
+rest of one poll, the interval, the whole next poll, their hooks and the time to answer fit well
+inside `hold_secs`. The classes are:
 
 | class | kind | raised while, or when |
 |---|---|---|
