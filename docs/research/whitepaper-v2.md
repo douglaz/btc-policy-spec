@@ -363,11 +363,12 @@ from a reachable armed state, `S25.law2` excludes any effect authorizing a Hot m
 depends on its whole release history.
 
 - `S25.law3` proves that a transaction paying outside the vault and the escape wallet never
-  collects `t` distinct counted signers on every input, and is never handed off, when no Normal opening
-  covers any of its signing messages at the same input index. The theorem takes a positive
-  threshold, a nonempty input-fact list and one shared signing-message function with equal
-  messages at the same input index implying equal transactions. In this federation model,
-  fewer than `t` keys are extracted. It models all node steps and records extracted keys separately.
+  collects `t` distinct counted signers on any input, and is never handed off, when no Normal opening
+  covers any of its signing messages at the same input index. A step that arms the node is no Normal
+  opening. The theorem takes a positive threshold, a nonempty input-fact list and one shared
+  signing-message function with equal messages at the same input index implying equal transactions.
+  In this federation model, fewer than `t` keys are extracted. It models all node steps and records
+  extracted keys separately.
 - `S25.duressFreezeBlocksQuorum` proves, over a composed run `pre ++ post`, that every list of
   distinct counted signers for one input and signing message stays below threshold, given: a
   blocking list of members with distinct signing keys whose node states are armed at the end of
@@ -463,7 +464,7 @@ from the initial world. Node laws apply to each step from reachable state.
 |---|---|
 | SILENCE | `S25.law1` equates the semantic observations of pairwise `S25.ordinaryPinTwin` federations on a shared action list when both `crossedCutoff` flags are false. `S25.law1Adaptive` gives the same result for an observer selecting actions from earlier observations. See §5.4 for the PIN relation, cutoff and threat premises |
 | Hot freeze and Lockdown | `S25.law2`, from a reachable pre-state, preserves its arm, Lockdown and poison latches. An armed pre-state emits no Hot authority, and a poisoned pre-state emits no effects |
-| Threshold safety | `S25.law3`, over a federation run, excludes a quorum on every input and a handoff for the transaction and its input facts under §5.3's premises |
+| Threshold safety | `S25.law3`, over a federation run, excludes a quorum on any input and a handoff for the transaction and its input facts under §5.3's premises |
 | Escape destination | `S25.law4` takes a reachable pre-state and an emitted Escape handoff. The resident has the same checked member and passes eligibility after retirement at the step's effective time. The exact transaction passes the check for its handoff kind, classifies as Escape, passes coverage on the step's chain view and retained history, and carries exactly `t` verifying witnesses per input from distinct signers in descriptor order |
 | Hot admission bound | `S25.law5` takes distinct member nodes, distinct commitment ids, `0 < q` and charges at the stated amount at `q` or more of those nodes inside their trailing windows. Then `q` times the total charge is at most the number of nodes times `hot_max_per_window`. `S25.law5HotCharge` takes checked members charged their outflow plus fee, and `S25.federationSpendBound` expresses the result in local window budgets. For `n = 2t − 1`, `c < t`, `2t − 1 − c` honest nodes and `q = t − c`, use `S25.hotCoefficient`. With `t > 0` and `c = 0` this gives `(2 − 1/t)` window budgets under the same distinctness and charge premises (`S25.hotCoefficientC0`). `POL-20` calls it an "**acceptance-time admission bound**, not a rolling completion-loss bound" |
 | Witness before authority | `S25.law6` takes a reachable pre-state and an emitted authorization or handoff. The authorized transaction is in that node's accepted history with a verifying user signature on every input. A handoff carries those same signatures |
