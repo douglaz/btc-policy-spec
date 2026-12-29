@@ -11,10 +11,9 @@
   # version>`) or `lake` rebuilds it from source.
   description = "btc-policy specification gates and Lean toolchain";
 
-  # Pinned to the revision provisiond-spec pinned on 2026-09-12: it has lean4 4.30.0
-  # in the binary cache. Later nixos-unstable revisions shipped a lean4 whose install
-  # step wrote to /usr/local and had no cache entry.
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/aff8a0b28396750446e5537a96461bc4facdb287";
+  # Pinned to a nixpkgs revision whose lean4 is 4.37.1 and is in the public binary cache, so no
+  # shell compiles Lean. `tools/formal/lean-toolchain` names the same version: move both together.
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/08188e72276848880a783b2a36619fe3766f3173";
 
   outputs = { self, nixpkgs }:
     let
