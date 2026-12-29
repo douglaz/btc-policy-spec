@@ -266,16 +266,22 @@ def witness_weight_profile():
     if not match:
         raise ValueError("CHN-34: missing maximum-finalized-vsize owner")
     text = " ".join(match.group(1).split())
-    formula = re.search(r"W_N = (\d+) × t \+ (\d+) × n \+ (\d+)", text)
+
+    def published(expression):
+        """The one line that defines a size, read to its end: a term after the captured ones is refused."""
+        name = expression.split(" = ")[0]
+        lines = re.findall(rf"^{name} = .*$", match.group(1), re.M)
+        return re.fullmatch(expression, lines[0].rstrip()) if len(lines) == 1 else None
+
+    formula = published(r"W_N = (\d+) × t \+ (\d+) × n \+ (\d+) +weight units")
     script = re.search(r"witness script is `(\d+) × n \+ (\d+)` bytes", text)
     item = re.search(r"each signature stack item costs (\d+) bytes, being a one-byte push prefix "
                      r"over a \*\*(\d+)\*\*-byte item that is at most (\d+) bytes of strict-DER", text)
     # The OUTER framing terms are read from the published expression too. Hardcoding them let a
     # mutation of CHN-34's own `+ 2` (marker/flag) pass the gate unnoticed (F51).
-    outer = re.search(r"maximum_finalized_vsize = ⌊\(4 × B \+ (\d+) \+ input_count × W_N \+ (\d+)\) / 4⌋",
-                      text)
-    lower = re.search(r"L = (\d+) × t \+ u \+ (\d+) × n \+ (\d+)", text)
-    recovery = re.search(r"W_R = (\d+) × n \+ (\d+)", text)
+    outer = published(r"maximum_finalized_vsize = ⌊\(4 × B \+ (\d+) \+ input_count × W_N \+ (\d+)\) / 4⌋")
+    lower = published(r"L = (\d+) × t \+ u \+ (\d+) × n \+ (\d+) +weight units")
+    recovery = published(r"W_R = (\d+) × n \+ (\d+) +weight units")
     if not (formula and script and item and outer and lower and recovery):
         raise ValueError("CHN-34: cannot parse the published witness-size terms")
     for phrase in ("`weight = 4 × B`", "the `t + 4` elements of `CHN-9`",
