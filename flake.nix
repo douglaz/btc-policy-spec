@@ -11,8 +11,8 @@
   # version>`) or `lake` rebuilds it from source.
   description = "btc-policy specification gates and Lean toolchain";
 
-  # Pinned to a nixpkgs revision whose lean4 is 4.37.1 and is in the public binary cache, so no
-  # shell compiles Lean. `tools/formal/lean-toolchain` names the same version: move both together.
+  # Pinned to a nixpkgs revision whose lean4 is 4.37.1 and is in the public binary cache for
+  # Linux. `tools/formal/lean-toolchain` names the same version: move both together.
   inputs.nixpkgs.url = "github:NixOS/nixpkgs/08188e72276848880a783b2a36619fe3766f3173";
 
   outputs = { self, nixpkgs }:
