@@ -101,7 +101,9 @@ before. They are pointers, not the requirement.
       rather than trusted by name: at 2-of-3 the current `max_weight_to_satisfy()` returns 479,
       the deprecated `max_satisfaction_weight()` returns 484, and `W_N` is 480 — so an
       implementation that reads either accessor and does not adjust is wrong by one or by four
-      weight units per input. (`CHN-34`, `CHN-20`, `WIR-36`)
+      weight units per input. A Recovery input is `W_R`: 406 at 2-of-3, measured from a witness with
+      two longest signatures. A node that holds a shorter user signature still computes the same
+      upper bound as the composer. (`CHN-34`, `CHN-20`, `WIR-36`)
 - [ ] **CNF-141** A Normal-path witness is built, broadcast on a regtest backend, and confirms,
       with its elements in exactly this serialization order: the empty `CHECKMULTISIG` dummy, `t`
       federation signatures in descriptor key order, the user signature, a single `0x01` byte as
@@ -1320,6 +1322,7 @@ before. They are pointers, not the requirement.
       | Sample health before the first scan, during a scan, during catch-up, after a stall and at a ready tip. Repeat each with a pre-`T` armed twin and an idle twin, with the same cache inputs, backend replies, clock and refresh schedule. | The five states and chain-readiness boolean match `API-19`. With a stale cache and a running scan the state is `scanning` with its percentage. An unavailable sample uses `null` for percent. Simultaneously held node locks do not delay health. Complete response bytes match in the twins, and neither `/sign` nor `/channel` acquires a scan dependency. |
       | The Operator's scan takes hours and is anchored at A. Meanwhile more than 32 blocks arrive. They add vault outputs, spend scanned coins, create and spend one coin in the same block, and pay a coinbase to the vault. In separate runs truncate the scan reply or exceed its cap. | Progress is shown and the start call is made once. The walked inventory equals a fresh scan at the new tip, and the command succeeds from evidence reads that all fall inside one bracket at that tip. Truncated and capped replies supply no inventory. Ordinary query deadlines still apply. |
       | During the Operator's walk, serve in separate runs a block with the wrong hash, one with a vault deposit removed, and one whose previous block is not the inventory's while that block is still active. In another run let one walk call time out. | Each bad block is a refusal with exit `1` and no reported inventory. The timed-out call is reported and repeated, and the walk completes without a second scan. |
+      | Answer an Operator backend call with one valid content-length and its exact body, and keep the connection open. In twins send one byte less, a second content-length, or a transfer-encoding, and keep it open; in another give a `/sign` reply the first form. | The first completes at once and the program closes the connection. The twins do not complete before end of stream or the deadline, and supply no body. The `/sign` reply completes only at end of stream. |
       | A new block arrives inside each of four successive Operator brackets, then none does. In a twin the backend reports movement in three brackets while the tip stays the same. | No second scan is started. Each discarded bracket is reported, none of its evidence is reused, and the fifth bracket is accepted. The twin refuses with exit `1` after its third bracket. |
       | In an Operator bracket after a long scan, let one evidence call time out, one lose its connection, one answer error −28 and one HTTP 503. In a twin answer one call with another error. | Each of the four is reported and repeated, and the same bracket is accepted without a second scan. The twin refuses with exit `1`. |
       | Replace the Operator's scan block, in a second run a walked block with one at the same height and nothing above it, and in a third shorten the chain below the inventory. | The inventory is discarded and the loss reported. Only a new complete scan supplies the next one. |
@@ -1791,6 +1794,13 @@ before. They are pointers, not the requirement.
       preflight." Population and empty-balance cases are in `CNF-124` and `CNF-125`.
       A premature recovery still fails before broadcast,
       per `OPR-72`: "A premature attempt MUST fail at composition with a clear message".
+      Pay the vault 1 250 times in one transaction beside one mature older coin. `recover plan`
+      reports every coin before it refuses, the refusal ends with a `--coin` argument for the older
+      coin, and that argument's plan is signed, finalized and confirms. Show the fee, rate, share and
+      origin of the rate with and without `--fee`; a fee above a tenth of the coins and a rate below
+      the floors each warn and compose; a fee that leaves less than dust is refused naming `--fee`.
+      Lose the answer of a broadcast and repeat `recover finalize`: it reports the transaction as
+      already known and exits `0`, and the written file holds the same bytes.
       Exercise `balance`, maturity reporting and `recover` without a manifest using only the
       emitted `descriptor-backup.json` and a chain view, with recovery keys for signing.
       Exercise the `descriptor-backup.json` of the sealed set (`MAN-33`), with no other ceremony
@@ -1865,7 +1875,10 @@ before. They are pointers, not the requirement.
       The dust input remains included because
       `OPR-65` requires "Every eligible coin MUST be included, with no input-value threshold".
       Keep output and fee validity satisfied in this fixture; separately show that their
-      failures do not authorize dropping dust. Add a young coin while keeping the eligible set
+      failures do not authorize dropping dust from a batch: with 24 deposits of 546 sat older than
+      every other coin, `refresh plan` at 1 sat/vB sets the first batch aside whole, reports its 24
+      coins and their sum with no outpoint, writes the later batches with unchanged membership and
+      exits `0`; with those 24 coins alone it writes no batch and exits `1`. Add a young coin while keeping the eligible set
       unchanged: the same batches proceed and the held-back report gives exactly one, with no
       outpoint or other chain identifier (`OPR-65`: "Coins held back for age or margin MUST be
       reported only by count").

@@ -343,7 +343,19 @@ where `u` is the length in bytes of that input's verified user signature with it
 which the node holds, so it is exact. The stack is `CHN-9`'s; each of the `t` federation signatures
 costs 10 bytes, a one-byte push prefix over an item of 8 bytes of DER, the shortest two-integer
 encoding, and one `SIGHASH_ALL` byte. It is a bound, not an estimate: no witness of this shape is
-smaller, and the actual finalized vsize lies between the two.
+smaller, and the actual finalized vsize lies between the two. Only this lower bound reads the length
+of a signature that the node holds. A node's upper bound is the maximum above with `W_N` as it
+stands, so a composer and every node compute the same one.
+
+A **Recovery-path** transaction is measured by the first expression with `W_N` replaced by
+
+```
+W_R = 34 × n + 304        weight units
+```
+
+which is the witness of `CHN-9`'s Recovery branch under a one-byte stack count: the empty dummy, two
+signature items of 73 bytes each, the empty selector, and the same witness script with its three-byte
+length prefix.
 
 **A library's satisfaction-weight accessor is not this value and MUST NOT be substituted by
 name.** `rust-miniscript`'s current `max_weight_to_satisfy()` returns `W_N − 1`, excluding the

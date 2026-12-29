@@ -96,7 +96,9 @@ MUST NOT be retained or printed — a hostile node can echo the plaintext PIN in
 (`API-16`: "a hostile node could echo the PIN into them"); only the closed refusal code is
 retained, and the explanation beside it is locally authored. A chain backend can place a chosen
 64-hex string in a syntactically valid txid, block hash or outpoint, so those identifiers are
-redacted from diagnostics too.
+redacted from diagnostics too. The one exception is `OPR-72`'s refusal, which names coins that the
+same run has proved under `OPR-82`: each such txid is the hash of a creating transaction that the
+program itself checked, and `recover` reads no PIN.
 
 The operator program MAY render a fault list validated under `API-16` only on a live interactive
 terminal, in locally authored words attributed to the node, beside its own evaluation of the same
@@ -510,7 +512,11 @@ never to one shape over the whole scan: the number of scanned or eligible coins 
 against it, and the whole inventory is still validated before any refresh filtering (`OPR-33`).
 At every shape `CHN-2` permits, a batch of at most `SPN-44`'s 24 inputs with one output paying
 the vault script measures under `CHN-34` at most 8 994 vB, which is below the bound, so no refresh
-batch reaches it. This Refresh rule leaves unchanged how the retained-parent bound counts a Refresh.
+batch reaches it. For the retained-parent bound a Refresh counts the full parent of each eligible
+coin once, over all its batches together, and the whole plan is refused above it.
+
+For a Recovery both bounds apply to the coins it would spend, never to the whole inventory, and refuse
+only after `OPR-72`'s report. The parent bound counts the full parent of each input once.
 
 The vsize bound is a limit on what the composer builds, not on what a node releases. The fee cap,
 the request and envelope byte limits and the retained-history bound are separate checks and can
@@ -711,7 +717,9 @@ cap of `POL-12`; at most 598 inputs, so that one transaction's partials, one env
 each peer (`NCH-23`), stay two below `NCH-15`'s default quota of 600; 100 000 vB and the 64 MiB
 projection (`OPR-35`); the worst-case wire projection of `OPR-46`; and Escape coverage of the floor
 (`OPR-38`). Passing candidates rank by greatest Escape delivery, then more inputs, then the
-lexicographically smallest canonical outpoint list; the first is composed. Selection uses only
+lexicographically smallest canonical outpoint list; the first is composed. The sealed Hot limits are
+not among these checks: the composer compares the chosen payment with them afterwards, and a refusal
+there names the charge and the limit and reopens no selection. Selection uses only
 the bracket's checked chain evidence, the sealed manifest, the amount, the destination and the
 fee snapshot (`OPR-9`), and adds no backend call.
 
@@ -994,8 +1002,13 @@ Every exchange, the full scan included, accumulates the entire raw response into
 pre-reserved zeroizing allocation of exactly `cap + 1` that never grows; crossing the cap is a
 typed ambiguous failure that still preserves a valid status with an absent body. Caps: 64 KiB
 for `/sign`; 16 MiB for backend reads. A status line is exactly `HTTP/1.0` or `HTTP/1.1` plus one
-three-digit code in `100..=599`. Completion is end of stream within the applicable bounds — a parseable JSON prefix is not completeness. After end of
-stream the header block must be complete: any transfer-encoding, more than one
+three-digit code in `100..=599`. Completion is end of stream within the applicable bounds — a parseable
+JSON prefix is not completeness. A backend reply has one more way to complete: once its header block is whole, carries no
+transfer-encoding and exactly one valid content-length, the reply is complete when that many body
+bytes have arrived. The program then closes the connection, reads nothing further and does not wait
+for the backend to close, since some backends hold a finished connection open for tens of
+milliseconds and `OPR-82` makes several calls for each coin. A `/sign` reply still completes only at
+end of stream. On completion the header block must be complete: any transfer-encoding, more than one
 content-length, or a malformed content-length yields an absent body; exactly one valid
 content-length must equal the received body length; field names match case-insensitively
 including for duplicate detection. These are raw-wire bounds, not a bound on what decoding
@@ -1395,7 +1408,18 @@ within that input limit, all from one accepted inventory pass. Each batch MUST b
 the limit before starting the next; only the final batch may be smaller. A height approximation
 MUST NOT replace MTP ordering. Batch membership and sending order follow that age order.
 Every eligible coin MUST be included, with no input-value threshold; dust is not grounds for
-omission. Existing output validity, checked arithmetic and fee bounds still apply. `OPR-35`'s
+omission from its batch.
+
+A batch that no node could release — its fee above `POL-12`'s cap for its own inputs, or its one output
+below its dust minimum — is **set aside**: `refresh plan` writes nothing for it, reports it with the
+number of its coins and their sum and no outpoint, and goes on with the next batch. Membership does not
+change: no coin leaves that batch, moves to another or is split off. Without this rule a stranger's
+deposits of a few hundred satoshis each, older than the vault's own coins, would fill the first batch
+and stop every later one. The coins of a batch set aside stay in the vault; a Spend can take them, and a
+later refresh meets them again. `refresh plan` exits `0` when it wrote at least one batch, and `1` when
+it set every batch aside.
+
+Existing output validity, checked arithmetic and fee bounds still apply. `OPR-35`'s
 vsize bound applies to each batch, not to the whole inventory, so it refuses no refresh for the
 number of coins scanned or eligible. An immature
 coinbase (`OPR-33`) is never eligible, whatever its age; it is counted with the coins held back
@@ -1547,6 +1571,7 @@ non-final. Without a manifest, use `OPR-74`'s network source and backend identit
 ```
 btc-policy-operator recover plan (--sealed <DIR> | --backup <descriptor-backup.json>)
   --core <IP:PORT> --core-auth <PATH> --to <ADDRESS> --out <NEW_PATH> [--coin <TXID:VOUT> …]
+  [--fee <U64>]
 
 btc-policy-operator recover finalize (--sealed <DIR> | --backup <descriptor-backup.json>)
   --core <IP:PORT> --core-auth <PATH> --psbt <PATH> --out <NEW_PATH> [--broadcast yes]
@@ -1555,14 +1580,39 @@ btc-policy-operator recover finalize (--sealed <DIR> | --backup <descriptor-back
 `recover plan` composes the recovery spend of the vault's coins, or of those named by repeated
 `--coin <TXID:VOUT>`, to `--to`, parsed and bound to the network locally as `OPR-37` binds a
 destination, and writes it as the signing artifact of `OPR-73`. It reports each coin's maturity
-(`OPR-62`) and refuses at composition when any coin it would spend is immature. `recover finalize` requires the PSBT to be exactly the recovery spend this
+(`OPR-62`) and refuses at composition when any coin it would spend is immature. A coinbase output with
+fewer than 100 confirmations at the accepted tip is immature here too, whatever its lock. Inputs are
+written in `OPR-33`'s canonical outpoint order; `recover finalize` accepts any order without a
+duplicate.
+
+The report comes first. `recover plan` writes the accepted tip and every coin's outpoint, value and
+maturity to standard output before it applies any limit of composition: maturity, `OPR-35`'s two bounds,
+the fee or the dust minimum. Anyone can pay the vault, so deposits must not be able to take that report
+away; the one limit left is `OPR-50`'s cap on the scan's reply, which some tens of thousands of coins
+would fill. When the form without `--coin` is refused at composition, the refusal ends with the
+`--coin` arguments of the coins that can be recovered now: mature, worth more than their own input
+costs at the fee rate used, by value descending, as many as both bounds admit. If there are none it
+says so. Without `--coin` the plan spends every coin, and it never leaves one out by itself; the
+Operator chooses by repeating the command.
+
+**The fee of a Recovery** is the rate of `OPR-36` times the maximum finalized vsize of the Recovery
+shape (`CHN-34`). `--fee` replaces it with a whole fee in satoshis, because the Operator's own backend
+may have no estimate or a bad one and no node checks this fee. Either way `recover plan` shows, and
+`recover finalize` shows again before it sends, the fee, its rate in sat/vB and its share of the coins
+spent; `recover plan` also says whether the backend had an estimate or only its floors were used. A fee
+above a tenth of the coins spent, or a rate below the backend's floors, is a warning on standard error
+and never a refusal: `POL-12` binds nodes, and this is the exit when there are none. A fee that leaves
+the output below its dust minimum is refused, and the refusal names `--fee`.
+
+`recover finalize` requires the PSBT to be exactly the recovery spend this
 vault's descriptor and the accepted chain evidence give, over unspent confirmed vault coins at
 their amounts, assembles each input's Recovery-branch witness from valid recovery signatures in
 descriptor order, writes the final transaction and, only with `--broadcast yes`, broadcasts it
 (`OPR-75`). Any other value of `--broadcast` is a usage error (`OPR-5`).
 
 **OPR-73** The recovery signing artifact is a PSBT file carrying every input's full previous
-transaction. Each recovery-key holder MUST verify, from the descriptor backup they hold
+transaction. Both commands write PSBT files as one line of base64; `recover finalize` also reads the
+binary form. Each recovery-key holder MUST verify, from the descriptor backup they hold
 (`OPS-23`) and their own chain view: that every input is a coin of that descriptor, that the
 destination is the one the Operator named to them out of band, and that the transaction pays
 nothing else; a holder asked to sign anything else refuses. The one exception is the backup
@@ -1585,7 +1635,10 @@ for this check; no manifest is required.
 **OPR-75** `recover finalize` is the one coordinator command that broadcasts (`OPR-1`), and only
 when its invocation carries `--broadcast yes`. It checks and broadcasts through its own client,
 outside `OPR-32`'s funnel, which admits no broadcasting method: a mempool-acceptance test, then
-the broadcast. It never talks to a node, so loopback binding does not obstruct it.
+the broadcast. The final transaction is written to `--out` before either, so its exact bytes outlive a
+lost answer. The acceptance test runs without `--broadcast yes` too, and its refusal exits `1` and
+keeps the file. When the backend already has this very transaction, in its mempool or confirmed, the
+command says so and exits `0`. It never talks to a node, so loopback binding does not obstruct it.
 
 **OPR-76** Help for every incident command MUST cite the coercion procedure's ordering
 (`OPS-11`–`OPS-16`): power off the coordinator first, do nothing while captive, verify
