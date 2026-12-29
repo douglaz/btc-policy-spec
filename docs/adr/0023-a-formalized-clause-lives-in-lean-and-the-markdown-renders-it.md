@@ -32,7 +32,12 @@ project module, tagged or not, in every namespace, may depend on `propext`, `Cla
 declares no `axiom`, and the gate checks that promise for every constant rather than inferring it
 from tagged dependencies; `native_decide` is refused everywhere, `BtcPolicy.Explore` included.
 The source refusal covers `csimp`, `implemented_by` and `extern`, since the emitters must print
-what the kernel proved about. `Explore` may hold untagged scratch, held to the same axiom policy
+what the kernel proved about. On every constant the gate also refuses `implemented_by` and `extern`
+as Lean recorded them, except the one override Lean itself writes for the constructor number of a
+type, `T.ctorIdx`, which it recognises by the bodies of the two functions: the proved one gives each
+constructor its own number, and the compiled one reads that number from the object. This is not the
+exemption rejected under *Considered options*, which trusts a name or a namespace: anything else
+under these names is refused. `Explore` may hold untagged scratch, held to the same axiom policy
 as everything else, and nothing tagged; the gate checks both. The gate and the emitters are
 library code (`BtcPolicy.Exe`) so the walk covers them; the executable roots are one import
 and one `main` each, held byte for byte by the wrapper.
