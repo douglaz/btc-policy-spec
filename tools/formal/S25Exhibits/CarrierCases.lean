@@ -258,4 +258,20 @@ def decodedPolicyRefusalReplay : Bool :=
   overBudget.state.replayKeys.isEmpty &&
   replyIs budgetAgain 200 (.refused ⟨.PSBT_INCONSISTENT, "prevout_ground_truth", "validation failed", none⟩)
 
+/-- `SPN-43`, `WTC-25`: with its input spent in the mempool by the resident Refresh, whose candidate
+the registry still holds, a Refresh is accepted at a higher fee than the resident's. A lower fee, or a
+spender this node never accepted, is refused. -/
+def refreshReplacement : Bool :=
+  let cfg := config false
+  let first := Node.step cfg (Node.initial cfg) (timeEnv 100 5) (.ingressRefresh (refresh 50))
+  let paying (fee : Nat) : RefreshRequest := ⟨auth 51 150, member [nextCoin] [out vaultScript (1000 - fee)] 51⟩
+  let over (spender : Option Digest) (req : RefreshRequest) := Node.step cfg first.state
+    (timeEnv 101 6 { chain with unconfirmedClaims := [nextCoin.point], allowedReplacement := spender }) (.ingressRefresh req)
+  let resident := some (txnId (refresh 50).refresh.tx)
+  let refused (result : StepResult) := result.state.candidates == first.state.candidates &&
+    result.obs.body == .reply (.refused (Refusal.signView .replacement false
+      (some ⟨.refresh, [.input 0 .UNKNOWN_INPUT], false⟩)))
+  first.state.candidates.length == 1 && (over resident (paying 60)).state.candidates.length == 2 &&
+    refused (over resident (paying 40)) && refused (over none (paying 60)) && refused (over (some 1) (paying 60))
+
 end S25.Exhibits

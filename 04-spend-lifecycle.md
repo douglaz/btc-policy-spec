@@ -731,8 +731,9 @@ flag — the confirming block of that transaction and its median-time-past, and 
 chain I/O under the lock. The prevout read includes the mempool, so an outpoint a resident
 replacement candidate already spends reads ABSENT there while its creating transaction is
 confirmed; that is the replacement case, and the node MUST apply `WTC-25`'s test at ingress —
-the resident, a transaction in this node's mempool and not a candidate its registry holds, is a
-vault-authorized refresh over exactly these ordered outpoints — or refuse
+the resident, the transaction in this node's mempool that spends these inputs, is a vault-authorized
+refresh over exactly these ordered outpoints, whether or not the registry still holds its
+candidate — or refuse
 `UNKNOWN_INPUT` / `replacement_inputs` (`API-14`). The list is owned by `API-25`'s
 "Inputs failing the replacement test" row, with `tx = refresh`. Then,
 under the lock again, Lockdown, the two expiry predicates, decode, subordination (`SPN-45`),

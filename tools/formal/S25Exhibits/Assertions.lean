@@ -43,6 +43,8 @@ theorem closedWindowRefusedPasses : closedWindowRefused = true := by decide
 
 theorem defaultWindowExportPasses : defaultWindowExport = true := by decide
 
+theorem refreshReplacementPasses : refreshReplacement = true := by decide +kernel
+
 theorem linkIdentityPasses : linkIdentity = true := by decide +kernel
 
 theorem receiptBoundariesPasses : receiptBoundaries = true := by decide

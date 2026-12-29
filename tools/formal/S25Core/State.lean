@@ -391,10 +391,15 @@ structure PreWitnessEvidence where
 structure ChainView where
   stamp : Nat := 0
   fresh : Bool := false
+  /-- The coins this read grounds. For a Refresh they come from the chain without the mempool, so an
+  input that a resident already spends is still here (`SPN-43`, `WTC-24`). -/
   prevouts : List Coin := []
+  /-- The inputs the read with the mempool reports as absent or, for a Spend, unconfirmed. `SPN-25`
+  tolerates them in a Spend; in a Refresh any of them asks for the replacement test. -/
   unconfirmedClaims : List Outpoint := []
   watched : List InputFact := []
   tipMtp : Option Nat := none
+  /-- The one mempool transaction that spends all of those inputs of a Refresh. -/
   allowedReplacement : Option Digest := none
   activeAuthorized : List Digest := []
   retirementCertificates : List RetirementCertificate := []

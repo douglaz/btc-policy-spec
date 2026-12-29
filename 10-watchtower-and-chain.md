@@ -468,8 +468,11 @@ refresh of the same coins — MUST spend exactly the same ordered outpoints as t
 transaction, and its ancestry MUST be walked over the resident transaction with inputs treated as
 spent, because a prevout read including the mempool hides what the resident already spends. The
 resident MUST be in this node's vault-authorized set (`WTC-18`); a resident the node never accepted
-is not something it replaces. Without this clause a refresh could never be fee-bumped: its first
-attempt, resident, would make its own inputs read as spent on every node.
+is not something it replaces. The node asks for a higher absolute fee and no more
+(`S25.NodeState.refreshReplacementOk`): whether the increase also pays for its own relay, as Bitcoin
+Core's replacement rules ask, is for the backend to say at assembly (`WTC-26`), and a replacement
+that this node signs can still be refused there. Without this clause a refresh could never be
+fee-bumped: its first attempt, resident, would make its own inputs read as spent on every node.
 
 **WTC-26** Package acceptance MUST require every entry allowed, tolerating exactly one rejection
 reason — `txn-already-in-mempool` — because a vault-authorized unconfirmed parent already present is
