@@ -408,7 +408,8 @@ def controls(plants):
         shutil.copy2(ROOT / "S25Core.lean", seed)
         shutil.copy2(ROOT / "lean-toolchain", seed)
         (seed / "lakefile.toml").write_text(LAKEFILE, encoding="utf-8")
-        (seed / "S25Exhibits.lean").write_text("prelude\nimport S25Exhibits.Assertions\n", encoding="utf-8")
+        # The cases alone: a plant reads no theorem of Assertions.lean, and check_formal.sh proves them.
+        (seed / "S25Exhibits.lean").write_text(exhibits[0] + "\nend S25.Exhibits\n", encoding="utf-8")
         ready = build(seed, "S25Exhibits")
         if ready.returncode:
             raise ValueError(f"could not compile unmodified fixtures\n{ready.stdout}")
