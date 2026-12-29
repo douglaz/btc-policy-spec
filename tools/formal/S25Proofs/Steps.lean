@@ -10,7 +10,7 @@ theorem checkedMemberClass (cfg : Config) (expiry : Nat) (role : Role) (m : RawM
   unfold checkedMember at ok
   simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw, ifErrorOk,
     Bool.not_eq_true] at ok
-  obtain ⟨_, _, _, _, _, _, _, _, _, _, classified, _, _, _, _, eq⟩ := ok
+  obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, classified, _, _, _, eq⟩ := ok
   cases eq
   exact ⟨by simpa using classified, rfl⟩
 
@@ -20,7 +20,7 @@ theorem checkedMemberUserSigOk (cfg : Config) (expiry : Nat) (role : Role) (m : 
   unfold checkedMember at ok
   simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw, ifErrorOk,
     Bool.not_eq_true] at ok
-  obtain ⟨_, _, sigs, _, _, _, _, _, _, _, _, _, _, _, _, eq⟩ := ok
+  obtain ⟨_, _, sigs, _, _, _, _, _, _, _, _, _, _, _, _, _, eq⟩ := ok
   cases eq
   have both : m.userSigOk cfg = true := by simpa using sigs
   rw [RawMember.userSigOk, Bool.and_eq_true] at both

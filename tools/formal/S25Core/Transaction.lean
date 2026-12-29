@@ -95,6 +95,37 @@ structure EscapeOperator where
   link : Link
   deriving DecidableEq, BEq, Repr
 
+/-- Bitcoin Core's default dust relay feerate, `DUST_RELAY_TX_FEE`, in sat per 1000 vB. -/
+def dustRelayFee : Nat := 3000
+
+/-- The length of a Bitcoin CompactSize prefix for `n`. -/
+def compactSizeLength (n : Nat) : Nat :=
+  if n < 253 then 1 else if n ≤ 0xffff then 3 else if n ≤ 0xffffffff then 5 else 9
+
+/-- Core's `CScript::IsWitnessProgram`: 4 to 42 bytes, a version opcode (`OP_0` or `OP_1` to `OP_16`),
+then one direct push of the rest of the script. -/
+def witnessProgram (script : Bytes) : Bool :=
+  match script with
+  | version :: push :: _ =>
+    decide (4 ≤ script.length ∧ script.length ≤ 42 ∧
+      (version.toNat = 0 ∨ (0x51 ≤ version.toNat ∧ version.toNat ≤ 0x60)) ∧
+      push.toNat + 2 = script.length)
+  | _ => false
+
+/-- Core's `CScript::IsUnspendable`: an `OP_RETURN` script, or one over `MAX_SCRIPT_SIZE`. -/
+def unspendableScript (script : Bytes) : Bool :=
+  script.head? == some 0x6a || decide (10000 < script.length)
+
+/-- Core's `GetDustThreshold` for an output paying `script` at the relay feerate `relay`, in sat per
+1000 vB: the output's serialized size plus the size of the input that would spend it, 67 vB for a
+witness program and 148 bytes for any other script, times the rate and rounded up. An unspendable script
+has threshold 0. -/
+def dustThreshold (relay : Nat) (script : Bytes) : Nat :=
+  if unspendableScript script then 0 else
+    let spend := if witnessProgram script then 32 + 4 + 1 + 107 / 4 + 4 else 32 + 4 + 1 + 107 + 4
+    let size := 8 + compactSizeLength script.length + script.length + spend
+    (relay * size + 999) / 1000
+
 structure Policy where
   wallet : Digest
   policyVersion : Nat
@@ -117,7 +148,8 @@ structure Policy where
   escapeCoverage : Nat
   escapeFloor : Nat
   maxMessage : Nat := Figures.defaultMaxMessage
-  dust : Nat := 330
+  /-- The rate `CHN-19`'s thresholds are computed at: Bitcoin Core's default. -/
+  dustRelay : Nat := dustRelayFee
   transport : Transport := .loopback
   escapeOperator : Option EscapeOperator := none
   deriving DecidableEq, BEq, Repr
@@ -331,7 +363,13 @@ def RawMember.prevoutMismatch (m : RawMember) (coins : List Coin) (idx : Nat) (f
   !m.missingWitness.contains idx &&
     (coins.find? (fun c => c.fact.point == f.point)).any (fun c => c.fact != f)
 
-/-- The checks in `SPN-26`'s order. The first refuses a member with no input to sign, or whose maps do
+/-- A positive output at or above the dust threshold of its own script, equality passing. -/
+@[req "CHN-19"]
+def Policy.aboveDust (p : Policy) (o : Output) : Bool :=
+  decide (dustThreshold p.dustRelay o.script ≤ o.amount ∧ 0 < o.amount)
+
+/-- The checks in `SPN-26`'s order: signatures, prevouts, policy evaluation up to the Hot budget
+(`POL-6`), then the shape and the class. The first refuses a member with no input to sign, or whose maps do
 not pair with its inputs; the rest of `POL-7` follows the signatures and the prevouts. Its row for a
 missing `witness_utxo` is not here, because the signature check has refused that member. -/
 @[req "SPN-26"]
@@ -351,19 +389,21 @@ def checkedMember (cfg : Config) (expiry : Nat) (role : Role) (m : RawMember)
   let output := outputValue m.tx.outputs
   if m.tx.outputs.any (fun o => !p.vault o && !p.escape o && !p.hotScripts.contains o.script) then
     throw .destination
-  if !(m.tx.inputs.map Input.point == m.facts.map InputFact.point &&
-      decide ((m.facts.map InputFact.point).Nodup) &&
-      m.tx.version == 2 && m.tx.locktime == 0 &&
-      m.tx.outputs.all (fun o => decide (p.dust ≤ o.amount ∧ 0 < o.amount)) &&
-      decide (output ≤ total ∧ total ≤ maxU64 ∧ 0 < m.sizeLower ∧
-        m.sizeLower ≤ m.sizeUpper ∧ m.sizeUpper ≤ 100000) &&
-      decide ((m.tx.outputs.filter p.vault).length ≤ m.tx.inputs.length)) then
-    throw .txShape
+  if output > total then throw .txShape
   let fee := total - output
   if 10 * fee > total then throw .fee
   let outflow := outputValue (p.destinations m.tx)
-  if !(decide (p.classify m.tx = some role)) then throw .txClass
-  if role == .hot && outflow + fee > p.hotMaxTx then throw .hotBudget
+  let classified := p.classify m.tx
+  if classified == some .hot && outflow + fee > p.hotMaxTx then throw .hotBudget
+  if !(m.tx.inputs.map Input.point == m.facts.map InputFact.point &&
+      decide ((m.facts.map InputFact.point).Nodup) &&
+      m.tx.version == 2 && m.tx.locktime == 0 &&
+      m.tx.outputs.all p.aboveDust &&
+      decide (total ≤ maxU64 ∧ 0 < m.sizeLower ∧
+        m.sizeLower ≤ m.sizeUpper ∧ m.sizeUpper ≤ 100000) &&
+      decide ((m.tx.outputs.filter p.vault).length ≤ m.tx.inputs.length)) then
+    throw .txShape
+  if !(decide (classified = some role)) then throw .txClass
   if role != .hot && !m.tx.inputs.all (fun i => i.sequence == 0xfffffffd) then
     throw .txShape
   if role == .escape && outflow * 100 < total * p.escapeCoverage then throw .escapeCoverage

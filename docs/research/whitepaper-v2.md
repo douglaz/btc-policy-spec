@@ -155,8 +155,9 @@ can then build a fee-paying child. `OPR-86` owns the package checks and submissi
 
 **Dust.** `CHN-19` says "at or above the dust threshold for its own script type as Bitcoin Core's
 default dust policy computes it"; equality passes. The thresholds are 294 sat for P2WPKH,
-330 for P2WSH and P2TR, 540 for P2SH and 546 for P2PKH under that policy. The values are
-Bitcoin Core policy results outside the formal model.
+330 for P2WSH and P2TR, 540 for P2SH and 546 for P2PKH under that policy. The model computes them
+by Bitcoin Core's rule (`S25.dustThreshold`); that the two agree is a reading of its source, not a
+theorem.
 
 ### 3.3 Refusal order
 

@@ -43,6 +43,12 @@ theorem closedWindowRefusedPasses : closedWindowRefused = true := by decide
 
 theorem defaultWindowExportPasses : defaultWindowExport = true := by decide
 
+@[req "CHN-19"]
+theorem dustThresholdsPasses : dustThresholds = true := by decide +kernel
+
+@[req "SPN-26"]
+theorem policyBeforeShapePasses : policyBeforeShape = true := by decide +kernel
+
 theorem bindsAtCommitPasses : bindsAtCommit = true := by decide +kernel
 
 theorem refreshReplacementPasses : refreshReplacement = true := by decide +kernel

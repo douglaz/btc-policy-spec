@@ -344,4 +344,23 @@ def protectedValueBoundary : Bool :=
     lastBody denied == some (.reply (.error .evidence)) &&
     denied.exposedAuthority.isEmpty
 
+/-- `CHN-19`: Bitcoin Core's default dust threshold for P2WPKH, P2WSH, P2TR, P2SH, P2PKH, a later witness
+version, a bare script on each side of a three-byte length prefix and `OP_RETURN`: refused one sat below,
+accepted at it. An output must still be positive where the threshold is zero. -/
+def dustThresholds : Bool :=
+  let core := { policy with dustRelay := dustRelayFee }
+  let hash := fun (n : Nat) => List.replicate n (7 : UInt8)
+  let scripts : List (Bytes × Nat) := [(0x00 :: 0x14 :: hash 20, 294), (0x00 :: 0x20 :: hash 32, 330),
+    (0x51 :: 0x20 :: hash 32, 330), ([0xa9, 0x14] ++ hash 20 ++ [0x87], 540),
+    ([0x76, 0xa9, 0x14] ++ hash 20 ++ [0x88, 0xac], 546), (0x52 :: 0x28 :: hash 40, 354), ([0x51], 474),
+    (List.replicate 252 0x51, 1227), (List.replicate 253 0x51, 1236), ([0x6a, 0x01, 0x00], 1)]
+  scripts.all fun (script, floor) => !core.aboveDust ⟨script, floor - 1⟩ && core.aboveDust ⟨script, floor⟩
+
+/-- `SPN-26`: policy evaluation names the fee cap and the Hot budget before the shape names an output
+below its dust threshold. -/
+def policyBeforeShape : Bool :=
+  let check := fun hot => checkedMember (config false) 150 .hot
+    (member [firstCoin] [out hotScript hot, out vaultScript 0] 1) [⟨firstCoin, none⟩] []
+  check 1 matches .error .fee && check 900 matches .error .hotBudget
+
 end S25.Exhibits
