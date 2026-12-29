@@ -1457,10 +1457,13 @@ before. They are pointers, not the requirement.
       the parent then the child in one `submitpackage`; both per-transaction results match the
       identities it submitted. It submits nothing for a fee above the operator's maximum, a dust
       output, an added input that is unconfirmed or not the escape wallet's, or a parent that
-      differs from the export. It reports the package unavailable when either result is missing,
-      rejected or names another transaction, the overall reply reading success included, and when
-      the backend lacks the call. After a failure every node is still latched, and no message calls
-      local acceptance propagation or confirmation. (`OPR-86`, `DUR-38`, `DUR-7`)
+      differs from the export. A child whose own feerate is above 0.10 BTC/kvB is accepted, a
+      package above 404 000 weight units is never submitted, and with the backend's floor above
+      `--package-feerate` the package pays the floor or, above the maximum, is refused. It reports
+      the package unavailable when either result is missing, rejected or names another transaction,
+      the overall reply reading success included, and when the backend lacks the call. After a
+      failure every node is still latched, and no message calls local acceptance propagation or
+      confirmation. (`OPR-86`, `DUR-38`, `DUR-7`)
 - [ ] **CNF-154** With one coinbase output paying the vault script at 1, 99, 100 and 101
       confirmations, and across a reorg that takes it from 100 back below 100, the wallet path,
       the delta walk and the cold scan each serve the same vault-unspent cache, holding that
