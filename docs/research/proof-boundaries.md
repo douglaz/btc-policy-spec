@@ -221,6 +221,20 @@ implementation sends them.
   every node reads them from one policy, so the federation laws are stated for nodes that share
   them.
 
+- `S25.Node.step` decides a request in one step. Seven more steps split one so that an implementation can
+  release its hold between the halves: `S25.Node.stepChannelGuard`, `S25.Node.stepAdmittedRelay`,
+  `S25.Node.stepAdmittedPartial`, `S25.Node.stepBeginRefresh`, `S25.Node.stepEndRefresh`,
+  `S25.Node.stepReleaseRelay` and `S25.Node.stepMarkRelayed`. No action of `S25.Node.step` runs them, so
+  no law speaks of a run in which another step falls between two halves. An implementation that uses
+  them owes its own evidence for that.
+- `S25.Policy.valid` holds the part of `MAN-9`'s refusals that a law reads. It accepts policies that a
+  node refuses at load, and the laws hold for them too. It leaves out: `combine_slack_secs < 20`;
+  `hold_secs ≥ max_commitment_age_secs` and `hold_secs + combine_slack_secs > max_commitment_age_secs`;
+  a zero `refresh_min_interval_secs` or `refresh_max_feerate`; the upper bounds of `epsilon_secs` and
+  `duress_delay_secs`; a zero or over-long `delivery_horizon_secs`; and `MAN-28`'s independence check,
+  so that one script can stand among the vault's, the escape wallet's and the hot wallets' at once. No
+  theorem says that a node refuses any of these.
+
 ## Changing a theorem
 
 A change that adds a theorem or moves a status updates the table above in the same change
