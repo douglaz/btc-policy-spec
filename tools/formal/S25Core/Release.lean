@@ -9,13 +9,11 @@ as a whole one. -/
 @[req "WTC-15"]
 def relayFee (rate size : Nat) : Nat := (rate * size + 999) / 1000
 
-/-- The fee evidence before the witness is complete, at the upper size bound. A node with an escape
-operator can deliver the Escape on either side of the requirement; one without can only broadcast. -/
+/-- The fee evidence before the witness is complete: the sealed floor at the upper size bound, on every
+node alike. The partial goes to the peers, so what this node can deliver by itself decides nothing here. -/
 @[req "DUR-37"]
 def CheckedTx.preWitnessFee (cfg : Config) (c : CheckedTx) (v : ChainView) : Bool :=
-  v.packageChecked && v.standaloneRate.any (fun rate =>
-    c.fee ≥ cfg.policy.escapeFloor * c.sizeUpper &&
-      (cfg.policy.escapeOperator.isSome || c.fee ≥ relayFee rate c.sizeUpper))
+  v.packageChecked && c.fee ≥ cfg.policy.escapeFloor * c.sizeUpper
 
 @[req "SPN-39"]
 def Candidate.eligible (cfg : Config) (s : NodeState) (env : StepEnv) (c : Candidate) (checkHold := true) : Bool :=
@@ -196,6 +194,9 @@ def NodeState.pastHorizon (cfg : Config) (s : NodeState) (nowEff : Nat) : Bool :
 def OperatorSession.bound (session : OperatorSession) (operator : EscapeOperator) (parent : Digest) : Bool :=
   session.recipient == operator.recipient && session.parent == parent && decide (session.link = operator.link)
 
+/-- For an Escape the backend's own acceptance decides the broadcast, whatever the signed fee is. An
+export needs both its refusal for the fee and a signed fee below the requirement at the exact size;
+where the two disagree the pass delivers nothing. -/
 @[req "DUR-37"]
 def Candidate.finalHandoff (cfg : Config) (s : NodeState) (env : StepEnv)
     (c : Candidate) (final : FinalEvidence) : Option Handoff :=

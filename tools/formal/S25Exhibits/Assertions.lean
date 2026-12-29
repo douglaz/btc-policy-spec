@@ -185,10 +185,10 @@ theorem recoveryLockOnEveryInputPasses : recoveryLockOnEveryInput = true := by d
 
 theorem recoveryLockFormRefusedPasses : recoveryLockFormRefused = true := by decide
 
-theorem operatorFeeGrantedPasses : operatorFeeGranted = true := by decide +kernel
+theorem floorFeeGrantedPasses : floorFeeGranted = true := by decide +kernel
 
-theorem standaloneFeeRequiredPasses : standaloneFeeRequired = true := by decide +kernel
+theorem peerExportsForAllPasses : peerExportsForAll = true := by decide +kernel
 
-theorem exactSizeDecidesPasses : exactSizeDecides = true := by decide +kernel
+theorem deliveryDecidedPasses : deliveryDecided = true := by decide +kernel
 
 end S25.Exhibits

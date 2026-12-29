@@ -433,10 +433,10 @@ crippled Escape. Its coverage threshold applies to the checked protected value, 
 sampling limit in `WTC-10`: "the reads across keys need not all have been true at one instant."
 Even a compliant Escape can leave coins for Recovery. It can also compose an Escape
 below the current standalone fee requirement, which leaves the federation as an export to the escape
-operator (`DUR-38`), whose session the escape wallet's custodian holds (`MAN-42`). If no such
-operator is present in the window, or the node was provisioned with none, the sweep does not happen
-unless the requirement falls far enough inside the fire window for standalone acceptance
-(`DUR-37`). The window's default length is `MAN-7`'s. Denial, not theft. `S25.law4` carries the coverage check at each Escape handoff from a
+operator (`DUR-38`), whose session the escape wallet's custodian holds (`MAN-42`). If, at every node
+that finalizes the Escape, no such operator is present in the window, or the node was provisioned
+with none, the sweep does not happen unless the requirement falls far enough inside the fire window
+for standalone acceptance (`DUR-37`). The window's default length is `MAN-7`'s. Denial, not theft. `S25.law4` carries the coverage check at each Escape handoff from a
 reachable node state; no theorem carries the stranded share.
 
 **SEC-35** **Post-Lockdown stragglers versus stolen recovery keys.** After Lockdown a locked node

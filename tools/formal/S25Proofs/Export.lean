@@ -9,17 +9,13 @@ theorem relayFeeMet (rate size fee : Nat) : relayFee rate size ≤ fee ↔ rate 
   unfold relayFee
   omega
 
-/-- What the check before the witness grants still holds at every size the finished witness can have. -/
+/-- The sealed floor that the check before the witness asks for holds at every size the finished witness
+can have. -/
 @[req "DUR-37"]
 theorem preWitnessHolds {cfg : Config} {c : CheckedTx} {v : ChainView} (granted : c.preWitnessFee cfg v = true)
-    {size : Nat} (bounded : size ≤ c.sizeUpper) :
-    cfg.policy.escapeFloor * size ≤ c.fee ∧
-      (cfg.policy.escapeOperator = none → ∃ rate, v.standaloneRate = some rate ∧ relayFee rate size ≤ c.fee) := by
-  simp only [CheckedTx.preWitnessFee, Bool.and_eq_true, Option.any_eq_true, Bool.or_eq_true, decide_eq_true_eq] at granted
-  obtain ⟨_, rate, read, floor, delivery⟩ := granted
-  refine ⟨Nat.le_trans (Nat.mul_le_mul_left _ bounded) floor, fun none => ⟨rate, read, ?_⟩⟩
-  have met := (relayFeeMet ..).1 (delivery.resolve_left (by simp [none]))
-  exact (relayFeeMet ..).2 (Nat.le_trans (Nat.mul_le_mul_left _ bounded) met)
+    {size : Nat} (bounded : size ≤ c.sizeUpper) : cfg.policy.escapeFloor * size ≤ c.fee := by
+  simp only [CheckedTx.preWitnessFee, Bool.and_eq_true, decide_eq_true_eq] at granted
+  exact Nat.le_trans (Nat.mul_le_mul_left _ bounded) granted.2
 
 /-- Every check `Candidate.finalHandoff` makes before it offers an export, except the clock. -/
 @[req "DUR-38"]

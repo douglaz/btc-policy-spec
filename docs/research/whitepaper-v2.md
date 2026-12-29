@@ -139,13 +139,12 @@ live". The federation-wide admission bound and its premises are in §6.2. The le
 
 **The Escape's fee.** Each Spend carries one Escape at one signed fee (`ADR-0030`, decision 1).
 `DUR-37` requires the "sealed floor met at the checked **upper** bound on finalized vsize" before
-authorizing a partial. A node with an escape operator adds no test against the standalone
-requirement, since one of the two deliveries takes the fee at any requirement. A node with none
-requires the fee to meet it at that bound. At handoff the node checks the exact witnessed transaction
-at its exact size, which alone decides the delivery. A standalone broadcast requires current mempool
-acceptance. A CPFP export requires the checked below-standalone result with the sealed floor still
-met. Law 4 carries the eligibility and final handoff checks from a reachable node state for an
-emitted Escape handoff.
+authorizing a partial, and no other fee test, whether or not the node has an escape operator: a peer
+that has one can deliver with this node's partial. At handoff the node checks the exact witnessed
+transaction at its exact size, with the sealed floor still met. A standalone broadcast requires current
+mempool acceptance. A CPFP export requires the mempool's refusal for the fee and a signed fee below the
+standalone requirement. Law 4 carries the eligibility and final handoff checks from a reachable node
+state for an emitted Escape handoff.
 
 `DUR-38` places export "at or before `T + combine_slack_secs` and strictly past
 `T + delivery_horizon_secs`". With `MAN-7`'s defaults this is `(T + 60, T + 180]`.

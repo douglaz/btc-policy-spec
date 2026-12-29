@@ -387,17 +387,18 @@ back (`WTC-13`), but it withdraws no alert or settlement already published.
 ## The fee signal
 
 **WTC-15** The only fee reading a node acts on is its own backend's current standalone relay
-requirement (`WTC-2`), which it reads for `DUR-37`'s checks. The reading is a rate `r` in whole
-sat/kvB. A transaction of `v` vbytes meets it when its fee is at least `⌈r × v / 1000⌉` satoshis,
-which is how Bitcoin Core rounds the fee it asks for. The node MUST compare in sat/kvB, in arithmetic
-that cannot overflow, and MUST NOT convert the reading to sat/vB first: rounded down, it admits a fee
-the backend refuses, and rounded up, it refuses one the backend admits. `S25.relayFee` is that fee,
-and `S25.relayFeeMet` proves that a fee `f` meets it exactly when `r × v ≤ 1000 × f`. The reading is
-local evidence: nodes at the same tip can read different values, and each decides only its own
-authority (`OVR-9`). Each check uses its own current reading, with a fresh one at final handoff.
-Do not include the requirement in the equality checks of `WTC-10` or `DUR-29`. A node MUST
-NOT use a fee estimator or arrival order for any decision. An error
-or an absent reading is inconclusive evidence, which grants no partial authority (`DUR-37`).
+requirement (`WTC-2`), which it reads for `DUR-37`'s below-floor result, at finalization and at
+handoff. The reading is a rate `r` in whole sat/kvB. A transaction of `v` vbytes meets it when its
+fee is at least `⌈r × v / 1000⌉` satoshis, which is how Bitcoin Core rounds the fee it asks for. The
+node MUST compare in sat/kvB, in arithmetic that cannot overflow, and MUST NOT convert the reading
+to sat/vB first: rounded down, it admits a fee the backend refuses, and rounded up, it refuses one
+the backend admits. `S25.relayFee` is that fee, and `S25.relayFeeMet` proves that a fee `f` meets it
+exactly when `r × v ≤ 1000 × f`. The reading is local evidence: nodes at the same tip can read
+different values, and each decides only its own delivery (`OVR-9`). No partial authority depends on
+it (`DUR-37`). Each check uses its own current reading, with a fresh one at final handoff. Do not
+include the requirement in the equality checks of `WTC-10` or `DUR-29`. A node MUST NOT use a fee
+estimator or arrival order for any decision. An error or an absent reading is inconclusive evidence,
+which exports nothing (`DUR-37`).
 
 **WTC-16** The coordinator's composer (`CHN-20`) MAY use a fee estimator for the RATE it composes
 at, because composition is the coordinator's and the user signs the result; the reference uses the

@@ -60,14 +60,16 @@ check to `STO-7`'s limits by definition.
 For law 4, `S25.law4` uses `S25.stepAuthorityHasOrigin` over a step from reachable state to carry
 the eligible resident and witnessed handoff check through to each emitted Escape in the run.
 
-The fee theorems feed the pre-witness half of law 4's eligibility check (`DUR-37`, `WTC-15`), over
-one call of `S25.CheckedTx.preWitnessFee`. `S25.relayFeeMet` takes any rate in whole sat/kvB, any
-size and any fee: the fee is at least `S25.relayFee`, which rounds up, exactly when `rate × size ≤
-1000 × fee`. `S25.preWitnessHolds` takes a passing `S25.CheckedTx.preWitnessFee` and a size at or
-below the member's checked upper bound. At that size the fee meets the sealed floor, and when the
-policy provisions no escape operator it meets the rate that was read. That the exact size is at or
-below the bound is `CHN-34`'s, a premise here. Nothing is proved about a requirement read later,
-which is why handoff reads it again.
+Two fee theorems stand beside law 4 and feed no law (`DUR-37`, `WTC-15`): law 4 speaks of handoffs, and
+its `S25.Candidate.finalHandoff` decides the fee again. They are needed for the texts, `WTC-15`'s
+rounding and `DUR-25`'s claim that the check before the witness "still holds once the missing
+signatures land". Each is over one call. `S25.relayFeeMet` takes any rate in whole sat/kvB, any size
+and any fee: the fee is at least `S25.relayFee`, which rounds up, exactly when `rate × size ≤ 1000 ×
+fee`. The export's fee test is stated with that declaration. `S25.preWitnessHolds` takes a passing
+`S25.CheckedTx.preWitnessFee` and a size at or below the member's checked upper bound: at that size
+the fee meets the sealed floor, so the floor test of the handoff cannot fail for a partial that was
+granted. That the exact size is at or below the bound is `CHN-34`'s, a premise here. The grant reads
+no requirement, and nothing is proved about one.
 
 The export theorems open up law 4's handoff check for `ExportEscapeParent` (`DUR-38`, `MAN-9`,
 `MAN-7`; `ADR-0031` decisions 4 and 5). They feed law 4, over one step of `S25.Node.step`.
@@ -208,8 +210,12 @@ implementation sends them.
 - `SPN-32`'s `candidate_registration` refusal, for a candidate that cannot be built from its
   accepted specification, cannot arise in the model: a member that passed ingress is already built.
 - The relay-rate reading that `DUR-37` compares fees against is an input to the model, in whole
-  sat/kvB. A backend's own acceptance of a transaction is another input,
-  `S25.FinalEvidence.standaloneAccepted`, and no theorem says the two agree.
+  sat/kvB. A backend's own acceptance of a transaction, and its refusal for the fee alone, are two more
+  inputs, `S25.FinalEvidence.standaloneAccepted` and `S25.FinalEvidence.belowFloor`. No theorem says
+  that they agree with the reading. `DUR-37` owns the delivery when they do not.
+- The exact vsize of a witnessed transaction is an input too, held between the member's two bounds. The
+  model serializes no transaction, so it derives no size from the signatures and can give one witness
+  two sizes.
 - The link a message arrives on (`NCH-44`) and the escape-operator session (`DUR-38`) are inputs to
   the model. It contains no TLS handshake, certificate, HMAC or nonce. That the peer on an admitted
   link holds the sealed key, and that a session's proof verifies only over the values it binds, are
@@ -221,12 +227,12 @@ implementation sends them.
   every node reads them from one policy, so the federation laws are stated for nodes that share
   them.
 
-- `S25.Node.step` decides a request in one step. Seven more steps split one so that an implementation can
-  release its hold between the halves: `S25.Node.stepChannelGuard`, `S25.Node.stepAdmittedRelay`,
-  `S25.Node.stepAdmittedPartial`, `S25.Node.stepBeginRefresh`, `S25.Node.stepEndRefresh`,
-  `S25.Node.stepReleaseRelay` and `S25.Node.stepMarkRelayed`. No action of `S25.Node.step` runs them, so
-  no law speaks of a run in which another step falls between two halves. An implementation that uses
-  them owes its own evidence for that.
+- `S25.Node.step` decides a request in one step. Seven more steps split one so that an
+  implementation can release its hold between the halves: `S25.Node.stepChannelGuard`,
+  `S25.Node.stepAdmittedRelay`, `S25.Node.stepAdmittedPartial`, `S25.Node.stepBeginRefresh`,
+  `S25.Node.stepEndRefresh`, `S25.Node.stepReleaseRelay` and `S25.Node.stepMarkRelayed`. No action
+  of `S25.Node.step` runs them, so no law speaks of a run in which another step falls between two
+  halves. An implementation that uses them owes its own evidence for that.
 - `S25.Policy.valid` holds the part of `MAN-9`'s refusals that a law reads. It accepts policies that a
   node refuses at load, and the laws hold for them too. It leaves out: `combine_slack_secs < 20`;
   `hold_secs ≥ max_commitment_age_secs` and `hold_secs + combine_slack_secs > max_commitment_age_secs`;

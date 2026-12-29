@@ -222,10 +222,10 @@ _Avoid_: panic tx, sweep (alone), escape wallet (that is where it pays)
 
 **Standalone Escape** / **CPFP Escape**:
 The two delivery forms of the one Escape. The composer prices the Escape for one of them (`OPR-38`),
-and at handoff its exact size and the requirement of the node's mempool decide which one it takes
-(`DUR-37`). A standalone Escape pays at least what the mempool asks of a transaction on its own, and
-the federation broadcasts it. A CPFP Escape pays less than that, though never less than the sealed
-floor, and leaves the federation only as an exported parent.
+and at handoff the node's mempool and the fee at its exact size decide which one it takes (`DUR-37`).
+A standalone Escape is one that the mempool accepts on its own, and the federation broadcasts it. A
+CPFP Escape is refused there for its fee and pays less than the mempool asks, though never less than
+the sealed floor, and leaves the federation only as an exported parent.
 _Avoid_: base Escape, cheap Escape, fee variant
 
 **Exported parent**:

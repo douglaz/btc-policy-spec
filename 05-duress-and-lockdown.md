@@ -521,28 +521,45 @@ re-evaluated on the exact finalized transaction at its exact vsize.
 *standalone* or *CPFP* (`OPR-38`); the request does not name it. Before authorizing a partial, the
 node MUST hold evidence bound to the exact accepted member, its resident generation and the current
 chain view: grounded prevouts and ancestry, unsigned shape, the applicable non-witness standardness
-checks, verified user witnesses, the exact signed fee, the absolute fee cap (`POL-12`), a current
-reading of the standalone requirement (`WTC-15`), and the sealed floor met at the checked **upper**
-bound on finalized vsize (`CHN-34`). The floor is an integer sat/vB rate (`MAN-9`). In addition:
+checks, verified user witnesses, the exact signed fee, the absolute fee cap (`POL-12`), and the
+sealed floor met at the checked **upper** bound on finalized vsize (`CHN-34`). The floor is an integer
+sat/vB rate (`MAN-9`). Missing or inconclusive evidence grants no partial authority.
 
-- a node provisioned with an escape operator (`MAN-42`) applies no further fee test. Whatever the
-  requirement is at handoff, one of the two deliveries below takes the fee: `Broadcast` at or above
-  it and `ExportEscapeParent` below it;
-- a node provisioned with none has only the first delivery, so it requires the signed fee to meet
-  the current standalone requirement at that upper bound.
+**One fee test before the witness.** That floor is the only fee test there, on every node alike,
+provisioned with an escape operator (`MAN-42`) or not. The node MUST NOT compare the fee with the
+standalone requirement (`WTC-15`) at that step, and needs no reading of it. A partial goes to the
+peers, and any one of them that holds the table can finalize with it and export, so what this node can
+deliver by itself is not the question. The grant gives away no more than the Escape does. Every output
+outside the vault pays the escape wallet (`CHN-14`), and `DUR-24` holds what that wallet receives. The
+fee is at least the sealed floor and at most `POL-12`'s cap. Whoever completes the quorum with the
+partial has that one transaction. No theorem carries this argument as a whole; `S25.law4` carries the
+class, the coverage and the final check of each Escape that a node hands off.
 
-Missing or inconclusive evidence, including a bare standalone `testmempoolaccept` fee rejection in
-place of the reading, grants no partial authority. At finalization the node MUST verify the complete
-witness and make the fee checks on the exact witnessed transaction at its exact vsize, which alone
-decides the delivery; no fee check reads a size bound there. `Broadcast` requires its current
-standalone mempool acceptance, and `ExportEscapeParent` (`DUR-38`) the checked below-floor result,
-which is a fee below the standalone requirement and never below the sealed floor, both at that
-vsize. Each authorization uses its current `WTC-15` reading. At handoff, apply the
-applicable exact-transaction check again with current evidence, including a fresh fee reading
-for a below-floor export. `S25.CheckedTx.preWitnessFee` and `S25.Candidate.finalHandoff` are
-the two checks. `S25.preWitnessHolds` takes a passing `S25.CheckedTx.preWitnessFee` and a vsize at
-or below the upper bound: at that vsize the fee meets the sealed floor, and on a node with no escape
-operator the requirement that was read. No theorem carries that a fee they admit relays or confirms.
+**The delivery.** At finalization the node MUST verify the complete witness and make the fee checks on
+the exact witnessed transaction at its exact vsize; no fee check reads a size bound there. The fee MUST
+meet the sealed floor at that vsize. Then two pieces of current evidence choose the delivery, in this
+order:
+
+1. the backend accepts the transaction on its own (`WTC-26`): `Broadcast`, whatever the signed fee is;
+2. the **below-floor result**: the backend refuses the transaction for its fee alone, and the signed
+   fee is below the standalone requirement, read afresh, at that vsize: `ExportEscapeParent`
+   (`DUR-38`), which only a node with an escape operator has;
+3. anything else delivers nothing on that pass, and a later pass inside the window asks again.
+
+The two can disagree. The requirement can move between the two reads, and Bitcoin Core judges a fee
+that includes the delta its operator set with `prioritisetransaction`. A transaction that the backend
+accepts below the requirement is broadcast: it pays what every Escape pays, and the node's own mempool
+holds it. One that the backend refuses for its fee at or above the requirement has no delivery on that
+pass, and neither has one refused for any other reason. So a parent that the backend refuses is never
+broadcast, and without the table a parent below the requirement never leaves the node, unless its
+backend accepts that parent on its own.
+
+At handoff, apply the same choice again with current evidence, including a fresh fee reading for a
+below-floor export. `S25.CheckedTx.preWitnessFee` and `S25.Candidate.finalHandoff` are the two checks.
+`S25.preWitnessHolds` takes a passing `S25.CheckedTx.preWitnessFee` and a vsize at or below the upper
+bound: at that vsize the fee meets the sealed floor. `S25.exportedInWindow` (`DUR-38`) has every export
+come from a node whose policy provisions an escape operator. No theorem carries that a fee these checks
+admit relays or confirms.
 
 **DUR-28** Automatic Escape finalization requires
 `≥ t` distinct eligible signers on every input. `DUR-29` owns which held witnesses are eligible. The
@@ -663,17 +680,18 @@ Record the handoff, the backend's answer and checked presence on the network sep
 or backend reply is never settlement. `S25.NodeState.authorize` and `S25.NodeState.handoff` are the
 two authorizations.
 
-**DUR-38** **`ExportEscapeParent`.** An Escape that finalizes below the standalone requirement
-(`DUR-37`) leaves the federation only as the exact finalized parent, sent to an **authenticated, authorized escape-operator session bound to the vault and the
-recipient**, at or before `T + combine_slack_secs` and strictly past `T + delivery_horizon_secs`,
-which is past the concealment horizon. That interval is empty unless
-`delivery_horizon_secs < combine_slack_secs`. The startup check for an empty interval is
-`MAN-9`'s. At the defaults it is `(T + 60, T + 180]` (`MAN-7`). The node records the recipient
-and the result as a
-public post-horizon effect; the `/events` schema is unchanged. It MUST NOT submit a below-floor
-parent standalone or export it to anyone else. At export apply `DUR-29` and `DUR-37`, which
-requires "a fresh fee reading for a below-floor export". A missing or invalid session refuses
-it. An export is neither a broadcast nor a settlement. What the escape operator does next is `OPR-86`.
+**DUR-38** **`ExportEscapeParent`.** An Escape that finalizes with `DUR-37`'s below-floor result, where
+the backend refuses it for its fee and its signed fee is below the standalone requirement, leaves
+the federation only as the exact finalized parent, sent to an **authenticated, authorized
+escape-operator session bound to the vault and the recipient**, at or before `T +
+combine_slack_secs` and strictly past `T + delivery_horizon_secs`, which is past the concealment
+horizon. That interval is empty unless `delivery_horizon_secs < combine_slack_secs`. The startup
+check for an empty interval is `MAN-9`'s. At the defaults it is `(T + 60, T + 180]` (`MAN-7`). The
+node records the recipient and the result as a public post-horizon effect; the `/events` schema is
+unchanged. It MUST NOT submit a parent with that result standalone or export it to anyone else. At
+export apply `DUR-29` and `DUR-37`, which requires "a fresh fee reading for a below-floor export". A
+missing or invalid session refuses it. An export is neither a broadcast nor a settlement. What the
+escape operator does next is `OPR-86`.
 
 **The session.** `[escape_operator]` provisions it node-locally (`MAN-42`), and a node without that
 table has no session and never exports. Custody is governed by `OPS-60`. A session is one connection, which the node

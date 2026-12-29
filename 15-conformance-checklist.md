@@ -780,25 +780,27 @@ before. They are pointers, not the requirement.
       the maximum finalized vsize before release and on the exact vsize after finalization; an
       Escape that overpays past `100 − coverage` percent is never released. (`DUR-23`–`DUR-25`)
 - [ ] **CNF-159** Fee evidence reads the upper size bound before the witness and the exact size
-      after it. With the backend's standalone requirement and the sealed floor scripted, and every
-      other fire-time check passing, on a 2-of-3 and on an 8-of-15 vault: a node with
-      `[escape_operator]` authorizes an Escape whose fee equals the sealed floor at the checked upper
-      vsize bound, with the requirement below the Escape's rate, equal to it, one sat/kvB above it
-      and at every rate up to and past the one its lower bound pays; one satoshi less authorizes
-      nothing. A node without that table authorizes an Escape whose fee equals the requirement at the
-      upper bound, and one satoshi less authorizes nothing. Choose a rate in sat/kvB and a size where
-      the rate in sat/vB, rounded down or rounded up, gives the opposite verdict.
-      Then break one piece of evidence at a time: an absent or failed fee reading, evidence of
-      another resident generation, evidence from an earlier chain view, a fee above the absolute
-      cap, and a bare standalone `testmempoolaccept` fee rejection in place of the reading. Each
-      leaves no journal row, no queued partial and no local witness counted toward the quorum.
-      After the quorum, raise or lower the requirement before finalization: `Broadcast` happens only
-      with current standalone acceptance of the exact witnessed transaction, and
-      `ExportEscapeParent` only with the below-floor result at its exact size. Finalize one Escape
-      twice, with signature lengths that put its exact size on either side of the size its fee pays
-      for at the requirement: one is broadcast and the other exported.
-      (`DUR-37`, `DUR-21`, `DUR-23`, `DUR-24`, `DUR-25`, `CHN-34`, `POL-12`, `WTC-2`, `WTC-15`,
-      `WTC-26`)
+      after it. With the backend's standalone requirement, its acceptance of the exact transaction and
+      the sealed floor scripted, and every other fire-time check passing, on a 2-of-3 and on an 8-of-15
+      vault: a node with `[escape_operator]` and one without it each authorize an Escape whose fee
+      equals the sealed floor at the checked upper vsize bound, with the requirement below the
+      Escape's rate, equal to it, at twice it, and with the reading failed; one satoshi less
+      authorizes nothing. On a vault where exactly one node holds the table and the requirement is
+      above the Escape's rate, the partials of the others complete the quorum at that node, which
+      exports the finalized parent. A node without the table completes the same quorum, and it
+      exports nothing and submits nothing. Then break one piece of evidence at a time: evidence of
+      another resident generation, evidence from an earlier chain view and a fee above the absolute
+      cap. Each leaves no journal row, no queued partial and no local witness counted toward the
+      quorum. After the quorum, script the backend's answer and the requirement apart from each
+      other, and finalize one Escape twice, with signature lengths that put its exact size on either
+      side of the size its fee pays for at the requirement. Choose a rate in sat/kvB where the rate
+      in sat/vB, rounded down or rounded up, gives the opposite verdict. Acceptance broadcasts at
+      both sizes. A refusal for the fee exports at the size where the fee is below the requirement,
+      and leaves nothing at the other or when the reading failed. A refusal for any other reason
+      leaves nothing. Against a live backend, make the two disagree with a positive and with a
+      negative `prioritisetransaction` delta.
+      (`DUR-37`, `DUR-21`, `DUR-23`, `DUR-24`, `DUR-25`, `CHN-34`, `MAN-42`, `POL-12`, `WTC-2`,
+      `WTC-15`, `WTC-26`)
 - [ ] **CNF-160** A finalized CPFP Escape leaves the federation only through `ExportEscapeParent`.
       On a vault with `delivery_horizon_secs < combine_slack_secs`, an authenticated escape-operator
       session bound to the vault and the recipient receives the exact finalized parent strictly past

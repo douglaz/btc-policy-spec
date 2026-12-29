@@ -554,8 +554,8 @@ invocation, before `OPR-83` compares candidates:
   over its own vsize falls strictly below the current standalone requirement at that vsize, as
   `WTC-15` measures it. The composer also estimates the child fee that brings parent and child
   together to `rate` (`OPR-86`). If no such rate exists, the form is refused. A node provisioned
-  with no escape operator grants this form no partial while the requirement stays above its fee
-  (`DUR-37`).
+  with no escape operator grants this form its partial like any other, and cannot export it: one
+  finalizing node with the table is enough (`DUR-37`).
 
 This set fixes no criterion for choosing between them; `OPR-85`'s notice names the one chosen. The
 request carries no field for it: at fire time each node applies `DUR-37` to the signed fee. The

@@ -266,9 +266,12 @@ structure Finalized where
 structure FinalEvidence where
   view : Nat
   exact : Finalized
+  /-- The exact vsize of the witnessed bytes. The model serializes nothing, so it is an input. -/
   size : Nat
   verifiedWitness : Bool
+  /-- The backend's mempool accepts these bytes on their own (`WTC-26`). -/
   standaloneAccepted : Bool
+  /-- It refuses them for their fee, and for nothing else. -/
   belowFloor : Bool
   spendableEscapeOutput : Bool
   deriving DecidableEq, BEq, Repr
