@@ -1350,8 +1350,10 @@ were.
 
 A freshness burst is measured within one run, on a local clock that is never set back. Each readable
 answer gives one count for a peer: the highest `reject_count` that it holds for that peer, or 0 when
-it names no reject of the peer and the queue has dropped nothing (`cursor = held`). The first count
-that a run gets for a peer is its baseline, and so is one read more than `--burst-secs` after the
+it names no reject of the peer and the queue has dropped nothing (`cursor = held`). An answer that
+names no reject of the peer after the queue has dropped something (`cursor > held`) gives no count:
+the dropped events can have held one, so the watch keeps the count before it. The first count that a
+run gets for a peer is its baseline, and so is one read more than `--burst-secs` after the
 count before it, and one below it. Each further rise is counted at the second at which its poll read
 it, and the condition holds while the rises of all the node's peers within `--burst-secs` add up to
 `--burst` or more. Rejects that a run finds at its first read therefore raise nothing, and a run of
