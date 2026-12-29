@@ -355,7 +355,7 @@ W_R = 34 × n + 304        weight units
 
 which is the witness of `CHN-9`'s Recovery branch under a one-byte stack count: the empty dummy, two
 signature items of 73 bytes each, the empty selector, and the same witness script with its three-byte
-length prefix.
+length prefix. It is a maximum because `recover finalize` accepts only low-S signatures (`OPR-72`).
 
 **A library's satisfaction-weight accessor is not this value and MUST NOT be substituted by
 name.** `rust-miniscript`'s current `max_weight_to_satisfy()` returns `W_N − 1`, excluding the
