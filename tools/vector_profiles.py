@@ -274,14 +274,17 @@ def witness_weight_profile():
     # mutation of CHN-34's own `+ 2` (marker/flag) pass the gate unnoticed (F51).
     outer = re.search(r"maximum_finalized_vsize = ⌊\(4 × B \+ (\d+) \+ input_count × W_N \+ (\d+)\) / 4⌋",
                       text)
-    if not (formula and script and item and outer):
+    lower = re.search(r"L = (\d+) × t \+ u \+ (\d+) × n \+ (\d+)", text)
+    recovery = re.search(r"W_R = (\d+) × n \+ (\d+)", text)
+    if not (formula and script and item and outer and lower and recovery):
         raise ValueError("CHN-34: cannot parse the published witness-size terms")
     for phrase in ("`weight = 4 × B`", "the `t + 4` elements of `CHN-9`",
                    "MUST NOT be substituted by name"):
         if phrase not in text:
             raise ValueError("CHN-34: unsupported framing or accessor semantics")
     return (tuple(int(g) for g in formula.groups()), tuple(int(g) for g in script.groups()),
-            tuple(int(g) for g in item.groups()), tuple(int(g) for g in outer.groups()))
+            tuple(int(g) for g in item.groups()), tuple(int(g) for g in outer.groups()),
+            tuple(int(g) for g in lower.groups()), tuple(int(g) for g in recovery.groups()))
 
 
 def _synthetic_key(index):
@@ -299,7 +302,9 @@ def admitted_shapes():
 
 
 def measure_shape(threshold, nodes, timelock=4224679):
-    """Serialize a shape's script and maximum witness and return their measured lengths."""
+    """Serialize a shape's script and witnesses and return the script's length, the maximum Normal
+    witness, the smallest Normal witness for each length `u` of the user's item, and the maximum
+    Recovery witness."""
     keys = [_synthetic_key(i) for i in range(2, 2 + nodes + 4)]
     descriptor = (f"wsh(or_i(and_v(v:pk({keys[0]}),multi({threshold},{','.join(keys[1:1 + nodes])}))"
                   f",and_v(v:older({timelock}),multi(2,{','.join(keys[1 + nodes:])}))))")
@@ -307,9 +312,21 @@ def measure_shape(threshold, nodes, timelock=4224679):
     if (parsed_t, parsed_n) != (threshold, nodes):
         raise ValueError("synthetic shape did not round-trip through the template parser")
     signature = max_der_signature() + b"\x01"
-    stack = [b""] + [signature] * threshold + [signature, b"\x01", script]
-    witness = compact_size(len(stack)) + b"".join(compact_size(len(e)) + e for e in stack)
-    return len(script), len(witness)
+    shortest = MIN_DER_SIGNATURE + b"\x01"
+
+    def measure(stack):
+        return len(compact_size(len(stack)) + b"".join(compact_size(len(e)) + e for e in stack))
+
+    # A Normal witness ends in the user's signature, the selector and the script; a Recovery one
+    # holds the dummy, two signatures, the empty selector and the script (CHN-9).
+    smallest = {len(user): measure([b""] + [shortest] * threshold + [user, b"\x01", script])
+                for user in (shortest, signature)}
+    return (len(script), measure([b""] + [signature] * threshold + [signature, b"\x01", script]),
+            smallest, measure([b"", signature, signature, b"", script]))
+
+
+# The shortest strict-DER encoding of two positive integers: r = s = 1.
+MIN_DER_SIGNATURE = bytes.fromhex("3006020101020101")
 
 
 def max_der_signature():
@@ -381,7 +398,7 @@ def vault_witness_script(descriptor):
 
 def check_witness_weight(vector):
     ((w_t, w_n, w_c), (s_n, s_c), (item_bytes, sig_bytes, der_bytes),
-     (outer_framing, outer_round)) = witness_weight_profile()
+     (outer_framing, outer_round), (l_t, l_n, l_c), (r_n, r_c)) = witness_weight_profile()
     script, threshold, nodes = vault_witness_script(vector["vault_descriptor"])
     if (threshold, nodes) != (vector["t"], vector["n"]):
         raise ValueError("witness-weight shape differs from the descriptor's")
@@ -429,15 +446,15 @@ def check_witness_weight(vector):
     for row in vector["shape_table"]:
         if row["n"] != 2 * row["t"] - 1:
             raise ValueError("shape table row is not CHN-2's n = 2t - 1")
-        measured_script, measured_witness = measure_shape(row["t"], row["n"])
+        measured = measure_shape(row["t"], row["n"])
+        measured_script, measured_witness, smallest, recovery = measured
         # CHN-34 claims the script length is invariant across every sealed CHN-4 lock; measure
         # both ends of the field rather than trust the claim (F56).
         for timelock in ((1 << 22) | 1, 0x40FFFF):
-            other_script, other_witness = measure_shape(row["t"], row["n"], timelock)
-            if (other_script, other_witness) != (measured_script, measured_witness):
-                raise ValueError(f"shape t={row['t']}: lock {timelock:#x} measures "
-                                 f"{other_script}/{other_witness}, default {measured_script}/"
-                                 f"{measured_witness}; CHN-34's invariance claim fails")
+            other = measure_shape(row["t"], row["n"], timelock)
+            if other != measured:
+                raise ValueError(f"shape t={row['t']}: lock {timelock:#x} measures {other}, "
+                                 f"default {measured}; CHN-34's invariance claim fails")
         if measured_script != row["witness_script_bytes"]:
             raise ValueError(f"shape t={row['t']}: script measures {measured_script}, published "
                              f"{row['witness_script_bytes']}")
@@ -447,6 +464,13 @@ def check_witness_weight(vector):
         if (measured_script != s_n * row["n"] + s_c
                 or measured_witness != w_t * row["t"] + w_n * row["n"] + w_c):
             raise ValueError(f"shape table row t={row['t']} differs from CHN-34's formula")
+        for user, witness in smallest.items():
+            if witness != l_t * row["t"] + user + l_n * row["n"] + l_c:
+                raise ValueError(f"shape t={row['t']}: the smallest witness with a {user}-byte user "
+                                 f"item measures {witness}, which is not CHN-34's L")
+        if recovery != r_n * row["n"] + r_c:
+            raise ValueError(f"shape t={row['t']}: the Recovery witness measures {recovery}, which "
+                             "is not CHN-34's W_R")
 
 
 def requirement_text(document, identifier):

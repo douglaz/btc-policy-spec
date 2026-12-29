@@ -904,8 +904,10 @@ adds a shape, and MUST measure each shape at both ends of `CHN-4`'s field as wel
 lock, so that `CHN-34`'s invariance claim is executed rather than trusted. `tools/check_vectors.py`
 MUST derive each published length by **serializing** the script and a maximum-length witness from
 the descriptor's own keys and measuring the bytes, never by re-evaluating `CHN-34`'s formula: a gate
-that restated the formula would agree with a framing error rather than catch it. An independent
-implementation MUST reproduce every published length.
+that restated the formula would agree with a framing error rather than catch it. In the same way it
+MUST measure, at every shape, the smallest Normal witness and the largest Recovery witness, and
+refuse a `CHN-34` whose `L` or `W_R` says another number. An independent implementation MUST
+reproduce every published length.
 
 **WIR-37** The `wire` and `recovery_locks` objects in [the executable protocol
 vectors](tools/protocol-vectors.json) fix the request and channel bytes and `CHN-4`'s parser. Every

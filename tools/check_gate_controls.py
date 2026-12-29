@@ -327,6 +327,9 @@ VECTORS = [
     ("dropped shape table row", corrupt_witness_weight("drop_row"), "shape table covers"),
     ("CHN-34 outer framing term", text_control("02-onchain-contract.md", "⌊(4 × B + 2 + input_count × W_N + 3) / 4⌋", "⌊(4 × B + 1 + input_count × W_N + 3) / 4⌋"), "worked transaction weight measures"),
     ("CHN-34 W_N constant", text_control("02-onchain-contract.md", "W_N = 73 × t + 34 × n + 232", "W_N = 73 × t + 34 × n + 233"), "measured witness disagrees"),
+    ("CHN-34 L constant", text_control("02-onchain-contract.md", "L = 10 × t + u + 34 × n + 160", "L = 10 × t + u + 34 × n + 161"), "is not CHN-34's L"),
+    ("CHN-34 L per-signature term", text_control("02-onchain-contract.md", "L = 10 × t + u + 34 × n + 160", "L = 11 × t + u + 34 × n + 160"), "is not CHN-34's L"),
+    ("CHN-34 W_R constant", text_control("02-onchain-contract.md", "W_R = 34 × n + 304", "W_R = 34 × n + 303"), "is not CHN-34's W_R"),
     ("CHN-34 DER ceiling", text_control("02-onchain-contract.md", "at most 71 bytes of strict-DER", "at most 72 bytes of strict-DER"), "maximum DER measures"),
     ("CHN-34 script-size term", text_control("02-onchain-contract.md", "witness script is\n`34 × n + 152` bytes", "witness script is\n`34 × n + 153` bytes"), "witness script measures"),
     # The first `sha256 =` block in any document, ADR-0023's published trace: the gate's plain-SHA-256
