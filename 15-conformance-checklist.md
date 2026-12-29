@@ -1285,7 +1285,8 @@ before. They are pointers, not the requirement.
       *(reference: `reorg-watchtower-cursor`)*
 - [ ] **CNF-90** A package is the candidate alone, its unconfirmed ancestors are resident and
       authorized, more than 24 ancestors is refused, a replacement spends exactly the resident
-      Refresh's ordered outpoints, and only `txn-already-in-mempool` is tolerated.
+      Refresh's ordered outpoints, and the acceptance test lists the candidate alone and tolerates no
+      rejection. With an unconfirmed parent resident, the candidate still gets a verdict of its own.
       (`WTC-23`–`WTC-26`)
 - [ ] **CNF-91** The wallet birthday covers every output a reorg that leaves the settled block
       active can make live; the settled block is re-proved before the descriptors and again

@@ -475,12 +475,15 @@ Core's replacement rules ask, is for the backend to say at assembly (`WTC-26`), 
 that this node signs can still be refused there. Without this clause a refresh could never be
 fee-bumped: its first attempt, resident, would make its own inputs read as spent on every node.
 
-**WTC-26** Package acceptance MUST require every entry allowed, tolerating exactly one rejection
-reason — `txn-already-in-mempool` — because a vault-authorized unconfirmed parent already present is
-what the package needs. Any other rejection is a verdict the sweep treats as inadmissible for this
-pass (`DUR-32`). A `Broadcast` Escape needs this verdict on the exact witnessed transaction. An
-`ExportEscapeParent` needs the checked below-floor result instead, and a fee rejection from this
-test is not by itself the pre-witness evidence for either (`DUR-37`).
+**WTC-26** The acceptance test MUST be one call with one entry, the candidate (`WTC-23`), and MUST
+require that entry allowed. A call that also lists a resident parent can never answer for the
+candidate: `testmempoolaccept` stops at the first entry it refuses, the resident one with
+`txn-already-in-mempool`, and gives the entries after it no `allowed` key. Residency of a parent is
+`WTC-24`'s reading. For the candidate itself that reason says that it is resident already, which
+`SPN-39` settles by its own reading. Any rejection is a verdict the sweep treats as inadmissible for
+this pass (`DUR-32`), except that a refusal of the exact witnessed Escape for its fee alone is one half
+of `DUR-37`'s below-floor result. A `Broadcast` Escape needs the acceptance of the exact witnessed
+transaction.
 
 **WTC-27** Broadcast MUST deserialise locally first, so malformed bytes are a clean error, then send
 the canonical serialisation. Idempotency is not the backend's: the fire path recognises an
