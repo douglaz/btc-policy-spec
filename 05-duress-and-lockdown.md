@@ -550,10 +550,12 @@ order:
 The two can disagree. The requirement can move between the two reads, and Bitcoin Core judges a fee
 that includes the delta its operator set with `prioritisetransaction`. A transaction that the backend
 accepts below the requirement is broadcast: it pays what every Escape pays, and the node's own mempool
-holds it. One that the backend refuses for its fee at or above the requirement has no delivery on that
-pass, and neither has one refused for any other reason. So a parent that the backend refuses is never
-broadcast, and without the table a parent below the requirement never leaves the node, unless its
-backend accepts that parent on its own.
+holds it. `DUR-31` says "resident in the mempool ⇒ nothing", so while it stays there this node does
+not export it either, also when no other mempool takes it: denial, not theft. One that the backend
+refuses for its fee at or above the requirement has no delivery on that pass, and neither has one
+refused for any other reason. So a parent that the backend refuses is never broadcast, and without
+the table a parent below the requirement never leaves the node, unless its backend accepts that parent
+on its own.
 
 At handoff, apply the same choice again with current evidence, including a fresh fee reading for a
 below-floor export. `S25.CheckedTx.preWitnessFee` and `S25.Candidate.finalHandoff` are the two checks.

@@ -668,11 +668,11 @@ is the designed steady state; a duplicate-rejection whose transaction is now vis
 settled.
 
 For an Escape, apply the finalization and fresh handoff checks under `DUR-29` and `DUR-37`. A
-standalone Escape is then broadcast. For a CPFP Escape `DUR-37`'s below-floor result takes the place
-of the mempool test; the node MUST NOT submit it, and it leaves only under `DUR-38`. A hot candidate
-or a refresh is marked broadcast only when the backend accepted that exact
-transaction. A refused or unknown answer leaves it retryable while it is still due. The send itself
-makes a hot candidate's charge exposed, whatever the backend answers (`POL-18`).
+parent that the mempool test accepts is then broadcast. One with `DUR-37`'s below-floor result MUST
+NOT be submitted: it leaves only under `DUR-38`. A hot candidate or a refresh is marked
+broadcast only when the backend accepted that exact transaction. A refused or unknown answer leaves
+it retryable while it is still due. The send itself makes a hot candidate's charge exposed, whatever
+the backend answers (`POL-18`).
 The first step, settling rather than re-sending, is read from what the network shows at that pass.
 The terminal mark refuses every candidate but a selected Escape, which `DUR-31` re-classifies at
 each attempt, so its re-send after a reorganization is admitted.

@@ -489,8 +489,8 @@ transaction.
 the canonical serialisation. Idempotency is not the backend's: the fire path recognises an
 already-broadcast or already-mined candidate through the mempool-resident and confirmed reads before
 it sends (`SPN-39`). An Escape absent from the mempool and the chain after an eviction or a reorg is
-attempted again on each pass inside its window (`DUR-31`). A below-floor Escape parent is never
-broadcast: it leaves only by `ExportEscapeParent` (`DUR-38`).
+attempted again on each pass inside its window (`DUR-31`). An Escape parent with `DUR-37`'s
+below-floor result is not broadcast: it leaves only by `ExportEscapeParent` (`DUR-38`).
 
 ## The composer's view of the chain
 

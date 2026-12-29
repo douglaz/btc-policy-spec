@@ -195,8 +195,8 @@ def OperatorSession.bound (session : OperatorSession) (operator : EscapeOperator
   session.recipient == operator.recipient && session.parent == parent && decide (session.link = operator.link)
 
 /-- For an Escape the backend's own acceptance decides the broadcast, whatever the signed fee is. An
-export needs both its refusal for the fee and a signed fee below the requirement at the exact size;
-where the two disagree the pass delivers nothing. -/
+export needs both its refusal for the fee and a signed fee below the requirement at the exact size.
+Any other refusal delivers nothing on this pass. -/
 @[req "DUR-37"]
 def Candidate.finalHandoff (cfg : Config) (s : NodeState) (env : StepEnv)
     (c : Candidate) (final : FinalEvidence) : Option Handoff :=

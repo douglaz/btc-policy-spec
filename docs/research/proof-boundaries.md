@@ -209,6 +209,9 @@ implementation sends them.
   outside the model.
 - `SPN-32`'s `candidate_registration` refusal, for a candidate that cannot be built from its
   accepted specification, cannot arise in the model: a member that passed ingress is already built.
+- The model takes a request through ingress gates 12 to 16 in one step, so no holder decision for another
+  Carrier runs between the gate 12 write and the end of gate 16. What such a decision reads in that
+  interval is for the programs to test (`SPN-23`, `CNF-158`).
 - The relay-rate reading that `DUR-37` compares fees against is an input to the model, in whole
   sat/kvB. A backend's own acceptance of a transaction, and its refusal for the fee alone, are two more
   inputs, `S25.FinalEvidence.standaloneAccepted` and `S25.FinalEvidence.belowFloor`. No theorem says

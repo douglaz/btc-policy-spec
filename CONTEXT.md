@@ -230,8 +230,8 @@ _Avoid_: base Escape, cheap Escape, fee variant
 
 **Exported parent**:
 The exact finalized CPFP Escape a node hands to an authenticated, authorized escape-operator
-session, strictly past the concealment horizon (`ExportEscapeParent`, `DUR-38`). The federation
-never broadcasts it.
+session, strictly past the concealment horizon (`ExportEscapeParent`, `DUR-38`). The node that
+exports it does not broadcast it on that result (`DUR-37`).
 _Avoid_: broadcast, leaked transaction
 
 **Escape operator**:

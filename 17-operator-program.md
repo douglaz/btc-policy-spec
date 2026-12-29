@@ -1615,12 +1615,11 @@ promises neither forensic erasure nor restoration of SILENCE for previously expo
 Locally produced authorization and migration audit records remain local records, not permission
 to retain predecessor node-supplied data in a second container.
 
-**OPR-86** **The escape wallet's child.** An Escape that finalizes below the standalone
-requirement leaves the federation only as the exact parent that `DUR-38` exports to the escape
-operator's session. `DUR-38` requires the node to "send the parent only on the connection that
-carried that proof". No coordinator command stores the session credential or answers the
-session; the escape wallet's side is `escape-wallet serve` (`OPR-91`), run by the escape
-wallet's custodian. The escape wallet MUST check that the parent it received has the txid its own
+**OPR-86** **The escape wallet's child.** An Escape that finalizes with `DUR-37`'s below-floor
+result leaves the federation only as the exact parent that `DUR-38` exports to the escape operator's
+session. `DUR-38` requires the node to "send the parent only on the connection that carried that
+proof". No coordinator command stores the session credential or answers the session; the escape
+wallet's side is `escape-wallet serve` (`OPR-91`), run by the escape wallet's custodian. The escape wallet MUST check that the parent it received has the txid its own
 proof named, that its virtual size and every output it names are the ones the parent's own bytes
 give, and that those outputs pay the escape wallet. The escape wallet MUST:
 
