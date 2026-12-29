@@ -2,8 +2,9 @@
 # The formal layer's gate (ADR-0023, ADR-0030): build every Lean module, then run `lake exe gate`,
 # which walks every constant of every project module, tagged or not, and refuses a dependency on an
 # axiom outside propext / Classical.choice / Quot.sound -- so `sorry` and `native_decide` are red
-# anywhere -- an `axiom` written or minted, an `implemented_by` or `extern` attribute, a tag that is
-# not an identifier or names a CNF item, and an empty index. It prints the requirement index and
+# anywhere -- an `axiom` written or minted, an `implemented_by` or `extern` attribute other than the
+# one Lean itself writes for a type's constructor number, a tag that is not an identifier or names a
+# CNF item, and an empty index. It prints the requirement index and
 # writes the declaration list. Then replay every declaration of the core, the proofs and the
 # exhibits through the kernel from a fresh environment (`leanchecker --fresh`), which checks the
 # .olean files the build wrote rather than trusting them. Then `lake exe render` and
@@ -40,7 +41,8 @@ done
 # `implemented_by` or `extern` attribute anywhere in the chain would let the compiled code differ
 # from the term the kernel proved about; decision 3 refused native_decide for exactly that trust
 # in compiled evaluation, so the attributes are refused here, and `csimp` with them: it too
-# replaces what the compiler runs. `-z` reads each file as one
+# replaces what the compiler runs. Lean's own override for a constructor number is in no source, so
+# this check has no exception. `-z` reads each file as one
 # record, so an attribute written over several lines is seen too. The load-bearing check is
 # the gate's axiom walk over every constant, which no source form escapes.
 if grep -rlzE '(@\[|attribute \[)[^]]*\b(implemented_by|extern|csimp)\b' --include='*.lean' --exclude-dir=.lake . ; then

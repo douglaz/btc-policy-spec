@@ -9,7 +9,8 @@ rest of the project (`ADR-0023` decision 3). The executable roots `Gate.lean`, `
 For every constant a project module declares, tagged or not, the gate collects the axioms it
 depends on and refuses anything outside `propext`, `Classical.choice` and `Quot.sound`; an axiom
 the project declares, written or minted by `native_decide`; and an `implemented_by` or `extern`
-attribute, so the emitters print what the kernel proved about. It refuses a tag that is not an
+attribute, so the emitters print what the kernel proved about. The one override it accepts is the
+one Lean writes for the constructor number of a type (`isGeneratedCtorIdx`). It refuses a tag that is not an
 identifier, and an empty index, because a gate over nothing is `DEF-16`'s green check. It prints
 the requirement index, one JSON object per tagged declaration, and writes `.lake/declarations.txt`,
 the declaration list a citation resolves against. Exit 0 = every project constant is within policy. -/
@@ -50,6 +51,35 @@ def wellFormedId (s : String) : Bool :=
   | [prefix_, num] =>
       prefix_.length > 0 && prefix_.all Char.isUpper && num.length > 0 && num.all Char.isDigit
   | _ => false
+
+def underLambdas : Expr → Expr
+  | .lam _ _ body _ => underLambdas body
+  | e => e
+
+/-- Whether `impl` is the override Lean writes for `n`, the constructor number `T.ctorIdx` of an
+inductive type `T` (`Lean/Meta/Constructions/CtorIdx.lean`). Lean writes neither when the name is
+taken, so a source can declare the pair itself and the names prove nothing: the bodies are read.
+The kernel's body must be `T.casesOn` of the last argument, giving each constructor its own number,
+and the compiled one `getObjTagNat` of the last argument, which reads that number from the object.
+A type with one constructor gets no override from Lean: its value can be stored as the field
+alone, whose tag is another number. -/
+def isGeneratedCtorIdx (env : Environment) (n impl : Name) : Bool := Id.run do
+  let .str t "ctorIdx" := n | return false
+  let some (.inductInfo type) := env.find? t | return false
+  let some (.defnInfo proved) := env.find? n | return false
+  let some (.defnInfo compiled) := env.find? impl | return false
+  let cases := underLambdas proved.value
+  let args := cases.getAppArgs
+  let major := type.numParams + 1 + type.numIndices
+  let numbers := args.extract (major + 1) args.size |>.map underLambdas
+  let tag := underLambdas compiled.value
+  return impl == .str n "_impl" && env.getModuleIdxFor? t == env.getModuleIdxFor? n
+    && type.numCtors != 1
+    && cases.getAppFn.isConstOf (.str t "casesOn") && isCasesOnRecursor env (.str t "casesOn")
+    && args[major]? == some (.bvar 0)
+    && numbers == (Array.range type.numCtors).map mkRawNatLit
+    && compiled.type == proved.type
+    && tag.isAppOfArity ``getObjTagNat 2 && tag.appArg! == .bvar 0
 
 def libraries : List Name := [`S25Core, `S25Proofs, `S25Exhibits, `S25Gate]
 
@@ -98,12 +128,13 @@ unsafe def gateMain : IO UInt32 := do
         if !bad.isEmpty then
           IO.eprintln s!"FAIL  {n} depends on {bad.toList}"
           failures := failures + 1
-        -- The emitters print what the kernel proved about: no compiled-evaluation override,
-        -- read from the attributes as Lean recorded them, so a macro that expands to one is
-        -- seen where a source grep is not.
-        if (Compiler.implementedByAttr.getParam? env n).isSome then
-          IO.eprintln s!"FAIL  {n} has an implemented_by attribute; the emitters must print what the kernel proved about"
-          failures := failures + 1
+        -- The emitters print what the kernel proved about: no compiled-evaluation override but
+        -- Lean's own for a constructor number, read from the attributes as Lean recorded them, so
+        -- a macro that expands to one is seen where a source grep is not.
+        if let some impl := Compiler.implementedByAttr.getParam? env n then
+          if !(isGeneratedCtorIdx env n impl) then
+            IO.eprintln s!"FAIL  {n} has an implemented_by attribute; the emitters must print what the kernel proved about"
+            failures := failures + 1
         if (getExternAttrData? env n).isSome then
           IO.eprintln s!"FAIL  {n} has an extern attribute; the emitters must print what the kernel proved about"
           failures := failures + 1
