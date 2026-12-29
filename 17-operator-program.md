@@ -1011,20 +1011,24 @@ for `/sign`; 16 MiB for backend reads. A status line is exactly `HTTP/1.0` or `H
 three-digit code in `100..=599`. Completion is end of stream within the applicable bounds — a parseable
 JSON prefix is not completeness.
 
-A backend reply has one more way to complete. When its header block is whole and carries no
-transfer-encoding and exactly one valid content-length, the reply is that header block and the declared
+On completion of either kind the header block must be complete, and field names match
+case-insensitively, for duplicate detection too. Any transfer-encoding, more than one content-length, or
+a malformed content-length yields an absent body.
+
+A backend reply has one more way to complete. When its header block is whole, belongs to a final
+response (`200` or above), carries no transfer-encoding in any letter case and exactly one valid
+content-length, the reply is that header block and the declared
 number of body bytes, within the cap, and it is complete when they have arrived. Bytes after them, in
 the same read or later, are not part of the reply: the program discards them unread, closes the
 connection and gives the same verdict in both cases. It does not wait for the backend to close, since a
 backend can hold a finished connection open for tens of milliseconds and `OPR-82` makes several calls
 for each coin. The stream ending before the declared number is a lost connection with an absent body.
-The body must then be exactly one JSON value answering the request's id. A `/sign` reply completes only
-at end of stream.
+The body must then be exactly one JSON value answering the request's id. Every exchange has a connection
+of its own, so a reply can only answer the call sent on it. A `/sign` reply completes only at end of
+stream.
 
-For every other reply, on completion the header block must be complete: any transfer-encoding, more
-than one content-length, or a malformed content-length yields an absent body; exactly one valid
-content-length must equal the received body length; field names match case-insensitively including for
-duplicate detection. These are raw-wire bounds, not a bound on what decoding costs.
+For a reply that completes at end of stream, exactly one valid content-length must equal the received
+body length. These are raw-wire bounds, not a bound on what decoding costs.
 
 **OPR-51** **Watch, and the proof.** Immediately before ingress the program writes and flushes
 exactly:
@@ -1431,11 +1435,11 @@ Without this rule a stranger's deposits of a few hundred satoshis each, older th
 coins, would fill the first batch and stop every later one.
 
 The coins of a batch set aside stay in the vault, and their clocks keep running. The batch can hold a
-coin worth keeping, though all of them together hold less than ten times its fee, or are dust. When its
-earliest maturity lies inside the safety margin of `OPS-6`, `refresh plan` says so in a warning of its
-own, and the vault is not refreshed in the sense of `OPS-6` until those coins have moved: in a refresh
-at a lower fee rate, or in a Spend that passes its own checks. `refresh plan` exits `0` when it wrote at
-least one batch, and `1` when it set every batch aside.
+coin worth keeping, though all of them together hold less than ten times its fee, or are dust. When
+any of its coins has passed the second threshold of `OPR-63`, 5/6 of the vault's timelock, `refresh
+plan` says so in a warning of its own, and the vault is not refreshed in the sense of `OPS-6` until
+those coins have moved: in a refresh at a lower fee rate, or in a Spend that passes its own checks.
+`refresh plan` exits `0` when it wrote at least one batch, and `1` when it set every batch aside.
 
 Existing output validity, checked arithmetic and fee bounds still apply. `OPR-35`'s
 vsize bound applies to each batch, not to the whole inventory, so it refuses no refresh for the
@@ -1609,8 +1613,11 @@ maturity to standard output before it applies any limit of composition: maturity
 bounds, the fee or the dust minimum. Anyone can pay the vault, so deposits must not be able to take
 that report away; the one limit left is `OPR-50`'s cap on the scan's reply, which some tens of
 thousands of coins would fill. When the form without `--coin` is refused at composition, the refusal
-ends with the `--coin` arguments of coins that can be recovered now: mature, worth more than their own
-input costs at the fee rate used, by value descending, within both bounds. The program checks the
+ends with the `--coin` arguments of coins that can be recovered now: mature, by value descending, within
+both bounds. Without `--fee` each is worth more than its own input costs at the fee rate used. With
+`--fee` no coin is measured alone, since the fee does not grow with the inputs: coins are taken in that
+order while the rate stays at or above the backend's floors, and beyond that only as far as the set
+needs to compose at all. The program checks the
 whole set before it prints it: with the same `--to` and `--fee` it passes composition at the accepted
 tip and fee rate. If no such set exists the refusal says so. The list is one choice and not a promise:
 a coin in it can already be spent in the mempool, which this inventory does not read (`OPR-82`).
@@ -1664,15 +1671,18 @@ The final transaction is written to `--out` before either, so its exact bytes ou
 `--out` is a new path in every run. The acceptance test runs without `--broadcast yes` too, and its
 refusal exits `1` and keeps the file.
 
-A run can end after the broadcast and before its answer. So, once the signed file is checked and
-before it requires the inputs to be unspent, the command asks its backend for output `0` of the final
+A run can end after the broadcast and before its answer. So the command first checks everything that
+needs no unspent input: the descriptor, the transaction's shape, each input's previous transaction,
+amount and script, and the signatures. Then it asks its backend for output `0` of the final
 transaction with `gettxout`, the mempool included. A reply with this transaction's value and script
 shows that the backend holds a transaction with this txid, in its mempool or, with one or more
 confirmations, in its chain. The command then writes the file, says which of the two it found and that
 this run sent nothing, and exits `0`. The txid binds every input, amount and output, though not the
 witness: another valid pair of recovery signatures has the same effect. A null proves nothing, since
-the output can already be spent, and the command goes on with its ordinary checks. It never talks to a
-node, so loopback binding does not obstruct it.
+the output can already be spent, and the command goes on. `OPR-72`'s requirement that the inputs are
+unspent confirmed vault coins of the accepted inventory binds only from here, on the path that can
+broadcast or that writes a transaction not yet known to the backend. It never talks to a node, so
+loopback binding does not obstruct it.
 
 **OPR-76** Help for every incident command MUST cite the coercion procedure's ordering
 (`OPS-11`–`OPS-16`): power off the coordinator first, do nothing while captive, verify

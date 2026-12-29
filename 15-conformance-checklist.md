@@ -1322,7 +1322,7 @@ before. They are pointers, not the requirement.
       | Sample health before the first scan, during a scan, during catch-up, after a stall and at a ready tip. Repeat each with a pre-`T` armed twin and an idle twin, with the same cache inputs, backend replies, clock and refresh schedule. | The five states and chain-readiness boolean match `API-19`. With a stale cache and a running scan the state is `scanning` with its percentage. An unavailable sample uses `null` for percent. Simultaneously held node locks do not delay health. Complete response bytes match in the twins, and neither `/sign` nor `/channel` acquires a scan dependency. |
       | The Operator's scan takes hours and is anchored at A. Meanwhile more than 32 blocks arrive. They add vault outputs, spend scanned coins, create and spend one coin in the same block, and pay a coinbase to the vault. In separate runs truncate the scan reply or exceed its cap. | Progress is shown and the start call is made once. The walked inventory equals a fresh scan at the new tip, and the command succeeds from evidence reads that all fall inside one bracket at that tip. Truncated and capped replies supply no inventory. Ordinary query deadlines still apply. |
       | During the Operator's walk, serve in separate runs a block with the wrong hash, one with a vault deposit removed, and one whose previous block is not the inventory's while that block is still active. In another run let one walk call time out. | Each bad block is a refusal with exit `1` and no reported inventory. The timed-out call is reported and repeated, and the walk completes without a second scan. |
-      | Answer an Operator backend call with one valid content-length and its exact body, and keep the connection open. In twins send one byte less, a second content-length, or a transfer-encoding, and keep it open; in another give a `/sign` reply the first form. In two more, close the connection one byte short, and send extra bytes after the body, once in the same read and once later. | The first completes at once and the program closes the connection. The first three twins do not complete before end of stream or the deadline, and supply no body. The short one is a lost connection. The extra bytes change nothing in either order. The `/sign` reply completes only at end of stream. |
+      | Answer an Operator backend call with one valid content-length and its exact body, and keep the connection open. In twins send one byte less, a second content-length in another letter case, or a transfer-encoding in another letter case, and keep it open; in another give a `/sign` reply the first form. In two more, close the connection one byte short, and send extra bytes after the body, once in the same read and once later. | The first completes at once and the program closes the connection. The first three twins do not complete before end of stream or the deadline, and supply no body. The short one is a lost connection. The extra bytes change nothing in either order. The `/sign` reply completes only at end of stream. |
       | A new block arrives inside each of four successive Operator brackets, then none does. In a twin the backend reports movement in three brackets while the tip stays the same. | No second scan is started. Each discarded bracket is reported, none of its evidence is reused, and the fifth bracket is accepted. The twin refuses with exit `1` after its third bracket. |
       | In an Operator bracket after a long scan, let one evidence call time out, one lose its connection, one answer error −28 and one HTTP 503. In a twin answer one call with another error. | Each of the four is reported and repeated, and the same bracket is accepted without a second scan. The twin refuses with exit `1`. |
       | Replace the Operator's scan block, in a second run a walked block with one at the same height and nothing above it, and in a third shorten the chain below the inventory. | The inventory is discarded and the loss reported. Only a new complete scan supplies the next one. |
@@ -1798,8 +1798,11 @@ before. They are pointers, not the requirement.
       per `OPR-72`: "A premature attempt MUST fail at composition with a clear message".
       Pay the vault 1 250 times in one transaction beside one mature older coin. `recover plan`
       reports every coin before it refuses, the refusal ends with a `--coin` argument for the older
-      coin, and that argument's plan is signed, finalized and confirms. Repeat it when all are mature,
-      so that `OPR-35`'s parent bound refuses. With one mature coin worth more than its input but less
+      coin, and that argument's plan is signed, finalized and confirms. Let 600 mature coins come
+      from one creating transaction of 120 000 bytes: they measure below 100 000 vB, and `OPR-35`'s
+      parent bound refuses them after the report. With `--fee 2000`, mature coins of 2 000 and 400 sat
+      and an immature third, the refusal names the two. With one mature coin worth more than its
+      input but less
       than its input, the fee's fixed part and a dust output, the refusal says that no set exists.
       A high-S recovery signature is refused. Show the fee, rate, share and
       origin of the rate with and without `--fee`; a fee above a tenth of the coins and a rate below
@@ -1886,8 +1889,8 @@ before. They are pointers, not the requirement.
       coins, their sum and their earliest maturity with no outpoint, writes the later batches with
       unchanged membership and exits `0`; `refresh submit` of those later batches sends and watches
       them in order and exits `0`. With the 24 coins alone it writes no batch and exits `1`. Put a
-      20 000-sat coin whose maturity lies inside the safety margin among 23 such deposits: the batch is
-      set aside with the margin's warning. Let 1 272 such deposits come from one creating transaction:
+      20 000-sat coin older than 5/6 of the timelock among 23 such deposits: the batch is set aside with
+      `OPR-65`'s warning. Let 1 272 such deposits come from one creating transaction:
       its size counts for no batch set aside, and the later batches are written. With a fee rate of
       zero, one coin of 300 sat is set aside for its output below dust. Add a young
       coin while keeping the eligible set
