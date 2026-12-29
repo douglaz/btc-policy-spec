@@ -168,7 +168,7 @@ theorem registerSpendCand (cfg : Config) (s : NodeState) (env : StepEnv) (req : 
   repeat' split
   all_goals first
     | (refine (CandStep.refl cfg s NoOpen).same ?_
-       simp only [idPure, idBind, publishSpendCandidates, reserveSlotCandidates, addReplayCandidates,
+       simp only [idPure, publishSpendCandidates, reserveSlotCandidates, addReplayCandidates,
          acceptanceScheduleCandidates]
        done)
     | skip
@@ -177,7 +177,7 @@ theorem registerSpendCand (cfg : Config) (s : NodeState) (env : StepEnv) (req : 
     have escapeSigned := signedShares cfg escape _ ‹NodeState.signed cfg escape = some _›
     refine CandStep.prepend (CandStep.refl cfg s NoOpen) [?hc, ?ec] ?fresh ?eq
     case eq =>
-      simp only [idPure, idBind, publishSpendCandidates, reserveSlotCandidates, addReplayCandidates,
+      simp only [idPure, publishSpendCandidates, reserveSlotCandidates, addReplayCandidates,
         acceptanceScheduleCandidates, retainMembersCandidates]
       rfl
     intro c mem
@@ -195,7 +195,7 @@ theorem admitNonceCandidates (cfg : Config) (s : NodeState) (env : StepEnv) (r :
     (admitted : NodeState) (n : NonceRecord) (ok : s.admitNonce cfg env r = .ok (admitted, n)) :
     admitted.candidates = s.candidates := by
   unfold NodeState.admitNonce at ok
-  simp only [bind, Except.bind, pure, Except.pure] at ok
+  simp only [bind, Except.bind, pure, Except.pure, throw, throwThe, MonadExceptOf.throw] at ok
   repeat' (split at ok <;> try contradiction)
   all_goals (cases ok; rfl)
 
@@ -224,7 +224,7 @@ theorem freshSpendCand (cfg : Config) (s : NodeState) (env : StepEnv) (req : Spe
     | cand_sub
     | skip
   all_goals
-    simp only [idPure, idBind]
+    simp only [idPure]
     rename_i hotOk _ _ _ _ _ escapeOk
     refine CandStep.trans ?_ (registerSpendCand _ _ _ _ _ _ _ _
       (checkedMemberClass _ _ _ _ _ _ _ hotOk).1 (checkedMemberClass _ _ _ _ _ _ _ escapeOk).1)
@@ -239,7 +239,7 @@ theorem ruleSpendCand (cfg : Config) (s : NodeState) (env : StepEnv) (req : Spen
   repeat' split
   all_goals first
     | cand_same
-    | (simp only [idPure, idBind]; exact freshSpendCand _ _ _ _ _)
+    | (simp only [idPure]; exact freshSpendCand _ _ _ _ _)
 
 theorem spendOwnerCand (cfg : Config) (s : NodeState) (env : StepEnv) (req : SpendRequest) :
     CandStep cfg s (s.spendOwner cfg env req).state NoOpen := by
@@ -252,7 +252,7 @@ theorem spendOwnerCand (cfg : Config) (s : NodeState) (env : StepEnv) (req : Spe
     repeat' split
     all_goals first
       | cand_same
-      | (simp only [idPure, idBind]; exact ruleSpendCand _ _ _ _ _ _)
+      | (simp only [idPure]; exact ruleSpendCand _ _ _ _ _ _)
       | skip
     all_goals done
 
@@ -269,7 +269,7 @@ theorem registerRefreshCand (cfg : Config) (s : NodeState) (reg : StepEnv) (req 
     obtain ⟨classified, role⟩ := checkedMemberClass _ _ _ _ _ _ _ ok
     refine CandStep.append (CandStep.refl cfg s NoOpen) (new := [?_]) ?_ ?_
     rotate_left
-    · simp only [idPure, idBind, relayState, addReplayCandidates, retainMembersCandidates,
+    · simp only [idPure, relayState, addReplayCandidates, retainMembersCandidates,
         evaluatedCandidates]
       rfl
     intro c mem
@@ -289,7 +289,7 @@ theorem ingressRefreshCand (cfg : Config) (s : NodeState) (env : StepEnv) (req :
     repeat' split
     all_goals first
       | cand_same
-      | (simp only [idPure, idBind]
+      | (simp only [idPure]
          exact ((CandStep.refl _ _ _).subset (fun c mem => pruneCandidates _ _ _ _ mem)).trans
            (registerRefreshCand _ _ _ _))
       | skip
@@ -385,7 +385,7 @@ theorem completeAlternateCand (cfg : Config) (s : NodeState) (env : StepEnv)
       (OpensBy (s.completeAlternate cfg env claim unwind).state) := by
   unfold NodeState.completeAlternate
   simp only [Id.run]
-  repeat' (split <;> try simp only [idPure, idBind])
+  repeat' (split <;> try simp only [idPure])
   all_goals first
     | exact (CandStep.refl cfg s _).same rfl
     | exact CandStep.rebase (s := s) rfl (finishCarrierReceiptCand cfg _ _ _ _ _)
@@ -400,7 +400,7 @@ theorem receiveRelayCand (cfg : Config) (s : NodeState) (env : StepEnv) (peer : 
     unfold NodeState.receiveRelay NodeState.relaySpend
     simp only [Id.run]
     repeat' split
-    all_goals simp only [idPure, idBind, Transition.withoutEffects]
+    all_goals simp only [idPure, Transition.withoutEffects]
     all_goals first
       | exact (CandStep.refl cfg s _).same rfl
       | exact CandStep.rebase (s := s) rfl (resolveCarrierCand cfg _ env peer r token false)
@@ -429,7 +429,7 @@ theorem beginRulingCand (cfg : Config) (s : NodeState) (env : StepEnv) (token : 
     · exact (CandStep.refl cfg s _).same rfl
     · rename_i admitted n ok
       refine CandStep.rebase (admitNonceCandidates cfg s env _ admitted n ok) ?_
-      simp only [idPure, idBind]
+      simp only [idPure]
       split
       · exact (CandStep.refl cfg admitted _).same rfl
       · split
@@ -441,7 +441,7 @@ theorem endRulingCand (cfg : Config) (s : NodeState) (env : StepEnv) (token : Sp
     CandStep cfg s (s.endRuling cfg env token req unwind).state NoOpen := by
   unfold NodeState.endRuling NodeState.endRulingWith
   simp only [Id.run]
-  repeat' (split <;> try simp only [idPure, idBind])
+  repeat' (split <;> try simp only [idPure])
   all_goals first
     | exact (CandStep.refl cfg s _).same rfl
     | exact CandStep.rebase (s := s) rfl (ruleSpendCand cfg _ _ _ _ _)
@@ -518,7 +518,7 @@ theorem handoffCand (cfg : Config) (s : NodeState) (env : StepEnv) (id : Nat) (o
   unfold NodeState.handoff
   simp only [Id.run]
   repeat' split
-  all_goals simp only [idPure, idBind, refuseState]
+  all_goals simp only [idPure, refuseState]
   all_goals first
     | exact CandStep.refl cfg s opens
     | exact (CandStep.refl cfg s opens).same rfl
@@ -532,7 +532,7 @@ theorem storePartialCand (cfg : Config) (s : NodeState) (env : StepEnv) (peer : 
   unfold NodeState.storePartial
   simp only [Id.run]
   repeat' split
-  all_goals simp only [idPure, idBind, refuseState]
+  all_goals simp only [idPure, refuseState]
   all_goals first
     | exact CandStep.refl cfg s opens
     | (refine CandStep.rebase ?_ (updateCandidateCand cfg _ _ _ ?_ opens)
