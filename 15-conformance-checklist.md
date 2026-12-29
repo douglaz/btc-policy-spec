@@ -582,8 +582,9 @@ before. They are pointers, not the requirement.
       Carrier's holder decision from the gate 12 write, while the request is still being
       handled"), inherits the mark and freezes the pair's hot spend as above, so the row fails an
       implementation whose decision reads only staged intents and retained tombstones. Repeat with bytes that
-      match a recorded Spend refusal whose incoming Escape has an exact retained binding: the
-      intent names that refusal's pair. Controls: a duress entry whose PSBT bytes differ from every
+      match a recorded Spend refusal whose incoming Escape has an exact retained binding, with the
+      refusal recorded for that pair and in a second run with another Escape: the intent names the
+      incoming pair. Controls: a duress entry whose PSBT bytes differ from every
       retained key while encoding the same transactions and expiry, so that its spend commitment
       is the pair's, and one with a field that does not base64-decode, each leave the intent
       unbound and the refusal's code, bytes, staging and relay unchanged; after the first, the

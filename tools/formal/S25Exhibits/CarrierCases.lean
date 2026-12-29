@@ -269,7 +269,7 @@ def decodedPolicyRefusalReplay : Bool :=
   replyIs budgetAgain 200 (.refused ⟨.PSBT_INCONSISTENT, "prevout_ground_truth", "validation failed", none⟩)
 
 /-- `SPN-23`: the pair is looked up at gate 12, so one that another Carrier had accepted while this
-Carrier's PIN was being checked is bound, and gate 13's refusal stages it. -/
+Carrier's PIN was being checked is bound, and gate 14's refusal stages it. -/
 def bindsAtCommit : Bool :=
   let cfg := config false
   let owner := token 40
@@ -282,6 +282,22 @@ def bindsAtCommit : Bool :=
   let bound (s : NodeState) := (s.intents.find? (fun i => i.nonceKey == spend.auth.nonce)).bind HolderIntent.boundPair
   bound accepted.state == none && bound (finish accepted.state) == some (hotId, escapeId) &&
     bound (finish inFlight.state) == none
+
+/-- `SPN-23`: the pair of a Spend whose refusal gate 20 would replay is bound at gate 12, also when the
+refusal was recorded with another Escape. -/
+def bindsRefusedSpend : Bool :=
+  let cfg := config false
+  let costly := { spend with hot := member [firstCoin] [out hotScript 100] 1 }
+  let other := { sameBytesNewNonce costly 52 with escape := member [firstCoin] [out escapeScript 960] 9 }
+  let wrong := { chain with prevouts := [⟨coin 10 999, some 80⟩] }
+  let send (s : NodeState) (env : StepEnv) (req : SpendRequest) :=
+    (Node.step cfg (Node.step cfg s env (.acquireSpendToken (token 100))).state env (.ingressSpend (token 100) req)).state
+  let evaluated := send (Node.initial cfg) (timeEnv 100 5 wrong) costly
+  let recorded := send evaluated (timeEnv 100 5) other
+  let again := send recorded { timeEnv 100 5 with pinBudgetOk := false } (sameBytesNewNonce costly 53)
+  evaluated.replayKeys.isEmpty && recorded.replayKeys.length == 1 &&
+    (again.intents.find? (fun i => i.nonceKey == [53])).bind HolderIntent.boundPair ==
+      some (hotId costly, escapeId costly)
 
 /-- `SPN-43`, `WTC-25`: with its input spent in the mempool by the resident Refresh, whose candidate
 the registry still holds, a Refresh is accepted at a higher fee than the resident's. A lower fee, or a

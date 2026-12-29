@@ -358,16 +358,21 @@ def NodeState.spendIntent (cfg : Config) (env : StepEnv)
   }
 
 /-- Gate 12's lookup, under the commit hold: a pair another request had accepted or refused while this
-one's PIN was being checked is bound too. A record found has the request's own expiry, which gate 12
-has just found live. -/
+one's PIN was being checked is bound too. It reads what gates 19 and 20 read: the record of this very pair,
+or a refusal of this Spend when the history has evaluated the pair. It does not read the clock: a record has
+the request's own expiry, which gate 13 decides again. -/
 @[req "SPN-23"]
-def NodeState.bindIntent (s : NodeState) (req : SpendRequest) (i : HolderIntent) : HolderIntent :=
-  let binding := (s.replayKeys.find? (fun r => r.key == req.replayKey)).bind ReplayRecord.pair
+def NodeState.bindIntent (cfg : Config) (s : NodeState) (req : SpendRequest) (i : HolderIntent) : HolderIntent :=
+  let key := req.replayKey
+  let binding :=
+    if (s.cachedRefusal key).isSome && s.retainedHistory.evaluated.contains key then
+      some (req.hot.identity cfg req.auth.expiry, req.escape.identity cfg req.auth.expiry)
+    else (s.replayKeys.find? (fun r => r.key == key)).bind ReplayRecord.pair
   { i with spendCommitId := binding.map Prod.fst, boundPair := binding }
 
 def NodeState.ruleSpend (cfg : Config) (admitted : NodeState) (env : StepEnv)
   (req : SpendRequest) (intent : HolderIntent) (pin : PinVerdict) : Transition RelayDelivery := Id.run do
-  let intent := admitted.bindIntent req intent
+  let intent := admitted.bindIntent cfg req intent
   let finish := admitted.publishSpend cfg req intent
   let commitEnv := env.effective admitted
   if let some reason := spendClockGate cfg commitEnv req.auth.expiry then

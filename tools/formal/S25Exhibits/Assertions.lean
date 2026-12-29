@@ -53,6 +53,8 @@ theorem fanOutIsClassPasses : fanOutIsClass = true := by decide +kernel
 
 theorem bindsAtCommitPasses : bindsAtCommit = true := by decide +kernel
 
+theorem bindsRefusedSpendPasses : bindsRefusedSpend = true := by decide +kernel
+
 theorem refreshReplacementPasses : refreshReplacement = true := by decide +kernel
 
 theorem linkIdentityPasses : linkIdentity = true := by decide +kernel
