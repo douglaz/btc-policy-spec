@@ -3,10 +3,10 @@
 # which walks every constant of every project module, tagged or not, and refuses a dependency on an
 # axiom outside propext / Classical.choice / Quot.sound -- so `sorry` and `native_decide` are red
 # anywhere -- an `axiom` written or minted, an `implemented_by` or `extern` attribute other than the
-# one Lean itself writes for a type's constructor number, a `csimp` lemma, an `init` procedure, a declaration that is
-# `unsafe`, `partial` or `opaque`, a body the compiler takes for another function by its name, a tag
-# that is not an identifier or names a CNF item, and an empty index. It prints the requirement index and
-# writes the declaration list. Then replay every declaration of the core, the proofs and the
+# one Lean itself writes for a type's constructor number, a `csimp` lemma, an `init` procedure, a
+# declaration that is `unsafe`, `partial` or `opaque`, a body the compiler takes for another function
+# by its name, a tag that is not an identifier or names a CNF item, and an empty index. It prints the
+# requirement index and writes the declaration list. Then replay every declaration of the core, the proofs and the
 # exhibits through the kernel from a fresh environment (`leanchecker --fresh`), which checks the
 # .olean files the build wrote rather than trusting them. Then `lake exe render` and
 # `lake exe values` write the marked regions and the emitted values; the citations, copies and

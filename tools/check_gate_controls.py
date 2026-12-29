@@ -334,7 +334,8 @@ VECTORS = [
        "cannot parse the published witness-size terms") for name, end, old, new in (
         ("the vsize framing", "input_count × W_N + 3) / 4⌋", "4⌋", "4⌋ + 1"),
         ("W_N", "34 × n + 232  ", "232", "232 + 1"), ("L", "34 × n + 160  ", "160", "160 + 1"),
-        ("W_R", "34 × n + 304  ", "304", "304 + 1"))),
+        ("W_R", "34 × n + 304  ", "304", "304 + 1"),
+        ("W_R on the next line", "34 × n + 304        weight units", "units", "units\n    + 1"))),
     ("CHN-34 DER ceiling", text_control("02-onchain-contract.md", "at most 71 bytes of strict-DER", "at most 72 bytes of strict-DER"), "maximum DER measures"),
     ("CHN-34 script-size term", text_control("02-onchain-contract.md", "witness script is\n`34 × n + 152` bytes", "witness script is\n`34 × n + 153` bytes"), "witness script measures"),
     # The first `sha256 =` block in any document, ADR-0023's published trace: the gate's plain-SHA-256

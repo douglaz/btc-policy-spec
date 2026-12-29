@@ -268,10 +268,11 @@ def witness_weight_profile():
     text = " ".join(match.group(1).split())
 
     def published(expression):
-        """The one line that defines a size, read to its end: a term after the captured ones is refused."""
+        """The one line that defines a size, read to the end of its block: a term after the captured
+        ones, on that line or the next, is refused."""
         name = expression.split(" = ")[0]
-        lines = re.findall(rf"^{name} = .*$", match.group(1), re.M)
-        return re.fullmatch(expression, lines[0].rstrip()) if len(lines) == 1 else None
+        lines = re.findall(rf"^{name} = .*\n.*$", match.group(1), re.M)
+        return re.fullmatch(expression + " *\n```", lines[0]) if len(lines) == 1 else None
 
     formula = published(r"W_N = (\d+) × t \+ (\d+) × n \+ (\d+) +weight units")
     script = re.search(r"witness script is `(\d+) × n \+ (\d+)` bytes", text)
