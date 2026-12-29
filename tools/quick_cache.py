@@ -11,7 +11,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
-INPUTS = ("tools/formal", "flake.nix", "flake.lock")
+INPUTS = ("tools/formal", "tools/check_formal.sh", "flake.nix", "flake.lock")
 LAKE = Path("tools/formal/.lake")
 CACHE = LAKE / "quick-cache"
 OUTPUTS = ("index.jsonl", "declarations.txt", "regions.jsonl", "values.jsonl")
@@ -50,7 +50,7 @@ def worktree_state(root):
     object_format = git(root, "rev-parse", "--show-object-format").strip().decode("ascii")
     names = set(git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard",
                     "--", *INPUTS).split(b"\0")[:-1])
-    names.update((b"flake.nix", b"flake.lock"))
+    names.update(os.fsencode(name) for name in INPUTS[1:])
     entries = []
     versions = hashlib.sha256()
     for name in sorted(filter(input_path, names)):

@@ -34,6 +34,11 @@ def add_lean_input(root):
         stream.write(b"-- A new input to the formal gate.\n")
 
 
+def relax_formal_gate(root):
+    with (root / "tools/check_formal.sh").open("ab") as stream:
+        stream.write(b"exit 0\n")
+
+
 def alter_output(path):
     with path.open("ab") as stream:
         stream.write(b"\n")
@@ -71,6 +76,10 @@ def main():
         formal = shutil.copytree(pristine, Path(directory) / "formal")
         add_lean_input(formal)
         run_control(formal, "untracked formal input", 3, refusal)
+
+        relaxed = shutil.copytree(pristine, Path(directory) / "relaxed")
+        relax_formal_gate(relaxed)
+        run_control(relaxed, "changed formal gate", 3, refusal)
 
         missing = shutil.copytree(pristine, Path(directory) / "missing")
         shutil.rmtree(missing / entry)

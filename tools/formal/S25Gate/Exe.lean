@@ -10,7 +10,9 @@ For every constant a project module declares, tagged or not, the gate collects t
 depends on and refuses anything outside `propext`, `Classical.choice` and `Quot.sound`; an axiom
 the project declares, written or minted by `native_decide`; and an `implemented_by` or `extern`
 attribute, so the emitters print what the kernel proved about. The one override it accepts is the
-one Lean writes for the constructor number of a type (`isGeneratedCtorIdx`). It refuses a tag that is not an
+one Lean writes for the constructor number of a type (`isGeneratedCtorIdx`). For the same reason it
+refuses a `csimp` lemma, an `unsafe`, `partial` or `opaque` declaration, and a body the compiler
+takes in the place of a function by its name (`isGeneratedRec`). It refuses a tag that is not an
 identifier, and an empty index, because a gate over nothing is `DEF-16`'s green check. It prints
 the requirement index, one JSON object per tagged declaration, and writes `.lake/declarations.txt`,
 the declaration list a citation resolves against. Exit 0 = every project constant is within policy. -/
@@ -84,6 +86,33 @@ def isGeneratedCtorIdx (env : Environment) (n impl : Name) : Bool := Id.run do
     && proved.value.getNumHeadLambdas == major && compiled.value.getNumHeadLambdas == major
     && tag.isAppOfArity ``getObjTagNat 2 && tag.appArg! == .bvar 0
 
+/-- Whether `n` is the body Lean compiles for a structurally recursive function `f`: the equation of
+`f` as written, each recursive call renamed (`Lean/Elab/PreDefinition/Basic.lean`). The compiler
+takes `f._unsafe_rec` for any `f` whenever a declaration has that name, so the name proves nothing. -/
+def isGeneratedRec (env : Environment) (n : Name) : Bool := Id.run do
+  let some f := Compiler.isUnsafeRecName? n | return false
+  let some (.defnInfo proved) := env.find? f | return false
+  let some (.defnInfo compiled) := env.find? n | return false
+  let some written := Elab.Structural.eqnInfoExt.find? env f | return false
+  return proved.safety == DefinitionSafety.safe && compiled.type == proved.type
+    && compiled.value == written.value.replace fun
+      | .const g us => if written.declNames.contains g then some (.const (Compiler.mkUnsafeRecName g) us) else none
+      | _ => none
+
+/-- The two declarations of the project the kernel does not unfold: the attribute behind `@[req]`,
+and the gate itself. No emitter reads either for a value it prints. -/
+def unproved : List Name := [``S25.reqAttr, `S25.Exe.gateMain]
+
+/-- What the kernel does not unfold in `info`, so a program that runs it prints what nothing proved. -/
+def unfolds? (info : ConstantInfo) : Option String :=
+  match info with
+  | .opaqueInfo _ => some "opaque"
+  | .defnInfo d => match d.safety with
+    | .safe => none
+    | .unsafe => some "unsafe"
+    | .partial => some "partial"
+  | _ => if info.isUnsafe then some "unsafe" else none
+
 def libraries : List Name := [`S25Core, `S25Proofs, `S25Exhibits, `S25Gate]
 
 /-- A constant is the project's when a module of the four libraries declares it, whatever namespace
@@ -101,6 +130,11 @@ unsafe def gateMain : IO UInt32 := do
     let mut found : Array (Name × String) := #[]
     let mut declared : Array String := #[]
     let mut failures := 0
+    -- The overrides accepted below, which are themselves `unsafe`.
+    let generated : NameSet := env.constants.fold (init := {}) fun found n _ =>
+      match Compiler.implementedByAttr.getParam? env n with
+      | some impl => if inProject env n && isGeneratedCtorIdx env n impl then found.insert impl else found
+      | none => found
     for (n, info) in env.constants.toList do
       if let some req := S25.reqAttr.getParam? env n then
         found := found.push (n, req)
@@ -140,6 +174,21 @@ unsafe def gateMain : IO UInt32 := do
             failures := failures + 1
         if (getExternAttrData? env n).isSome then
           IO.eprintln s!"FAIL  {n} has an extern attribute; the emitters must print what the kernel proved about"
+          failures := failures + 1
+        if (Compiler.isUnsafeRecName? n).isSome then
+          if !(isGeneratedRec env n) then
+            IO.eprintln s!"FAIL  {n} has the name of a body the compiler takes for another; the emitters must print what the kernel proved about"
+            failures := failures + 1
+        else if let some why := unfolds? info then
+          if !(unproved.contains n || generated.contains n) then
+            IO.eprintln s!"FAIL  {n} is {why}; the emitters must print what the kernel proved about"
+            failures := failures + 1
+    -- A `csimp` lemma is proved, but it replaces a function of any library in what the compiler runs.
+    for (module, idx) in env.header.moduleNames.zipIdx do
+      if libraries.any (·.isPrefixOf module) then
+        for entry in Compiler.CSimp.ext.ext.getModuleEntries env idx do
+          let lemma := match entry with | .global e | .scoped _ e => e.thmName
+          IO.eprintln s!"FAIL  {lemma} has a csimp attribute; the emitters must print what the kernel proved about"
           failures := failures + 1
     -- stdout is the requirement index, so the declaration list goes to a file of its own.
     IO.FS.writeFile ".lake/declarations.txt" ("\n".intercalate (declared.qsort (· < ·)).toList ++ "\n")

@@ -431,6 +431,12 @@ SOURCE_REFUSALS = [
     ("implemented_by written over several lines", {ROOT_MODULE:
         "\ndef fastN := S25.Figures.nOf\nattribute [\n  implemented_by fastN\n] S25.Figures.nOf\n"},
      "implemented_by / extern / csimp in tools/formal/"),
+    # It leaves no record in the compiled module, so the gate below could not see it.
+    ("a local csimp by a macro", {ROOT_MODULE:
+        "\nsyntax \"here_via\" : attr\nmacro_rules | `(attr| here_via) => `(attr| csimp)\n"
+        "def S25.kept (n : Nat) : Nat := n\ndef S25.swapped (n : Nat) : Nat := 0 + n\n"
+        "@[local here_via] theorem S25.keptSwapped : @S25.kept = @S25.swapped := by funext n; simp [S25.kept, S25.swapped]\n"},
+     "csimp named in tools/formal/"),
     ("a declaration tagged twice", {ROOT_MODULE: '\n@[req "CHN-4", req "CHN-2"] def S25.twice : Nat := 1\n'},
      "tagged @[req] twice"),
     ("a declaration tagged twice over several lines", {ROOT_MODULE:
@@ -513,6 +519,22 @@ AXIOM_REFUSALS = [
      "syntax \"fast_via\" : attr\nmacro_rules | `(attr| fast_via) => `(attr| csimp)\n"
      "@[fast_via] theorem S25.plain_quick : @S25.plain = @S25.quick := sorry",
      "S25.plain_quick depends on [sorryAx]"),
+    # Proved, so the axiom policy accepts it; the compiled function is still another one.
+    ("a proved csimp lemma",
+     "def S25.kept (n : Nat) : Nat := n\ndef S25.swapped (n : Nat) : Nat := 0 + n\n"
+     "syntax \"swap_via\" : attr\nmacro_rules | `(attr| swap_via) => `(attr| csimp)\n"
+     "@[swap_via] theorem S25.keptSwapped : @S25.kept = @S25.swapped := by funext n; simp [S25.kept, S25.swapped]",
+     "S25.keptSwapped has a csimp attribute"),
+    ("an unsafe definition", "unsafe def S25.raw : Nat := 1", "S25.raw is unsafe"),
+    ("a partial definition", "partial def S25.loops (n : Nat) : Nat := if n = 0 then 0 else S25.loops (n - 1)",
+     "S25.loops is opaque"),
+    ("an opaque constant", "opaque S25.hidden : Nat := 7", "S25.hidden is opaque"),
+    # The compiler looks this name up before `S25.shown` itself: with a body it can compile,
+    # `#eval S25.shown` prints 99 beside a proof that it is 1. Lean's code generator panics on such a
+    # pair and exits 0, so the plant leaves it no body.
+    ("a body declared under the name the compiler takes first",
+     "noncomputable def S25.shown._unsafe_rec : Nat := 99\ndef S25.shown : Nat := 1",
+     "S25.shown._unsafe_rec has the name of a body the compiler takes for another"),
 ]
 
 
