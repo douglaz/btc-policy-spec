@@ -12,7 +12,7 @@ theorem checkedMemberClass (cfg : Config) (expiry : Nat) (role : Role) (m : RawM
     Bool.not_eq_true] at ok
   obtain ⟨_, _, _, _, _, _, _, _, _, _, _, _, classified, _, _, _, eq⟩ := ok
   cases eq
-  exact ⟨by simpa using classified, rfl⟩
+  exact ⟨(by simpa using classified : _ ∧ _).1, rfl⟩
 
 theorem checkedMemberUserSigOk (cfg : Config) (expiry : Nat) (role : Role) (m : RawMember)
     (coins : List Coin) (unconfirmed : List Outpoint) (c : CheckedTx)

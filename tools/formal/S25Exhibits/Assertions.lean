@@ -49,6 +49,8 @@ theorem dustThresholdsPasses : dustThresholds = true := by decide +kernel
 @[req "SPN-26"]
 theorem policyBeforeShapePasses : policyBeforeShape = true := by decide +kernel
 
+theorem fanOutIsClassPasses : fanOutIsClass = true := by decide +kernel
+
 theorem bindsAtCommitPasses : bindsAtCommit = true := by decide +kernel
 
 theorem refreshReplacementPasses : refreshReplacement = true := by decide +kernel

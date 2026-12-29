@@ -403,15 +403,17 @@ independently grounded value equal to its signed claim, including an unconfirmed
 This is a fire-time environment check and preserves the ingress fault-list boundary.
 
 **SPN-26** Verifying the spend MUST run, in order: the user signature on every input
-(`CHN-12`); the prevout comparison (`SPN-25`); policy evaluation (`POL-6`). An input with no
-`witness_utxo` fails the first of them, `USER_SIG_INVALID`: `CHN-11` signs "with the input's
+(`CHN-12`); the prevout comparison (`SPN-25`); policy evaluation (`POL-6`). The first of them reads the
+sighash type of every signature present before it verifies one, so `BAD_SIGHASH` comes before
+`USER_SIG_INVALID`, whichever input has which fault: it needs neither a key nor a value. An input
+with no `witness_utxo` then fails that check, `USER_SIG_INVALID`: `CHN-11` signs "with the input's
 `witness_utxo` value", and the node MUST NOT verify a signature over a value it supplies itself. So
-`POL-7`'s refusal of "any input without a `witness_utxo`", and its list in `API-25`, are reached only
-where policy evaluation is called on its own. Then the
-transaction's shape — `CHN-18`'s version and `nLockTime`, `CHN-19`'s dust threshold on every output
-and a maximum finalized vsize (`CHN-34`) of at most 100 000 vB (`WTC-29`) — refused
-`PSBT_INCONSISTENT` / `psbt_consistency`. Then classification
-(`CHN-30`), the refusal of any class but hot (`CHN-32`), and for a hot spend the velocity reservation
+`POL-7`'s refusal of "any input without a `witness_utxo`", and its list in `API-25`, are reached
+only where policy evaluation is called on its own. Then the transaction's shape — `CHN-18`'s version
+and `nLockTime`, `CHN-19`'s dust threshold on every output and a maximum finalized vsize (`CHN-34`)
+of at most 100 000 vB (`WTC-29`) — refused `PSBT_INCONSISTENT` / `psbt_consistency`. Then
+classification (`CHN-30`, its bound on vault outputs included), the refusal of any class but hot
+(`CHN-32`), and for a hot spend the velocity reservation
 (`POL-16`). On a fresh evaluation, commit the provisional history when the last principal
 input's user signature passes, before the next check. An empty principal has no such check
 and reaches the existing `POL-7` consistency refusal for “a transaction with no inputs”

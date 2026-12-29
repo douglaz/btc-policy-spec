@@ -59,7 +59,9 @@ before. They are pointers, not the requirement.
       missing or non-verifying one is `USER_SIG_INVALID`; verification is against the node's own
       recomputed P2WSH sighash over the whole witness script. A Spend whose input has no
       `witness_utxo` is `USER_SIG_INVALID` too, also when its signature was made over the amount zero
-      or an empty script, and it commits no history and leaves no replay entry. (`CHN-11`, `CHN-12`,
+      or an empty script, and it commits no history and leaves no replay entry. With a missing
+      `witness_utxo` on one input and another sighash type on the same or a later one, the answer is
+      `BAD_SIGHASH`. (`CHN-11`, `CHN-12`,
       `SPN-24`, `SPN-26`)
 - [ ] **CNF-12** Mutation properties are checked separately at their owning boundaries:
       a single-field mutation of the commitment preimage changes the commitment id; changing
@@ -1236,8 +1238,9 @@ before. They are pointers, not the requirement.
       read from the creating transaction's confirming block by txid and the replacement is admitted
       — an implementation that reads age off the prevout fetch's confirmed flag refuses it
       `REFRESH_TOO_SOON` and has made the verdict depend on its own mempool. Any transaction
-      with more vault-derived outputs than inputs is refused as having no class (`CHN-30`), and a
-      refresh with more than 24 inputs is refused (`SPN-44`). (`SPN-46`, `SPN-47`, `WTC-1`, `ADR-0019`, `F52`)
+      with more vault-derived outputs than inputs is refused `transaction_class` (`CHN-30`), a Spend
+      that is otherwise valid leaving no replay entry (`SPN-24`), and a refresh with more than 24
+      inputs is refused (`SPN-44`). (`SPN-46`, `SPN-47`, `WTC-1`, `ADR-0019`, `F52`)
 - [ ] **CNF-171** The default export window. A configuration that omits `combine_slack_secs` and
       `delivery_horizon_secs` runs with `MAN-7`'s defaults. With `[escape_operator]` configured, a
       node whose `delivery_horizon_secs` equals or exceeds its `combine_slack_secs` refuses to start

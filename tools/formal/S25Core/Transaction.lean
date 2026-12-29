@@ -371,7 +371,8 @@ def Policy.aboveDust (p : Policy) (o : Output) : Bool :=
 /-- The checks in `SPN-26`'s order: signatures, prevouts, policy evaluation up to the Hot budget
 (`POL-6`), then the shape and the class. The first refuses a member with no input to sign, or whose maps do
 not pair with its inputs; the rest of `POL-7` follows the signatures and the prevouts. Its row for a
-missing `witness_utxo` is not here, because the signature check has refused that member. -/
+missing `witness_utxo` is not here, because the signature check has refused that member. That check reads
+every sighash type before it verifies a signature. -/
 @[req "SPN-26"]
 def checkedMember (cfg : Config) (expiry : Nat) (role : Role) (m : RawMember)
     (coins : List Coin) (unconfirmed : List Outpoint) : Except Refusal CheckedTx := do
@@ -400,10 +401,10 @@ def checkedMember (cfg : Config) (expiry : Nat) (role : Role) (m : RawMember)
       m.tx.version == 2 && m.tx.locktime == 0 &&
       m.tx.outputs.all p.aboveDust &&
       decide (total ≤ maxU64 ∧ 0 < m.sizeLower ∧
-        m.sizeLower ≤ m.sizeUpper ∧ m.sizeUpper ≤ 100000) &&
-      decide ((m.tx.outputs.filter p.vault).length ≤ m.tx.inputs.length)) then
+        m.sizeLower ≤ m.sizeUpper ∧ m.sizeUpper ≤ 100000)) then
     throw .txShape
-  if !(decide (classified = some role)) then throw .txClass
+  if !(decide (classified = some role ∧ (m.tx.outputs.filter p.vault).length ≤ m.tx.inputs.length)) then
+    throw .txClass
   if role != .hot && !m.tx.inputs.all (fun i => i.sequence == 0xfffffffd) then
     throw .txShape
   if role == .escape && outflow * 100 < total * p.escapeCoverage then throw .escapeCoverage
