@@ -1908,25 +1908,24 @@ before. They are pointers, not the requirement.
       `CNF-122`, and fault-list independence in `CNF-150`.
       (`OPR-4`, `OPR-8`, `OPR-33`, `OPR-35`, `OPR-58`, `OPR-62`, `OPR-63`, `OPR-65`, `OPR-72`,
       `OPR-82`, `CHN-18`, `SPN-44`, `SPN-47`)
-- [ ] **CNF-179** `watch` raises each class of `OPR-87` from a constructed poll sequence: a
-      node taken down, a node locked down and then unreachable (stays raised), a burst of
-      channel freshness rejects at and one below `--burst` within `--burst-secs`, a pending id the
-      authorization record lacks, a `peers` row with a non-null `failing_since` and then `null`
-      (raised then cleared), a Recovery-path spend, an unrecognized spend the record does not
-      explain, and a dropped event; a condition at a new level is raised again and an event is
-      raised once. An unrecorded id that the last list read from a node did not hold raises
-      `UNREQUESTED_PENDING_COMMITMENT` again; the same list a second time does not, nor does it after
-      a poll that could not read it. That poll writes no `cleared` line for the condition, and an
-      empty list read after it does. A node that is
-      not chain-ready is raised again when its level changes and not when
-      only its percentage does, stays raised while it is unreachable, and is cleared once it is
-      chain-ready. No line carries a txid, commitment id, node timestamp, credential or PIN. Exit
-      is `0` with no raise and `3` with one. The `--on-alert` program receives exactly two
-      arguments and exactly the three `BTC_POLICY_ALERT_*` variables, an empty standard input and
-      no other open descriptor. Hook output does not reach the watch's output streams. The hook
-      runs in its own process group, is killed with its whole group at
-      `--hook-secs`, and a failing, killed or missing hook writes one `hook-failed` line and
-      changes neither the exit status nor the polling.
+- [ ] **CNF-179** `watch` raises each class of `OPR-87` from a constructed poll sequence: a node
+      taken down, a node locked down and then unreachable (stays raised), a burst of channel freshness
+      rejects at and one below `--burst` within `--burst-secs`, a pending id the authorization record
+      lacks, a `peers` row with a non-null `failing_since` and then `null` (raised then cleared), a
+      Recovery-path spend, an unrecognized spend the record does not explain, and a dropped event; a
+      condition at a new level is raised again and an event is raised once. An unrecorded id that the
+      last list read from a node did not hold raises `UNREQUESTED_PENDING_COMMITMENT` again; the same
+      list a second time does not, nor does it after a poll that could not read it. That poll writes
+      no `cleared` line for the condition, and an empty list read after it does. A node that is not
+      chain-ready is raised again when its level changes and not when only its percentage does, stays
+      raised while it is unreachable, and is cleared once it is chain-ready. No line carries a txid,
+      commitment id, node timestamp, credential or PIN. Exit is `0` with no raise, `3` with one, and
+      `1` when neither output took a line, with `--once` too. The `--on-alert` program receives
+      exactly two arguments and exactly the three `BTC_POLICY_ALERT_*` variables, an empty standard
+      input and no other open descriptor. Hook output does not reach the watch's output streams. The
+      hook runs in its own process group, is killed with its whole group at `--hook-secs`, and a
+      failing, killed or missing hook writes one `hook-failed` line and changes neither the exit
+      status nor the polling.
 
       Consumed events, with a node that answers these queues in turn: cursor 0 and no event; cursor 3
       with one Recovery-path spend, one unrecognized spend and one diagnostic (one line for each of
@@ -1937,26 +1936,36 @@ before. They are pointers, not the requirement.
       (one line, and none at the next unchanged poll); cursor 5 000 with more events than 1 024, and
       an answer that names a peer outside the manifest (`alerts not read`, the node still counts as
       live, and the kept cursor and spends are as before). As a synthetic case, a cursor below the
-      kept one raises `EVENT_GAP`. An unrecognized spend whose txid the record holds raises
-      no line, one recorded while the poll runs included; a Recovery-path spend whose txid it holds
-      raises one, and so does a Recovery-path report of a spend that the same node had reported as
-      unrecognized. One spend at three nodes of five has the level `reported by 3 of 5`, three
-      different ones have `reported by 1 of 5` three times, and a node that reports a second spend
-      alone beside the shared one has `reported by 1 to 3 of 5`.
+      kept one raises `EVENT_GAP`. A node that is not chain-ready, lists a spend and then fails its
+      last `/healthz` read of the poll raises the spend and `GUARDIAN_UNREACHABLE_OR_STALE`. An
+      unrecognized spend whose txid the record holds raises no line, one recorded while the poll runs
+      included; a Recovery-path spend whose txid it holds raises one, and so does a Recovery-path
+      report of a spend that the same node had reported as unrecognized. One spend at three nodes of
+      five has the level `reported by 3 of 5`, three different ones have `reported by 1 of 5` three
+      times, and a node that reports a second spend alone beside the shared one has `reported by 1 to
+      3 of 5`.
 
       Freshness: a first read of 40 rejects raises nothing; 3 more within `--burst-secs` raise the
       burst; 3 more that are read after a longer pause do not; two peers that rise by 2 each within
-      the window raise it for the node, with `--burst` 3.
+      the window raise it for the node, with `--burst` 3. After a read with cursor 0 and no event, a
+      read within `--burst-secs` whose diagnostic has the count 3 raises it. A first answer that holds
+      the counts 1 and 4 of one peer raises nothing, and neither does the same answer again; the
+      counts 1 and 7 read next, within the window, raise it.
 
       With `--journal`, a second run over an unchanged queue raises no event, and one over a queue
       that grew in between raises only the new ones; without it the second run raises the retained
       spends again. A watch killed after its lines and before the replacement raises them again, and
-      none is lost. When the line of event 1 cannot be written and the next answer has cursor 1 025
-      and 1 024 events, `EVENT_GAP` is raised, since the kept cursor is still 0. A watch file of
+      none is lost. When neither standard output nor the log takes the line of event 1, the hook still
+      runs, the file is not replaced and the watch exits `1`; when the next run reads cursor 1 025
+      with 1 024 events, it raises `EVENT_GAP`, since the kept cursor is still 0. A watch file of
       another vault, a damaged one, one that others can read, one in use by another watch, also while
       it is replaced, and a `--log` that names it or its lock file are refused before the first poll.
-      A failed replacement changes neither the exit status nor the polling. The file holds no txid,
-      no outpoint and no reject count. (`OPR-87`, `OPR-60`, `OPR-8`, `OPR-66`, `OPS-75`)
+      A line that the log could not take and standard output did, or the other way round, is not
+      raised again, and the polls go on. When standard output takes only the start of one line and the
+      log all of it, and then the log takes nothing, the next line is on a line of its own in standard
+      output, or the watch exits `1`. A failed replacement changes neither the exit status nor the
+      polling. The file holds no txid, no outpoint and no reject count. (`OPR-87`, `OPR-60`, `OPR-8`,
+      `OPR-66`, `OPS-75`)
 - [ ] **CNF-180** `key new` writes one lowercase-hex line in a new `0600` file, refuses an
       existing path or a symlink, never reduces an invalid draw, and prints the public key.
       `ceremony assemble` and `ceremony seal` open no key and no network connection; `seal`

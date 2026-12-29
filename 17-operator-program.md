@@ -1323,11 +1323,11 @@ that node.
 For each node the watch keeps the last cursor it read, which starts at 0, and the spends it
 consumed, each known by its `kind`, `spend_txid` and `outpoint`. It keeps every spend of the node's
 last readable answer, in whatever order they came, and the 1 024 that it consumed last before those.
-An event is consumed by the first poll that reads it. One poll raises at most one line for each node
-and event class, however many events it consumed. The authorization record is read after the last
-`/events` answer (`OPR-54`). An unrecognized spend whose txid it holds is consumed without a line;
-without `--journal` no spend is explained. `RECOVERY_PATH_SPEND` is raised even when the record
-holds the txid (`WTC-17`).
+An event is consumed by the first poll that reads it, whatever the later `/healthz` reads of that
+poll give. One poll raises at most one line for each node and event class, however many events it
+consumed. The authorization record is read after the last `/events` answer (`OPR-54`). An
+unrecognized spend whose txid it holds is consumed without a line; without `--journal` no spend is
+explained. `RECOVERY_PATH_SPEND` is raised even when the record holds the txid (`WTC-17`).
 
 The level of both spend classes says how many nodes report the same spend with the same `kind`, each
 node judged by its last readable answer: `reported by k of n`, or `reported by j to k of n` when the
@@ -1346,11 +1346,14 @@ no single process does (`API-18`). In both cases the watch keeps the new cursor 
 poll and goes on. A node that dies takes its unread events with it, and no line can say which they
 were.
 
-A freshness burst is measured on the local clock, within one run. The first count that a run reads
-for a peer is its baseline, and so is one read more than `--burst-secs` after the count before it,
-and one below it. Each further rise is counted at the second at which its poll read it, and the
-condition holds while the rises of all the node's peers within `--burst-secs` add up to `--burst` or
-more. Rejects older than the run therefore raise nothing, and a run of one poll raises no burst.
+A freshness burst is measured within one run, on a local clock that is never set back. Each readable
+answer gives one count for a peer: the highest `reject_count` that it holds for that peer, or 0 when
+it names no reject of the peer and the queue has dropped nothing (`cursor = held`). The first count
+that a run gets for a peer is its baseline, and so is one read more than `--burst-secs` after the
+count before it, and one below it. Each further rise is counted at the second at which its poll read
+it, and the condition holds while the rises of all the node's peers within `--burst-secs` add up to
+`--burst` or more. Rejects that a run finds at its first read therefore raise nothing, and a run of
+one poll raises no burst.
 
 **The watch file.** With `--journal`, the cursors and the consumed spends outlive the run in one
 file beside the authorization record. Its path is that of the record followed by `.`, the first 16
@@ -1368,14 +1371,22 @@ is a first run. One watch at a time uses it: the watch holds, from before its fi
 an exclusive lock on a second file, the path followed by `.lock`, which is never replaced or
 deleted, and a watch that cannot take the lock is refused.
 
-After a poll the watch first writes and flushes its lines, then runs its hooks, and then replaces
-the file atomically and durably. When a line of a node could not be written, the watch keeps that
-node's cursor and consumed spends as they were before the poll, in memory and in the file, and the
-next poll raises its events again. A hook that failed is `hook-failed` and holds nothing back. A
-replacement that fails is reported on standard error, stops neither the polls nor the hooks, and is
-tried again after the next poll. So a later run raises again, as far as the queues still hold them,
-the events whose replacement did not succeed, and no others. Conditions are not in the file: one
-that holds when a run starts is raised by that run.
+After a poll the watch first writes its lines, then runs its hooks, and then replaces the file
+atomically and durably. Each line goes to standard output and, with `--log`, to that file, and every
+write and flush is checked. A line is written when one of the two has taken and flushed it whole,
+from the start of a line: after a partial write the watch first ends the broken line in that output,
+and an output that does not take this end takes no line. A failure of the other is reported on
+standard error, once until it works again. When neither has taken a line, a `hook-failed` line
+included, nobody can hear this watch any more: it still writes the other lines of that poll and runs
+the hooks of all of them, leaves the file as it was, says so on standard error and exits `1`,
+whatever the poll found and also when it was the last one. The next run then raises again the events
+of that poll that the queues still hold, `EVENT_GAP` when one was dropped meanwhile, and the
+conditions that it can establish itself. A burst is not among them, since it has a new baseline, so
+the exit `1` can be the only sign of that line. A hook that failed is `hook-failed` and holds
+nothing back. A replacement that fails is reported on standard error, stops neither the polls nor
+the hooks, and is tried again after the next poll. So a later run raises again, as far as the queues
+still hold them, the events that no successful replacement holds, and no others. Conditions are not
+in the file: one that holds when a run starts is raised by that run.
 
 At `OPR-66`'s boundary `rotate` takes the lock and deletes the watch file beside the record it was
 given, and it does not report the rotation as complete while a watch holds that lock. It cannot find
@@ -1383,13 +1394,13 @@ a watch on another host, one with another record or none, or a timer that starts
 say so, and the Operator stops these and deletes the watch file beside any other record.
 
 Every raise, clear and hook failure is one line of JSON on standard output and, with `--log`,
-appended to that file, which the command refuses before its first poll if it cannot append. A
-line carries `at` (Unix seconds), `class`, `state` (`raised`, `cleared` or `hook-failed`), `key`,
-`level` and `summary`, and nothing chosen by a peer: `key` is a node index, a node and peer
-index or `federation`, never a txid or commitment id a node returned, and `level` and `summary`
-are locally authored (`OPR-8`). No line carries a credential, a PIN or a key. After each poll it
-writes a summary line; at the end it exits `0` when no alert was raised during the run and `3`
-otherwise (`OPR-4`).
+appended to that file, which the command refuses before its first poll if it cannot append. A line
+carries `at` (Unix seconds), `class`, `state` (`raised`, `cleared` or `hook-failed`), `key`, `level`
+and `summary`, and nothing chosen by a peer: `key` is a node index, a node and peer index or
+`federation`, never a txid or commitment id a node returned, and `level` and `summary` are locally
+authored (`OPR-8`). No line carries a credential, a PIN or a key. After each poll it writes a
+summary line; at the end it exits `0` when no alert was raised during the run and `3` otherwise
+(`OPR-4`), unless a line that neither output took ended it with `1`.
 
 **The hook.** With `--on-alert`, every `raised` line runs that program once, isolated from the
 watch:
