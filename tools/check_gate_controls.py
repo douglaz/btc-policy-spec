@@ -444,6 +444,19 @@ SOURCE_REFUSALS = [
         "S25Core/Orphan.lean": "prelude\nimport S25Core.Req\ndef S25.unread : Nat := 1\n",
         "S25Core.lean": "\n-- import S25Core.Orphan\n"}, "nothing imports S25Core.Orphan"),
 ]
+
+
+def own_ctor_idx(name, ctors, compiled, cases):
+    """A type whose `ctorIdx` and override the source declares itself, in the form Lean gives them."""
+    t = f"S25.{name}"
+    return (f"set_option genCtorIdx false in\ninductive {t} | {ctors}\n"
+            f"unsafe def {t}.ctorIdx._impl (x : {t}) : Nat := {compiled}\n"
+            f'syntax "own_{name}" : attr\n'
+            f"macro_rules | `(attr| own_{name}) => `(attr| implemented_by {t}.ctorIdx._impl)\n"
+            f"@[own_{name}] def {t}.ctorIdx (x : {t}) : Nat :=\n"
+            f"  {t}.casesOn (motive := fun _ => Nat) x {cases}")
+
+
 # Content Lean builds and the axiom gate refuses, whatever its spelling. Each plant has its own names,
 # so one build holds them all and each refusal still belongs to one plant.
 AXIOM_REFUSALS = [
@@ -462,6 +475,21 @@ AXIOM_REFUSALS = [
      "def S25.slow : Nat := 1\ndef S25.fast : Nat := 2\nopen Lean in\nsyntax \"impl_via\" : attr\n"
      "macro_rules | `(attr| impl_via) => `(attr| implemented_by S25.fast)\nattribute [impl_via] S25.slow",
      "S25.slow has an implemented_by attribute"),
+    # The one override the gate accepts is Lean's own for `T.ctorIdx`; each of these is one step from it.
+    ("another function in the place of a generated override",
+     "inductive S25.Rerouted | a | b\ndef S25.Rerouted.other : S25.Rerouted → Nat := fun _ => 7\n"
+     "syntax \"reroute_via\" : attr\n"
+     "macro_rules | `(attr| reroute_via) => `(attr| implemented_by S25.Rerouted.other)\n"
+     "attribute [reroute_via] S25.Rerouted.ctorIdx",
+     "S25.Rerouted.ctorIdx has an implemented_by attribute"),
+    ("a constructor number the source declares wrong", own_ctor_idx("WrongNumber", "a | b", "getObjTagNat x", "(nat_lit 1) (nat_lit 0)"),
+     "S25.WrongNumber.ctorIdx has an implemented_by attribute"),
+    ("a constructor number the source compiles to another body", own_ctor_idx("WrongBody", "a | b", "nat_lit 7", "(nat_lit 0) (nat_lit 1)"),
+     "S25.WrongBody.ctorIdx has an implemented_by attribute"),
+    # Stored as `inner` alone, so the compiled body reads 1 where the kernel's is 0.
+    ("an override for a type with one constructor",
+     own_ctor_idx("Single", "mk (inner : S25.Rerouted) (h : True)", "getObjTagNat x", "(fun _ _ => nat_lit 0)"),
+     "S25.Single.ctorIdx has an implemented_by attribute"),
     ("an untagged csimp lemma proved by sorry",
      "def S25.plain (n : Nat) : Nat := n\ndef S25.quick (_ : Nat) : Nat := 99\n"
      "syntax \"fast_via\" : attr\nmacro_rules | `(attr| fast_via) => `(attr| csimp)\n"
