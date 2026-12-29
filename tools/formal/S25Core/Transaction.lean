@@ -300,8 +300,10 @@ def userWitnessesOk (cfg : Config) (tx : UnsignedTx) (facts : List InputFact) (s
     ((facts.zip sigs).zipIdx).all (fun ((fact, sig), index) =>
       sig.sighashAll && cfg.crypto.verifyUser (cfg.crypto.signingMessage tx fact index) sig)
 
+/-- An input with no `witness_utxo` states no value to sign over, so its signature does not verify
+whatever stands in its fact (`SPN-26`). -/
 def RawMember.userSigOk (cfg : Config) (m : RawMember) : Bool :=
-  userWitnessesOk cfg m.tx m.facts m.userSigs
+  m.missingWitness.isEmpty && userWitnessesOk cfg m.tx m.facts m.userSigs
 
 def CheckedTx.userSigOk (cfg : Config) (m : CheckedTx) : Bool :=
   userWitnessesOk cfg m.tx m.inputFacts m.userSigs
@@ -329,17 +331,19 @@ def RawMember.prevoutMismatch (m : RawMember) (coins : List Coin) (idx : Nat) (f
   !m.missingWitness.contains idx &&
     (coins.find? (fun c => c.fact.point == f.point)).any (fun c => c.fact != f)
 
+/-- The checks in `SPN-26`'s order. The first refuses a member with no input to sign, or whose maps do
+not pair with its inputs; the rest of `POL-7` follows the signatures and the prevouts. Its row for a
+missing `witness_utxo` is not here, because the signature check has refused that member. -/
 @[req "SPN-26"]
 def checkedMember (cfg : Config) (expiry : Nat) (role : Role) (m : RawMember)
     (coins : List Coin) (unconfirmed : List Outpoint) : Except Refusal CheckedTx := do
   let p := cfg.policy
-  if m.tx.inputs.isEmpty || m.tx.outputs.isEmpty ||
-      m.facts.length != m.tx.inputs.length || !m.outputMapsOk then throw .txShape
+  if m.tx.inputs.isEmpty || m.facts.length != m.tx.inputs.length then throw .txShape
   if m.userSigs.any (fun sig => !sig.isEmpty && !sig.sighashAll) then throw .sighash
   if !m.userSigOk cfg then throw .userSignature
   if m.facts.zipIdx.any (fun (f, idx) => m.prevoutMismatch coins idx f) then
     throw .prevout
-  if m.tx.inputs.zipIdx.any (fun (_, idx) => m.missingWitness.contains idx) then throw .missingWitness
+  if m.tx.outputs.isEmpty || !m.outputMapsOk then throw .txShape
   if !m.facts.all (fun f => p.vaultScripts.contains (f.script, f.witnessScript)) then throw .unknownInput
   if !m.facts.all (fun f => (coins.any (fun c => c.fact.point == f.point)) ||
       unconfirmed.contains f.point) then throw .replacement

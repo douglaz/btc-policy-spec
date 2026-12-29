@@ -140,7 +140,7 @@ def NodeState.addReplay (s : NodeState) (key : ReplayKey) (pair : Option (Digest
 
 @[req "SPN-24"]
 def SpendRequest.cacheableRefusal (req : SpendRequest) (cfg : Config) : Refusal → Bool
-  | .txShape | .missingWitness | .unknownInput | .destination | .fee => req.hot.userSigOk cfg
+  | .txShape | .unknownInput | .destination | .fee => req.hot.userSigOk cfg
   | _ => false
 
 structure HistoryFootprint where

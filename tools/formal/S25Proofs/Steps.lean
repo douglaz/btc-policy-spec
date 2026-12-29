@@ -22,7 +22,9 @@ theorem checkedMemberUserSigOk (cfg : Config) (expiry : Nat) (role : Role) (m : 
     Bool.not_eq_true] at ok
   obtain ⟨_, _, sigs, _, _, _, _, _, _, _, _, _, _, _, _, eq⟩ := ok
   cases eq
-  simpa [CheckedTx.userSigOk, RawMember.userSigOk] using sigs
+  have both : m.userSigOk cfg = true := by simpa using sigs
+  rw [RawMember.userSigOk, Bool.and_eq_true] at both
+  exact both.2
 
 theorem startAlternateCandidates (cfg : Config) (s : NodeState) (receipt : CarrierReceipt)
     (key : CarrierKey) (owner : SpendToken) (req : SpendRequest) (outer : Bool) :

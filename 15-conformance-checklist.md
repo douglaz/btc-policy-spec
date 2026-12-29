@@ -57,7 +57,10 @@ before. They are pointers, not the requirement.
       outpoint set. (`CHN-26`, `CHN-27`, `SPN-23`)
 - [ ] **CNF-11** A user signature with any sighash type but `SIGHASH_ALL` is `BAD_SIGHASH`; a
       missing or non-verifying one is `USER_SIG_INVALID`; verification is against the node's own
-      recomputed P2WSH sighash over the whole witness script. (`CHN-11`, `CHN-12`)
+      recomputed P2WSH sighash over the whole witness script. A Spend whose input has no
+      `witness_utxo` is `USER_SIG_INVALID` too, also when its signature was made over the amount zero
+      or an empty script, and it commits no history and leaves no replay entry. (`CHN-11`, `CHN-12`,
+      `SPN-24`, `SPN-26`)
 - [ ] **CNF-12** Mutation properties are checked separately at their owning boundaries:
       a single-field mutation of the commitment preimage changes the commitment id; changing
       coordinator-authenticated PSBT bytes invalidates the original coordinator signature; and

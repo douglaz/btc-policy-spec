@@ -403,7 +403,11 @@ independently grounded value equal to its signed claim, including an unconfirmed
 This is a fire-time environment check and preserves the ingress fault-list boundary.
 
 **SPN-26** Verifying the spend MUST run, in order: the user signature on every input
-(`CHN-12`); the prevout comparison (`SPN-25`); policy evaluation (`POL-6`). Then the
+(`CHN-12`); the prevout comparison (`SPN-25`); policy evaluation (`POL-6`). An input with no
+`witness_utxo` fails the first of them, `USER_SIG_INVALID`: `CHN-11` signs "with the input's
+`witness_utxo` value", and the node MUST NOT verify a signature over a value it supplies itself. So
+`POL-7`'s refusal of "any input without a `witness_utxo`", and its list in `API-25`, are reached only
+where policy evaluation is called on its own. Then the
 transaction's shape — `CHN-18`'s version and `nLockTime`, `CHN-19`'s dust threshold on every output
 and a maximum finalized vsize (`CHN-34`) of at most 100 000 vB (`WTC-29`) — refused
 `PSBT_INCONSISTENT` / `psbt_consistency`. Then classification
