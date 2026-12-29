@@ -1630,8 +1630,8 @@ give, and that those outputs pay the escape wallet. The escape wallet MUST:
 2. keep the child's absolute fee at or below the escape operator's chosen maximum in satoshis.
    The package feerate is the configured one or, when it is higher, the mempool-minimum floor that the
    escape wallet's own backend reports for this export, rounded up to integer sat/vB: `serve` runs long
-   after its flags were given, and an Escape is exported because fees rose. Refuse the package if lifting it to that feerate requires a child fee
-   above that maximum;
+   after its flags were given, and an Escape is exported because fees rose. Refuse the package if
+   lifting it to that feerate requires a child fee above that maximum;
 3. submit the parent, then the child, in one Bitcoin Core 31.0 `submitpackage` call, with
    `maxfeerate` 0 and a combined weight of at most 404 000 weight units;
 4. verify BOTH per-transaction results against the identities it submitted.
@@ -1643,12 +1643,15 @@ maximum is the bound here. Bitcoin Core refuses a heavier package as `package-to
 (`MAX_PACKAGE_WEIGHT`). A parent at `OPR-35`'s 100 000 vB leaves the child 4 000 weight units, so
 the wallet adds only the confirmed inputs that fit.
 
-Two states of the escape wallet's backend refuse a package that is sound in itself. When the Escape
+Two states of the escape wallet's backend can refuse a package that is sound in itself. When the Escape
 spends `OPR-39`'s pending change, the resident parent has to be in that backend's mempool or confirmed,
-since the package cannot carry it: `submitpackage` takes a child with its parents alone. And when a
-transaction there conflicts with the Escape, as the Hot member of the same Spend does, the package is a
-replacement, which Bitcoin Core refuses while the Escape has an unconfirmed ancestor
-(`PackageRBFChecks`). Either ends when the resident parent confirms.
+since the package cannot carry it: `submitpackage` takes a child with its parents alone. The other is a
+transaction there that conflicts with the Escape, as the Hot member of the same Spend does. Bitcoin Core
+tries each transaction alone first, and an Escape whose own fee meets that backend's floor and its
+replacement rules takes the place of the conflict by itself, with or without an unconfirmed ancestor.
+Only when the Escape fails there for its fee is the package judged as a replacement, and
+`PackageRBFChecks` refuses that while the Escape has an unconfirmed ancestor. Either ends when the
+resident parent confirms.
 
 A failure at any step MUST be reported as the package unavailable. It leaves the federation latched
 (`DUR-7`), and coins the Escape did not move follow `OPS-26`. Local acceptance of the package attests
@@ -1681,9 +1684,9 @@ carries one session of `DUR-38`'s exchange: the wallet checks that the session n
 and the provisioned recipient, answers with a fresh value of its own and its proof, accepts the
 export only on that same connection and only with a node proof that verifies over the same
 values, compared over every byte, and accepts each of its own values for one export at most. It
-then runs `OPR-86`, with `--package-feerate` as the configured package feerate and `--max-child-fee` as
-the absolute child-fee limit, answers with its receipt only after both package results verify, and
-answers a failure without a receipt. Its backend is the escape wallet's own (`OPR-32`), and it
+then runs `OPR-86`, with `--package-feerate` as the configured package feerate and `--max-child-fee`
+as the absolute child-fee limit, answers with its receipt only after both package results verify,
+and answers a failure without a receipt. Its backend is the escape wallet's own (`OPR-32`), and it
 broadcasts only through the package submission of `OPR-86`. It writes one JSON line per event to
 standard output, carrying no credential, seed or key. No theorem carries this requirement.
 
