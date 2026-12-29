@@ -106,7 +106,10 @@ The operator program MAY render a fault list validated under `API-16` only on a 
 terminal, in locally authored words attributed to the node, beside its own evaluation of the same
 items where it can compute one. It MUST suppress the list when the output receiving it is not a
 terminal. It MUST NOT write the list or any comparison derived from it to logs, artifacts or
-persisted state. No other peer-chosen bytes gain permission to be printed or retained.
+persisted state. No other peer-chosen bytes gain permission to be printed or retained, with one exception: the watch
+file of `OPR-87` retains one number of each node, its event cursor, and no output prints it. A node
+that received a PIN can write it there, so the file is readable by its owner alone and is deleted
+with the rest at `OPR-66`'s boundary.
 Refusal-code retention is subject to `OPR-66`'s retirement rule: "MUST delete everything the
 program persisted from the predecessor's nodes".
 
@@ -1246,9 +1249,10 @@ used, which is retiring the vault — because a stage's deposit address is retir
 ## Alerts and maturity
 
 **OPR-60** Alert consumption MUST poll `/events` on EVERY node, persisting each node's consumed
-events and returned cursor atomically so that a restart neither re-processes nor skips an event
-the queue still holds, and reporting a gap it cannot close — `API-18` retains 1 024 events and
-drops the oldest beyond that, so losslessness past a long outage cannot be promised — correlate
+events and returned cursor atomically so that a restart skips no event the queue still holds and,
+once that write succeeded, repeats none, and reporting a gap it cannot close — `API-18` retains 1 024 events and
+drops the oldest beyond that, so losslessness past a long outage cannot be promised, and
+`OPR-87` owns the memory that is kept and the test for a gap — correlate
 across nodes — one node alerting while four are silent is a different situation from all five
 agreeing — correlate every `UNRECOGNIZED_SPEND` and `RECOVERY_PATH_SPEND` event (`API-18`'s
 kinds; there is no sign event) against the authorization record (`OPR-54`), deliver a notification through a channel
@@ -1288,16 +1292,16 @@ inside `hold_secs`. The classes are:
 
 | class | kind | raised while, or when |
 |---|---|---|
-| `GUARDIAN_UNREACHABLE_OR_STALE` | condition, per node | the node does not answer, is not serving, answers `/pending` with HTTP 500, or has a heartbeat older than `--stale-secs` (default 60) or none |
+| `GUARDIAN_UNREACHABLE_OR_STALE` | condition, per node | the node does not answer, is not serving, answers `/pending` with HTTP 500, has a heartbeat older than `--stale-secs` (default 60) or none, or answers `/healthz` and gives no readable `/events` answer; in that last case alone the node still counts as live and the level is `alerts not read` |
 | `QUORUM_LOSSES_REDUCED` | condition, federation | any node is not live; its level says how many are lost and whether a signing quorum remains |
 | `LOCKED_DOWN` | condition, per node | the node reports `locked_down`; it stays raised while that node is unreachable |
 | `AUTOMATIC_ESCAPE_UNAVAILABLE` | condition, per node | the node answers and is not chain-ready (`OPR-52`); its level is the reported `state`, or `not reported`; it stays raised, at its last level, while that node is unreachable |
-| `CHANNEL_FRESHNESS_REJECT_BURST` | condition, per node | the node's channel freshness rejects (`API-18`) grew by at least `--burst` (default 3) within `--burst-secs` (default 300) |
+| `CHANNEL_FRESHNESS_REJECT_BURST` | condition, per node | the node's channel freshness rejects (`API-18`) grew by at least `--burst` (default 3) within `--burst-secs` (default 300), as defined below |
 | `UNREQUESTED_PENDING_COMMITMENT` | condition, per node | the node holds a pending id the authorization record does not (`OPR-53`); its level is fixed and carries no count |
 | `PEER_DELIVERY_FAILING` | condition, per node and peer | the node's `peers` row for that peer has a `failing_since` that is not `null` (`API-19`, `OPS-75`) |
-| `RECOVERY_PATH_SPEND` | event | a node reports a Recovery-path spend that this node had not reported before (`API-18`, `OPS-3`) |
-| `UNRECOGNIZED_SPEND` | event | a node reports an unrecognized spend that the authorization record does not explain (`OPR-60`) |
-| `EVENT_GAP` | event | a node's alert queue dropped events this watch had not consumed (`OPR-60`) |
+| `RECOVERY_PATH_SPEND` | event, per node | a node reports a Recovery-path spend that this watch had not consumed from it (`API-18`, `OPS-3`) |
+| `UNRECOGNIZED_SPEND` | event, per node | a node reports an unrecognized spend that this watch had not consumed from it and whose txid the authorization record does not hold (`OPR-54`, `OPR-60`) |
+| `EVENT_GAP` | event, per node | a node's alert queue dropped events this watch had not consumed (`OPR-60`) |
 
 A condition is raised when it starts, raised again when its level changes, and cleared when it
 ends; an event is raised once and never cleared. `UNREQUESTED_PENDING_COMMITMENT` is also raised
@@ -1307,6 +1311,76 @@ condition stays as it was, and the next list is compared with the last one read.
 meets `OPS-75`'s "the Operator MUST alert on a link that stays failed", and it reads only the
 condition the node already reports, so the watch adds no threshold of its own; it clears when
 that `failing_since` is `null` again, and no line carries the node's timestamp.
+
+**Consumed events.** Each poll reads each node's whole queue, `/events?since=0`: a diagnostic
+updated in place keeps its sequence number, so a read from the last cursor would miss it (`API-18`).
+An answer is readable when it is HTTP 200, each member that `API-17` and `API-18` define is there
+with a value of its form, every `kind` is one of `API-18`'s, there are at most 1 024 events
+(`WTC-20`) and no more than its cursor counts, and only peers of the sealed manifest are named. An
+unknown member is ignored. An answer that is not readable changes nothing that the watch keeps of
+that node.
+
+For each node the watch keeps the last cursor it read, which starts at 0, and the spends it
+consumed, each known by its `kind`, `spend_txid` and `outpoint`. It keeps every spend of the node's
+last readable answer, in whatever order they came, and the 1 024 that it consumed last before those.
+An event is consumed by the first poll that reads it. One poll raises at most one line for each node
+and event class, however many events it consumed. The authorization record is read after the last
+`/events` answer (`OPR-54`). An unrecognized spend whose txid it holds is consumed without a line;
+without `--journal` no spend is explained. `RECOVERY_PATH_SPEND` is raised even when the record
+holds the txid (`WTC-17`).
+
+The level of both spend classes says how many nodes report the same spend with the same `kind`, each
+node judged by its last readable answer: `reported by k of n`, or `reported by j to k of n` when the
+spends that the line stands for differ in it. Five nodes that report five different spends are five
+lines with `reported by 1 of 5`. The summary MUST say that a line is the word of the nodes and that
+the Operator's own chain view decides (`OPR-82`): one hostile node can invent a report, and can
+withhold one.
+
+Let `cursor` be the one a node returns, `held` the number of events beside it and `last` the cursor
+that the watch kept. The queue has dropped `cursor − held` numbers in all. `EVENT_GAP` is raised
+when `cursor − held > last`, for then at least one dropped number is later than every event that the
+watch had read. An honest node drops a spend only when it is the oldest event in the queue
+(`WTC-20`, `NCH-16`), so it loses no unread spend without that line. A lost diagnostic can pass
+unseen, and can also be all that a gap lost. `EVENT_GAP` is also raised when `cursor < last`, which
+no single process does (`API-18`). In both cases the watch keeps the new cursor with the rest of the
+poll and goes on. A node that dies takes its unread events with it, and no line can say which they
+were.
+
+A freshness burst is measured on the local clock, within one run. The first count that a run reads
+for a peer is its baseline, and so is one read more than `--burst-secs` after the count before it,
+and one below it. Each further rise is counted at the second at which its poll read it, and the
+condition holds while the rises of all the node's peers within `--burst-secs` add up to `--burst` or
+more. Rejects older than the run therefore raise nothing, and a run of one poll raises no burst.
+
+**The watch file.** With `--journal`, the cursors and the consumed spends outlive the run in one
+file beside the authorization record. Its path is that of the record followed by `.`, the first 16
+characters of the vault's `manifest_hash` and `.watch`, so that every command that is given the
+record can find it, and one record can serve two vaults. Without `--journal` a run starts from
+nothing and raises a line for each node whose queue still holds a spend: nothing is hidden, and an
+Operator who starts the watch from a timer needs the record.
+
+The file holds the whole `manifest_hash` and, for each node, the cursor and the SHA-256 of each
+consumed spend's three members, and no text that a node chose. The command MUST refuse, before its
+first poll, a watch file that names another `manifest_hash`, is damaged, is not a regular file,
+cannot be read or replaced, or can be read or written by another user, and, before it opens any of
+them, a `--log` that names the watch file, its lock file or the record. A path that does not exist
+is a first run. One watch at a time uses it: the watch holds, from before its first read to its end,
+an exclusive lock on a second file, the path followed by `.lock`, which is never replaced or
+deleted, and a watch that cannot take the lock is refused.
+
+After a poll the watch first writes and flushes its lines, then runs its hooks, and then replaces
+the file atomically and durably. When a line of a node could not be written, the watch keeps that
+node's cursor and consumed spends as they were before the poll, in memory and in the file, and the
+next poll raises its events again. A hook that failed is `hook-failed` and holds nothing back. A
+replacement that fails is reported on standard error, stops neither the polls nor the hooks, and is
+tried again after the next poll. So a later run raises again, as far as the queues still hold them,
+the events whose replacement did not succeed, and no others. Conditions are not in the file: one
+that holds when a run starts is raised by that run.
+
+At `OPR-66`'s boundary `rotate` takes the lock and deletes the watch file beside the record it was
+given, and it does not report the rotation as complete while a watch holds that lock. It cannot find
+a watch on another host, one with another record or none, or a timer that starts one later: it MUST
+say so, and the Operator stops these and deletes the watch file beside any other record.
 
 Every raise, clear and hook failure is one line of JSON on standard output and, with `--log`,
 appended to that file, which the command refuses before its first poll if it cannot append. A

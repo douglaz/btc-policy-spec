@@ -25,14 +25,16 @@ check its Bitcoin Core and the progress it reports. The operator program's `stat
 poll (`OPR-52`). These polling and cursor duties end for a predecessor at `OPR-66`'s retirement
 boundary: "MUST stop polling the predecessor's nodes"; live-vault duties continue.
 
-**OPS-3** A `RECOVERY_PATH_SPEND` alert means recovery keys are being used. If the Operator did
-not do it, the keys are stolen: refresh every remaining coin immediately (`OPR-65`), which restarts
-its timelock, then rotate (`OPS-30`). The real defence was refresh discipline; a refreshed coin
-was never exposed.
+**OPS-3** A `RECOVERY_PATH_SPEND` alert means that a node reports recovery keys in use. One node can
+invent it, so look first, on the Operator's own chain view, at whether a vault coin was spent by the
+Recovery branch. If one was and the Operator did not do it, the keys are stolen: refresh every
+remaining coin immediately (`OPR-65`), which restarts its timelock, then rotate (`OPS-30`). The real
+defence was refresh discipline; a refreshed coin was never exposed.
 
-**OPS-4** An `UNRECOGNIZED_SPEND` alert means a vault coin moved without this node accepting the
-spend. With `n − t` honest nodes legitimately not signing each spend this still fires only for a
-spend some node REFUSED or never saw (`WTC-18`); treat it as an incident, not noise.
+**OPS-4** An `UNRECOGNIZED_SPEND` alert means that a node reports a vault coin moved by a spend that
+it did not accept. It is that node's word, so confirm it on the Operator's own chain view. With `n −
+t` honest nodes legitimately not signing each spend this still fires only for a spend some node
+REFUSED or never saw (`WTC-18`); treat it as an incident, not noise.
 
 **OPS-5** At one dead node, plan a rotation; at two, rotate urgently: three alive on 3-of-5 is a
 bare quorum with zero margin, and one more loss strands the Normal path. Node death is

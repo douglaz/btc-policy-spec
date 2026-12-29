@@ -1748,7 +1748,7 @@ before. They are pointers, not the requirement.
       against a 90-day vault the nags fire at day 60 and day 75 and never at day 120;
       the countdown is computed with the
       coordinator absent; alerts are pulled from every node, a restart around cursor
-      persistence neither re-processes nor skips an event, queue overflow during consumer
+      persistence skips no retained event and repeats none whose persistence succeeded, queue overflow during consumer
       downtime is reported as a gap, and events are correlated per node; the documentation
       states the pull trust limit and that the maturity
       control protects the Operator who looks. (`OPR-60`, `OPR-61`, `OPR-62`, `OPR-63`,
@@ -1926,7 +1926,37 @@ before. They are pointers, not the requirement.
       no other open descriptor. Hook output does not reach the watch's output streams. The hook
       runs in its own process group, is killed with its whole group at
       `--hook-secs`, and a failing, killed or missing hook writes one `hook-failed` line and
-      changes neither the exit status nor the polling. (`OPR-87`, `OPR-60`, `OPR-8`, `OPS-75`)
+      changes neither the exit status nor the polling.
+
+      Consumed events, with a node that answers these queues in turn: cursor 0 and no event; cursor 3
+      with one Recovery-path spend, one unrecognized spend and one diagnostic (one line for each of
+      the two spends); the same answer again, then the same one with its diagnostic updated in place
+      (no line for a spend); cursor 1 030 with 1 024 events, where `cursor − held` is 6 and the last
+      cursor was 3 (`EVENT_GAP`); cursor 1 033 with 1 024 events (no gap, 9 is not above 1 030); a
+      full queue of spends in reverse order, then the same with its oldest spend gone and one new one
+      (one line, and none at the next unchanged poll); cursor 5 000 with more events than 1 024, and
+      an answer that names a peer outside the manifest (`alerts not read`, the node still counts as
+      live, and the kept cursor and spends are as before). As a synthetic case, a cursor below the
+      kept one raises `EVENT_GAP`. An unrecognized spend whose txid the record holds raises
+      no line, one recorded while the poll runs included; a Recovery-path spend whose txid it holds
+      raises one, and so does a Recovery-path report of a spend that the same node had reported as
+      unrecognized. One spend at three nodes of five has the level `reported by 3 of 5`, three
+      different ones have `reported by 1 of 5` three times, and a node that reports a second spend
+      alone beside the shared one has `reported by 1 to 3 of 5`.
+
+      Freshness: a first read of 40 rejects raises nothing; 3 more within `--burst-secs` raise the
+      burst; 3 more that are read after a longer pause do not; two peers that rise by 2 each within
+      the window raise it for the node, with `--burst` 3.
+
+      With `--journal`, a second run over an unchanged queue raises no event, and one over a queue
+      that grew in between raises only the new ones; without it the second run raises the retained
+      spends again. A watch killed after its lines and before the replacement raises them again, and
+      none is lost. When the line of event 1 cannot be written and the next answer has cursor 1 025
+      and 1 024 events, `EVENT_GAP` is raised, since the kept cursor is still 0. A watch file of
+      another vault, a damaged one, one that others can read, one in use by another watch, also while
+      it is replaced, and a `--log` that names it or its lock file are refused before the first poll.
+      A failed replacement changes neither the exit status nor the polling. The file holds no txid,
+      no outpoint and no reject count. (`OPR-87`, `OPR-60`, `OPR-8`, `OPR-66`, `OPS-75`)
 - [ ] **CNF-180** `key new` writes one lowercase-hex line in a new `0600` file, refuses an
       existing path or a symlink, never reduces an invalid draw, and prints the public key.
       `ceremony assemble` and `ceremony seal` open no key and no network connection; `seal`
