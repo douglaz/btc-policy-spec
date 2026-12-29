@@ -37,7 +37,7 @@ def axiomsOf (env : Environment) (n : Name) : IO (Array Name) := do
   let (axioms, _) ← (collectAxioms n : CoreM (Array Name)).toIO ctx { env := env }
   pure axioms
 
-/-- Lean 4.30.0 names the axiom it mints for `native_decide` `<decl>._native.native_decide.ax_…`.
+/-- Lean 4.37.1 names the axiom it mints for `native_decide` `<decl>._native.native_decide.ax_…`.
 Named here only for the refusal message: every project axiom is refused, minted or written. -/
 def isNativeDecideAxiom (a : Name) : Bool :=
   match a with

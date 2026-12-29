@@ -51,7 +51,7 @@ the build wrote that the kernel does not accept. The replay has no negative cont
 because such an `.olean` is not constructible from source.
 
 **4. The nix shell is the one way to run the gates.** `flake.nix` pins Lean
-4.30.0 from nixpkgs and provides `python3` with `argon2-cffi` and `cryptography` for the vector
+4.37.1 from nixpkgs and provides `python3` with `argon2-cffi` and `cryptography` for the vector
 gate; CI enters the same shell. A missing toolchain is a red gate, not a skipped one.
 One pin: `flake.lock`.
 
