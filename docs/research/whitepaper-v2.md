@@ -363,12 +363,12 @@ from a reachable armed state, `S25.law2` excludes any effect authorizing a Hot m
 depends on its whole release history.
 
 - `S25.law3` proves that a transaction paying outside the vault and the escape wallet never
-  collects `t` distinct counted signers on any input, and is never handed off, when no Normal opening
-  covers any of its signing messages at the same input index. A step that arms the node is no Normal
-  opening. The theorem takes a positive threshold, a nonempty input-fact list and one shared
-  signing-message function with equal messages at the same input index implying equal transactions.
-  In this federation model, fewer than `t` keys are extracted. It models all node steps and records
-  extracted keys separately.
+  collects `t` distinct counted signers on any input, and is never handed off with its exact input
+  facts, when no Normal opening covers any of its signing messages at the same input index. A step
+  that arms the node is no Normal opening. The theorem takes a positive threshold, a nonempty
+  input-fact list and one shared signing-message function with equal messages at the same input
+  index implying equal transactions. In this federation model, fewer than `t` keys are extracted. It
+  models all node steps and records extracted keys separately.
 - `S25.duressFreezeBlocksQuorum` proves, over a composed run `pre ++ post`, that every list of
   distinct counted signers for one input and signing message stays below threshold, given: a
   blocking list of members with distinct signing keys whose node states are armed at the end of

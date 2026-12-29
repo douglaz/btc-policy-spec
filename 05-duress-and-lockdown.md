@@ -174,12 +174,13 @@ before the duress carrier confirmed.
 `S25.law3` carries the quorum statement. Take any run and any transaction with a destination that is
 neither the vault nor the escape wallet. If no Normal opening at an honest node covers one of its
 input signing messages, then no set of `t` distinct signers is counted for it on any input, and no
-node hands it off. A step that leaves the node armed is no Normal opening, even when the Carrier
-that reached its quorum was normal and the duress bit came from another (`DUR-5`). Its premises are
-a positive threshold, at least one input, every node using the same signing-message function, and
-that function being injective on transactions. A counted signer is a compromised node's key or a
-signature an honest node exposed, and the run extracts fewer than `t` keys (`S25.extractedBelow`);
-signature unforgeability is an assumption, not a theorem. The armed node's side is `S25.law2`
+node hands it off with its exact input facts. A step that leaves the node armed is no Normal
+opening, even when the Carrier that reached its quorum was normal and the duress bit came from
+another (`DUR-5`). Its premises are a positive threshold, at least one input, every node using the
+same signing-message function, and that function being injective on transactions. A counted signer
+is a compromised node's key or a signature an honest node exposed, and the run extracts fewer than
+`t` keys (`S25.extractedBelow`); signature unforgeability is an assumption, not a theorem. The armed
+node's side is `S25.law2`
 (`DUR-11`).
 
 **DUR-9** The gate MUST fail closed. A panic while holding the sign lock or the store lock

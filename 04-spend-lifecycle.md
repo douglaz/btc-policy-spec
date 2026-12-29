@@ -614,10 +614,11 @@ is installed by the arm commit and is deliberately not capped by the commitment 
 `S25.law3` carries what a closed pair guarantees. Take any run and any transaction with a destination
 that is neither the vault nor the escape wallet. If no Normal opening at an honest node covers one of
 its input signing messages, then no set of `t` distinct signers is counted for it on any input, and
-no node hands it off. A step that leaves the node armed is no Normal opening. Its premises are a
-positive threshold, at least one input, every node using the same signing-message function, and that
-function being injective on transactions. A counted signer is a compromised node's key or a
-signature an honest node exposed; signature unforgeability is an assumption, not a theorem.
+no node hands it off with its exact input facts. A step that leaves the node armed is no Normal
+opening. Its premises are a positive threshold, at least one input, every node using the same
+signing-message function, and that function being injective on transactions. A counted signer is a
+compromised node's key or a signature an honest node exposed; signature unforgeability is an
+assumption, not a theorem.
 
 **SPN-38** A candidate is **due** iff it is not broadcast, is not terminal (`SPN-33`), is not
 a frozen hot candidate (`DUR-11`), its slot is active — its quorum is reached and, for an Escape,
