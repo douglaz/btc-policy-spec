@@ -399,6 +399,7 @@ structure ChainView where
   activeAuthorized : List Digest := []
   retirementCertificates : List RetirementCertificate := []
   removedAnchors : List Digest := []
+  /-- The backend's standalone relay requirement, in whole sat/kvB (`WTC-15`). -/
   standaloneRate : Option Nat := none
   packageChecked : Bool := false
   preWitness : Option PreWitnessEvidence := none

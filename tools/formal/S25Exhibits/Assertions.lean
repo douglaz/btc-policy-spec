@@ -6,6 +6,7 @@ import S25Exhibits.LinkCases
 import S25Exhibits.GateTable
 import S25Exhibits.FreezeCases
 import S25Exhibits.RecoveryCases
+import S25Exhibits.FeeCases
 
 namespace S25.Exhibits
 
@@ -173,5 +174,11 @@ theorem closedWindowSlidesPasses : closedWindowSlides = true := by decide +kerne
 theorem recoveryLockOnEveryInputPasses : recoveryLockOnEveryInput = true := by decide
 
 theorem recoveryLockFormRefusedPasses : recoveryLockFormRefused = true := by decide
+
+theorem operatorFeeGrantedPasses : operatorFeeGranted = true := by decide +kernel
+
+theorem standaloneFeeRequiredPasses : standaloneFeeRequired = true := by decide +kernel
+
+theorem exactSizeDecidesPasses : exactSizeDecides = true := by decide +kernel
 
 end S25.Exhibits

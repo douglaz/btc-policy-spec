@@ -3,6 +3,24 @@ import S25Proofs.Authority
 
 namespace S25
 
+/-- A fee meets the requirement exactly when it does in thousandths of a satoshi, with no rounding. -/
+@[req "WTC-15"]
+theorem relayFeeMet (rate size fee : Nat) : relayFee rate size ≤ fee ↔ rate * size ≤ 1000 * fee := by
+  unfold relayFee
+  omega
+
+/-- What the check before the witness grants still holds at every size the finished witness can have. -/
+@[req "DUR-37"]
+theorem preWitnessHolds {cfg : Config} {c : CheckedTx} {v : ChainView} (granted : c.preWitnessFee cfg v = true)
+    {size : Nat} (bounded : size ≤ c.sizeUpper) :
+    cfg.policy.escapeFloor * size ≤ c.fee ∧
+      (cfg.policy.escapeOperator = none → ∃ rate, v.standaloneRate = some rate ∧ relayFee rate size ≤ c.fee) := by
+  simp only [CheckedTx.preWitnessFee, Bool.and_eq_true, Option.any_eq_true, Bool.or_eq_true, decide_eq_true_eq] at granted
+  obtain ⟨_, rate, read, floor, delivery⟩ := granted
+  refine ⟨Nat.le_trans (Nat.mul_le_mul_left _ bounded) floor, fun none => ⟨rate, read, ?_⟩⟩
+  have met := (relayFeeMet ..).1 (delivery.resolve_left (by simp [none]))
+  exact (relayFeeMet ..).2 (Nat.le_trans (Nat.mul_le_mul_left _ bounded) met)
+
 /-- Every check `Candidate.finalHandoff` makes before it offers an export, except the clock. -/
 @[req "DUR-38"]
 structure ExportReady (cfg : Config) (s : NodeState) (env : StepEnv) (c : Candidate) (final : FinalEvidence)
@@ -16,8 +34,8 @@ structure ExportReady (cfg : Config) (s : NodeState) (env : StepEnv) (c : Candid
   belowFloor : final.belowFloor = true
   spendable : final.spendableEscapeOutput = true
   preWitness : (env.preflight.preWitness == some ⟨c.gen, c.checked, env.preflight.stamp⟩) = true
-  preWitnessFee : c.checked.preWitnessFee cfg env.preflight = true
-  belowRate : env.preflight.standaloneRate.any (fun rate => c.checked.fee < rate * final.size) = true
+  packageChecked : env.preflight.packageChecked = true
+  belowRate : env.preflight.standaloneRate.any (fun rate => c.checked.fee < relayFee rate final.size) = true
   present : env.preflight.operator = some session
   provisioned : cfg.policy.escapeOperator = some operator
   vault : session.wallet = cfg.policy.wallet
@@ -80,7 +98,7 @@ theorem exportOffered {cfg : Config} {s : NodeState} {env : StepEnv} {c : Candid
     have named := (boundIff session operator c.checked.txid).1 ready.bound
     have floor : ¬ c.checked.fee < cfg.policy.escapeFloor * final.size := Nat.not_lt.2 ready.floor
     simp [Candidate.finalHandoff, NodeState.pastHorizon, ready.role, ready.classified, ready.quorum, ready.covered, floor,
-      ready.notStandalone, ready.belowFloor, ready.spendable, ready.preWitness, ready.preWitnessFee,
+      ready.notStandalone, ready.belowFloor, ready.spendable, ready.preWitness, ready.packageChecked,
       ready.belowRate, ready.present, ready.provisioned, ready.vault, ready.authenticated, ready.authorized,
       ready.bound, late, named.1]
 

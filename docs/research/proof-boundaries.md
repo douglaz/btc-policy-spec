@@ -60,6 +60,15 @@ check to `STO-7`'s limits by definition.
 For law 4, `S25.law4` uses `S25.stepAuthorityHasOrigin` over a step from reachable state to carry
 the eligible resident and witnessed handoff check through to each emitted Escape in the run.
 
+The fee theorems feed the pre-witness half of law 4's eligibility check (`DUR-37`, `WTC-15`), over
+one call of `S25.CheckedTx.preWitnessFee`. `S25.relayFeeMet` takes any rate in whole sat/kvB, any
+size and any fee: the fee is at least `S25.relayFee`, which rounds up, exactly when `rate × size ≤
+1000 × fee`. `S25.preWitnessHolds` takes a passing `S25.CheckedTx.preWitnessFee` and a size at or
+below the member's checked upper bound. At that size the fee meets the sealed floor, and when the
+policy provisions no escape operator it meets the rate that was read. That the exact size is at or
+below the bound is `CHN-34`'s, a premise here. Nothing is proved about a requirement read later,
+which is why handoff reads it again.
+
 The export theorems open up law 4's handoff check for `ExportEscapeParent` (`DUR-38`, `MAN-9`,
 `MAN-7`; `ADR-0031` decisions 4 and 5). They feed law 4, over one step of `S25.Node.step`.
 `S25.exportBound` reads the session binding and the lower end of the interval out of
@@ -198,7 +207,9 @@ implementation sends them.
   outside the model.
 - `SPN-32`'s `candidate_registration` refusal, for a candidate that cannot be built from its
   accepted specification, cannot arise in the model: a member that passed ingress is already built.
-- The relay-rate reading that `DUR-37` compares fees against is an input to the model.
+- The relay-rate reading that `DUR-37` compares fees against is an input to the model, in whole
+  sat/kvB. A backend's own acceptance of a transaction is another input,
+  `S25.FinalEvidence.standaloneAccepted`, and no theorem says the two agree.
 - The link a message arrives on (`NCH-44`) and the escape-operator session (`DUR-38`) are inputs to
   the model. It contains no TLS handshake, certificate, HMAC or nonce. That the peer on an admitted
   link holds the sealed key, and that a session's proof verifies only over the values it binds, are

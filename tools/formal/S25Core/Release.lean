@@ -4,11 +4,18 @@ import S25Core.Escape
 
 namespace S25
 
+/-- The fee Bitcoin Core asks of `size` vbytes at a rate in sat/kvB: a fraction of a satoshi counts
+as a whole one. -/
+@[req "WTC-15"]
+def relayFee (rate size : Nat) : Nat := (rate * size + 999) / 1000
+
+/-- The fee evidence before the witness is complete, at the upper size bound. A node with an escape
+operator can deliver the Escape on either side of the requirement; one without can only broadcast. -/
 @[req "DUR-37"]
 def CheckedTx.preWitnessFee (cfg : Config) (c : CheckedTx) (v : ChainView) : Bool :=
-  v.packageChecked && (v.standaloneRate.any (fun rate =>
+  v.packageChecked && v.standaloneRate.any (fun rate =>
     c.fee ≥ cfg.policy.escapeFloor * c.sizeUpper &&
-      (c.fee ≥ rate * c.sizeUpper || c.fee < rate * c.sizeLower)))
+      (cfg.policy.escapeOperator.isSome || c.fee ≥ relayFee rate c.sizeUpper))
 
 @[req "SPN-39"]
 def Candidate.eligible (cfg : Config) (s : NodeState) (env : StepEnv) (c : Candidate) (checkHold := true) : Bool :=
@@ -204,8 +211,8 @@ def Candidate.finalHandoff (cfg : Config) (s : NodeState) (env : StepEnv)
       let session ← v.operator
       let operator ← cfg.policy.escapeOperator
       if final.belowFloor && final.spendableEscapeOutput &&
-          v.preWitness == some ⟨c.gen, c.checked, v.stamp⟩ && c.checked.preWitnessFee cfg v &&
-          v.standaloneRate.any (fun rate => c.checked.fee < rate * final.size) &&
+          v.preWitness == some ⟨c.gen, c.checked, v.stamp⟩ && v.packageChecked &&
+          v.standaloneRate.any (fun rate => c.checked.fee < relayFee rate final.size) &&
           session.wallet == cfg.policy.wallet && session.authenticated && session.authorized &&
           session.bound operator c.checked.txid && s.pastHorizon cfg env.nowEff then
         some (.exportParent session.recipient)

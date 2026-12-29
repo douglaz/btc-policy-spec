@@ -776,20 +776,24 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-51** Coverage and the floor are evaluated in overflow-safe arithmetic on outputs at
       the maximum finalized vsize before release and on the exact vsize after finalization; an
       Escape that overpays past `100 − coverage` percent is never released. (`DUR-23`–`DUR-25`)
-- [ ] **CNF-159** Fee evidence decides each delivery form at its own size bound. With the backend's
-      standalone requirement and the sealed floor scripted, and every other fire-time check
-      passing: a *standalone* Escape whose fee equals the requirement at the checked upper vsize
-      bound is authorized, and one satoshi less authorizes nothing; a *CPFP* Escape whose fee is one
-      satoshi below the requirement at the checked lower bound is authorized while the floor holds at
-      the upper bound, and equality authorizes nothing. A fee between the two bounds meets neither
-      form. Choose a rate and a size where a truncated sat/vB quotient gives the opposite verdict.
+- [ ] **CNF-159** Fee evidence reads the upper size bound before the witness and the exact size
+      after it. With the backend's standalone requirement and the sealed floor scripted, and every
+      other fire-time check passing, on a 2-of-3 and on an 8-of-15 vault: a node with
+      `[escape_operator]` authorizes an Escape whose fee equals the sealed floor at the checked upper
+      vsize bound, with the requirement below the Escape's rate, equal to it, one sat/kvB above it
+      and at every rate up to and past the one its lower bound pays; one satoshi less authorizes
+      nothing. A node without that table authorizes an Escape whose fee equals the requirement at the
+      upper bound, and one satoshi less authorizes nothing. Choose a rate in sat/kvB and a size where
+      the rate in sat/vB, rounded down or rounded up, gives the opposite verdict.
       Then break one piece of evidence at a time: an absent or failed fee reading, evidence of
       another resident generation, evidence from an earlier chain view, a fee above the absolute
-      cap, and a bare standalone `testmempoolaccept` fee rejection offered as CPFP evidence. Each
+      cap, and a bare standalone `testmempoolaccept` fee rejection in place of the reading. Each
       leaves no journal row, no queued partial and no local witness counted toward the quorum.
       After the quorum, raise or lower the requirement before finalization: `Broadcast` happens only
       with current standalone acceptance of the exact witnessed transaction, and
-      `ExportEscapeParent` only with the below-floor result at its actual size.
+      `ExportEscapeParent` only with the below-floor result at its exact size. Finalize one Escape
+      twice, with signature lengths that put its exact size on either side of the size its fee pays
+      for at the requirement: one is broadcast and the other exported.
       (`DUR-37`, `DUR-21`, `DUR-23`, `DUR-24`, `DUR-25`, `CHN-34`, `POL-12`, `WTC-2`, `WTC-15`,
       `WTC-26`)
 - [ ] **CNF-160** A finalized CPFP Escape leaves the federation only through `ExportEscapeParent`.

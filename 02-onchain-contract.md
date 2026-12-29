@@ -332,8 +332,8 @@ cap and does reach 33 bytes. So `2 + (2 + 33) + (2 + 32) = 71` is the DER ceilin
 "DER signature | at most 72 bytes" is a transport bound that includes no sighash byte and MUST
 NOT be used as the DER length here.
 
-The **minimum finalized vsize** is the lower bound `DUR-37` needs: the same expression with `W_N`
-replaced, for each input, by the smallest witness the node cannot rule out,
+The **minimum finalized vsize** bounds the exact finalized vsize from below. It is the same
+expression with `W_N` replaced, for each input, by the smallest witness the node cannot rule out,
 
 ```
 L = 10 × t + u + 34 × n + 160        weight units
@@ -343,9 +343,10 @@ where `u` is the length in bytes of that input's verified user signature with it
 which the node holds, so it is exact. The stack is `CHN-9`'s; each of the `t` federation signatures
 costs 10 bytes, a one-byte push prefix over an item of 8 bytes of DER, the shortest two-integer
 encoding, and one `SIGHASH_ALL` byte. It is a bound, not an estimate: no witness of this shape is
-smaller, and the actual finalized vsize lies between the two. Only this lower bound reads the length
-of a signature that the node holds. A node's upper bound is the maximum above with `W_N` as it
-stands, so a composer and every node compute the same one.
+smaller, and the actual finalized vsize lies between the two. No fee check reads this bound: before
+the witness is complete `DUR-37` uses the maximum, and after it the exact vsize. Only this lower
+bound reads the length of a signature that the node holds. A node's upper bound is the maximum above
+with `W_N` as it stands, so a composer and every node compute the same one.
 
 A **Recovery-path** transaction is measured by the first expression with `W_N` replaced by
 

@@ -515,28 +515,32 @@ pass it. No theorem carries the aggregate bound.
 vsize (`CHN-34`), so it still holds once the missing signatures land; after finalization it MUST be
 re-evaluated on the exact finalized transaction at its exact vsize.
 
-**DUR-37** **Fee evidence for the Escape.** Composition selects one delivery form, *standalone* or
-*CPFP*, and both the signed fee and the sealed floor (`MAN-9`) are integer sat/vB checks against
-`CHN-34`'s size bounds. Before authorizing a partial, the node MUST hold evidence bound to the exact
-accepted member, its resident generation and the current chain view: grounded prevouts and ancestry,
-unsigned shape, the applicable non-witness standardness checks, verified user witnesses, the exact
-signed fee, the absolute fee cap (`POL-12`), and the sealed floor met at the checked **upper** bound
-on finalized vsize. In addition:
+**DUR-37** **Fee evidence for the Escape.** Composition prices the Escape for one delivery form,
+*standalone* or *CPFP* (`OPR-38`); the request does not name it. Before authorizing a partial, the
+node MUST hold evidence bound to the exact accepted member, its resident generation and the current
+chain view: grounded prevouts and ancestry, unsigned shape, the applicable non-witness standardness
+checks, verified user witnesses, the exact signed fee, the absolute fee cap (`POL-12`), a current
+reading of the standalone requirement (`WTC-15`), and the sealed floor met at the checked **upper**
+bound on finalized vsize (`CHN-34`). The floor is an integer sat/vB rate (`MAN-9`). In addition:
 
-- *standalone* authorization requires the signed fee to meet the current checked standalone
-  requirement at that upper bound;
-- *CPFP* authorization requires the signed fee to fall strictly below that requirement at the checked
-  **lower** bound on vsize, with the sealed floor still met at the upper bound.
+- a node provisioned with an escape operator (`MAN-42`) applies no further fee test. Whatever the
+  requirement is at handoff, one of the two deliveries below takes the fee: `Broadcast` at or above
+  it and `ExportEscapeParent` below it;
+- a node provisioned with none has only the first delivery, so it requires the signed fee to meet
+  the current standalone requirement at that upper bound.
 
-A fee that meets neither test, and missing or inconclusive evidence, including a bare standalone
-`testmempoolaccept` fee rejection, grant no partial authority. At finalization the node MUST verify
-the complete witness and repeat the checks on the exact witnessed transaction at its actual size:
-`Broadcast` requires its current standalone mempool acceptance, and `ExportEscapeParent` (`DUR-38`)
-the checked below-floor result, which is a fee below the standalone requirement and never below the
-sealed floor. Each authorization uses its current `WTC-15` reading. At handoff, apply the
+Missing or inconclusive evidence, including a bare standalone `testmempoolaccept` fee rejection in
+place of the reading, grants no partial authority. At finalization the node MUST verify the complete
+witness and make the fee checks on the exact witnessed transaction at its exact vsize, which alone
+decides the delivery; no fee check reads a size bound there. `Broadcast` requires its current
+standalone mempool acceptance, and `ExportEscapeParent` (`DUR-38`) the checked below-floor result,
+which is a fee below the standalone requirement and never below the sealed floor, both at that
+vsize. Each authorization uses its current `WTC-15` reading. At handoff, apply the
 applicable exact-transaction check again with current evidence, including a fresh fee reading
 for a below-floor export. `S25.CheckedTx.preWitnessFee` and `S25.Candidate.finalHandoff` are
-the two checks. No theorem carries that a fee they admit relays or confirms.
+the two checks. `S25.preWitnessHolds` takes a passing `S25.CheckedTx.preWitnessFee` and a vsize at
+or below the upper bound: at that vsize the fee meets the sealed floor, and on a node with no escape
+operator the requirement that was read. No theorem carries that a fee they admit relays or confirms.
 
 **DUR-28** Automatic Escape finalization requires
 `≥ t` distinct eligible signers on every input. `DUR-29` owns which held witnesses are eligible. The
