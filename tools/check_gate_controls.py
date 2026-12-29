@@ -589,16 +589,31 @@ def formal_controls():
         print("OK ids rejects a real tag naming a withdrawn id", flush=True)
 
 
+def git(folder, *args):
+    return subprocess.run(["git", *args], cwd=folder, check=True, text=True, capture_output=True).stdout.strip()
+
+
 def consumer_control():
     """The formal layer builds as a lake git dependency from its subdirectory at HEAD."""
-    sha = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, check=True, text=True,
-                         capture_output=True).stdout.strip()
+    head = git(ROOT, "rev-parse", "HEAD")
     with tempfile.TemporaryDirectory(prefix="btc-spec-consumer-") as directory:
-        consumer = Path(directory)
+        # Git gives lake no commit from a checkout without history, which CI has: the dependency is
+        # a repository with one commit, whose tree is that of HEAD.
+        source, consumer = Path(directory, "source"), Path(directory, "consumer")
+        source.mkdir()
+        consumer.mkdir()
+        archive = subprocess.run(["git", "archive", head], cwd=ROOT, check=True, capture_output=True).stdout
+        subprocess.run(["tar", "-x"], cwd=source, input=archive, check=True)
+        git(source, "init", "-q")
+        git(source, "add", "--all", "--force")
+        git(source, "-c", "user.name=consumer", "-c", "user.email=consumer@example.invalid", "commit", "-q", "-m", head)
+        if git(source, "rev-parse", "HEAD^{tree}") != git(ROOT, "rev-parse", "HEAD^{tree}"):
+            raise ValueError("the consumer's source is not the tree of HEAD")
+        sha = git(source, "rev-parse", "HEAD")
         shutil.copy2(ROOT / "tools/formal/lean-toolchain", consumer)
         (consumer / "lakefile.toml").write_text(
             'name = "consumer"\ndefaultTargets = ["Consumer"]\n\n[[lean_lib]]\nname = "Consumer"\n\n'
-            f'[[require]]\nname = "btc-policy-formal"\ngit = "file://{ROOT}"\nrev = "{sha}"\n'
+            f'[[require]]\nname = "btc-policy-formal"\ngit = "file://{source}"\nrev = "{sha}"\n'
             'subDir = "tools/formal"\n')
         (consumer / "Consumer.lean").write_text(
             "import S25Proofs\n"
@@ -611,7 +626,7 @@ def consumer_control():
         package = json.loads((consumer / "lake-manifest.json").read_text())["packages"][0]
         if (package["subDir"], package["rev"]) != ("tools/formal", sha):
             raise ValueError(f"the consumer resolved {package}")
-        print(f"OK a consumer project builds against tools/formal at {sha}")
+        print(f"OK a consumer project builds against tools/formal at {head}")
 
 
 def program(name):
