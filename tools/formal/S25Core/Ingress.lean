@@ -345,20 +345,29 @@ def StepEnv.registrationSample (env : StepEnv) (s : NodeState) : StepEnv :=
       chanHighWater := clocks.chanHighWater }
     sample.effective s
 
-def NodeState.spendIntent (cfg : Config) (admitted : NodeState) (env : StepEnv)
+def NodeState.spendIntent (cfg : Config) (env : StepEnv)
     (req : SpendRequest) (nonce : NonceRecord) (pin : PinVerdict) : HolderIntent :=
-  let priorBinding := (admitted.replayKeys.find? (fun r => r.key == req.replayKey)).bind ReplayRecord.pair
   {
     nonceKey := nonce.key, carrierHash := cfg.crypto.carrierHash req,
-    spendCommitId := priorBinding.map Prod.fst, boundPair := priorBinding,
+    spendCommitId := none, boundPair := none,
     localAccepted := false, localDuress := pin == .duress,
     firstSeen := env.nowEff, expiryWall := nonce.expiry, deadlineMono := nonce.monoDeadline.getD 0,
     holders := [cfg.member.node]
     signatureTag := cfg.crypto.signatureTag req.auth.coordSig
     relayReady := env.transport == .sent
   }
+
+/-- Gate 12's lookup, under the commit hold: a pair another request had accepted or refused while this
+one's PIN was being checked is bound too. A record found has the request's own expiry, which gate 12
+has just found live. -/
+@[req "SPN-23"]
+def NodeState.bindIntent (s : NodeState) (req : SpendRequest) (i : HolderIntent) : HolderIntent :=
+  let binding := (s.replayKeys.find? (fun r => r.key == req.replayKey)).bind ReplayRecord.pair
+  { i with spendCommitId := binding.map Prod.fst, boundPair := binding }
+
 def NodeState.ruleSpend (cfg : Config) (admitted : NodeState) (env : StepEnv)
   (req : SpendRequest) (intent : HolderIntent) (pin : PinVerdict) : Transition RelayDelivery := Id.run do
+  let intent := admitted.bindIntent req intent
   let finish := admitted.publishSpend cfg req intent
   let commitEnv := env.effective admitted
   if let some reason := spendClockGate cfg commitEnv req.auth.expiry then
@@ -391,7 +400,7 @@ def NodeState.spendOwnerWith (cfg : Config) (s : NodeState) (env : StepEnv) (req
     if !admitted.canRelay cfg request then return .refuse admitted .outboxCapacity
     if req.auth.expiry < env.nowEff + cfg.policy.deliveryHorizon then
       return admitted.relay cfg request (.refused .horizon)
-    return admitted.ruleSpend cfg env req (admitted.spendIntent cfg env req nonce pin) pin
+    return admitted.ruleSpend cfg env req (NodeState.spendIntent cfg env req nonce pin) pin
 
 def NodeState.spendOwner (cfg : Config) (s : NodeState) (env : StepEnv) (req : SpendRequest) :
     Transition RelayDelivery :=
@@ -418,7 +427,7 @@ abbrev NodeState.reserveRuling (cfg : Config) (s : NodeState) (env : StepEnv) (t
     if !admitted.canRelay cfg request then return .refuse (admitted.releaseToken t) .outboxCapacity
     if req.auth.expiry < env.nowEff + cfg.policy.deliveryHorizon then
       return (admitted.releaseToken t).relay cfg request (.refused .horizon)
-    let intent := admitted.spendIntent cfg env req n .normal
+    let intent := NodeState.spendIntent cfg env req n .normal
     let next := (admitted.setNonceOwner n.key (some t) (NodeState.relayCost cfg request)).putIntent
       { intent with ruling := true, holders := [] }
     return ⟨next, .ok, []⟩

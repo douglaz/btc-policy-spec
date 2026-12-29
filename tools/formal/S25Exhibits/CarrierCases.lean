@@ -268,6 +268,21 @@ def decodedPolicyRefusalReplay : Bool :=
   overBudget.state.replayKeys.isEmpty &&
   replyIs budgetAgain 200 (.refused ⟨.PSBT_INCONSISTENT, "prevout_ground_truth", "validation failed", none⟩)
 
+/-- `SPN-23`: the pair is looked up at gate 12, so one that another Carrier had accepted while this
+Carrier's PIN was being checked is bound, and gate 13's refusal stages it. -/
+def bindsAtCommit : Bool :=
+  let cfg := config false
+  let owner := token 40
+  let env := timeEnv 100 5
+  let inFlight := beginLocal cfg spend owner
+  let second := { token 42 with permit := 1 }
+  let held := Node.step cfg inFlight.state env (.acquireSpendToken second)
+  let accepted := Node.step cfg held.state env (.ingressSpend second (sameBytesNewNonce spend 42))
+  let finish (s : NodeState) := (Node.step cfg s { env with pinBudgetOk := false } (.rulingSpend owner spend .finish)).state
+  let bound (s : NodeState) := (s.intents.find? (fun i => i.nonceKey == spend.auth.nonce)).bind HolderIntent.boundPair
+  bound accepted.state == none && bound (finish accepted.state) == some (hotId, escapeId) &&
+    bound (finish inFlight.state) == none
+
 /-- `SPN-43`, `WTC-25`: with its input spent in the mempool by the resident Refresh, whose candidate
 the registry still holds, a Refresh is accepted at a higher fee than the resident's. A lower fee, or a
 spender this node never accepted, is refused. -/
