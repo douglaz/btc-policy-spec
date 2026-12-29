@@ -457,6 +457,17 @@ def own_ctor_idx(name, ctors, compiled, cases):
             f"  {t}.casesOn (motive := fun _ => Nat) x {cases}")
 
 
+def other_argument(name, params, applied):
+    """Such a pair, proved about the first of two arguments and compiled from the second."""
+    t = f"S25.{name}"
+    return (f"set_option genCtorIdx false in\ninductive {t} {params}| a | b\n"
+            f"unsafe def {t}.ctorIdx._impl (_ y : {t}{applied}) : Nat := getObjTagNat y\n"
+            f'syntax "own_{name}" : attr\n'
+            f"macro_rules | `(attr| own_{name}) => `(attr| implemented_by {t}.ctorIdx._impl)\n"
+            f"@[own_{name}] def {t}.ctorIdx (x : {t}{applied}) : {t}{applied} → Nat :=\n"
+            f"  {t}.casesOn (motive := fun _ => {t}{applied} → Nat) x (fun _ => nat_lit 0) (fun _ => nat_lit 1)")
+
+
 # Content Lean builds and the axiom gate refuses, whatever its spelling. Each plant has its own names,
 # so one build holds them all and each refusal still belongs to one plant.
 AXIOM_REFUSALS = [
@@ -477,7 +488,9 @@ AXIOM_REFUSALS = [
      "S25.slow has an implemented_by attribute"),
     # The one override the gate accepts is Lean's own for `T.ctorIdx`; each of these is one step from it.
     ("another function in the place of a generated override",
-     "inductive S25.Rerouted | a | b\ndef S25.Rerouted.other : S25.Rerouted → Nat := fun _ => 7\n"
+     # The body is the accepted one, so the name alone is what the gate refuses.
+     "inductive S25.Rerouted | a | b\n"
+     "unsafe def S25.Rerouted.other (x : S25.Rerouted) : Nat := getObjTagNat x\n"
      "syntax \"reroute_via\" : attr\n"
      "macro_rules | `(attr| reroute_via) => `(attr| implemented_by S25.Rerouted.other)\n"
      "attribute [reroute_via] S25.Rerouted.ctorIdx",
@@ -490,6 +503,11 @@ AXIOM_REFUSALS = [
     ("an override for a type with one constructor",
      own_ctor_idx("Single", "mk (inner : S25.Rerouted) (h : True)", "getObjTagNat x", "(fun _ _ => nat_lit 0)"),
      "S25.Single.ctorIdx has an implemented_by attribute"),
+    ("a constructor number compiled from another argument", other_argument("Shifted", "", ""),
+     "S25.Shifted.ctorIdx has an implemented_by attribute"),
+    # With a parameter the compiled body has the count that the gate expects; the proved one lacks one.
+    ("a constructor number proved about another argument", other_argument("Applied", "(α : Type) ", " Nat"),
+     "S25.Applied.ctorIdx has an implemented_by attribute"),
     ("an untagged csimp lemma proved by sorry",
      "def S25.plain (n : Nat) : Nat := n\ndef S25.quick (_ : Nat) : Nat := 99\n"
      "syntax \"fast_via\" : attr\nmacro_rules | `(attr| fast_via) => `(attr| csimp)\n"

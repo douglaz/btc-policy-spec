@@ -61,6 +61,8 @@ inductive type `T` (`Lean/Meta/Constructions/CtorIdx.lean`). Lean writes neither
 taken, so a source can declare the pair itself and the names prove nothing: the bodies are read.
 The kernel's body must be `T.casesOn` of the last argument, giving each constructor its own number,
 and the compiled one `getObjTagNat` of the last argument, which reads that number from the object.
+Both must have as many lambdas as `T` has parameters and indices, and one: with another count "the
+last argument" is not the same one in the two bodies.
 A type with one constructor gets no override from Lean: its value can be stored as the field
 alone, whose tag is another number. -/
 def isGeneratedCtorIdx (env : Environment) (n impl : Name) : Bool := Id.run do
@@ -79,6 +81,7 @@ def isGeneratedCtorIdx (env : Environment) (n impl : Name) : Bool := Id.run do
     && args[major]? == some (.bvar 0)
     && numbers == (Array.range type.numCtors).map mkRawNatLit
     && compiled.type == proved.type
+    && proved.value.getNumHeadLambdas == major && compiled.value.getNumHeadLambdas == major
     && tag.isAppOfArity ``getObjTagNat 2 && tag.appArg! == .bvar 0
 
 def libraries : List Name := [`S25Core, `S25Proofs, `S25Exhibits, `S25Gate]

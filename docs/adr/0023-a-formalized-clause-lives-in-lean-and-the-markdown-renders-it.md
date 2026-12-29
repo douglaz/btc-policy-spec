@@ -522,7 +522,7 @@ literal value.
 an untagged `@[csimp]` lemma proved by `sorry` can register a compiler replacement for a tagged
 definition and make the emitters print the replacement; a hand-written axiom named like a minted
 one can hide under a namespace exemption. Decision 3 applies to every constant and refuses the
-replacement attributes.
+replacement attributes, but for the one override it names.
 
 **Citations of tagged declarations only.** Rejected: no document stated that rule, and the
 citation gate read the requirement index only because it was the one list `lake exe gate` wrote.
