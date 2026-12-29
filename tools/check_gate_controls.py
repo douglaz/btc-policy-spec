@@ -445,6 +445,15 @@ SOURCE_REFUSALS = [
         "def S25.kept (n : Nat) : Nat := n\ndef S25.swapped (n : Nat) : Nat := 0 + n\n"
         "@[local here_via] theorem S25.keptSwapped : @S25.kept = @S25.swapped := by funext n; simp [S25.kept, S25.swapped]\n"},
      "csimp named in tools/formal/"),
+    ("a local csimp entry made by a command", {"S25Gate/Emit.lean":
+        "\ndef S25.kept (n : Nat) : Nat := n\ndef S25.swapped (n : Nat) : Nat := 0 + n\n"
+        "theorem S25.keptSwapped : @S25.kept = @S25.swapped := by funext n; simp [S25.kept, S25.swapped]\n"
+        "run_cmd Lean.Elab.Command.liftCoreM (Lean.Compiler.CSimp.add ``S25.keptSwapped .local)\n"},
+     "./S25Gate/Emit.lean\nFAIL: csimp named in tools/formal/"),
+    ("a local csimp where the emitters compile", {"S25Gate/Emit.lean":
+        "\ndef S25.kept (n : Nat) : Nat := n\ndef S25.swapped (n : Nat) : Nat := 0 + n\n"
+        "@[local csimp] theorem S25.keptSwapped : @S25.kept = @S25.swapped := by funext n; simp [S25.kept, S25.swapped]\n"},
+     "./S25Gate/Emit.lean\nFAIL: csimp named in tools/formal/"),
     ("a declaration tagged twice", {ROOT_MODULE: '\n@[req "CHN-4", req "CHN-2"] def S25.twice : Nat := 1\n'},
      "tagged @[req] twice"),
     ("a declaration tagged twice over several lines", {ROOT_MODULE:
@@ -533,6 +542,9 @@ AXIOM_REFUSALS = [
      "syntax \"swap_via\" : attr\nmacro_rules | `(attr| swap_via) => `(attr| csimp)\n"
      "@[swap_via] theorem S25.keptSwapped : @S25.kept = @S25.swapped := by funext n; simp [S25.kept, S25.swapped]",
      "S25.keptSwapped has a csimp attribute"),
+    ("a definition whose value an init procedure replaces",
+     "def S25.startValue : IO Nat := pure 2\n@[init S25.startValue] def S25.started : Nat := 1",
+     "S25.started has an init attribute"),
     ("an unsafe definition", "unsafe def S25.raw : Nat := 1", "S25.raw is unsafe"),
     ("a partial definition", "partial def S25.loops (n : Nat) : Nat := if n = 0 then 0 else S25.loops (n - 1)",
      "S25.loops is opaque"),
@@ -585,6 +597,11 @@ def formal_controls():
             if built.returncode != 0:
                 raise ValueError(f"the plants must build, or the gate is not what refuses them\n{built.stdout}")
             result = run("lake", "exe", "gate", cwd=formal)
+        # One run refuses them all, so its exit status is only theirs together. It is 1 when the gate's own
+        # count is not 0; that count has to hold every refusal printed, or one plant could hide another.
+        printed = len(re.findall(r"^FAIL  ", result.stdout, re.M))
+        if f", {printed} constants outside the policy" not in result.stdout:
+            raise ValueError(f"the gate prints {printed} refusals and counts another number\n{result.stdout}")
         for name, _, expected in AXIOM_REFUSALS:
             if result.returncode != 1 or expected not in result.stdout:
                 raise ValueError(f"{name}: expected {expected!r}; exit={result.returncode}\n"

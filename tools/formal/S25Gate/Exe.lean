@@ -1,17 +1,18 @@
 import Lean
-import S25Gate.Render
+import S25Gate.Emit
 import S25Exhibits
 
-/-! The gate and the two emitters, as library functions so the gate walks their constants with the
-rest of the project (`ADR-0023` decision 3). The executable roots `Gate.lean`, `Render.lean` and
-`Values.lean` are one import and one `main` each, and `tools/check_formal.sh` holds them to that.
+/-! The gate, as a library function so that it walks its own constants with the rest of the project
+(`ADR-0023` decision 3). The executable roots `Gate.lean`, `Render.lean` and `Values.lean` are one
+import and one `main` each, and `tools/check_formal.sh` holds them to that. The emitters are in
+`S25Gate/Emit.lean`: this module names `csimp`, which the script refuses in every other one.
 
 For every constant a project module declares, tagged or not, the gate collects the axioms it
 depends on and refuses anything outside `propext`, `Classical.choice` and `Quot.sound`; an axiom
 the project declares, written or minted by `native_decide`; and an `implemented_by` or `extern`
 attribute, so the emitters print what the kernel proved about. The one override it accepts is the
 one Lean writes for the constructor number of a type (`isGeneratedCtorIdx`). For the same reason it
-refuses a `csimp` lemma, an `unsafe`, `partial` or `opaque` declaration, and a body the compiler
+refuses a `csimp` lemma, an `init` procedure, an `unsafe`, `partial` or `opaque` declaration, and a body the compiler
 takes in the place of a function by its name (`isGeneratedRec`). It refuses a tag that is not an
 identifier, and an empty index, because a gate over nothing is `DEF-16`'s green check. It prints
 the requirement index, one JSON object per tagged declaration, and writes `.lake/declarations.txt`,
@@ -20,18 +21,6 @@ the declaration list a citation resolves against. Exit 0 = every project constan
 open Lean
 
 namespace S25.Exe
-
-/-- `lake exe render` — one JSON object per marked region, for `tools/check_regions.py`. -/
-def renderMain : IO UInt32 := do
-  for r in S25.Render.regions do
-    IO.println (Json.mkObj [("decl", r.decl), ("kind", r.kind), ("home", r.home), ("text", r.text)]).compress
-  return 0
-
-/-- `lake exe values` — one JSON object per emitted value, for `tools/check_copies.py`. -/
-def valuesMain : IO UInt32 := do
-  for v in S25.Render.values do
-    IO.println (Json.mkObj [("decl", v.decl), ("req", v.req), ("part", v.part), ("value", v.value)]).compress
-  return 0
 
 def allowed : List Name := [``propext, ``Classical.choice, ``Quot.sound]
 
@@ -174,6 +163,11 @@ unsafe def gateMain : IO UInt32 := do
             failures := failures + 1
         if (getExternAttrData? env n).isSome then
           IO.eprintln s!"FAIL  {n} has an extern attribute; the emitters must print what the kernel proved about"
+          failures := failures + 1
+        -- `@[init f] def x : T := v` runs `f` at start and gives `x` its result, while the kernel keeps
+        -- `v`. `initialize` writes the same attribute; the tag attribute is the one use of it here.
+        if n != ``S25.reqAttr && ((regularInitAttr.getParam? env n).isSome || (builtinInitAttr.getParam? env n).isSome) then
+          IO.eprintln s!"FAIL  {n} has an init attribute; the emitters must print what the kernel proved about"
           failures := failures + 1
         if (Compiler.isUnsafeRecName? n).isSome then
           if !(isGeneratedRec env n) then

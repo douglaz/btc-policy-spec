@@ -3,7 +3,7 @@
 # which walks every constant of every project module, tagged or not, and refuses a dependency on an
 # axiom outside propext / Classical.choice / Quot.sound -- so `sorry` and `native_decide` are red
 # anywhere -- an `axiom` written or minted, an `implemented_by` or `extern` attribute other than the
-# one Lean itself writes for a type's constructor number, a `csimp` lemma, a declaration that is
+# one Lean itself writes for a type's constructor number, a `csimp` lemma, an `init` procedure, a declaration that is
 # `unsafe`, `partial` or `opaque`, a body the compiler takes for another function by its name, a tag
 # that is not an identifier or names a CNF item, and an empty index. It prints the requirement index and
 # writes the declaration list. Then replay every declaration of the core, the proofs and the
@@ -45,10 +45,12 @@ done
 # replaces what the compiler runs. Lean's own override for a constructor number is in no source, so
 # this check has no exception. `-z` reads each file as one
 # record, so an attribute written over several lines is seen too. The load-bearing check is
-# the gate's axiom walk over every constant, which no source form escapes but one: `local csimp`
-# changes how its own module compiles and leaves no record of it, so the word itself is refused, in a
-# macro or a comment too, outside the gate that names it.
-if grep -rlw csimp --include='*.lean' --exclude-dir=.lake . | grep -vxF ./S25Gate/Exe.lean ; then
+# the gate's axiom walk over every constant, which reads the attributes as Lean recorded them. One leaves
+# no record: a local `csimp` entry changes how its own module compiles and is gone from the .olean. So the
+# word itself is refused in any letter case and inside a longer name, since `Lean.Compiler.CSimp.add` makes
+# the same entry from a `run_cmd`; in a macro or a comment too. The gate's own module names it, and holds no
+# emitter. What this scan does not see is a program that runs during elaboration and puts the name together.
+if grep -rli csimp --include='*.lean' --exclude-dir=.lake . | grep -vxF ./S25Gate/Exe.lean ; then
   echo "FAIL: csimp named in tools/formal/ -- a local one leaves no record for the gate to read (ADR-0023 decision 3)"
   exit 1
 fi
@@ -94,9 +96,9 @@ while IFS= read -r f; do
 done < <(find . -name '*.lean' -not -path './.lake/*' | sort)
 
 for exe in Gate Render Values; do
-  case "$exe" in Gate) fn=gateMain; kw="unsafe def";; Render) fn=renderMain; kw=def;; Values) fn=valuesMain; kw=def;; esac
-  if ! printf 'import S25Gate.Exe\n%s main : IO UInt32 := S25.Exe.%s\n' "$kw" "$fn" | cmp -s - "$exe.lean"; then
-    echo "FAIL: $exe.lean is not the one-line executable root -- content there escapes the gate's walk; put it in S25Gate/Exe.lean"
+  case "$exe" in Gate) m=Exe; fn=gateMain; kw="unsafe def";; Render) m=Emit; fn=renderMain; kw=def;; Values) m=Emit; fn=valuesMain; kw=def;; esac
+  if ! printf 'import S25Gate.%s\n%s main : IO UInt32 := S25.%s.%s\n' "$m" "$kw" "$m" "$fn" | cmp -s - "$exe.lean"; then
+    echo "FAIL: $exe.lean is not the one-line executable root -- content there escapes the gate's walk; put it in S25Gate/$m.lean"
     exit 1
   fi
 done
