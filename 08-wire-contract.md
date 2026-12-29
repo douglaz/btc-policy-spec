@@ -863,10 +863,9 @@ preimage =
 digest = 371d32bbd3e5081ec0b13d8633482a879721fab25f97e17b9d8de24966dc43ac
 ```
 
-**WIR-32** To verify: `python3 tools/check_vectors.py` here; in the reference repository,
-`cargo test -p vault-node --lib vector_is_frozen` and
-`cargo test -p vault-proto coord_request_vector_is_frozen`. A reimplementation SHOULD pin the
-same blocks in its own tests, and a vector that changes is a new protocol revision.
+**WIR-32** To verify: `python3 tools/check_vectors.py` here. An implementation, the reference one
+included, SHOULD pin the same blocks in its own tests, and a vector that changes is a new protocol
+revision.
 
 **WIR-33** The `node_key` object in [the executable protocol vectors](tools/protocol-vectors.json)
 is the node-key vector. It publishes a signing secret of `MAN-16`'s form, its compressed public
