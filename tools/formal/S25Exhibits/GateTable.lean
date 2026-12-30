@@ -10,6 +10,7 @@ namespace S25.Exhibits
 structure GateOutcome where
   status : Nat
   refusal : Option (SignCode × String)
+  accepted : Bool
   consumed : Bool
   propagates : Bool
   stages : Bool
@@ -37,6 +38,9 @@ def GateCase.run (g : GateCase) : GateOutcome :=
     refusal := match result.obs.body with
       | .reply (.refused value) => some (value.code, value.check)
       | _ => none
+    accepted := match result.obs.body with
+      | .reply (.accepted ..) => true
+      | _ => false
     consumed := result.state.nonceLog.any (fun n => n.key == nonce) && !ready.nonceLog.any (fun n => n.key == nonce)
     propagates := result.effects.any (fun e => match e with | .relay .. => true | _ => false)
     stages := result.state.intents.any (fun i =>
@@ -137,7 +141,7 @@ def pairCoins : Bool :=
   let fewer := { reordered with escape := spend.escape }
   [unpaired [nextCoin], unpaired [firstCoin, nextCoin], fewer].map answer ==
     List.replicate 3 (some (.PSBT_INCONSISTENT, "escape:psbt_consistency")) &&
-  (GateCase.run { req := reordered }).status == 200 && answer reordered == none
+  (GateCase.run { req := reordered }).accepted
 
 @[req "SPN-26"]
 def repeatedCoin : Bool :=
