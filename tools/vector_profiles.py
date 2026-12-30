@@ -7,6 +7,7 @@ Cryptographic operations use the independent library flake.nix pins (cryptograph
 
 import base64
 import hashlib
+import hmac
 import json
 from pathlib import Path
 import re
@@ -37,23 +38,61 @@ def public_key(secret):
     ).hex()
 
 
+CHAIN_CODE_TEXT = "btc-policy/guardian-chain-code/v0"
+HARDENED = 2**31
+
+
+def bip32_child(secret, chain, number):
+    """BIP-32's private parent key to private child key; an invalid child is an error."""
+    data = b"\0" + secret if number >= HARDENED else bytes.fromhex(public_key(secret))
+    digest = hmac.digest(chain, data + struct.pack(">I", number), "sha512")
+    tweak = int.from_bytes(digest[:32], "big")
+    scalar = (tweak + int.from_bytes(secret, "big")) % ORDER
+    if tweak >= ORDER or not scalar:
+        raise ValueError("BIP-32 declares the child invalid")
+    return scalar.to_bytes(32, "big"), digest[32:]
+
+
+def guardian_chain_code():
+    """MAN-16's constant, as its text and as the hex printed beside it."""
+    owner = requirement_text("09-manifest-config-ceremony.md", "MAN-16")
+    constant = hashlib.sha256(CHAIN_CODE_TEXT.encode("ascii")).hexdigest()
+    if f'"{CHAIN_CODE_TEXT}"' not in owner or re.findall(r"= ([0-9a-f]{64})\b", owner) != [constant]:
+        raise ValueError(f"MAN-16 does not publish the chain code {constant}")
+    return bytes.fromhex(constant)
+
+
+def signing_secret(parent):
+    middle, chain = bip32_child(parent, guardian_chain_code(), 0)
+    return bip32_child(middle, chain, 0)[0]
+
+
 def check_node_key(vector):
-    """WIR-33: the guardian's signing secret (MAN-16) to its public key and NCH-4's channel key."""
-    secret = bytes.fromhex(vector["signing_secret"])
-    if len(secret) != 32:
-        raise ValueError("node-key signing_secret is not 32 bytes (MAN-16)")
+    """WIR-33: the drawn parent (MAN-16) to the signing key and NCH-4's channel key. WIR-13 is
+    this guardian's bundle."""
+    parent = bytes.fromhex(vector["parent_secret"])
+    if len(parent) != 32:
+        raise ValueError("node-key parent_secret is not 32 bytes (MAN-16)")
+    secret = signing_secret(parent)
     channel = tagged_hash("btc-policy/channel-key/v0", secret)
     for counter in range(256):
         if 1 <= int.from_bytes(channel, "big") < ORDER:
             break
         channel = tagged_hash("btc-policy/channel-key/v0", secret + bytes([counter]))
     expected = {
-        "signing_pubkey": public_key(secret),
+        "parent_secret": parent.hex(), "parent_pubkey": public_key(parent),
+        "chain_code": guardian_chain_code().hex(),
+        "signing_secret": secret.hex(), "signing_pubkey": public_key(secret),
         "channel_secret": channel.hex(), "channel_pubkey": public_key(channel),
     }
+    if set(vector) != set(expected):
+        raise ValueError(f"node-key fields differ: {sorted(set(vector) ^ set(expected))}")
     for field, actual in expected.items():
         if vector[field] != actual:
             raise ValueError(f"node-key {field}: computed {actual}, published {vector[field]}")
+    bundle = json.loads(fenced("08-wire-contract.md", "WIR-13", "json"))
+    if bundle != {k: expected[k] for k in ("parent_pubkey", "signing_pubkey", "channel_pubkey")}:
+        raise ValueError("WIR-13's bundle is not the node-key vector's guardian")
 
 
 def checksum(body):

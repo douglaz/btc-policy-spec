@@ -70,7 +70,7 @@ load-bearing, not hygiene:
 | Key | Holder | Count | Role |
 |---|---|---|---|
 | User key | Operator, hardware in production | 1 | Mandatory on every Normal-path spend |
-| Federation node key | each node's guardian process, RAM-only, drawn at its ceremony (`MAN-16`) | `n` | `t` of them on every Normal-path spend |
+| Federation node key | each node's guardian process, RAM-only, derived at its ceremony from a secret it draws (`MAN-16`) | `n` | `t` of them on every Normal-path spend |
 | Recovery key | third parties, cold | 3 | 2 of 3 spend the Recovery path after the timelock |
 | Escape wallet keys | Operator, offline, each on a device holding no other vault role | as specified by the escape descriptor | Control the destination receiving every sweep (`DOM-11`) |
 | Hot wallet key | Operator's daily wallet | 1 | Allowlisted destination; the risk budget |

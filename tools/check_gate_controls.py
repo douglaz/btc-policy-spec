@@ -67,8 +67,8 @@ def psbt_control(kind):
 def corrupt_node_key(root):
     path = root / "tools/protocol-vectors.json"
     doc = json.loads(path.read_text())
-    secret = doc["node_key"]["signing_secret"]
-    doc["node_key"]["signing_secret"] = ("0" if secret[0] != "0" else "1") + secret[1:]
+    secret = doc["node_key"]["parent_secret"]
+    doc["node_key"]["parent_secret"] = ("0" if secret[0] != "0" else "1") + secret[1:]
     path.write_text(json.dumps(doc, indent=2) + "\n")
 
 
@@ -311,7 +311,14 @@ FIXTURES += [
 
 
 VECTORS = [
-    ("node-key signing public key", corrupt_node_key, "node-key signing_pubkey"),
+    ("node-key parent secret", corrupt_node_key, "node-key parent_pubkey"),
+    ("node-key signing child", vector_control(lambda d: d["node_key"].update(
+        signing_secret=d["node_key"]["parent_secret"], signing_pubkey=d["node_key"]["parent_pubkey"])),
+     "node-key signing_secret"),
+    ("the guardian chain code", text_control("09-manifest-config-ceremony.md", "= c4fd894e", "= c4fd894f"),
+     "MAN-16 does not publish the chain code"),
+    ("a bundle of another guardian", text_control("08-wire-contract.md", '"parent_pubkey": "0324ad21', '"parent_pubkey": "0224ad21'),
+     "WIR-13's bundle is not the node-key vector's guardian"),
     ("canonical descriptor result", corrupt_descriptor, "canonical descriptor"),
     ("missing fenced vectors", remove_fenced_vectors, "no ```vector blocks found"),
     ("sealed policy_version", corrupt_sealed_field("policy_version"), "manifest preimage differs"),

@@ -242,7 +242,7 @@ The first provisioning wrote `node_seckey` into the node's configuration file. A
 provider console or rescue mode would have yielded the key.
 
 **Prohibition** — no signing key at rest, and no material it could be derived from: the guardian
-draws the key in its own memory at its ceremony and no file ever holds it (`MAN-15`, `MAN-16`).
+makes the key in its own memory at its ceremony and no file ever holds it (`MAN-15`, `MAN-16`).
 
 *Reference: `btc-policy-9y5.5`.*
 

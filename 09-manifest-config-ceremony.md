@@ -282,21 +282,49 @@ guardian's memory: none of them, and no material they could be derived from, is 
 file, a RAM disk or an output stream, and none is ever read from one. A guardian that stops, before
 or after its start and for any reason, is dead (`ADR-0007`, `ADR-0032`).
 
-**MAN-16** The guardian MUST draw its signing key at its ceremony as 32 bytes (256 bits) from the
+**MAN-16** The guardian MUST draw its **parent secret** at its ceremony as 32 bytes (256 bits) from the
 operating system's random generator, into memory locked against paging, and MUST draw again until
 the bytes, read as an unsigned big-endian integer, lie in `[1, q − 1]`, where
 `q = 0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141` is the secp256k1 group
-order. The bytes MUST NOT be reduced modulo `q` or hashed. The signing public key is the compressed
-SEC encoding of that scalar times the secp256k1 generator. The guardian MUST disable core dumps of
-its process before the draw. Nothing about the key is configured: there is no salt, cost or
-derivation input.
+order. The drawn bytes MUST NOT be reduced modulo `q` or hashed into another parent secret. The
+guardian MUST disable core dumps of its process before the draw.
+
+The **signing key** is the parent's `/0/0` child:
+[BIP-32](https://github.com/bitcoin/bips/blob/master/bip-0032.mediawiki)'s private parent key to
+private child key function, applied twice with child number 0, unhardened. The first step takes the
+parent secret and the **guardian chain code**, one public constant; the second takes the first
+step's child key and child chain code. The constant is the SHA-256 of the 33 ASCII bytes between
+the quotation marks:
+
+```
+SHA-256("btc-policy/guardian-chain-code/v0")
+  = c4fd894ebff0ae229bdcaa598b9c70f91e67e3c904e263f1664bdfd092025f7d
+```
+
+It is a plain hash of a text and not one of `WIR-20`'s tags. When BIP-32 declares either child
+invalid, because the left half of the HMAC is at least `q` or the child key is zero, the guardian
+MUST discard everything and draw a new parent secret; it MUST NOT take the next child number. A
+public key is the compressed SEC encoding of its scalar times the secp256k1 generator.
+
+Every guardian derives its key this way. One derivation has no mode to configure or to get wrong.
+Nothing about the key is configured: there is
+no salt, cost, path or chain code to choose.
 
 **MAN-17** The channel key is `NCH-4`'s derivation from the signing secret, computed in the
 guardian's memory at its ceremony and held in locked memory beside the signing key. The guardian
-MUST then publish its **public bundle**: the JSON object of `WIR-13` with exactly `signing_pubkey`
-and `channel_pubkey`, on standard output and as the owner-only `bundle.json` in its ceremony folder. The
-bundle names no endpoint. A node's endpoints are assigned in the ceremony input (`MAN-27`), and its
-endorsement covers them (`MAN-6`).
+MUST wipe the parent secret and the first step's child key before it publishes anything, so that
+only the signing key and the channel key remain. It MUST then publish its **public bundle**: the JSON
+object of `WIR-13` with exactly `parent_pubkey`, `signing_pubkey` and `channel_pubkey`, on standard
+output and as the owner-only `bundle.json` in its ceremony folder. `parent_pubkey` is the parent
+secret's public key. The bundle names no endpoint. A node's endpoints are assigned in the ceremony
+input (`MAN-27`), and its endorsement covers them (`MAN-6`).
+
+BIP-32 warns that a parent extended public key together with any unhardened private key below it is
+"equivalent to knowing the parent extended private key". The parent public key and the chain code
+are both public, so whoever takes a node's signing key can compute its parent secret as well.
+Nothing more is lost by that: the parent secret has no other use, and the signing key is the only
+key below it that any vault uses. The wipe leaves one copy of the node's authority instead of two;
+it does not hide the parent secret from a holder of the signing key.
 
 **MAN-18** A node MUST refuse to start if the signing public key its guardian holds is not one of
 the descriptor's federation node keys: a node holding a key no descriptor names would validate and "sign" every

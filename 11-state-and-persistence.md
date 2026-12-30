@@ -191,7 +191,7 @@ work or deadline expiry, and a failed exit releases what it reserved.
 ## Secrets in memory
 
 **STO-11** The PIN, the coordinator-request preimage that contains it, the PIN digests and
-every Argon2 output that produced one, the signing and channel secrets, the Carrier KDF output and matrix, the padded request payload, and
+every Argon2 output that produced one, the parent, signing and channel secrets of `MAN-16` and `MAN-17`, the Carrier KDF output and matrix, the padded request payload, and
 every request body buffer MUST be zeroized on drop, MUST be redacted from any debug rendering,
 and MUST never appear in a log line, trace, metric, crash dump, alert, replay entry or disk
 write. Buffers that carry a secret MUST be allocated at their final size before the secret is

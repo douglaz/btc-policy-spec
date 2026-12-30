@@ -78,9 +78,13 @@ before. They are pointers, not the requirement.
       shape estimate or finalized size above the recomputed maximum is refused. (`CHN-13`,
       `CHN-20`)
 
-- [ ] **CNF-102** The node-key vector reproduces the compressed signing public key and the
-      `NCH-4` channel key from its signing secret, and a drawn scalar of zero or of at least the
-      group order is drawn again, never reduced or hashed. (`MAN-16`, `MAN-17`, `WIR-33`)
+- [ ] **CNF-102** The node-key vector reproduces the parent public key, the signing key and the
+      `NCH-4` channel key from its parent secret. A drawn scalar of zero or of at least the group
+      order is drawn again, never reduced or hashed. With the HMAC replaced by one whose left half is
+      the group order, or makes the child key zero, at either step, the guardian draws a new parent
+      secret and does not take another child number. The published bundle has exactly its three
+      members, and a memory probe of the guardian after it is published finds neither the parent
+      secret nor the first step's child key. (`MAN-16`, `MAN-17`, `STO-11`, `WIR-13`, `WIR-33`)
 - [ ] **CNF-103** Canonical descriptor fixtures reproduce lexical and alias normalization,
       checksums, hardened paths and ordered multipath; equivalent accepted spellings yield the
       same manifest bytes, and unsupported grammar is refused. An otherwise valid descriptor at

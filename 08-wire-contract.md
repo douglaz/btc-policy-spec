@@ -208,10 +208,11 @@ checksum, `wallet_id`, canonical node order and manifest digest all reproduce to
 `descriptor_manifest` object of `WIR-34`, which the gate executes. `hot_allowlist` is the
 allowlist minus the escape descriptor and its members are canonicalised strings (`MAN-2`).
 
-**WIR-13** A guardian's public bundle (`MAN-17`). `MAN-17` owns it.
+**WIR-13** A guardian's public bundle (`MAN-17`). `MAN-17` owns it. This one is the bundle of
+`WIR-33`'s guardian.
 
 ```json
-{"signing_pubkey": "031b84c5567b126440995d3ed5aaba0565d71e1834604819ff9c17f5e9d5dd078f", "channel_pubkey": "024d4b6cd1361032ca9bd2aeb9d900aa4d45d9ead80ac9423374c451a7254d0766"}
+{"parent_pubkey": "0324ad215a4f29dc89510cb2c3a161802fbb37ea1d0bd656dae6facb0dce6e01da", "signing_pubkey": "03f08b56dc360334574144ab2d439e34e02e4674f226ac27667710b59afa16eea5", "channel_pubkey": "026873ca82f10c22807fbb08ffa06234cff3223d40653c1f83b2ebc9c6d3782c5d"}
 ```
 
 **WIR-14** The ceremony input `ceremony.json` of `MAN-27`. Every value is public and inline. Each
@@ -868,10 +869,11 @@ included, SHOULD pin the same blocks in its own tests, and a vector that changes
 revision.
 
 **WIR-33** The `node_key` object in [the executable protocol vectors](tools/protocol-vectors.json)
-is the node-key vector. It publishes a signing secret of `MAN-16`'s form, its compressed public
-key, and the channel secret and public key `NCH-4` derives from it. These are public test secrets,
+is the node-key vector. It publishes a parent secret of `MAN-16`'s form and its public key, the
+guardian chain code, the signing secret and public key `MAN-16` derives from them, and the channel
+secret and public key `NCH-4` derives from the signing secret. These are public test secrets,
 never keys for a funded vault. An independent implementation MUST reproduce every expected output
-from the signing secret. `tools/check_vectors.py` computes them with an independent secp256k1
+from the parent secret. `tools/check_vectors.py` computes them with an independent secp256k1
 library pinned by `flake.nix`.
 
 **WIR-34** The `descriptor_manifest` object in [the executable protocol vectors](tools/protocol-vectors.json)

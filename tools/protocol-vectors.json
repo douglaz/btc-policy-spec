@@ -1,9 +1,12 @@
 {
   "node_key": {
-    "signing_secret": "59e2c043559bbbaae31b083dbba234492b8fffe773d3a42f086dbdbd5cf335d0",
-    "signing_pubkey": "0324ad215a4f29dc89510cb2c3a161802fbb37ea1d0bd656dae6facb0dce6e01da",
-    "channel_secret": "4bbef0313d0bd5517faf4a4c64bd262ce22a2f408658dbdf6fc8a49038d51a44",
-    "channel_pubkey": "03afcc00152107861570d8f66fca5a0a60bd29b2af9a232a8207705b3956b0ce85"
+    "parent_secret": "59e2c043559bbbaae31b083dbba234492b8fffe773d3a42f086dbdbd5cf335d0",
+    "parent_pubkey": "0324ad215a4f29dc89510cb2c3a161802fbb37ea1d0bd656dae6facb0dce6e01da",
+    "chain_code": "c4fd894ebff0ae229bdcaa598b9c70f91e67e3c904e263f1664bdfd092025f7d",
+    "signing_secret": "14031577d7e4fa03385800dede224363ee05b032d7e92a65b8c9691fb01bd8bb",
+    "signing_pubkey": "03f08b56dc360334574144ab2d439e34e02e4674f226ac27667710b59afa16eea5",
+    "channel_secret": "75e4372a5f25b7c519eea7e3ac43e14d735a4d17c22f6bc42076cca7d68d9ace",
+    "channel_pubkey": "026873ca82f10c22807fbb08ffa06234cff3223d40653c1f83b2ebc9c6d3782c5d"
   },
   "descriptor_manifest": {
     "descriptors": [
