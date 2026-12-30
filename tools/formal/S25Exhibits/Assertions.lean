@@ -174,6 +174,8 @@ theorem stagingImpliesPropagatingPasses : stagingImpliesPropagating = true := by
 theorem gateColumnsPasses : gateColumns = true := by decide +kernel
 @[req "SPN-27"]
 theorem pairCoinsPasses : pairCoins = true := by decide +kernel
+@[req "SPN-26"]
+theorem repeatedCoinPasses : repeatedCoin = true := by decide +kernel
 
 theorem partitionFreezePasses : partitionFreeze = true := by decide +kernel
 

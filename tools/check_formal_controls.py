@@ -292,6 +292,8 @@ PLANTS = (
     Plant("L2", "SPN-27 a pair in another order", "Transaction",
           "hot.tx.inputs.length == paired.length && hot.tx.inputs.all fun i => paired.contains i.point",
           "hot.tx.inputs.map Input.point == paired", "pairCoins", related=("gateColumnsPasses",)),
+    Plant("L2", "SPN-26 a Hot that names one coin twice", "Transaction",
+          "decide ((m.facts.map InputFact.point).Nodup)", "true", "repeatedCoin"),
     Plant("L1", "SPN-5 gate 10 relays without staging", "Ingress",
           "    if req.auth.expiry < env.nowEff + cfg.policy.deliveryHorizon then\n"
           "      return admitted.relay cfg request (.refused .horizon)",

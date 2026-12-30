@@ -71,6 +71,10 @@ def reordered : SpendRequest :=
     hot := member [firstCoin, nextCoin] [out hotScript 800, out vaultScript 1150] 1
     escape := member [nextCoin, firstCoin] [out escapeScript 1900] 2 }
 
+/-- The Hot names one coin twice. The Escape has as many inputs, that coin among them. -/
+def repeated : SpendRequest :=
+  { reordered with hot := member [firstCoin, firstCoin] [out hotScript 800, out vaultScript 1150] 1 }
+
 def wrongDestination : SpendRequest :=
   { spend with hot := member [firstCoin] [out [9] 800, out vaultScript 150] 1 }
 
@@ -134,6 +138,10 @@ def pairCoins : Bool :=
   [unpaired [nextCoin], unpaired [firstCoin, nextCoin], fewer].map answer ==
     List.replicate 3 (some (.PSBT_INCONSISTENT, "escape:psbt_consistency")) &&
   (GateCase.run { req := reordered }).status == 200 && answer reordered == none
+
+@[req "SPN-26"]
+def repeatedCoin : Bool :=
+  (GateCase.run { req := repeated }).refusal == some (.PSBT_INCONSISTENT, "psbt_consistency")
 
 /-- Every case's three columns. -/
 @[req "SPN-5"]

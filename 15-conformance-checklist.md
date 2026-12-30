@@ -128,7 +128,8 @@ before. They are pointers, not the requirement.
       node that accepts any other sequence value on an Escape input fails. Send a Hot with an Escape
       that is valid on its own over another coin, over one coin more and over one coin fewer: each is
       `PSBT_INCONSISTENT` / `escape:psbt_consistency` and stages nothing, and an Escape that names the
-      Hot's coins in another order is accepted. (`CHN-14`, `CHN-15`, `CHN-23`, `SPN-27`)
+      Hot's coins in another order is accepted. A Hot that names one coin twice is
+      `PSBT_INCONSISTENT` / `psbt_consistency`. (`CHN-14`, `CHN-15`, `CHN-23`, `SPN-26`, `SPN-27`)
 
 ## Policy checks
 
