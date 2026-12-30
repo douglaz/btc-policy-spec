@@ -215,10 +215,11 @@ A wallet import uses a settled block ten blocks below its scan anchor for accoun
 operating-system process from its ceremony to its death, started once in ceremony mode on a folder
 of its host's RAM disk (`ADR-0032`).
 
-- **The key is drawn, not derived.** The guardian draws a 256-bit secp256k1 scalar from the
-  operating system's random generator into locked memory, redrawing until it is valid, and
-  derives its channel key from it in memory (`ADR-0032`, decision 2). No seed, preimage or file
-  copy exists.
+- **The key comes from one draw in memory.** The guardian draws a 256-bit secp256k1 scalar from the
+  operating system's random generator into locked memory, redrawing until it is valid. Its signing
+  key is that scalar's `/0/0` child under a public constant chain code, its channel key is derived
+  from the signing key, and the drawn scalar is wiped (`ADR-0032`, decision 2, amended by `ADR-0036`).
+  No seed, preimage or file copy exists.
 - **The PINs are read once.** The guardian reads the Normal and the Duress PIN at its ceremony,
   refuses two equal PINs, and hashes each into a PIN slot. Each has "a fresh 16-byte salt"
   (`MAN-21`) and Argon2id version `0x13` with three passes, 65 536 KiB and four lanes, a 32-byte
@@ -260,7 +261,9 @@ per guardian, in which every node-local secret, such as the backend credential, 
 credential or the escape-operator credential, holds an explicit placeholder of the form
 `REPLACE-ON-THE-GUARDIAN:…` that is filled in only on that guardian's host, in an owner-only file
 on its RAM disk. Moving or backing up the sealed set therefore moves no secret, and the backup set
-is the sealed set (`OPS-24`). In the implementation, `ceremony seal` builds each invocation's
+is the sealed set (`OPS-24`). A ceremony that takes the hardware-signer option seals one more public
+file, the vault as a BIP-388 wallet policy, which devices register (`ADR-0036`). For what
+such a device's screen leaves out see `SEC-55`. In the implementation, `ceremony seal` builds each invocation's
 output in a private staging directory and publishes it atomically without replacing an existing
 one; how a retry proves a stale staging directory orphaned is open as `F49`.
 

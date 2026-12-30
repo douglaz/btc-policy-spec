@@ -275,7 +275,8 @@ is present, hashes to the input's txid, and its `vout` is in bounds; the mandato
 `witness_utxo` equals that canonical output exactly; a supplied `witness_script` is the sealed
 one; no global extended public key (`PSBT_GLOBAL_XPUB`) is present; inputs
 and outputs sum under checked arithmetic; outputs exceeding inputs is a refusal, not a wrap.
-Derivation fields (`OPR-94`) are accepted in any input and output, and no check reads their values.
+Derivation fields (`OPR-94`) that are well formed under BIP-174 are accepted in any input and output, and
+no check compares their values with anything.
 The member's fee, its outflow (outputs minus outputs paying the vault descriptor), its class
 and its outpoint set are derived from that one canonical source, and the policy evaluation
 (`03-policy-checks.md`) runs on the normalized clone.
