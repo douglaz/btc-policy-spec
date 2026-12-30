@@ -138,7 +138,8 @@ is not hash-bound from a public node template of the set only as a default the O
 override on the command line, never as authority. The set holds no secret (`MAN-33`), the
 coordinator credential is never read from it, and a file beside the public artifacts that
 names a secret, such as a decoy `coordinator-auth.secret`, MUST be ignored, because the
-credential is stored elsewhere (`OPS-24`).
+credential is stored elsewhere (`OPS-24`). `wallet-policy.json` is read only for the derivation
+fields of `OPR-94`, and is no authority either.
 
 **OPR-11** The manifest revision MUST be checked first, from a minimal JSON envelope rather
 than the decoded current schema, and MUST precede every current-field error, hash error,
@@ -245,6 +246,14 @@ SHOULD also be run, in a separate key-less validator that loads the sealed vault
 `request.json`, before any device is asked to sign. That validator is a separate binary, not an
 independent oracle unless `OPR-81` can name its implementation diversity.
 
+Before a hardware signer (`OPR-31`) the validator is a duty: it MUST pass over the complete group
+before the device signs the first member. The device cannot stand in for it. It reviews one PSBT at a
+time, does not know that a Spend needs an Escape, and does not show every output (`SEC-55`), while
+the validator reads the whole group and shows all of it (`OPR-29`). The validator SHOULD run on a
+machine other than the coordinator, from that machine's own copy of the sealed set, and hand the
+files it passed to the device itself. On the coordinator host it catches a mistake there and nothing
+that a compromised host wants to hide.
+
 **OPR-21** No PIN and nothing PIN-dependent crosses this interface. Silence is structural
 here: the seam never receives the input a signer would have to branch on.
 
@@ -264,8 +273,9 @@ and output maps match the unsigned transaction's counts; no input carries a `scr
 witness; no outpoint repeats; a declared sighash type is `SIGHASH_ALL`; `non_witness_utxo`
 is present, hashes to the input's txid, and its `vout` is in bounds; the mandatory
 `witness_utxo` equals that canonical output exactly; a supplied `witness_script` is the sealed
-one; inputs
+one; no global extended public key (`PSBT_GLOBAL_XPUB`) is present; inputs
 and outputs sum under checked arithmetic; outputs exceeding inputs is a refusal, not a wrap.
+Derivation fields (`OPR-94`) are accepted in any input and output, and no check reads their values.
 The member's fee, its outflow (outputs minus outputs paying the vault descriptor), its class
 and its outpoint set are derived from that one canonical source, and the policy evaluation
 (`03-policy-checks.md`) runs on the normalized clone.
@@ -328,12 +338,32 @@ validated and signed, opens no network connection, and never opens the coordinat
 **OPR-31** A **hardware signer** replaces `OPR-30` and nothing else: `spend plan` and
 `refresh plan` export the PSBTs, the device displays and signs them, the signed PSBTs come back
 to `spend submit` or `refresh submit`; on a mainnet vault it is the only signer; a per-PSBT device
-iterates internally and the seam survives unchanged. The device display is the security
-boundary and MUST show the destination, the amount, and that a mandatory Escape is
-co-signed — a device that blind-signs what the coordinator composed defends nothing against a
-compromised coordinator (`SEC-43`). The hand-off SHOULD reuse the Operator's existing
-PSBT tooling rather than add a dependency (`OPS-46`). Choosing a vendor and on-device
-multisig UX are out of scope; this document names no device.
+takes the members one after the other and the seam survives unchanged. A device that signs by
+registered BIP-388 wallet policies needs a vault sealed with the option of `MAN-47`. The hand-off
+SHOULD reuse the Operator's existing PSBT tooling rather than add a dependency (`OPS-46`), and that
+tooling MUST return the partial signature and not finalize the input (`OPR-24`). Choosing a vendor
+and on-device multisig UX are out of scope; this document names no device.
+
+**What the device shows.** For each transaction it signs, the device MUST show the destination and the
+amount of every **external output**: every output whose script it has not itself derived as an address
+of its registered policy. A device that blind-signs what the coordinator composed defends nothing
+against a compromised coordinator (`SEC-43`) and MUST NOT be used. The device is not required to show
+that a Spend has an Escape, and none that reviews one PSBT at a time can.
+
+**What the user checks.** For a Spend the user MUST see two reviews and compare each:
+
+- the Hot's external destination and amount with the payment they intend;
+- the Escape's destination with the escape address in their own written record, made from the escape
+  wallet and never from the coordinator. `OPR-37` always pays "derivation index 0 of the first
+  canonical branch of the sealed escape descriptor", so the record is one address;
+- every output shown as the user's own with the vault's one address (`OPR-56`), whatever name the
+  device gives it.
+
+A user who has seen the Hot and no Escape MUST NOT let the signed file leave the device's side of the
+hand-off. A Refresh is one review, of one output to the vault's address.
+
+**What enforces the pair.** Not the device. See `CHN-23` for who does, and `SEC-55` for what a
+compromised coordinator can still obtain and what the screen leaves out.
 
 ## The composer and its chain view
 
@@ -866,7 +896,8 @@ btc-policy-operator spend submit --sealed <DIR> --key <PATH> --hot <PSBT> --esca
 
 `spend plan` composes and writes; it opens no signing secret, reads no PIN and sends nothing to
 a node. Into a directory it creates, and refuses if it exists, it writes `hot.psbt` and
-`escape.psbt`, the unsigned pair carrying every input's full previous transaction (`CHN-22`), and
+`escape.psbt`, the unsigned pair carrying every input's full previous transaction (`CHN-22`) and,
+for a vault with a wallet policy file, the derivation fields of `OPR-94`, and
 `request.json`, the Spend arm of `OPR-20` over them. `spend submit` takes the two PSBTs back
 signed, authorizes, relays and watches; its `--valid-secs` is the request TTL. `--node` names the
 member at which the offer of `OPR-48` starts, by its index in the manifest; without it the offer
@@ -925,7 +956,8 @@ before the confirmation. The display the Operator confirms and the ordered unsig
 is what was displayed and signed. A refusal at any of these checks aborts before the PIN is
 collected or any signed byte is relayed. That closes substitution between the signer and the
 relay without a display framework; substitution between `spend plan`'s preview and the signer
-is the signer's display's to catch (`OPR-31`). `non_witness_utxo` MAY be absent from the pair
+is the validator's (`OPR-20`) and the signer's display's to catch (`OPR-31`). `non_witness_utxo` MAY be
+absent from the pair
 `spend submit` and `freeze` read, and the pair `--save` wrote has none (`OPR-46`): the signer checked it, and each
 user signature verified here commits to the value of its input. Without it, the checks of `OPR-24`
 that need the full previous transaction are left out and the values come from `witness_utxo`. One
@@ -934,8 +966,9 @@ are then dropped, retaining only the expected change and txid facts and the fiel
 authorization record. For Spend, retain the ordered input outpoints of the approved
 transaction group for `OPR-54`.
 
-**OPR-46** Every `non_witness_utxo` is stripped from the WIRE PSBTs after verification; the
-canonical `witness_utxo` is retained (`CHN-22`). Before the PIN a worst-case request shell —
+**OPR-46** Every `non_witness_utxo` and every derivation field (`OPR-94`) is stripped from the WIRE
+PSBTs after verification; the canonical `witness_utxo` is retained (`CHN-22`). Before the PIN a
+worst-case request shell —
 maximum PIN length at six bytes per character of escape expansion, maximum expiry, fixed
 nonce and signature placeholders — is encoded, and both the raw `/sign` JSON and its exact
 channel envelope (`NCH-43`) must fit the HTTP body cap (`API-4`) and the authenticated
@@ -1217,7 +1250,9 @@ descriptor for the sealed network. There is no index: `CHN-3` admits "no derivat
 no wildcard", so every deposit reuses the one script (`CHN-9`), and help text MUST say so
 rather than imply a fresh address. Rendering the address MUST NOT require the federation to be live or the
 coordinator to be trusted: a deposit address for a locked-down vault is a real requirement,
-being the straggler deposit the Sacrificial drill depends on (`OPS-39`).
+being the straggler deposit the Sacrificial drill depends on (`OPS-39`). It needs nothing but a copy
+of the sealed set, so it runs on a machine other than the coordinator, where `OPR-57`'s comparison
+with a device needs it.
 
 **OPR-57** Before the first deposit to a mainnet vault the derived address MUST be re-derived
 and compared byte for byte by an implementation-diverse oracle: a pinned offline Bitcoin Core
@@ -1228,6 +1263,23 @@ documentation MUST carry a table naming, per verified property, the oracle, its 
 family, and which failure classes it detects and cannot detect. This is a correctness check
 against a buggy tool, not an adversarial one: a derivation bug sends funds somewhere
 unrecoverable and is invisible until it does.
+
+**On each device.** For a vault sealed with the option of `MAN-47`, the user's device and every recovery
+key's device MUST register `wallet-policy.json` before the first deposit, on any network, and show the
+policy's address at index 0 of the first branch. That address MUST equal, character for character, the
+vault's address computed from the sealed set on a machine other than the coordinator. One match covers
+every key, their order, the threshold and the timelock at once, because the address is a hash of the
+script that holds them all; no comparison of extended keys on a small screen replaces it. It does not
+cover what is not in that script: the holder MUST also read the template on the device once and see
+`/**`, or `/<0;1>/*` for it, after every key. After a mismatch the vault MUST NOT be funded. This check
+does stand against a hostile coordinator, which can hand a device another guardian's key, another order
+or another lock and will have it registered. The match shows only that the device and that copy agree,
+so the copy MUST be the federation's: `backup verify --expect-generation` (`OPR-92`) passes on it with
+the `expected_manifest_hash` in the configuration a serving guardian started from. No guardian starts
+on a manifest that lacks its own keys (`MAN-11`), so one honest guardian is enough to expose a set made
+up for the occasion. A device registered later or again, as a recovery device may
+be at the Recovery itself, passes the same comparison before it signs, against the address of the
+descriptor backup. No theorem carries this check.
 
 **OPR-58** `balance` lists the vault's unspent coins and their total, including each coin's
 confirmation height and remaining chain time. Use `OPR-62`'s population, "the confirmed chain
@@ -1547,9 +1599,10 @@ Each batch is a separate transaction and a separate `RefreshAuthorization` conta
 the program MUST NOT obtain one authorization for several batches. It uses the Refresh arm of
 the seam (`OPR-20`: "RefreshAuthorization = { refresh }") — no Escape — and the relay contracts of
 `OPR-48`–`OPR-50`. The batch PSBT reaches the signer with every input's full previous transaction
-(`CHN-22`, `OPR-24`). After the signer has verified and signed it, every `non_witness_utxo` is
-stripped from the batch's wire PSBT and the canonical `witness_utxo` is retained, as `OPR-46` does
-for spend, and the full-parent PSBT is dropped; a node refuses a refresh PSBT that still carries the
+(`CHN-22`, `OPR-24`). After the signer has verified and signed it, every `non_witness_utxo` and every
+derivation field is stripped from the batch's wire PSBT and the canonical `witness_utxo` is retained,
+as `OPR-46` does for spend, and the full-parent PSBT is dropped; a node refuses a refresh PSBT that
+still carries the
 field (`SPN-8`). `OPR-47`'s expected commitment id is computed over that exact stripped wire PSBT.
 Before the first `/sign` byte of each batch, a worst-case request shell for that batch, with no PIN
 member and with maximum expiry and fixed nonce and signature placeholders, and then the actual
@@ -1701,7 +1754,8 @@ non-final. Without a manifest, use `OPR-74`'s network source and backend identit
 `recover` is two commands with the recovery-key holders between them:
 
 ```
-btc-policy-operator recover plan (--sealed <DIR> | --backup <descriptor-backup.json>)
+btc-policy-operator recover plan (--sealed <DIR> | --backup <descriptor-backup.json>
+  [--wallet-policy <wallet-policy.json>])
   --core <IP:PORT> --core-auth <PATH> --to <ADDRESS> --out <NEW_PATH> [--coin <TXID:VOUT> …]
   [--fee <U64>]
 
@@ -1758,7 +1812,18 @@ view: that every input is a coin of that descriptor, that the destination is the
 named to them out of band, and that the transaction pays nothing else; a holder asked to sign anything
 else refuses. The one exception is the backup challenge of `OPR-92`, which a holder signs only after
 verifying from their own chain view that its one input spends no output the chain holds, so the
-signature can move no coin. The flow MUST work with the three holders on three machines exchanging the
+signature can move no coin.
+
+A device's screen does not replace this check, because it hides an output to the policy's second branch
+and no guardian takes part in a Recovery to refuse one (`SEC-55`). Before the device signs, the holder
+MUST read every output of the transaction out of the file on a machine of their own and refuse a file
+with any output that is not the named destination's. As a second sign, the amount the device shows and
+the fee MUST add up to the value of the coins spent.
+
+The file a holder receives may already carry another holder's partial signature, and the derivation
+fields of all three recovery keys (`OPR-94`); neither is a reason to refuse it. A holder's tool MUST NOT
+finalize an input: `recover finalize` assembles the witness. The flow MUST work with the three holders
+on three machines exchanging the
 file; a rehearsal that puts all three keys on the Operator's laptop tests the code path and not the
 arrangement it depends on (`OPS-58`).
 
@@ -1814,15 +1879,18 @@ btc-policy-operator backup verify <DIR> [--expect-generation <MANIFEST_HASH>]
 
 `backup challenge` writes a recovery-shaped PSBT over one input drawn at random, which no
 chain output holds, with its lock time set to the current time: a challenge for the
-recovery-key holders (`OPR-73`). It reads no key and no backend.
+recovery-key holders (`OPR-73`), with the derivation fields of `OPR-94` when the set has a wallet policy
+file. It reads no key and no backend.
 
 `backup verify` checks a copy of the sealed set offline, in this order, and names the file and
 the fix at the first failure: `backup-index.json` lists every file the set requires, each under
 a safe name, with matching hashes and no file beside them; the set loads as a live vault would
 (`OPR-10`–`OPR-13`); the index's generation is the manifest hash, and equals
 `--expect-generation` when given; `descriptor-backup.json` carries the manifest's descriptor and
-network (`OPS-23`); every node template passes `MAN-35`'s template check against that manifest; and
-the escape and Hot descriptors derive. Two proofs are optional. `--cold-proof` requires the challenge signed by
+network (`OPS-23`); every node template passes `MAN-35`'s template check against that manifest;
+`wallet-policy.json`, when the set has one, passes `MAN-48`'s check; and
+the escape and Hot descriptors derive. Its output MUST say whether the set has a wallet policy file
+(`OPS-24`). Two proofs are optional. `--cold-proof` requires the challenge signed by
 enough recovery keys to satisfy the Recovery branch (`CHN-1`), its age within `[−300,
 --max-age-secs]` seconds (default 86 400). `--escape-wallet` requires the named wallet, on the
 escape wallet's own backend (`OPR-32`), to hold private keys and to own the escape descriptor's
@@ -1926,3 +1994,42 @@ coordinator credential is never in a staging directory: `key new` writes it once
 "independent" tool MUST name the oracle per property; the word is reserved for implementation
 diversity, and "separate binary" is used where that is all the evidence provides (`OPR-57`,
 `MAN-37`).
+
+## Derivation fields for hardware signers
+
+**OPR-94** **Derivation fields.** A BIP-388 device finds its key in a PSBT by the derivation field of that
+key and refuses a PSBT without one. When the vault has a wallet policy file (`MAN-48`), the commands that
+write PSBTs MUST add BIP-174's derivation fields:
+
+| command | field | for the key | where |
+|---|---|---|---|
+| `spend plan`, `refresh plan` | `PSBT_IN_BIP32_DERIVATION` (`0x06`) | the user key | every input |
+| `spend plan`, `refresh plan` | `PSBT_OUT_BIP32_DERIVATION` (`0x02`) | the user key | every output whose script is the vault's |
+| `recover plan`, `backup challenge` | `PSBT_IN_BIP32_DERIVATION` (`0x06`) | each of the three recovery keys | every input |
+
+They MUST add no other field for the option, and never a global extended key. The key data of a field is
+the 33-byte definite key of the descriptor. Its value is the four fingerprint bytes of the key's origin,
+then each component of the origin's path, then `0` and `0`, each component a 32-bit little-endian
+integer with bit 31 set when it is hardened. `WIR-44` publishes the values. The order of fields within a
+map carries no meaning.
+
+Only keys that can sign the file are named. A device needs its own key's field and no other, a guardian
+signs with no device, and a field for every key would cost each input some fifty to seventy bytes a key
+for nothing.
+A Recovery names all three, because one file goes from holder to holder and the plan does not know who
+will sign. The field on an output to the vault lets a device label that output as its own; the user still
+compares its address (`OPR-31`).
+
+**Where the file comes from.** The commands read `wallet-policy.json` from the sealed set. `recover plan`
+with `--backup` reads it from `--wallet-policy`, which is a usage error beside `--sealed`. The command MUST
+run `MAN-48`'s check against the descriptor it composes for, and MUST refuse, naming the file, when the
+check fails; it never writes a field from a file that failed. A damaged file cannot take the exit away:
+`recover plan --backup` without `--wallet-policy` composes the same transaction without the fields, for a
+signer that needs none.
+
+**No authority.** The fields are hints to a device. Validation (`OPR-24`), `spend submit`, `refresh submit`,
+`recover finalize` and a guardian (`POL-4`) derive nothing from them and accept a file with them, with
+them altered or without them. What a device returns is therefore the planned file with one partial
+signature added on each input, and each of the three commands MUST accept it. The two that send strip the
+fields with the previous transactions (`OPR-46`, `OPR-65`), so the request, its projected size and what a
+guardian reads are those of a vault without the option.

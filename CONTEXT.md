@@ -275,6 +275,11 @@ The full vault descriptor and its network, backed up promiscuously (`OPS-23`). W
 keys cannot locate the coins.
 _Avoid_: wallet backup, seed backup
 
+**Wallet policy file**:
+`wallet-policy.json`: the vault as a BIP-388 descriptor template and extended public keys, sealed when
+the ceremony took the hardware-signer option (`MAN-47`, `MAN-48`). A hardware signer registers it.
+_Avoid_: policy file, Policy config (that is a node's), registration file
+
 ### The spend in flight
 
 **Candidate**:
@@ -707,7 +712,7 @@ the requirement), verified (against what?), complete (over which state space?)
   **exhibit**.
 - **"model"** — Model A/B/R and the threat model; the formal layer's is the **formal model**.
 - **"policy"** alone — three meanings; always say spending policy, policy checks, or policy
-  config.
+  config. BIP-388's "wallet policy" is a fourth, and it is said only of the *Wallet policy file*.
 - **"seed"** — of key material it is avoided: a guardian draws a *Parent secret* and no
   seed exists. Of `DUR-13`'s start it is the value `max(ratchet, now)` the start is seeded at.
   Say which.

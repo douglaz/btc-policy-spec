@@ -153,7 +153,9 @@ observer, and one external human review at stage 9 gating the lift of the caps (
 **The accepted residuals a reader must know before trusting anything:** a coordinator compromised
 before the wrench reads the normal PIN and nullifies duress — its mitigations are a dedicated
 coordinator host, reproducible builds and hardware user signing, and none addresses a wrench that
-begins mid-spend (`SEC-42`); `t` compromised nodes plus the user key is theft by construction;
+begins mid-spend (`SEC-42`); a hardware signer reviews one transaction at a
+time and hides an output to its policy's change branch, which guardians refuse and which in a Recovery
+only the key holder can catch (`SEC-55`); `t` compromised nodes plus the user key is theft by construction;
 escape-destination theft follows `SEC-54`'s authority boundary: "if the attacker retains `E`, a
 sweep is Theft even when the Operator has lost `E`"; a pending hot spend censored from `t` nodes can
 complete, within the acceptance-time admission bound of `POL-20`, which is not a rolling

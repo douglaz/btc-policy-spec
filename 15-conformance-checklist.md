@@ -1146,6 +1146,36 @@ before. They are pointers, not the requirement.
       assembly and seal, and in `rpc_addr` at guardian startup. Each fails the address-format check.
       An address in each canonical form passes that check.
       (`CHN-2`, `MAN-4`, `MAN-8`, `MAN-26`, `MAN-27`, `WIR-14`)
+- [ ] **CNF-186** For an implementation that offers the option of `MAN-47`: from `WIR-44`'s two inputs
+      the ceremony seals the published wallet policy file, descriptor and `wallet_id`. The same definite
+      keys given without the option seal the same descriptor, `wallet_id`, manifest bytes and node
+      templates, and no `wallet-policy.json`.
+      Refuse at `ceremony assemble`, each alone in an otherwise valid input: a `parent_pubkey` whose
+      `/0/0` child is not the entry's `signing_pubkey`; every half-given option — one guardian without
+      `parent_pubkey`, a missing `user_xpub` or recovery entry, a `user_pubkey` or `recovery_pubkeys`
+      beside the new members, and each new member without `wallet_policy` or with it `false`; a private
+      extended key, a version of the other network kind or of neither, a bad checksum; an origin that
+      is missing or has no path; a last path component that is not hardened; a depth or child number
+      that is not the path's; and a path or wildcard after the key. (`MAN-47`, `MAN-27`, `POL-8`,
+      `WIR-14`, `WIR-44`)
+- [ ] **CNF-187** `ceremony seal`, offline verification, `backup verify` and every command that reads
+      `wallet-policy.json` for its keys refuse the same corpus: a key whose `/0/0` child is another
+      point, for the user, a guardian and a recovery key; two guardians exchanged in `keys`, in the
+      template or in both; another threshold or lock; `/<0;1>/*` or `/<1;0>/*` in place of `/**`; a
+      guardian item with
+      another chain code, depth or origin; a third member, members in the other order, a space, a final
+      newline, an escaped character. Refresh the index hash so that each reaches this check. A set
+      holding the file without an index entry, and an entry without the file, are refused. A file whose
+      user-key origin has only another fingerprint passes, because nothing binds that field. A guardian
+      template and a node start carry nothing of the file, and a submit or `freeze` of a signed request
+      succeeds while the file is damaged. (`MAN-48`, `MAN-33`, `MAN-41`, `OPR-92`, `OPR-94`)
+- [ ] **CNF-188** With the option, the independence check refuses, each alone in an otherwise valid
+      input: the user key and a recovery key, two recovery keys, and a vault key and an escape cosigner
+      sharing a fingerprint; a recovery key sharing one with the hot descriptor; one account given for
+      two vault keys, or given as an escape cosigner or a hot descriptor key; an escape or hot key that
+      derives a vault key's `/0` or `/0/0` child; and a coordinator auth key equal to a parent public
+      key. The user key sharing only a fingerprint with the hot wallet passes and is recorded in
+      `independence.txt`. (`MAN-28`, `MAN-47`, `DOM-12`, `DOM-14`)
 - [ ] **CNF-81** Only `bitcoin`, `signet` and `regtest` are accepted as the network, with every
       alias, testnet and custom signet refused naming the allowed set; the code bytes are `1`,
       `2`, `3`. (`MAN-14`, `WIR-27`)
@@ -1998,6 +2028,33 @@ before. They are pointers, not the requirement.
       validates and displays the group before opening the key, refuses an input that is not the vault's,
       accepts a recovery key only for the recovery artifact, and rewrites no PSBT when any one
       fails. (`OPR-30`, `OPR-31`, `OPR-23`, `OPR-29`)
+- [ ] **CNF-189** With `WIR-44`'s vaults, `spend plan`, `refresh plan`, `recover plan` and `backup
+      challenge` write exactly `OPR-94`'s fields with the published values and no global extended key;
+      without a wallet policy file they write none. The planned file with a device's partial signature on
+      each input is accepted by `spend submit`, `refresh submit` and `recover finalize`, and still accepted
+      with a derivation field altered or removed; a Recovery file that already carries another holder's
+      signature is signed and finalizes. A file with a global extended key, or with a finalized input, is
+      refused. The request that leaves `spend submit`, and `refresh submit`, has no derivation field and
+      equals byte for byte the request the same signatures give without the wallet policy file, nonce,
+      expiry
+      and coordinator signature held equal. `recover plan` refuses a failing `--wallet-policy` by name,
+      and composes without the flag. (`OPR-94`, `OPR-24`, `OPR-46`, `OPR-65`, `OPR-72`, `OPR-73`, `OPR-92`,
+      `WIR-44`)
+- [ ] **CNF-190** Give a Hot, an Escape and a Refresh an output to the wallet policy's second-branch
+      address at index 0 and at a later index, and to its first-branch address at index 1, with a true
+      derivation field and with none, and with valid user signatures. The validator before the device,
+      `spend submit` or `refresh submit`, and a guardian reached directly each refuse it, the guardian
+      with `POL-10`'s code for the hint it was sent. Then, for a Recovery, a file that pays the
+      named destination and such an address is refused by the holder's check before any key signs, though
+      the device would show the destination alone. (`SEC-55`, `POL-10`, `OPR-20`, `OPR-73`)
+- [ ] **CNF-191** A Hot the user signed, sent without an Escape, with an unsigned Escape, with an Escape
+      over other coins, and with itself in both places, is refused by `spend submit` and by a guardian
+      reached directly. With a hardware signer attached, no member reaches the device before the
+      validator has passed the whole group. On each device model an implementation lists as tested, record
+      that the review of a Hot, an Escape, a Refresh and a Recovery shows the destination and amount of
+      every external output, that a device given another guardian's key, two keys exchanged or another
+      lock shows an address other than the vault's, and that `receive` on a second machine prints the
+      vault's. (`CHN-23`, `OPR-20`, `OPR-31`, `OPR-45`, `OPR-56`, `OPR-57`, `DOM-18`, `OPS-76`)
 - [ ] **CNF-182** `freeze` refuses a saved file for another wallet and a saved `expiry` already
       passed, equality included, both before the PIN; a pair that expires while the PIN is typed is refused with nothing
       sent; it reuses the saved `expiry`, a fresh nonce and fresh
@@ -2022,7 +2079,9 @@ before. They are pointers, not the requirement.
       reordered key or an added comment). Refresh the index hashes for the descriptor backup and
       template content variants so they reach the intended check. Leave the index defects and the
       missing, extra and hash-mismatched file cases as planted. With neither optional proof it reports
-      incomplete and exits `3`; with a cold proof signed by too few recovery keys, or older than
+      incomplete and exits `3`; its output says whether the set has a wallet policy file, and says that it
+      has none when the file and its index entry are both gone; with a cold proof signed by too few
+      recovery keys, or older than
       `--max-age-secs`, it exits `1`; with both proofs passing it exits `0`. A recovery-key holder
       signs `backup challenge`'s PSBT only after seeing that its input spends no output the chain
       holds. `retire plan` contacts no node and no backend, refuses each successor fault `OPR-93`
@@ -2123,12 +2182,13 @@ with no human in the loop?
 `CNF-150`, `CNF-152`, `CNF-160`, `CNF-161`, `CNF-164`, `CNF-167`, `CNF-172`, `CNF-182`), **a wrong
 transaction agreed** (`CNF-5`–`CNF-12`, `CNF-51`, `CNF-59`, `CNF-76`, `CNF-77`,
 `CNF-102`–`CNF-106`, `CNF-108`, `CNF-109`, `CNF-112`, `CNF-136`–`CNF-138`, `CNF-141`, `CNF-142`,
-`CNF-163`, `CNF-168`), **a theft admitted** (`CNF-13`–`CNF-25`, `CNF-27`–`CNF-30`, `CNF-34`, `CNF-38`,
-`CNF-58`, `CNF-139`, `CNF-165`, `CNF-178`), **a
-secret escaped** (`CNF-78`, `CNF-83`–`CNF-85`, `CNF-95`, `CNF-116`, `CNF-117`, `CNF-169`,
+`CNF-163`, `CNF-168`, `CNF-186`), **a theft admitted** (`CNF-13`–`CNF-25`, `CNF-27`–`CNF-30`, `CNF-34`,
+`CNF-38`,
+`CNF-58`, `CNF-139`, `CNF-165`, `CNF-178`, `CNF-190`, `CNF-191`), **a
+secret escaped** (`CNF-78`, `CNF-188`, `CNF-83`–`CNF-85`, `CNF-95`, `CNF-116`, `CNF-117`, `CNF-169`,
 `CNF-174`, `CNF-180`, `CNF-181`), **the chain
 misread** (`CNF-87`–`CNF-92`, `CNF-151`, `CNF-154`, `CNF-185`), **the exit lost** (`CNF-96`, `CNF-126`,
-`CNF-140`, `CNF-166`, `CNF-171`, `CNF-183`), **a coin spent
+`CNF-140`, `CNF-166`, `CNF-171`, `CNF-183`, `CNF-187`), **a coin spent
 twice or a sweep under-covered by the coordinator** (`CNF-118`–`CNF-122`), the ingress and claim
 invariants (`CNF-107`, `CNF-110`, `CNF-111`), and the epistemic pair without which every other
 tick is testimony (`CNF-1`, `CNF-3`, `CNF-4`).
@@ -2139,7 +2199,7 @@ reading every alert by hand: `CNF-26`, `CNF-31`–`CNF-33`, `CNF-35`, `CNF-36`, 
 `CNF-81`, `CNF-82`, `CNF-86`, `CNF-93`, `CNF-94`, `CNF-97`, `CNF-99`, `CNF-100`, `CNF-101`,
 `CNF-113`–`CNF-115`, `CNF-123`–`CNF-125`, `CNF-127`, `CNF-128`, `CNF-130`–`CNF-132`, `CNF-145`,
 `CNF-147`, `CNF-148`, `CNF-153`, `CNF-157`, `CNF-162`, `CNF-170`, `CNF-173`, `CNF-175`,
-`CNF-176`, `CNF-179`, `CNF-184`.
+`CNF-176`, `CNF-179`, `CNF-184`, `CNF-189`.
 The trigger is whichever comes first: a second vault; a vault the Operator does not personally
 watch; or a second independent implementation, at which point the wire items (`CNF-59`,
 `CNF-70`–`CNF-75`, `CNF-145`) and the replay items (`CNF-147`, `CNF-148`) graduate to BLOCKING

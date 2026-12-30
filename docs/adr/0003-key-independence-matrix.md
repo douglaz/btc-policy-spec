@@ -1,5 +1,10 @@
 # Key-independence matrix, enforced best-effort
 
+**Amended by [ADR-0036](0036-hardware-signers-through-wallet-policies.md) (2026-12-30).** The text below
+relies on definite vault keys that "carry no origin". With the hardware-signer option (`MAN-47`) every
+vault key has an origin and a parent, and `MAN-28` compares those too. They are further evidence and not
+proof: an origin is supplied by whoever wrote it. Without the option the text stands as written.
+
 The escape wallet receives the funds precisely when the user key may be stolen. If an attacker
 can derive spending authority under the escape descriptor from the user's seed, the sweep delivers the
 vault to them. Independence is therefore a load-bearing assumption for the duress guarantee,

@@ -233,12 +233,24 @@ cannot locate the coins. It is public data. Its machine-readable form MUST be
 `descriptor-backup.json`, one JSON object containing `vault_descriptor` (the full canonical
 descriptor, `CHN-6`) and `network` (`MAN-14`).
 
+For a vault with a wallet policy file, `wallet-policy.json` (`MAN-48`) MUST be kept beside each recovery
+key together with the descriptor backup. The descriptor backup still locates the coins, and it is all a
+software signer needs. A device that signs through BIP-388 needs every key of the vault in extended form,
+so losing every copy of the file blocks device signing in Recovery. The file can be made again from any
+copy of the ceremony input. Failing that, a holder can move the coins only with the `/0/0` key computed
+from their seed words in software, which exposes that account. The file is public, but it names the master
+fingerprint and account of every person's device, so it needs no wider spread than this.
+
 **OPS-24** The backup set is `MAN-33`'s sealed set, all of it public, checked against its
 `backup-index.json`. A copy of it MUST be moved off the coordinator to storage the Operator
 controls, and the Operator MUST check that copy offline before funding (`backup verify`, `OPR-92`). A filled
 node configuration is not part of it: it carries that host's credentials, and it lives on the
 host's RAM disk only (`MAN-35`). The coordinator auth secret of `key new` (`MAN-27`, `OPR-88`) MUST be
 backed up and stored separately from the sealed set.
+
+Nothing hash-bound names `wallet-policy.json`, so a copy that lost the file and its index entry together
+passes as the set of a vault without one. For a vault sealed with the option of `MAN-47`, the Operator
+MUST see `backup verify` report the file as present.
 
 **OPS-25** A backup that has never been restored from is a hypothesis. The recovery drill
 (`OPS-27`) restores from cold artifacts alone; the node-lifecycle drill (`OPS-63`), under the
@@ -250,7 +262,8 @@ different failure modes and MUST NOT be merged into one harness.
 
 **OPS-26** The Recovery path spends with 2 of the 3 recovery keys after each coin's relative
 timelock matures (`CHN-4`, `CHN-10`): no user key, no node quorum, no coordinator, no PIN. It
-needs only the descriptor backup (`OPS-23`) and the recovery keys. It is the only exit from Lockdown, from
+needs only the descriptor backup (`OPS-23`) and the recovery keys, and for a recovery key on a device that
+signs through BIP-388 also the wallet policy file (`OPS-23`). It is the only exit from Lockdown, from
 permanent loss of the user key or federation, and for inheritance only for coins no already-signed
 payment, in-flight Escape, user-signed refresh, or other permitted Normal-path spend
 can still move (`SEC-54`). User-key loss blocks fresh user signatures, not earlier user-signed
@@ -580,6 +593,20 @@ addresses a wrench that begins mid-spend while the normal PIN is in RAM. Hardwar
 
 ## The ladder's gates, caps and evidence
 
+**OPS-76** **Real devices before real money.** A simulator is evidence about firmware and not about a
+person with a screen and buttons. Before the first deposit to a vault on `bitcoin` sealed with the option
+of `MAN-47`, the Operator and at least two recovery-key holders MUST have done this with the device models
+and firmware versions they will use, on a vault of the same `t` and `n` on `signet`: register the wallet
+policy file and pass `OPR-57`'s comparison; sign a Spend, reading both reviews, that every node accepts
+and that confirms; sign a Refresh that confirms; and sign a Recovery or the challenge of `OPR-92`,
+which `recover finalize` or `backup verify` then accepts. The record names each model and
+firmware version. A firmware change repeats the run.
+
+This adds a condition to every mainnet rung that uses the option and moves no gate: the dust cap
+(`OPS-41`), `MAN-14`'s pilot setting and stage 9's "hardware signing required" (`OPS-37`) stand as they
+are. The set names no device as supported. Which models an implementation has tested is matter for its
+own guide.
+
 **OPS-55** No rung MAY be climbed with an unmet gate:
 
 | stage | gated on |
@@ -759,7 +786,7 @@ blind spots, the project having a recorded instance of two reviewers asserting t
 claim. Findings MUST be remediated and re-tested before stage 10, budgeting for the fact that
 a material finding means a new binary, hence a rotation and a fresh soak. The hardware
 signer's first appearance at stage 9 — the PSBT hand-off, the device-display boundary and the
-escape co-sign — is a material configuration change the stage-8 soak did not exercise, and
+two reviews of a Spend (`OPR-31`) — is a material configuration change the stage-8 soak did not exercise, and
 the Path suite MUST be expected to find things there.
 
 **OPS-69** The coercion procedure MUST NOT be closed by an automated review pass. It closes when

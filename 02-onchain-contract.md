@@ -187,6 +187,12 @@ A SpendRequest group consists of a `(hot, escape)` pair over the same non-empty 
 Escape must pass its shape rules (`CHN-14`, `CHN-15`). A RefreshRequest group consists of its single
 refresh-class transaction (`CHN-31`). Anything else is refused before signing.
 
+A hardware signer reviews and signs one transaction at a time and cannot keep this rule alone. There the
+user signer is the validator of `OPR-20` and the device together, and the validation of the group is the
+validator's. A member the device signed whose partner it did not sign is not a group: `spend submit`
+MUST refuse it (`OPR-45`), and so does every node, for which "A request without one is undecodable"
+(`DOM-18`) and for which each member needs the user's signature on every input (`CHN-12`).
+
 ## The commitment
 
 **CHN-24** A **commitment** is the exact-transaction binding a node evaluates, signs, records and

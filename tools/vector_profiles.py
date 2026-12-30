@@ -95,6 +95,106 @@ def check_node_key(vector):
         raise ValueError("WIR-13's bundle is not the node-key vector's guardian")
 
 
+BASE58 = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+NETWORKS = {"bitcoin": ("0488b21e", "bc"), "signet": ("043587cf", "tb"), "regtest": ("043587cf", "bcrt")}
+
+
+def fingerprint(pubkey):
+    return hashlib.new("ripemd160", hashlib.sha256(bytes.fromhex(pubkey)).digest()).digest()[:4]
+
+
+def extended(network, pubkey, chain, depth=0, parent=bytes(4), number=0):
+    raw = (bytes.fromhex(NETWORKS[network][0]) + bytes([depth]) + parent + struct.pack(">I", number)
+           + chain + bytes.fromhex(pubkey))
+    raw += hashlib.sha256(hashlib.sha256(raw).digest()).digest()[:4]
+    value, text = int.from_bytes(raw, "big"), ""
+    while value:
+        value, digit = divmod(value, 58)
+        text = BASE58[digit] + text
+    return text
+
+
+def device_key(network, seed, path):
+    """MAN-47's key of a device with this BIP-32 seed: its account with origin, the definite key
+    and the value of OPR-94's derivation field."""
+    digest = hmac.digest(b"Bitcoin seed", bytes.fromhex(seed), "sha512")
+    secret, chain, master = digest[:32], digest[32:], fingerprint(public_key(digest[:32]))
+    numbers = [int(step.rstrip("'")) + HARDENED * step.endswith("'") for step in path.split("/")]
+    for number in numbers:
+        parent = fingerprint(public_key(secret))
+        secret, chain = bip32_child(secret, chain, number)
+    account = extended(network, public_key(secret), chain, len(numbers), parent, numbers[-1])
+    for number in (0, 0):
+        secret, chain = bip32_child(secret, chain, number)
+    field = master + b"".join(struct.pack("<I", number) for number in (*numbers, 0, 0))
+    return {"xpub": f"[{master.hex()}/{path}]{account}", "pubkey": public_key(secret),
+            "derivation": field.hex()}
+
+
+def segwit_address(network, script):
+    """The BIP-173 address of a version 0 witness script hash."""
+    program = int.from_bytes(hashlib.sha256(script).digest(), "big") << 4
+    data = [0] + [program >> (5 * (51 - i)) & 31 for i in range(52)]
+    prefix = NETWORKS[network][1]
+    state = 1
+    for value in [ord(c) >> 5 for c in prefix] + [0] + [ord(c) & 31 for c in prefix] + data + [0] * 6:
+        top = state >> 25
+        state = (state & 0x1FFFFFF) << 5 ^ value
+        for bit, term in enumerate((0x3B6A57B2, 0x26508E6D, 0x1EA119FA, 0x3D4233DD, 0x2A1462B3)):
+            state ^= term * (top >> bit & 1)
+    data += [(state ^ 1) >> (5 * (5 - i)) & 31 for i in range(6)]
+    return prefix + "1" + "".join(CHECKSUM_CHARSET[value] for value in data)
+
+
+def wallet_policy_vault(case):
+    """Seal a case's public values from its seeds and parent secrets alone."""
+    network, threshold, lock = case["network"], case["threshold"], case["recovery_timelock"]
+    user, *recovery = [{"seed": key["seed"], "path": key["path"]}
+                       | device_key(network, key["seed"], key["path"])
+                       for key in (case["user"], *case["recovery"])]
+    guardians = []
+    for guardian in case["guardians"]:
+        parent = bytes.fromhex(guardian["parent_secret"])
+        guardians.append({"parent_secret": parent.hex(), "parent_pubkey": public_key(parent),
+                          "signing_pubkey": public_key(signing_secret(parent))})
+    nodes = sorted(guardians, key=lambda g: g["signing_pubkey"])
+    items = [user["xpub"]]
+    for node in nodes:
+        key = node["parent_pubkey"]
+        items.append(f"[{fingerprint(key).hex()}/0]{extended(network, key, guardian_chain_code())}")
+    items += [key["xpub"] for key in recovery]
+
+    def shape(keys):
+        normal, cold = ",".join(keys[1:-3]), ",".join(keys[-3:])
+        return (f"wsh(or_i(and_v(v:pk({keys[0]}),multi({threshold},{normal})),"
+                f"and_v(v:older({lock}),multi(2,{cold}))))")
+
+    policy = {"descriptor_template": shape([f"@{i}/**" for i in range(len(items))]), "keys": items}
+    body = shape([key["pubkey"] for key in (user,)] + [n["signing_pubkey"] for n in nodes]
+                 + [key["pubkey"] for key in recovery])
+    descriptor = body + "#" + checksum(body)
+    script, _, _ = vault_witness_script(descriptor)
+    return {"network": network, "threshold": threshold, "recovery_timelock": lock, "user": user,
+            "recovery": recovery, "guardians": guardians,
+            "wallet_policy_json": json.dumps(policy, separators=(",", ":")),
+            "vault_descriptor": descriptor,
+            "wallet_id": hashlib.sha256(descriptor.encode("ascii")).hexdigest(),
+            "witness_script": script.hex(), "address": segwit_address(network, script)}
+
+
+def check_wallet_policy(cases):
+    """WIR-44: whole vaults sealed with MAN-47's option."""
+    shapes = [(len(case["guardians"]), case["threshold"], case["network"]) for case in cases]
+    if shapes != [(3, 2, "bitcoin"), (5, 3, "signet")]:
+        raise ValueError(f"wallet-policy vaults {shapes} are not WIR-44's two")
+    for case in cases:
+        computed = wallet_policy_vault(case)
+        for field in computed.keys() | case.keys():
+            if case.get(field) != computed.get(field):
+                raise ValueError(f"wallet-policy {field}: computed {computed.get(field)}, "
+                                 f"published {case.get(field)}")
+
+
 def checksum(body):
     """BIP380 checksum over the descriptor body (not a script hash)."""
     symbols, groups = [], []

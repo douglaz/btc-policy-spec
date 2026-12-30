@@ -306,8 +306,9 @@ invalid, because the left half of the HMAC is at least `q` or the child key is z
 MUST discard everything and draw a new parent secret; it MUST NOT take the next child number. A
 public key is the compressed SEC encoding of its scalar times the secp256k1 generator.
 
-Every guardian derives its key this way. One derivation has no mode to configure or to get wrong.
-Nothing about the key is configured: there is
+Every guardian derives its key this way, whether or not its vault takes the option of `MAN-47`. The
+guardian draws in the first step of `MAN-24`, before there is a ceremony input to say which. One
+derivation has no mode to configure or to get wrong. Nothing about the key is configured: there is
 no salt, cost, path or chain code to choose.
 
 **MAN-17** The channel key is `NCH-4`'s derivation from the signing secret, computed in the
@@ -403,8 +404,9 @@ that fails at any step ends that guardian, and the host starts a new one.
 
 **MAN-26** The ceremony generates no user, recovery or escape key. Each is made on the device that
 holds it, and the ceremony input carries only its public form (`MAN-27`): the user key and each
-recovery key as one definite compressed public key, and the escape wallet as a descriptor in
-`MAN-39`'s grammar. `ceremony assemble`'s output MUST warn that a shared-seed escape turns duress
+recovery key as one definite compressed public key, or under the option of `MAN-47` as an extended
+public key with origin, and the escape wallet as a descriptor in `MAN-39`'s grammar. `ceremony
+assemble`'s output MUST warn that a shared-seed escape turns duress
 into theft and that a multisig escape wallet is preferred.
 
 Every descriptor key MUST be a ranged extended public key with origin. The escape wallet's
@@ -424,8 +426,9 @@ the ceremony adds no multisig construction command.
 coordinator auth secret stays outside the ceremony folder. No ceremony step reads it.
 
 `ceremony assemble` MUST take one ceremony input, `ceremony.json` (`WIR-14`), carrying only public
-values, inline: the network; the user key, the recovery keys and the recovery timelock; the
-coordinator auth public key; the escape descriptor; the hot allowlist; the policy values (`MAN-7`'s
+values, inline: the network; the user key, the recovery keys and the recovery timelock; the request
+for the option of `MAN-47`, whose added members `MAN-47` lists; the coordinator auth public key; the
+escape descriptor; the hot allowlist; the policy values (`MAN-7`'s
 sealed set, `hold_secs` and the timing knobs, `policy_version`, `max_msg_bytes`); and, for each
 guardian, its bundle's `signing_pubkey` and `channel_pubkey` (`MAN-17`), the endpoints the
 coordinator assigns it, its chain backend address and, under the routable form, an optional
@@ -468,9 +471,25 @@ overall verdict, and the residual limits of the check. The evidence MUST NOT cla
 independence or physical device separation: same-seed keys at unrelated paths are unlinkable,
 origin metadata is supplied rather than proof, undisclosed ancestor keys cannot be recovered
 from an extended public key, and device separation is unverifiable. Fingerprint comparison is
-defence in depth, not proof of independent custody; a collision is still refused. Vault keys
-are definite (`CHN-3`: "one compressed secp256k1 public key"), so their lack of origin cannot
-excuse omitting the public-key comparisons.
+defence in depth, not proof of independent custody; a collision is still refused. The descriptor's
+vault keys are definite (`CHN-3`: "one compressed secp256k1 public key"), so their lack of origin
+cannot excuse omitting the public-key comparisons.
+
+With the option of `MAN-47` every vault key has known ancestors and a fingerprint. Its **key set** is
+its parent public key, the `/0` child and the `/0/0` child; its fingerprint is the one in its origin,
+which for a guardian is the origin `MAN-47` makes. The ceremony MUST then also refuse:
+
+- a public key that is in the key sets of two vault keys, or that is in one of them and is the
+  coordinator auth key or a key of any escape cosigner's or the hot wallet's derived-plus-ancestor set;
+- a fingerprint that two vault keys share, or that a vault key shares with an escape cosigner;
+- a fingerprint that a recovery key shares with an origin of the hot descriptor.
+
+Refusing a shared fingerprint takes away no supported case. `DOM-12` says "The recovery keys MUST be
+distinct from every other role and from each other", `MAN-47` gives each of these keys its own device,
+and a device looks for its key by the fingerprint, which a second key would make ambiguous. A guardian
+whose four-byte fingerprint collides by chance is replaced by a new one. A fingerprint the user key
+shares with the hot wallet MUST be recorded and not refused: `DOM-14` says "The hot wallet carries no
+independence requirement", so one device may hold both in separate accounts.
 
 **MAN-29** `ceremony assemble` creates its output folder, refusing one that exists, and writes into
 it only public files: `manifest.json` without endorsements, `descriptor.txt`, `wallet-id.txt`,
@@ -497,7 +516,8 @@ writes nothing.
 `endorsement-<node_id>.txt` per guardian, and reads no secret. Before writing anything it MUST:
 parse the ids and the coordinator pubkey; rebuild the descriptor, `wallet_id` and the manifest
 from the ceremony input, so that a post-assembly edit of a hash-bound field changes
-`manifest_hash` rather than passing; run the endorsed phase of `MAN-41`'s validator against the set
+`manifest_hash` rather than passing; under the option of `MAN-47`, render `wallet-policy.json` from
+that input and run `MAN-48`'s check on it; run the endorsed phase of `MAN-41`'s validator against the set
 it is about to seal, because `ceremony assemble`'s gate is not the last word; verify every
 endorsement (`MAN-6`). For template validation, see `MAN-35`.
 Whether the coordinator holds the secret of the sealed `coordinator_auth_pubkey` is checked when the
@@ -523,8 +543,9 @@ meaningful mode bits.
 **MAN-33** The sealed set MUST be these public files and nothing else: `manifest.json` (`MAN-5`);
 `descriptor.txt`, `wallet-id.txt`, `manifest-hash.txt`, `coordinator-auth.pubkey`;
 `descriptor-backup.json` (`OPS-23`), which pairs the sealed vault descriptor with the network in one
-file; one configuration template `node-<id>.toml` per node (`MAN-35`); and `backup-index.json`, an
-object with exactly two members: `generation`, which is `manifest_hash`, and `files`, an object that
+file; one configuration template `node-<id>.toml` per node (`MAN-35`); `wallet-policy.json` (`MAN-48`)
+if the ceremony took the option of `MAN-47`, and only then; and `backup-index.json`, an object with
+exactly two members: `generation`, which is `manifest_hash`, and `files`, an object that
 maps the name of every other file of the set, each once, to the lowercase hex SHA-256 of its bytes.
 Both objects are closed. A reader MUST refuse any unlisted member, including a `files` member that
 names no other file of the set. Duplicate member names are refused under `WIR-1`. The set is its
@@ -550,7 +571,7 @@ The table limits the stored byte length of the listed artifacts, including any t
 |---|---|
 | `manifest.json` | 131 072 |
 | `ceremony.json`, `node-<id>.unsigned.toml`, `node-<id>.toml` | 262 144 |
-| `descriptor.txt`, `descriptor-backup.json`, `backup-index.json` | 16 384 |
+| `descriptor.txt`, `descriptor-backup.json`, `wallet-policy.json`, `backup-index.json` | 16 384 |
 | `wallet-id.txt`, `manifest-hash.txt`, `coordinator-auth.pubkey`, `endorsement-<id>.txt` | 256 |
 
 A file of exactly its maximum passes the size check. The ceremony MUST refuse to write a larger
@@ -714,7 +735,8 @@ signing and channel keys its guardian holds (`MAN-18`, `MAN-19`), `MAN-14`'s pil
 chain-backend access (`WTC-3`), and the configuration file's inode and attribute checks (`STO-4`). A
 sealed set that offline verification accepts MUST pass the shared checks at node startup.
 
-For the checks of node-local values at the ceremony, see `MAN-35`'s template check.
+For the checks of node-local values at the ceremony, see `MAN-35`'s template check. `wallet-policy.json`
+is outside the shared checks, because no node receives it; `MAN-48` names who checks it.
 
 **MAN-42** **`[escape_operator]`.** The optional top-level table of `MAN-7` that provisions the
 escape-operator session of `DUR-38`. It carries exactly three things: the **recipient**, the
@@ -785,3 +807,104 @@ a PIN of 1 to 63 bytes, and a PIN digest never leaves the guardian's memory (`MA
 MAY write the table into a template with `bearer_hex` as its placeholder (`MAN-35`); the value is
 written only on the guardian host. The table is outside `MAN-2`'s preimage, so replacing the
 credential changes neither `manifest_hash` nor `wallet_id`.
+
+## Hardware signers
+
+**MAN-47** **The hardware-signer option.** A new vault MAY be sealed with a wallet policy file
+(`MAN-48`), so that devices that implement
+[BIP-388](https://github.com/bitcoin/bips/blob/master/bip-0388.mediawiki) wallet policies can register
+the vault and sign for it. The ceremony input asks for it with `wallet_policy` set to `true`
+(`WIR-14`), and a program MUST NOT infer it from any other member. The descriptor keeps its definite
+keys (`CHN-3`), and neither `MAN-2`'s nor `MAN-6`'s preimage carries anything of the option: the same
+definite keys give the same script and the same `wallet_id` with it and without it.
+
+With the option, each of the vault's `n + 4` descriptor keys is the `/0/0` child of an extended public
+key: BIP-32's public parent key to public child key function, applied twice with child number 0.
+
+- **The user key and the recovery keys.** `user_xpub` stands in place of `user_pubkey`, and
+  `recovery_xpubs`, three in the order of the descriptor's recovery keys, in place of
+  `recovery_pubkeys`. Each is one text `[<fingerprint>/<path>]<extended public key>` with nothing after
+  it, and its `/0/0` child is the definite key.
+- **The guardians.** Every `guardians` entry adds `parent_pubkey` from the guardian's bundle
+  (`MAN-17`). The guardian's extended public key is made from it and never supplied: the version bytes
+  of the network, depth 0, parent fingerprint `00000000`, child number 0, `MAN-16`'s guardian chain code
+  and the parent public key. Its `/0/0` child MUST equal the entry's `signing_pubkey`. Its origin is
+  `[<fingerprint>/0]`, the fingerprint being the first four bytes of RIPEMD-160 over SHA-256
+  of the parent public key, in lowercase hex. The `/0` is a label, there because some devices refuse a
+  key without an origin
+  or an origin without a path; nothing is derived from it.
+
+The option is all or nothing. With it, a missing one of these members, or a `user_pubkey` or
+`recovery_pubkeys` beside them, MUST be refused. Without it, `wallet_policy` being absent or `false`,
+any of the added members MUST be refused, and the option changes nothing in the input, the sealed set,
+the script or `wallet_id`. An implementation MAY leave the option out;
+it then refuses all these members as ones its schema does not list. `MAN-16` and `MAN-17` still bind
+its guardians.
+
+A `user_xpub` or `recovery_xpubs` text is admitted only when all of these hold:
+
+1. The key is a Base58Check extended public key whose version is `0x0488b21e` (`xpub`) on `bitcoin` and
+   `0x043587cf` (`tpub`) on `signet` and `regtest`, as `POL-8` has it. A private extended key and every
+   other version are refused.
+2. The origin has a fingerprint and at least one path component. The key's depth equals the number of
+   components, and its child number is the last of them.
+3. The last component is hardened.
+4. BIP-32 declares both children valid. An account that fails this is replaced by another.
+
+`MAN-39` fixes the rendering of the origin and of the key. Rule 3 bounds a leak: the fact `MAN-17`
+quotes holds for these keys too, so a leaked `/0/0` private key gives its account's private key, but
+not the keys above a hardened step.
+
+The user key and each recovery key MUST be made on a device of their own, and an account given here MUST
+be used for nothing else, neither another vault nor another wallet. `MAN-28` refuses what it can detect
+of both.
+
+The option is taken at the ceremony or not at all. A sealed set is never added to, and a vault whose
+guardians drew their signing keys directly could not be converted in any case: nobody can find an
+extended key with a given `/0/0` child. A vault sealed without the option gets hardware signers by
+rotating to a new one (`OPS-30`), and nothing here obliges it to.
+
+**MAN-48** **`wallet-policy.json`.** The wallet policy file is the vault in BIP-388's terms: a
+**descriptor template** and the **keys** that fill it. It is public. It is one JSON object of exactly two
+members, and its bytes are canonical: ASCII, the members in this order, no whitespace, no escape
+sequence and no final newline.
+
+```
+{"descriptor_template":"<template>","keys":["<key 0>","<key 1>",…,"<key n+3>"]}
+```
+
+For a vault of threshold `t`, `n` nodes and recovery timelock `N`, both rendered as in the descriptor,
+the template is
+
+```
+wsh(or_i(and_v(v:pk(@0/**),multi(t,@1/**,…,@n/**)),and_v(v:older(N),multi(2,@{n+1}/**,@{n+2}/**,@{n+3}/**))))
+```
+
+with every index in decimal and nothing left out. `keys` holds each key's origin and extended public key
+as `MAN-47` admits or makes it, in the order of the sealed descriptor: the user key, the guardians in
+canonical node order (`CHN-7`), the recovery keys. `/**` is BIP-388's shorthand for `/<0;1>/*`, so the
+vault is index 0 of the first branch. BIP-388 gives every policy a second branch and further indexes; for
+what follows from them see `SEC-55`. A name a device asks for, and any token it returns at registration,
+are not
+part of the file.
+
+**The check.** A wallet policy file passes only when all of these hold, against the sealed descriptor:
+
+1. It is within `MAN-33`'s limit, is JSON under `WIR-1`, and has exactly the two members.
+2. `keys` has `n + 4` items. The user's and the recovery keys' are admitted by `MAN-47`, in `MAN-39`'s
+   rendering. Each guardian's is byte for byte the text `MAN-47` makes from the public key inside it.
+3. The `/0/0` child of each item is the descriptor's key at the same position.
+4. The file's bytes are the canonical form of the descriptor's own `t`, `n` and `N` with these keys.
+
+Any difference is a refusal. `ceremony assemble` MUST run this check on the file it would seal, and
+writes no copy of it; `ceremony seal`, offline verification and `backup verify` (`OPR-92`) MUST run it
+with `MAN-28`'s comparisons for the option; and a command that reads the file for its keys MUST run it
+first (`OPR-94`). No other command reads what is in it.
+
+**What binds it.** No endorsement covers the extended keys, and none is needed: rule 3 lets anyone check
+each against the descriptor that `wallet_id` binds, and a second extended key with the same `/0/0` child
+could be found only by breaking HMAC-SHA512 or the curve. Bound by nothing are the origins of the user
+key and the recovery keys and the parent fingerprint inside those keys; rule 2 holds depth and child
+number to the origin's path, not to the truth. A false value there changes no address and moves no coin.
+It stops a device from finding its own key, which registration shows before the first deposit
+(`OPR-57`). No theorem carries `MAN-47` or this requirement.

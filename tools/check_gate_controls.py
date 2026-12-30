@@ -317,6 +317,14 @@ VECTORS = [
      "node-key signing_secret"),
     ("the guardian chain code", text_control("09-manifest-config-ceremony.md", "= c4fd894e", "= c4fd894f"),
      "MAN-16 does not publish the chain code"),
+    ("a wallet policy in another key order", vector_control(lambda d: d["wallet_policy"][0].update(
+        wallet_policy_json=d["wallet_policy"][0]["wallet_policy_json"].replace("@1/**,@2/**", "@2/**,@1/**"))),
+     "wallet-policy wallet_policy_json"),
+    ("a guardian key that is not its parent's child", vector_control(lambda d: d["wallet_policy"][1]["guardians"][0].update(
+        signing_pubkey=d["wallet_policy"][1]["guardians"][0]["parent_pubkey"])), "wallet-policy guardians"),
+    ("a derivation field without the child path", vector_control(lambda d: d["wallet_policy"][0]["user"].update(
+        derivation=d["wallet_policy"][0]["user"]["derivation"][:-16])), "wallet-policy user"),
+    ("a missing wallet-policy vault", vector_control(lambda d: d["wallet_policy"].pop()), "are not WIR-44's two"),
     ("a bundle of another guardian", text_control("08-wire-contract.md", '"parent_pubkey": "0324ad21', '"parent_pubkey": "0224ad21'),
      "WIR-13's bundle is not the node-key vector's guardian"),
     ("canonical descriptor result", corrupt_descriptor, "canonical descriptor"),

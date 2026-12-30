@@ -515,7 +515,8 @@ device-bound PIN, which is hardware-gated and unplanned.
 **SEC-43** **The user key is software in every current driver**, on the coordinator host, which
 merges A3 with `SEC-42`: an attacker who owns that host skips the wrench and signs. Hardware signing
 is deliberately deferred past the dust-capped rollout rungs and MUST gate the lift of the caps
-(`ADR-0015`, `OPS-37`).
+(`ADR-0015`, `OPS-37`). A vault is made ready for it at its ceremony (`MAN-47`). For what it leaves
+open see `SEC-55`.
 
 **SEC-44** **Reboot-death is an assumption enforced by a warning** (`STO-3`). The node warns on a
 non-volatile filesystem and proceeds only under an explicit override; in that state the model's
@@ -556,6 +557,32 @@ delta walks to reach the observed tip are premises of cold-path readiness. No th
 **SEC-51** **Real-chain evidence is an implementation property.** Which paths an implementation
 has exercised on a public chain, and which only on regtest, is recorded by that implementation;
 this set claims none of it.
+
+**SEC-55** **A hardware signer's screen shows neither the pair nor every output.** A BIP-388 device reviews
+one transaction at a time and hides what it takes for change. A compromised coordinator can use both.
+
+- **A signed Hot without its Escape.** The coordinator can hand the device the Hot alone, or withhold the
+  Escape's file after the Hot is signed; nothing on the screen says that one is missing, and only the
+  user can notice that the second review did not come (`OPR-31`). `spend submit` refuses such a Hot, but
+  it runs on that same coordinator, so it stops a mistake and not the attacker. Every honest guardian
+  refuses it by itself (`CHN-23`). The signature stays valid, though, and the coordinator can add an Escape the user
+  signed earlier over the same coins, until one of those coins moves. Guardians judge that pair like any
+  other, so with fewer than `t` compromised nodes the Hot can complete only beside a genuine Escape to
+  the sealed escape wallet that passes their checks then. With the Normal PIN as well, this is `SEC-42`, limited to payments the user signed.
+- **A hidden output.** BIP-388 gives each policy two branches and many indexes; the vault is one address,
+  index 0 of the first branch. An output to the second branch is hidden as change and the device signs.
+  Two devices did so at index 0 of that branch; that they do so at later indexes was read in their
+  source and not run. An address of the first branch at another index can carry the device's label for
+  its own account. The keys are the vault's own, so this is no theft, but the coins have left the vault:
+  no guardian signs for them, no command of this set finds them, and only the recovery keys can move
+  them, after the timelock has run again, with tools from elsewhere.
+
+In a Spend and a Refresh the validator before the device (`OPR-20`), `spend submit` or `refresh submit`,
+and every honest guardian (`POL-10`) each refuse the hidden output. The guardians do so under any
+coordinator, and their refusal holds while fewer than `t` nodes are compromised. **In a Recovery no guardian takes part.** There a compromised coordinator can compose a
+file that pays the named destination a little and hides the rest, and only the holder's own reading of
+the file (`OPR-73`) catches it. This residual is accepted (`ADR-0036`). No theorem covers a device or
+its screen.
 
 ## What a reviewer should attack first
 

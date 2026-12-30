@@ -93,6 +93,8 @@ Every requirement here wears the same costume — a MUST and a stable identifier
 - **Multi-host transport and the escape-operator session** are specified by `ADR-0031`, and
   their interoperation profiles by `ADR-0033` with published vectors (`WIR-42`). The formal layer
   takes the link and the session as inputs.
+- **Hardware signers** (`ADR-0036`) rest on one test with simulators of two devices and on published
+  vectors (`WIR-44`). No theorem covers them, and `OPS-76` asks for real devices before real money.
 - **Any harness can be blind to a fault it does not construct** (`DEF-15`). Read a green
   scorecard as evidence about the properties its scenarios construct, not about the ones they
   do not.

@@ -12,6 +12,10 @@ configurations copied off a guardian host instead of a ceremony state file. It a
 `MAN-45`, `MAN-46` and `OPR-87`–`OPR-93`. The schema revision stays `5`: `MAN-2`'s manifest
 preimage and `MAN-6`'s endorsement preimage are unchanged, and no published digest changes.
 
+**Decision 7 amended by [ADR-0036](0036-hardware-signers-through-wallet-policies.md) (2026-12-30).** A
+ceremony that takes the hardware-signer option seals one more public file, `wallet-policy.json`
+(`MAN-48`). The set still holds no secret, and every other decision below is unchanged.
+
 `ADR-0031` decided the mechanisms of the routable form and left their encodings open as `F74`: "Two
 implementations cannot interoperate across hosts until they are." The verified implementation fixed
 those encodings, and its operator kit sealed a ceremony whose artifacts are all public. This record

@@ -224,6 +224,11 @@ leaves the table out. The optional `pin_attempt_budget` carries `MAN-23`'s
 four keys, each optional, and the ceremony writes `MAN-23`'s default for any key it omits. A member
 this schema does not list is refused at every depth.
 
+The optional boolean `wallet_policy` asks for the option of `MAN-47` when true, and changes these
+members of the input below and no other: `user_xpub`, a string, replaces `user_pubkey`;
+`recovery_xpubs`, an array of three strings, replaces `recovery_pubkeys`; and each `guardians` entry
+adds `parent_pubkey`, 66 hex characters. `MAN-47` fixes their values, and `WIR-44` publishes two sets.
+
 `chain_backend` is one canonical socket address, `<IPv4>:<port>` or `[<IPv6>]:<port>`, and
 `ceremony assemble` MUST refuse any other text. Write IPv4 in dotted decimal and IPv6 according to
 RFC 5952 §4, except that an IPv4-mapped IPv6 address uses `::ffff:` followed by its dotted quad.
@@ -953,3 +958,18 @@ digest = c9c529c8fb10392d0dec279715ec4ec82316c6bf427a8f5eb627f1150ed7d3b7
 
 `escape_operator` publishes a credential, `W`, `R`, `X`, `C` and `A`, and the three proofs of
 `WIR-41`. From those values an implementation MUST reproduce every proof byte for byte.
+
+**WIR-44** The `wallet_policy` array in [the executable protocol vectors](tools/protocol-vectors.json)
+holds two whole vaults sealed with the option of `MAN-47`: a 2-of-3 for `bitcoin` and a 3-of-5 for
+`signet`. Every secret in them is a published constant, never a key for a funded vault: the four device
+seeds are those of BIP-32's own test vectors 1 to 4, and the guardians' parent secrets are the integers
+from 1 up.
+
+Each vault publishes, for the user key and each recovery key, the seed, the account path, the extended
+public key with origin (`xpub`, the input's `user_xpub` or `recovery_xpubs` text), the definite key and
+the value of `OPR-94`'s derivation field; for each guardian, in ceremony order, its parent secret, parent
+public key and signing public key; and then the exact bytes of `wallet-policy.json`, the vault
+descriptor, its witness script, its address and `wallet_id`. An implementation MUST reproduce every
+public value from the secrets, and the wallet policy file and everything after it from the public keys,
+the threshold and the timelock alone. The guardians' ceremony order differs from canonical node order in both, so a file that keeps
+the ceremony's order does not reproduce.

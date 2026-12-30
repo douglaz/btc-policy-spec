@@ -38,8 +38,8 @@ import sys
 try:
     from vector_profiles import (check_canonical_template, check_commitment, check_descriptor_manifest,
                                  check_escape_operator, check_node_key, check_recovery_locks,
-                                 check_tls_binding, check_wire, check_witness_weight,
-                                 validate_preimage)
+                                 check_tls_binding, check_wallet_policy, check_wire,
+                                 check_witness_weight, validate_preimage)
 except ImportError as error:
     sys.exit(f"FAIL: vector dependencies unavailable ({error}); run under nix develop (flake.nix)")
 
@@ -130,6 +130,7 @@ def main():
         with open("tools/protocol-vectors.json") as source:
             profiles = json.load(source)
         for name, validator in (("node_key", check_node_key),
+                                ("wallet_policy", check_wallet_policy),
                                 ("descriptor_manifest", check_descriptor_manifest),
                                 ("commitment", check_commitment),
                                 ("witness_weight", check_witness_weight),

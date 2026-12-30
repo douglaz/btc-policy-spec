@@ -13,6 +13,11 @@ endorsement preimage are unchanged, and no published digest changes.
 guardian host, and the residue `OPS-35` names is the filled configurations copied off a guardian
 host, not a ceremony state file. Every decision below is unchanged.
 
+**Decision 2 amended by [ADR-0036](0036-hardware-signers-through-wallet-policies.md) (2026-12-30).** The
+32 drawn bytes are a parent secret, and the signing key is its `/0/0` child under a public constant chain
+code (`MAN-16`). The public bundle also carries the parent public key (`MAN-17`), and `WIR-33`'s vector
+starts from the parent secret. Every other decision below is unchanged.
+
 `ADR-0007` already holds that "A dead node never rejoins the old vault", and its 2026-07-25
 strengthening said why reprovisioning with the same key could not happen: "the material to do it
 does not exist on the machine". It still existed off the machine. The node key was derived from a
