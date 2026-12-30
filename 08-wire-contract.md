@@ -971,5 +971,6 @@ the value of `OPR-94`'s derivation field; for each guardian, in ceremony order, 
 public key and signing public key; and then the exact bytes of `wallet-policy.json`, the vault
 descriptor, its witness script, its address and `wallet_id`. An implementation MUST reproduce every
 public value from the secrets, and the wallet policy file and everything after it from the public keys,
-the threshold and the timelock alone. The guardians' ceremony order differs from canonical node order in both, so a file that keeps
+the threshold, the timelock and the network alone. The guardians' ceremony order differs from canonical
+node order in both, so a file that keeps
 the ceremony's order does not reproduce.

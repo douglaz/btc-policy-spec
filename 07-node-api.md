@@ -139,7 +139,9 @@ oversize, a 5-second body read under a pre-authentication concurrency permit
 
 **API-26** **Connection bounds.** A node MUST hold at most 128 concurrent TCP connections across all
 routes, MUST accept at most 16 KiB of request headers, and MUST allow at most 5 seconds to receive
-them. All three are checked before the body is read and are identical under either PIN. Malformed or
+them. Those 5 seconds run from the connection's arrival and include the handshake, so a connection that
+stays silent keeps its place no longer than that. All three are checked before the body is read and are
+identical under either PIN. Malformed or
 oversize headers answer HTTP 400 and the header timeout answers HTTP 408, with `API-3`'s error body.
 
 *The members' share.* Under the routable form the node MUST keep 32 of the 128 places for the other
@@ -158,8 +160,10 @@ its place until it closes.
 The source address gives a place and no authority: `WIR-39` still classes the caller, and every deadline
 is the same. A member that dials from an address the manifest does not pin for it, behind address
 translation or from a second interface, has only the common places, and so has the coordinator, whose
-address nothing seals. Whoever can connect from a member's address can use up that member's part and no
-other's. The share does not help against traffic that fills the host's own accept queue or its link.
+address nothing seals. Whoever can connect from a member's address can use up the part of
+each member that address belongs to, and no other. A false answer to the lookup of a member's host name
+moves that member's part to another address, and only that part. The share does not help against
+traffic that fills the host's own accept queue or its link.
 Under the loopback form every caller has one address and there is no share. No theorem carries this
 requirement.
 

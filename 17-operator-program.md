@@ -133,7 +133,8 @@ ceremony root or a subdirectory, and MUST NOT read a node configuration a guardi
 in. Its authority is exactly `manifest.json`, `descriptor.txt`, `wallet-id.txt`,
 `manifest-hash.txt` and `coordinator-auth.pubkey` (`MAN-33`), each read as trimmed text. It MAY
 also verify the other public files of the sealed set against `backup-index.json` and refuse the
-set when one fails, but it MUST NOT take a hash-bound value from them. It MAY read a value that
+set when one fails, except `wallet-policy.json`, whose fault refuses only a command that reads it
+(`OPR-94`), but it MUST NOT take a hash-bound value from them. It MAY read a value that
 is not hash-bound from a public node template of the set only as a default the Operator can
 override on the command line, never as authority. The set holds no secret (`MAN-33`), the
 coordinator credential is never read from it, and a file beside the public artifacts that
@@ -361,7 +362,9 @@ that a Spend has an Escape, and none that reviews one PSBT at a time can.
   device gives it.
 
 A user who has seen the Hot and no Escape MUST NOT let the signed file leave the device's side of the
-hand-off. A Refresh is one review, of one output to the vault's address.
+hand-off. If it may have left, that Hot stays usable until one of its coins moves, and the user MUST NOT
+sign another Escape over any of the same coins unless they still accept that payment (`SEC-55`). A
+Refresh is one review, of one output to the vault's address.
 
 **What enforces the pair.** Not the device. See `CHN-23` for who does, and `SEC-55` for what a
 compromised coordinator can still obtain and what the screen leaves out.
@@ -1275,10 +1278,12 @@ cover what is not in that script: the holder MUST also read the template on the 
 `/**`, or `/<0;1>/*` for it, after every key. After a mismatch the vault MUST NOT be funded. This check
 does stand against a hostile coordinator, which can hand a device another guardian's key, another order
 or another lock and will have it registered. The match shows only that the device and that copy agree,
-so the copy MUST be the federation's: `backup verify --expect-generation` (`OPR-92`) passes on it with
-the `expected_manifest_hash` in the configuration a serving guardian started from. No guardian starts
-on a manifest that lacks its own keys (`MAN-11`), so one honest guardian is enough to expose a set made
-up for the occasion. A device registered later or again, as a recovery device may
+so the copy MUST be the federation's: the `expected_manifest_hash` in the configuration each of the `n`
+guardians started from, read on that guardian's own host, MUST be one value, and `backup verify
+--expect-generation` (`OPR-92`) MUST pass on the copy with it. Fewer than all `n` are not enough: a
+hostile coordinator can seal one honest guardian's real keys beside keys of its own, and that guardian
+starts. Every guardian serves only on a manifest that holds its own keys (`MAN-11`), so when all `n`
+name one manifest, its node keys are theirs. A device registered later or again, as a recovery device may
 be at the Recovery itself, passes the same comparison before it signs, against the address of the
 descriptor backup. No theorem carries this check.
 
@@ -1821,6 +1826,11 @@ MUST read every output of the transaction out of the file on a machine of their 
 with any output that is not the named destination's. As a second sign, the amount the device shows and
 the fee MUST add up to the value of the coins spent.
 
+No node checks the fee of a Recovery, and the display of `OPR-72` is the coordinator's own. So the holder
+MUST also compute the fee, the value of the coins spent less the outputs, and refuse a file whose fee is
+above the highest one the Operator named to them out of band. A file can pay the named destination alone
+and still burn the rest.
+
 The file a holder receives may already carry another holder's partial signature, and the derivation
 fields of all three recovery keys (`OPR-94`); neither is a reason to refuse it. A holder's tool MUST NOT
 finalize an input: `recover finalize` assembles the witness. The flow MUST work with the three holders
@@ -2008,7 +2018,9 @@ write PSBTs MUST add BIP-174's derivation fields:
 | `spend plan`, `refresh plan` | `PSBT_OUT_BIP32_DERIVATION` (`0x02`) | the user key | every output whose script is the vault's |
 | `recover plan`, `backup challenge` | `PSBT_IN_BIP32_DERIVATION` (`0x06`) | each of the three recovery keys | every input |
 
-They MUST add no other field for the option, and never a global extended key. The key data of a field is
+They MUST add no other field for the option, and never a global extended key. With the option or without,
+all four commands MUST write the sealed witness script (`PSBT_IN_WITNESS_SCRIPT`) in every input, because a
+device computes the P2WSH sighash from it. The key data of a field is
 the 33-byte definite key of the descriptor. Its value is the four fingerprint bytes of the key's origin,
 then each component of the origin's path, then `0` and `0`, each component a 32-bit little-endian
 integer with bit 31 set when it is hardened. `WIR-44` publishes the values. The order of fields within a
@@ -2030,7 +2042,8 @@ signer that needs none.
 
 **No authority.** The fields are hints to a device. Validation (`OPR-24`), `spend submit`, `refresh submit`,
 `recover finalize` and a guardian (`POL-4`) derive nothing from them and accept a file with them, with
-them altered or without them. What a device returns is therefore the planned file with one partial
+them altered or without them. The one thing a field changes is the refusal code `POL-10` gives an output
+that is refused anyway. What a device returns is therefore the planned file with one partial
 signature added on each input, and each of the three commands MUST accept it. The two that send strip the
 fields with the previous transactions (`OPR-46`, `OPR-65`), so the request, its projected size and what a
 guardian reads are those of a vault without the option.

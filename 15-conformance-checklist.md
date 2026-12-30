@@ -1040,9 +1040,11 @@ before. They are pointers, not the requirement.
       An otherwise acceptable request passes with the sealed witness script and without the field.
       (`SPN-5`, `SPN-8`, `SPN-43`, `API-5`, `NCH-27`)
 - [ ] **CNF-162** Under the loopback form, with 128 TCP connections held open across all routes, one more
-      is not served until one closes. Under the routable form, hold 96 connections that never start a
-      handshake, from an address that is no member's: one more from there is closed, and a relay from
-      each other member's address is served. Then hold a member's whole part of the share the same way:
+      is not served until one closes. Under the routable form, keep 128 connections that never start a
+      handshake arriving from an address that is no member's, each replaced when it closes: every arrival
+      beyond 96 is closed at once and not at a deadline, one of the 96 is closed within 5 seconds of its
+      arrival, and meanwhile a relay from each other member's address is served. Then hold a member's
+      whole part of the share the same way:
       one more from that address is closed, and another member's relay is still served. An arrival from a
       member's address that presents no certificate bound to a member is dropped on `/channel` as from
       anywhere else. A peer host name that does not resolve does not stop the start. A node that assigns
@@ -2040,7 +2042,8 @@ before. They are pointers, not the requirement.
       each input is accepted by `spend submit`, `refresh submit` and `recover finalize`, and still accepted
       with a derivation field altered or removed; a Recovery file that already carries another holder's
       signature is signed and finalizes. A file with a global extended key, or with a finalized input, is
-      refused. The request that leaves `spend submit`, and `refresh submit`, has no derivation field and
+      refused. Every planned input carries the sealed witness script. The request that leaves `spend
+      submit`, and `refresh submit`, has no derivation field and
       equals byte for byte the request the same signatures give without the wallet policy file, nonce,
       expiry
       and coordinator signature held equal. `recover plan` refuses a failing `--wallet-policy` by name,
@@ -2052,7 +2055,8 @@ before. They are pointers, not the requirement.
       `spend submit` or `refresh submit`, and a guardian reached directly each refuse it, the guardian
       with `POL-10`'s code for the hint it was sent. Then, for a Recovery, a file that pays the
       named destination and such an address is refused by the holder's check before any key signs, though
-      the device would show the destination alone. (`SEC-55`, `POL-10`, `OPR-20`, `OPR-73`)
+      the device would show the destination alone; and so is one that pays the named destination alone with
+      a fee above the one named out of band. (`SEC-55`, `POL-10`, `OPR-20`, `OPR-73`)
 - [ ] **CNF-191** A Hot the user signed, sent without an Escape, with an unsigned Escape, with an Escape
       over other coins, and with itself in both places, is refused by `spend submit` and by a guardian
       reached directly. With a hardware signer attached, no member reaches the device before the
@@ -2060,7 +2064,9 @@ before. They are pointers, not the requirement.
       that the review of a Hot, an Escape, a Refresh and a Recovery shows the destination and amount of
       every external output, that a device given another guardian's key, two keys exchanged or another
       lock shows an address other than the vault's, and that `receive` on a second machine prints the
-      vault's. (`CHN-23`, `OPR-20`, `OPR-31`, `OPR-45`, `OPR-56`, `OPR-57`, `DOM-18`, `OPS-76`)
+      vault's. A set sealed with one real guardian's keys and invented ones for the rest fails the comparison
+      with the manifest hashes read on all `n` hosts. (`CHN-23`, `OPR-20`, `OPR-31`, `OPR-45`,
+      `OPR-56`, `OPR-57`, `DOM-18`, `OPS-76`)
 - [ ] **CNF-182** `freeze` refuses a saved file for another wallet and a saved `expiry` already
       passed, equality included, both before the PIN; a pair that expires while the PIN is typed is refused with nothing
       sent; it reuses the saved `expiry`, a fresh nonce and fresh

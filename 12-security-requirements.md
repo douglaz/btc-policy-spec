@@ -565,8 +565,11 @@ one transaction at a time and hides what it takes for change. A compromised coor
   Escape's file after the Hot is signed; nothing on the screen says that one is missing, and only the
   user can notice that the second review did not come (`OPR-31`). `spend submit` refuses such a Hot, but
   it runs on that same coordinator, so it stops a mistake and not the attacker. Every honest guardian
-  refuses it by itself (`CHN-23`). The signature stays valid, though, and the coordinator can add an Escape the user
-  signed earlier over the same coins, until one of those coins moves. Guardians judge that pair like any
+  refuses it by itself (`CHN-23`). The signature stays valid, though, and the coordinator can add any
+  Escape the user
+  signs over the same coins, before or after, until one of those coins moves: a user who gives up a
+  payment and signs the next one over those coins can see the first complete in its place. Guardians
+  judge that pair like any
   other, so with fewer than `t` compromised nodes the Hot can complete only beside a genuine Escape to
   the sealed escape wallet that passes their checks then. With the Normal PIN as well, this is `SEC-42`, limited to payments the user signed.
 - **A hidden output.** BIP-388 gives each policy two branches and many indexes; the vault is one address,
@@ -580,8 +583,9 @@ one transaction at a time and hides what it takes for change. A compromised coor
 In a Spend and a Refresh the validator before the device (`OPR-20`), `spend submit` or `refresh submit`,
 and every honest guardian (`POL-10`) each refuse the hidden output. The guardians do so under any
 coordinator, and their refusal holds while fewer than `t` nodes are compromised. **In a Recovery no guardian takes part.** There a compromised coordinator can compose a
-file that pays the named destination a little and hides the rest, and only the holder's own reading of
-the file (`OPR-73`) catches it. This residual is accepted (`ADR-0036`). No theorem covers a device or
+file that pays the named destination a little and hides the rest, or leaves the rest to the fee, and only
+the holder's own reading of the file (`OPR-73`) catches it. This residual is accepted (`ADR-0036`). No
+theorem covers a device or
 its screen.
 
 ## What a reviewer should attack first
