@@ -133,7 +133,7 @@ ceremony root or a subdirectory, and MUST NOT read a node configuration a guardi
 in. Its authority is exactly `manifest.json`, `descriptor.txt`, `wallet-id.txt`,
 `manifest-hash.txt` and `coordinator-auth.pubkey` (`MAN-33`), each read as trimmed text. It MAY
 also verify the other public files of the sealed set against `backup-index.json` and refuse the
-set when one fails, except `wallet-policy.json`, whose fault refuses only a command that reads it
+set when one fails, except `wallet-policy.json`, whose fault or absence refuses only a command that reads it
 (`OPR-94`), but it MUST NOT take a hash-bound value from them. It MAY read a value that
 is not hash-bound from a public node template of the set only as a default the Operator can
 override on the command line, never as authority. The set holds no secret (`MAN-33`), the
@@ -329,7 +329,8 @@ It MUST validate and display the group before opening the key: use `OPR-23` and 
 Spend or Refresh, and the holder checks in `OPR-73` for a Recovery artifact or backup challenge.
 It then reads the scalar from one explicitly named owner-only file (`OPR-16`) and proves it
 derives the sealed descriptor's user key for a Spend or Refresh, or one of its recovery keys
-for the cold artifacts. It lets the scalar reach no log, artifact or error. It signs only inputs whose
+for the cold artifacts. It cannot know the destination and the highest fee named to the holder: the
+holder makes those two comparisons of `OPR-73` before running it. It lets the scalar reach no log, artifact or error. It signs only inputs whose
 canonical output script is the sealed vault script; an input that is not is a refusal, not a
 skip, because a group with an unsigned input is the partial authorization the seam forbids.
 Every signature is ECDSA `SIGHASH_ALL` over the P2WSH sighash under the sealed witness script
@@ -363,7 +364,8 @@ that a Spend has an Escape, and none that reviews one PSBT at a time can.
 
 A user who has seen the Hot and no Escape MUST NOT let the signed file leave the device's side of the
 hand-off. If it may have left, that Hot stays usable until one of its coins moves, and the user MUST NOT
-sign another Escape over any of the same coins unless they still accept that payment (`SEC-55`). A
+sign another Escape over any of the same coins unless they still accept that payment (`SEC-55`), except to
+freeze (`OPS-74`). A confirmed Refresh of one of those coins ends the exposure. A
 Refresh is one review, of one output to the vault's address.
 
 **What enforces the pair.** Not the device. See `CHN-23` for who does, and `SEC-55` for what a
@@ -1280,7 +1282,8 @@ does stand against a hostile coordinator, which can hand a device another guardi
 or another lock and will have it registered. The match shows only that the device and that copy agree,
 so the copy MUST be the federation's: the `expected_manifest_hash` in the configuration each of the `n`
 guardians started from, read on that guardian's own host, MUST be one value, and `backup verify
---expect-generation` (`OPR-92`) MUST pass on the copy with it. Fewer than all `n` are not enough: a
+--expect-generation` (`OPR-92`) MUST find no fault in the copy with it: exit `0`, or `3` when only the
+optional proofs are missing. Fewer than all `n` are not enough: a
 hostile coordinator can seal one honest guardian's real keys beside keys of its own, and that guardian
 starts. Every guardian serves only on a manifest that holds its own keys (`MAN-11`), so when all `n`
 name one manifest, its node keys are theirs. A device registered later or again, as a recovery device may
@@ -1828,7 +1831,8 @@ the fee MUST add up to the value of the coins spent.
 
 No node checks the fee of a Recovery, and the display of `OPR-72` is the coordinator's own. So the holder
 MUST also compute the fee, the value of the coins spent less the outputs, and refuse a file whose fee is
-above the highest one the Operator named to them out of band. A file can pay the named destination alone
+above the highest one the Operator named to them out of band. The Operator MUST name it and MUST NOT take
+it from the coordinator's display; a holder who was given none refuses. A file can pay the named destination alone
 and still burn the rest.
 
 The file a holder receives may already carry another holder's partial signature, and the derivation

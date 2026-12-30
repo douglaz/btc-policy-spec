@@ -1042,14 +1042,15 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-162** Under the loopback form, with 128 TCP connections held open across all routes, one more
       is not served until one closes. Under the routable form, keep 128 connections that never start a
       handshake arriving from an address that is no member's, each replaced when it closes: every arrival
-      beyond 96 is closed at once and not at a deadline, one of the 96 is closed within 5 seconds of its
+      beyond 96 is closed at once and not at a deadline, each of the 96 is closed within 5 seconds of its
       arrival, and meanwhile a relay from each other member's address is served. Then hold a member's
       whole part of the share the same way:
       one more from that address is closed, and another member's relay is still served. An arrival from a
       member's address that presents no certificate bound to a member is dropped on `/channel` as from
       anywhere else. A peer host name that does not resolve does not stop the start. A node that assigns
       the share after the handshake fails. Headers of exactly 16 KiB are accepted and one byte more answers HTTP 400; headers
-      completed within 5 seconds are accepted and slower ones answer HTTP 408, both with `API-3`'s
+      completed within 5 seconds are accepted and slower ones answer HTTP 408, a caller among them whose handshake
+      ends 3 seconds after its arrival and its headers 3 seconds later, both with `API-3`'s
       error body. Each check fires before any body byte is read, consumes no nonce and no PIN
       attempt, and gives the same result whichever PIN the unread body carries. A node that reads
       the body first, or bounds connections per route, fails. (`API-26`, `API-3`)

@@ -140,7 +140,8 @@ oversize, a 5-second body read under a pre-authentication concurrency permit
 **API-26** **Connection bounds.** A node MUST hold at most 128 concurrent TCP connections across all
 routes, MUST accept at most 16 KiB of request headers, and MUST allow at most 5 seconds to receive
 them. Those 5 seconds run from the connection's arrival and include the handshake, so a connection that
-stays silent keeps its place no longer than that. All three are checked before the body is read and are
+stays silent keeps its place no longer than that. One whose handshake is not complete by then is closed
+with no response. All three are checked before the body is read and are
 identical under either PIN. Malformed or
 oversize headers answer HTTP 400 and the header timeout answers HTTP 408, with `API-3`'s error body.
 
