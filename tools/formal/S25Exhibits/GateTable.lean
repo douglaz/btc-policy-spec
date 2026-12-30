@@ -61,6 +61,16 @@ def ownerAgain (s : NodeState) : NodeState := { s with inFlightTokens := [token 
 def uncovered (req : SpendRequest) : SpendRequest :=
   { req with escape := member [firstCoin] [out escapeScript 940, out vaultScript 1] 2 }
 
+/-- An Escape valid on its own, over the coins given and not the Hot's. -/
+def unpaired (coins : List InputFact) : SpendRequest :=
+  { spend with escape := member coins [out escapeScript (950 * coins.length)] 2 }
+
+/-- A pair over two coins, named in the other order by the Escape. -/
+def reordered : SpendRequest :=
+  { spend with
+    hot := member [firstCoin, nextCoin] [out hotScript 800, out vaultScript 1150] 1
+    escape := member [nextCoin, firstCoin] [out escapeScript 1900] 2 }
+
 def wrongDestination : SpendRequest :=
   { spend with hot := member [firstCoin] [out [9] 800, out vaultScript 150] 1 }
 
@@ -96,13 +106,13 @@ def gateCases : List (String × List GateCase) := [
   ("22", [{ req := spending 1 7 851 }, { req := wrongDestination }]),
   ("23", [{ req := { spend with hot := member [firstCoin] [out vaultScript 950] 1 } }]),
   ("24", [{ state := charged }]),
-  ("25", [{ req := uncovered spend }]),
+  ("25", [{ req := uncovered spend }, { req := unpaired [nextCoin] }, { req := unpaired [firstCoin, nextCoin] }]),
   ("26", []),
   ("27", [{ req := edit ({ · with expiry := 127 }) }]),
   ("28", [{ cfg := noSigner }]),
   ("29", [{ state := ownerAgain ∘ accepted, req := { spend with escape := member [firstCoin] [out escapeScript 960] 2 } },
     { cfg := limited { candidates := 0 } }]),
-  ("30", [{}])]
+  ("30", [{}, { req := reordered }])]
 
 def gateOutcomes : List (String × List GateOutcome) :=
   gateCases.map fun (label, cases) => (label, cases.map GateCase.run)
@@ -128,7 +138,7 @@ def gateColumns : Bool :=
      ("10", [relayed]), ("release", []), ("11", [local_]), ("12", []), ("13", [staged, staged]),
      ("14", [staged, staged]), ("preflight", []), ("15", [local_]), ("16", [staged, staged]),
      ("17", [local_]), ("18", []), ("19", [staged]), ("20", [local_]), ("20a", [staged]),
-     ("21", [staged]), ("22", [staged, local_]), ("23", [local_]), ("24", [staged]), ("25", [local_]),
-     ("26", []), ("27", [staged]), ("28", [local_]), ("29", [staged, staged]), ("30", [staged])]
+     ("21", [staged]), ("22", [staged, local_]), ("23", [local_]), ("24", [staged]), ("25", [local_, local_, local_]),
+     ("26", []), ("27", [staged]), ("28", [local_]), ("29", [staged, staged]), ("30", [staged, staged])]
 
 end S25.Exhibits

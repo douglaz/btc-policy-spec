@@ -359,6 +359,13 @@ inductive Refusal where
   | eligibility | evidence | quorum | operator | queue | integrity | saturated
   deriving DecidableEq, BEq, Repr
 
+/-- A Hot and its Escape spend the same coins, in any order. `checkedMember` refuses a repeated input, so
+equal counts and one inclusion are equality. -/
+@[req "SPN-27"]
+def CheckedTx.sameCoins (hot escape : CheckedTx) : Bool :=
+  let paired := escape.tx.inputs.map Input.point
+  hot.tx.inputs.length == paired.length && hot.tx.inputs.all fun i => paired.contains i.point
+
 def RawMember.prevoutMismatch (m : RawMember) (coins : List Coin) (idx : Nat) (f : InputFact) : Bool :=
   !m.missingWitness.contains idx &&
     (coins.find? (fun c => c.fact.point == f.point)).any (fun c => c.fact != f)

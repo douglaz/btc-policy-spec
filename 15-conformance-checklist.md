@@ -125,8 +125,10 @@ before. They are pointers, not the requirement.
       escape descriptor, has `nLockTime = 0`, and carries `0xfffffffd` as every input's `nSequence`.
       In otherwise valid, user-signed requests, fault in turn one input's sequence, the lock time,
       and one destination output: gate 25 refuses each with an `escape:` check and stages nothing. A
-      node that accepts any other sequence value on an Escape input fails. (`CHN-14`, `CHN-15`,
-      `SPN-27`)
+      node that accepts any other sequence value on an Escape input fails. Send a Hot with an Escape
+      that is valid on its own over another coin, over one coin more and over one coin fewer: each is
+      `PSBT_INCONSISTENT` / `escape:psbt_consistency` and stages nothing, and an Escape that names the
+      Hot's coins in another order is accepted. (`CHN-14`, `CHN-15`, `CHN-23`, `SPN-27`)
 
 ## Policy checks
 
@@ -2066,7 +2068,7 @@ before. They are pointers, not the requirement.
       every external output, that a device given another guardian's key, two keys exchanged or another
       lock shows an address other than the vault's, and that `receive` on a second machine prints the
       vault's. A set sealed with one real guardian's keys and invented ones for the rest fails the comparison
-      with the manifest hashes read on all `n` hosts. (`CHN-23`, `OPR-20`, `OPR-31`, `OPR-45`,
+      with the manifest hashes read on all `n` hosts. (`CHN-23`, `SPN-27`, `OPR-20`, `OPR-31`, `OPR-45`,
       `OPR-56`, `OPR-57`, `DOM-18`, `OPS-76`)
 - [ ] **CNF-182** `freeze` refuses a saved file for another wallet and a saved `expiry` already
       passed, equality included, both before the PIN; a pair that expires while the PIN is typed is refused with nothing

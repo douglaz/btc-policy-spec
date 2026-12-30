@@ -429,7 +429,11 @@ and `CHN-15`'s "every input's `nSequence` to `0xfffffffd`". Any other shape refu
 `PSBT_INCONSISTENT` / `escape:psbt_consistency`. It MUST then check `CHN-21`'s
 "`sweep × 100 ≥ total_in × escape_coverage_pct`", `sweep` being the value paid to the escape
 descriptor, and refuse a shortfall `PSBT_INCONSISTENT` / `escape:transaction_class`. This ingress
-check reads the request's own inputs only; the fire-time check is `DUR-24`'s. An Escape whose
+check reads the request's own inputs only; the fire-time check is `DUR-24`'s. Last, the Escape MUST
+spend exactly the outpoints the spend's transaction spends, in any order; any other pair refuses
+`PSBT_INCONSISTENT` / `escape:psbt_consistency`. `CHN-23` asks a signer for "a `(hot, escape)` pair
+over the same non-empty coin set", and a signer sees only what it signs: whoever holds two signed pairs
+can send the Hot of one with the Escape of the other, and only a node sees that. An Escape whose
 evaluation refuses stages nothing. Diagnostics follow `API-25`: "No later check or other transaction
 may contribute", with `tx = escape`.
 

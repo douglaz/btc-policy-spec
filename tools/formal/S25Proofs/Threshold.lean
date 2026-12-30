@@ -225,7 +225,7 @@ theorem freshSpendCand (cfg : Config) (s : NodeState) (env : StepEnv) (req : Spe
     | skip
   all_goals
     simp only [idPure]
-    rename_i hotOk _ _ _ _ _ escapeOk
+    rename_i hotOk _ _ _ _ _ escapeOk _
     refine CandStep.trans ?_ (registerSpendCand _ _ _ _ _ _ _ _
       (checkedMemberClass _ _ _ _ _ _ _ hotOk).1 (checkedMemberClass _ _ _ _ _ _ _ escapeOk).1)
     first
