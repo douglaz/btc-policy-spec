@@ -142,6 +142,27 @@ routes, MUST accept at most 16 KiB of request headers, and MUST allow at most 5 
 them. All three are checked before the body is read and are identical under either PIN. Malformed or
 oversize headers answer HTTP 400 and the header timeout answers HTTP 408, with `API-3`'s error body.
 
+*The members' share.* Under the routable form the node MUST keep 32 of the 128 places for the other
+members and MUST assign a place when a connection arrives, before the handshake. A share given only to
+callers the handshake has identified would let strangers hold every place before it. A **member
+address** is the IP literal of an endpoint the manifest pins for another member, or an address the host
+name of such an endpoint gave the last time this node resolved it with success, at startup or to dial.
+The node MUST try each name once at startup, and a name that gives nothing neither refuses nor delays
+the start. Ports are not compared, and an IPv4 arrival on an IPv6 socket counts as its IPv4 address.
+
+An arrival takes one of the 96 common places while one is free. Otherwise it takes a place of the share
+if its source is a member address of a member that holds fewer than `⌊32 / (n − 1)⌋` of them, counted
+for the first such member in node-id order. Otherwise the node MUST close it at once. A connection keeps
+its place until it closes.
+
+The source address gives a place and no authority: `WIR-39` still classes the caller, and every deadline
+is the same. A member that dials from an address the manifest does not pin for it, behind address
+translation or from a second interface, has only the common places, and so has the coordinator, whose
+address nothing seals. Whoever can connect from a member's address can use up that member's part and no
+other's. The share does not help against traffic that fills the host's own accept queue or its link.
+Under the loopback form every caller has one address and there is no share. No theorem carries this
+requirement.
+
 **API-27** **Authenticated read surfaces.** On every listener that is not loopback a node MUST
 answer `/pending`, `/events` and `/healthz` only to an authenticated caller. A caller is
 authenticated when the connection's client certificate is bound, as `NCH-44` defines binding, to the

@@ -455,7 +455,7 @@ network name against `MAN-14`, and matches both values to the vector.
 | padded request payload | `3 × ⌊(max_msg_bytes − 511) / 4⌋`, 786 048 at the default (`NCH-43`) |
 | partial payload and its envelope | exactly 562 and 1 263 bytes (`NCH-43`) |
 | request headers | 16 KiB, received within 5 seconds (`API-26`) |
-| concurrent TCP connections | 128 (`API-26`) |
+| concurrent TCP connections | 128, of which 32 are kept for the other members under the routable form (`API-26`) |
 | channel response read | `max_response_bytes`, default 65 536 |
 | coordinator nonce | 1–64 bytes; over 64 fails decode (`API-5`) |
 | channel nonce | exactly 16 bytes |
