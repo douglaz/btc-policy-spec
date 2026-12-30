@@ -125,6 +125,16 @@ def stagingImpliesPropagating : Bool :=
   gateOutcomes.all fun row => row.2.all fun o =>
     (!o.stages || o.propagates) && (!o.propagates || o.consumed)
 
+/-- What a guardian answers to a pair over other coins, one coin more or one coin fewer, and to a pair in
+another order. -/
+@[req "SPN-27"]
+def pairCoins : Bool :=
+  let answer := fun req => (GateCase.run { req }).refusal
+  let fewer := { reordered with escape := spend.escape }
+  [unpaired [nextCoin], unpaired [firstCoin, nextCoin], fewer].map answer ==
+    List.replicate 3 (some (.PSBT_INCONSISTENT, "escape:psbt_consistency")) &&
+  (GateCase.run { req := reordered }).status == 200 && answer reordered == none
+
 /-- Every case's three columns. -/
 @[req "SPN-5"]
 def gateColumns : Bool :=

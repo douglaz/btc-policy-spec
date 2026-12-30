@@ -172,6 +172,8 @@ theorem decodedPolicyRefusalReplayPasses : decodedPolicyRefusalReplay = true := 
 theorem stagingImpliesPropagatingPasses : stagingImpliesPropagating = true := by decide +kernel
 @[req "SPN-5"]
 theorem gateColumnsPasses : gateColumns = true := by decide +kernel
+@[req "SPN-27"]
+theorem pairCoinsPasses : pairCoins = true := by decide +kernel
 
 theorem partitionFreezePasses : partitionFreeze = true := by decide +kernel
 

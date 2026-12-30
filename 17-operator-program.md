@@ -1023,7 +1023,8 @@ mismatched `accepted` is not acceptance — it keeps that attempt's possible del
 continues. `NotSent` is reachable ONLY when connect fails before any request byte could be
 written, or when the aggregate deadline of `OPR-48` leaves no time to open a socket; once connect returns, every timeout, partial write, read or framing failure is
 possible delivery. On a routable network the connect has returned only when the TLS handshake
-(`WIR-39`) has completed: until then no request byte can be written. No single endpoint's `NotSent` authorizes anything (`OPR-51`).
+has completed and the node's certificate is the pinned member's (`WIR-39`): until then the program
+writes no request byte. No single endpoint's `NotSent` authorizes anything (`OPR-51`).
 
 Where the manifest pins several endpoints for a node, a `200` refusal ends the attempts at that node,
 and a loop that continues goes on at the next node. Another endpoint reaches the same node and can

@@ -412,7 +412,8 @@ before. They are pointers, not the requirement.
       Under either PIN, exercise the identity refusals in `SPN-32`: both one-member directions,
       crossed pairs, swapped roles, equal ids (also on an empty registry), and mismatching
       transaction, hot classification or expiry, each with the request's own `fire_at` passing gate
-      27 (`SPN-30`). Every refusal returns `PSBT_INCONSISTENT` / `candidate_identity` and leaves all
+      27 (`SPN-30`) and with a Hot and an Escape over the same coins, since gate 25 refuses any other
+      pair first (`SPN-27`). Every refusal returns `PSBT_INCONSISTENT` / `candidate_identity` and leaves all
       residents unchanged. Exercise an Escape whose transaction differs from the resident's beside
       the resident's own spend, and valid changed PSBT bytes with identical transactions: the former
       refuses, the latter stays compatible after fresh evaluation. For the changed-bytes case, under

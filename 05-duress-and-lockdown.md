@@ -231,7 +231,7 @@ the set present and never released. `active` and `sweep_active` are set by the s
 formal core carries both as its one `armed` bit. A normal-PIN holder decision can insert a set bit through
 `DUR-5`'s "pair duress bit", inherited over the "same **spend commitment**", into the Escape id
 named by its own intent. Subject to the exception for those five gates, this insertion also applies when that intent connects the spend of one
-registered pair to the already-open Escape of another and registration is refused; the stored
+registered pair to the already-open Escape of another over the same coins and registration is refused; the stored
 pair identities do not isolate selection. `DUR-5`'s "A refused Carrier MUST NOT open any
 candidate" preserves the existing opening bits. Node-wide `sweep_active` alone grants no
 authorization to an entry whose duress bit remains clear.

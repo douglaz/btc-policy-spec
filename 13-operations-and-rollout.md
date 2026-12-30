@@ -169,7 +169,9 @@ The request takes either of two forms:
 **Quorum condition.** A node freezes all new Hot authority at the holder decision that arms it: the
 node has staged the request itself and counts `t` distinct holders, itself included, while the
 Carrier is still actionable (`NCH-34`). An accepted request stages. So does a refusal that `SPN-5`
-marks as staging, an exhausted Hot budget included. A refusal at any other gate freezes nothing.
+marks as staging, an exhausted Hot budget included. A refusal at any other gate freezes nothing
+by itself. The duress mark that it left can still arm this node when another request for the same spend
+reaches its holder decision (`DUR-5`).
 `S25.law2` carries the freeze at one node: for every step from a reachable node state, an armed node
 emits no effect that authorizes a Hot transaction.
 

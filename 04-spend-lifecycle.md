@@ -409,8 +409,8 @@ sighash type of every signature present before it verifies one, so `BAD_SIGHASH`
 with no `witness_utxo` then fails that check, `USER_SIG_INVALID`: `CHN-11` signs "with the input's
 `witness_utxo` value", and the node MUST NOT verify a signature over a value it supplies itself. So
 `POL-7`'s refusal of "any input without a `witness_utxo`", and its list in `API-25`, are reached
-only where policy evaluation is called on its own. Then the transaction's shape — `CHN-18`'s version
-and `nLockTime`, `CHN-19`'s dust threshold on every output and a maximum finalized vsize (`CHN-34`)
+only where policy evaluation is called on its own. Then the transaction's shape — no outpoint spent
+twice, `CHN-18`'s version and `nLockTime`, `CHN-19`'s dust threshold on every output and a maximum finalized vsize (`CHN-34`)
 of at most 100 000 vB (`WTC-29`) — refused `PSBT_INCONSISTENT` / `psbt_consistency`. Then
 classification (`CHN-30`, its bound on vault outputs included), the refusal of any class but hot
 (`CHN-32`), and for a hot spend the velocity reservation
