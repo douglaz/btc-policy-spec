@@ -489,7 +489,9 @@ distinct from every other role and from each other", `MAN-47` gives each of thes
 and a device looks for its key by the fingerprint, which a second key would make ambiguous. A guardian
 whose four-byte fingerprint collides by chance is replaced by a new one. A fingerprint the user key
 shares with the hot wallet MUST be recorded and not refused: `DOM-14` says "The hot wallet carries no
-independence requirement", so one device may hold both in separate accounts.
+independence requirement", so one device may hold both in separate accounts. A fingerprint that a
+guardian's key shares with the hot wallet is also recorded and not refused: the guardian draws its parent
+itself, so only a false origin or chance gives that match.
 
 **MAN-29** `ceremony assemble` creates its output folder, refusing one that exists, and writes into
 it only public files: `manifest.json` without endorsements, `descriptor.txt`, `wallet-id.txt`,
@@ -900,6 +902,11 @@ Any difference is a refusal. `ceremony assemble` MUST run this check on the file
 writes no copy of it; `ceremony seal`, offline verification and `backup verify` (`OPR-92`) MUST run it
 with `MAN-28`'s comparisons for the option; and a command that reads the file for its keys MUST run it
 first (`OPR-94`). No other command reads what is in it.
+
+Offline verification also reads `backup-index.json`, whether or not the file is there, and MUST refuse a
+set that has only one of the two: the file, or its entry in the index. It judges nothing else in the
+index beyond that it is JSON whose `files` maps names to strings; the rest is for `backup verify`
+(`OPR-92`). A folder without an index names no file.
 
 **What binds it.** No endorsement covers the extended keys, and none is needed: rule 3 lets anyone check
 each against the descriptor that `wallet_id` binds, and a second extended key with the same `/0/0` child

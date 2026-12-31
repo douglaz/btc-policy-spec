@@ -274,10 +274,12 @@ and output maps match the unsigned transaction's counts; no input carries a `scr
 witness; no outpoint repeats; a declared sighash type is `SIGHASH_ALL`; `non_witness_utxo`
 is present, hashes to the input's txid, and its `vout` is in bounds; the mandatory
 `witness_utxo` equals that canonical output exactly; a supplied `witness_script` is the sealed
-one; no global extended public key (`PSBT_GLOBAL_XPUB`) is present; inputs
+one; no global extended public key (`PSBT_GLOBAL_XPUB`) is present, which binds the composers and the
+validators, while a guardian ignores that field (`SPN-8` has what it refuses); inputs
 and outputs sum under checked arithmetic; outputs exceeding inputs is a refusal, not a wrap.
 Derivation fields (`OPR-94`) that are well formed under BIP-174 are accepted in any input and output, and
-no check compares their values with anything.
+no check compares their values with anything. Well formed includes a 33-byte key here: no signer of a
+P2WSH input writes a 65-byte one, and a field that has one is refused.
 The member's fee, its outflow (outputs minus outputs paying the vault descriptor), its class
 and its outpoint set are derived from that one canonical source, and the policy evaluation
 (`03-policy-checks.md`) runs on the normalized clone.
@@ -1960,7 +1962,9 @@ btc-policy-operator backup verify <DIR> [--expect-generation <MANIFEST_HASH>]
 `backup challenge` writes a recovery-shaped PSBT over one input drawn at random, which no
 chain output holds, with its lock time set to the current time: a challenge for the
 recovery-key holders (`OPR-73`), with the derivation fields of `OPR-94` when the set has a wallet policy
-file. It reads no key and no backend.
+file. It reads no key and no backend. The input has no previous transaction to give, and some device
+libraries refuse a PSBT without one: such a holder proves the key by the signed Recovery of `OPS-76`'s
+rehearsal on a test network instead.
 
 `backup verify` checks a copy of the sealed set offline, in this order, and names the file and
 the fix at the first failure: `backup-index.json` lists every file the set requires, each under

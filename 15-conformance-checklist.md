@@ -1178,7 +1178,8 @@ before. They are pointers, not the requirement.
       guardian item with
       another chain code, depth or origin; a third member, members in the other order, a space, a final
       newline, an escaped character. Refresh the index hash so that each reaches this check. A set
-      holding the file without an index entry, and an entry without the file, are refused. A file whose
+      holding the file without an index entry, and an entry without the file, are refused. Offline
+      verification passes a set whose index has only another file's hash wrong. A file whose
       user-key origin has only another fingerprint passes, because nothing binds that field. A guardian
       template and a node start carry nothing of the file, and a submit or `freeze` of a signed request
       succeeds while the file is damaged. (`MAN-48`, `MAN-33`, `MAN-41`, `OPR-92`, `OPR-94`)
@@ -1187,8 +1188,8 @@ before. They are pointers, not the requirement.
       sharing a fingerprint; a recovery key sharing one with the hot descriptor; one account given for
       two vault keys, or given as an escape cosigner or a hot descriptor key; an escape or hot key that
       derives a vault key's `/0` or `/0/0` child; and a coordinator auth key equal to a parent public
-      key. The user key sharing only a fingerprint with the hot wallet passes and is recorded in
-      `independence.txt`. (`MAN-28`, `MAN-47`, `DOM-12`, `DOM-14`)
+      key. The user key, or a guardian's, sharing only a fingerprint with the hot wallet passes and is
+      recorded in `independence.txt`. (`MAN-28`, `MAN-47`, `DOM-12`, `DOM-14`)
 - [ ] **CNF-81** Only `bitcoin`, `signet` and `regtest` are accepted as the network, with every
       alias, testnet and custom signet refused naming the allowed set; the code bytes are `1`,
       `2`, `3`. (`MAN-14`, `WIR-27`)

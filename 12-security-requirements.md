@@ -574,8 +574,8 @@ one transaction at a time and hides what it takes for change. A compromised coor
   the sealed escape wallet that passes their checks then. With the Normal PIN as well, this is `SEC-42`, limited to payments the user signed.
 - **A hidden output.** BIP-388 gives each policy two branches and many indexes; the vault is one address,
   index 0 of the first branch. An output to the second branch is hidden as change and the device signs.
-  Two devices did so at index 0 of that branch; that they do so at later indexes was read in their
-  source and not run. An address of the first branch at another index can carry the device's label for
+  The simulators of two devices did so at index 0 and at index 7 of that branch. No other index and no real
+  device was tried. An address of the first branch at another index can carry the device's label for
   its own account. The keys are the vault's own, so this is no theft, but the coins have left the vault:
   no guardian signs for them, no command of this set finds them, and only the recovery keys can move
   them, after the timelock has run again, with tools from elsewhere.
