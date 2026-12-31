@@ -2064,13 +2064,13 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-189** With `WIR-44`'s vaults, `spend plan`, `refresh plan`, `recover plan` and `backup
       challenge` write exactly `OPR-94`'s fields with the published values and no global extended key;
       without a wallet policy file they write none. The planned file with a device's partial signature on
-      each input is accepted by `spend submit`, `refresh submit` and `recover finalize`, and still accepted
-      with a derivation field altered but well formed, or removed; a Recovery file that already carries
-      another holder's signature is signed and finalizes. A file with a global extended key, with a
-      derivation field keyed by a 65-byte key, or with a finalized input, is refused. Every planned
-      input carries the sealed witness script. The request that leaves `spend submit`, and `refresh
-      submit`, has no derivation field and equals byte for byte the request the same signatures give
-      without the wallet policy file, nonce, expiry
+      each input, or two for a Recovery, is accepted by `spend submit`, `refresh submit` and `recover
+      finalize`, and still accepted with a derivation field altered but well formed, or removed; a
+      Recovery file that already carries another holder's signature is signed and finalizes. A file with
+      a global extended key, with a derivation field keyed by a 65-byte key, or with a finalized input,
+      is refused. Every planned input carries the sealed witness script. The request that leaves `spend
+      submit`, and `refresh submit`, has no derivation field and equals byte for byte the request the
+      same signatures give without the wallet policy file, nonce, expiry
       and coordinator signature held equal. `recover plan` refuses a failing `--wallet-policy` by name,
       and composes without the flag. (`OPR-94`, `OPR-24`, `OPR-46`, `OPR-65`, `OPR-72`, `OPR-73`, `OPR-92`,
       `WIR-44`)

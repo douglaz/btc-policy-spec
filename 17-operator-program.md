@@ -1471,11 +1471,11 @@ the hooks, and is tried again after the next poll. So a later run raises again, 
 still hold them, the events that no successful replacement holds, and no others. Conditions are not
 in the file: one that holds when a run starts is raised by that run.
 
-At `OPR-66`'s boundary `rotate` takes the lock and deletes the watch file beside the record it was
-given, and it does not report the rotation as complete while a watch holds that lock. It cannot find
-a watch on another host, one with another record or none, a timer that starts one later, a `--log` file,
-or what the Operator's own programs kept: it MUST say so, and the Operator stops and deletes these, with
-the watch file beside any other record.
+At `OPR-66`'s boundary, after `duress` or `compromise`, `rotate` takes the lock and deletes the watch
+file beside the record it was given, and it does not report the rotation as complete while a watch holds
+that lock. It cannot find a watch on another host, one with another record or none, a timer that starts
+one later, a `--log` file, or what the Operator's own programs kept: it MUST say so, and the Operator
+stops and deletes these, with the watch file beside any other record.
 
 Every raise, clear and hook failure is one line of JSON on standard output and, with `--log`,
 appended to that file, which the command refuses before its first poll if it cannot append. A line
@@ -1707,7 +1707,7 @@ vault holds before the first request byte. `complete` writes the confirmed coins
 it then refuses, and at the end the Escape it saw, the burned keys and what it deleted. Nothing that a
 node sent goes in, so the deletion below leaves this record whole.
 
-For a compromise-signal rotation, once the program's own chain view shows every predecessor
+For a rotation after `duress` or `compromise`, once the program's own chain view shows every predecessor
 coin named by the sweep as spent, `rotate` MUST delete everything the program persisted from
 the predecessor's nodes and MUST stop polling the predecessor's nodes. Here spent means absent
 from `OPR-62`'s "the confirmed chain UTXO set from `scantxoutset`"; a mempool spend is
@@ -1720,22 +1720,24 @@ not a zero predecessor balance; later deposits do not postpone it. No additional
 depth or finality policy is imposed here. Routine rotations and live-vault monitoring retain
 their ordinary polling and retention duties.
 
-Absence alone can mislead, so `complete` also looks for both transactions of the pair in the blocks,
-from the tip back to the first whose median time past is more than 24 hours before the recorded time of
-the sweep:
+Absence alone can mislead, so `complete` also looks for both transactions of each pair whose coins are
+all spent. It asks for them block by block, with `getrawtransaction` and the block's hash (`OPR-32`), from
+the tip back to the first block whose median time past is more than 24 hours before the earliest recorded
+time of these pairs:
 
 - A named coin counts as spent only if a step of the record saw it confirmed or the confirmed chain
   shows the Escape. The change of a payment that still waits is absent as well.
 - The Hot payment of the pair in a block means that no sweep happened: the PIN was the Normal one, or a
   freeze came after nodes had released that payment (`DUR-8`). The vault can be open, and `complete`
   MUST refuse and delete nothing, although the coins are spent.
-- The record can hold several pairs. One whose Escape the chain shows decides, whichever it is. Without
-  one the last pair decides, or the one that `--request` names.
+- The record can hold several pairs. One whose coins are all spent and whose Escape the chain
+  shows decides, the last of them if there are several. Without one the last pair of the record decides,
+  or the one that `--request` names.
 - When every named coin is spent and the chain shows neither transaction, or the backend lacks a block
   that could show one, the boundary is reached. After `duress` or `compromise` the deletion is done, after
   any other trigger nothing is deleted. The end is inconclusive (`OPR-4`): the report says that the vault
   can still be open and the exit is `1`. An Escape that an earlier `complete` saw counts where a block is
-  lacking.
+  lacking, unless a Hot payment of the record that spends one of its coins was found.
 - Without a sweep no coin is named. There is then no boundary and nothing is deleted, also when Hot
   spends or Recovery have emptied the vault, and always on a vault without a Hot destination
   (`POL-17`). A routine rotation without a sweep ends when the vault holds no confirmed coin.
@@ -1763,7 +1765,7 @@ give, and that those outputs pay the escape wallet. The escape wallet MUST:
 
 1. build one child that spends one or more of the exported parent's outputs that pay the escape
    wallet, optionally adds confirmed inputs the escape wallet controls, and pays a non-dust
-   output to the escape wallet, at an address of the sealed escape descriptor: a new address of the
+   output to the escape wallet, to a script of the sealed escape descriptor: a new address of the
    custodian's wallet could have other keys;
 2. keep the child's absolute fee at or below the escape operator's chosen maximum in satoshis.
    The package feerate is the configured one or, when it is higher, the mempool-minimum floor that the
@@ -1980,7 +1982,7 @@ file. It reads no key and no backend. The input has no previous transaction to g
 libraries refuse a PSBT without one: such a holder cannot give this proof. `OPS-76`'s rehearsal shows
 that the device signs, not that the key of this vault is there. The holder can compare the extended key
 that the device shows with the one in `wallet-policy.json`, which this command does not count. While too
-few other holders sign, `backup verify` stays incomplete.
+few other holders sign, `--cold-proof` cannot pass and `backup verify` cannot exit `0`.
 
 `backup verify` checks a copy of the sealed set offline, in this order, and names the file and
 the fix at the first failure: `backup-index.json` lists every file the set requires, each under
