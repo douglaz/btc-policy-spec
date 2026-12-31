@@ -181,7 +181,7 @@ sealed beside them because they decide what the sum counts.
 
 **A vault with an empty hot allowlist has no Escape**, the automatic one after a Duress PIN included.
 `CHN-32` says "A SpendRequest whose spend is any class other than hot MUST be refused", and with no
-allowlisted destination no spend is hot. The Escape travels only inside that request (`CHN-14`), and
+hot destination no spend is hot. The Escape travels only inside that request (`CHN-14`), and
 `DUR-5` says "A refused Carrier MUST NOT open any candidate". What is left is Refresh, and Recovery of
 each coin once it matures (`OPS-26`). No theorem carries this.
 

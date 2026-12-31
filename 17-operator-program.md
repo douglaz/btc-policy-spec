@@ -83,7 +83,7 @@ write and flush, direct read, checked restore. No secret byte MAY be echoed befo
 exists, and a failed UTF-8 conversion MUST recover the bytes into a zeroizing owner.
 
 **OPR-7** A terminal-restore failure, or an empty PIN on a command that reads a PIN
-(`spend submit`, `freeze`), terminates the command before the
+(`spend submit`, `freeze`, `rotate sweep`), terminates the command before the
 coordinator credential is opened, before the request or nonce is constructed, before any
 node's PIN attempt budget is consumed, and before `/sign`. The read-only composition RPCs of
 `spend plan` and the user signature have by then already happened. No other command reads a
@@ -1202,7 +1202,8 @@ chain-ready. The line MUST NOT say that an Escape will succeed: `API-19` says of
 it "reports the chain prerequisite only".
 
 One read has 10 seconds at each endpoint of a node. An HTTP 429 (`API-22`) is not its answer: the same
-endpoint is asked again, one second after the last request began, within the same 10 seconds.
+endpoint is asked again, one second after the last request began or when its answer came, whichever is
+later, within the same 10 seconds.
 
 A new block takes a healthy node out of `ready` for a moment. When every node has been read, the
 command MUST read `/healthz` again at each node that answered and is not chain-ready, until it is
@@ -1610,7 +1611,7 @@ plan` says so in a warning of its own, and the vault is not refreshed in the sen
 those coins have moved: in a refresh at a lower fee rate, or in a Spend that passes its own checks.
 `refresh plan` exits `0` when it wrote at least one batch, and `1` when it set every batch aside.
 When it writes a batch and `refresh_max_feerate` is below the higher of the backend's two floors
-(`OPR-36`), it MUST warn that this backend's mempool takes no batch of the plan until the floor falls.
+(`OPR-36`), it MUST warn that this backend may take no batch of the plan until the floor falls.
 
 Existing output validity, checked arithmetic and fee bounds still apply. `OPR-35`'s
 vsize bound applies to each batch, not to the whole inventory, so it refuses no refresh for the
@@ -1686,7 +1687,8 @@ btc-policy-operator rotate complete --sealed <DIR> --record <PATH> --core <IP:PO
 
 `--sealed` is the predecessor. `<TRIGGER>` is `duress` or `compromise`, after which the coins go
 first, or `patch`, `dead-node`, `key-change`, `forgotten-pin` or `lost-recovery-key`, for which `plan`
-refuses without `--successor`. A successor is checked as `retire plan` does (`OPR-93`).
+refuses without `--successor`. After the first two it may be left out, so that no sweep waits for it. A
+successor is checked as `retire plan` does (`OPR-93`).
 
 - `plan` shows the coins and what each route can move, and with `--sweep` writes a pair for the
   signer, a small Hot payment and its Escape. When none can be composed, `plan` says so, and it refuses
@@ -1702,7 +1704,8 @@ refuses without `--successor`. A successor is checked as `retire plan` does (`OP
 It MUST NOT be the authorization record or have the name of a file of the watch. `plan` writes the
 trigger, both vaults and the confirmed coins. `sweep` writes both txids, the coins it names and those the
 vault holds before the first request byte. `complete` writes the confirmed coins that it saw, also when
-it then refuses, and at the end the Escape it saw, the burned keys and what it deleted.
+it then refuses, and at the end the Escape it saw, the burned keys and what it deleted. Nothing that a
+node sent goes in, so the deletion below leaves this record whole.
 
 For a compromise-signal rotation, once the program's own chain view shows every predecessor
 coin named by the sweep as spent, `rotate` MUST delete everything the program persisted from
@@ -1726,10 +1729,13 @@ the sweep:
 - The Hot payment of the pair in a block means that no sweep happened: the PIN was the Normal one, or a
   freeze came after nodes had released that payment (`DUR-8`). The vault can be open, and `complete`
   MUST refuse and delete nothing, although the coins are spent.
+- The record can hold several pairs. One whose Escape the chain shows decides, whichever it is. Without
+  one the last pair decides, or the one that `--request` names.
 - When every named coin is spent and the chain shows neither transaction, or the backend lacks a block
-  that could show one, the boundary is reached and the deletion is done. The end is inconclusive
-  (`OPR-4`): the report says that the vault can still be open and the exit is `1`. An Escape that an
-  earlier `complete` saw counts where a block is lacking.
+  that could show one, the boundary is reached. After `duress` or `compromise` the deletion is done, after
+  any other trigger nothing is deleted. The end is inconclusive (`OPR-4`): the report says that the vault
+  can still be open and the exit is `1`. An Escape that an earlier `complete` saw counts where a block is
+  lacking.
 - Without a sweep no coin is named. There is then no boundary and nothing is deleted, also when Hot
   spends or Recovery have emptied the vault, and always on a vault without a Hot destination
   (`POL-17`). A routine rotation without a sweep ends when the vault holds no confirmed coin.
@@ -1757,8 +1763,8 @@ give, and that those outputs pay the escape wallet. The escape wallet MUST:
 
 1. build one child that spends one or more of the exported parent's outputs that pay the escape
    wallet, optionally adds confirmed inputs the escape wallet controls, and pays a non-dust
-   output to the escape wallet, at an address of its choice: one of the sealed escape descriptor that
-   it checked, or a new one of the wallet itself;
+   output to the escape wallet, at an address of the sealed escape descriptor: a new address of the
+   custodian's wallet could have other keys;
 2. keep the child's absolute fee at or below the escape operator's chosen maximum in satoshis.
    The package feerate is the configured one or, when it is higher, the mempool-minimum floor that the
    escape wallet's own backend reports for this export, rounded up to integer sat/vB: `serve` runs long
@@ -1822,8 +1828,8 @@ and answers a failure without a receipt. Its backend is the escape wallet's own 
 broadcasts only through the package submission of `OPR-86`. It writes one JSON line per event to
 standard output, carrying no credential, seed or key. The line of a session without an export names no
 parent, because its caller proved nothing; a line names a parent only once the exported bytes gave its id
-(`OPR-8`). `--connections` ends the command after that many connections, once no proved export waits for
-its answer. On a routable endpoint a caller that fails the handshake or the certificate check is not
+(`OPR-8`). `--connections` ends the command once that many connections have ended and no proved export waits
+for its answer. On a routable endpoint a caller that fails the handshake or the certificate check is not
 counted; every other connection is. No theorem carries this requirement.
 
 **OPR-72** `recover` runs with NO live federation: it parses the sealed descriptor from the
@@ -1972,8 +1978,9 @@ chain output holds, with its lock time set to the current time: a challenge for 
 recovery-key holders (`OPR-73`), with the derivation fields of `OPR-94` when the set has a wallet policy
 file. It reads no key and no backend. The input has no previous transaction to give, and some device
 libraries refuse a PSBT without one: such a holder cannot give this proof. `OPS-76`'s rehearsal shows
-that the device signs, not that the key of this vault is there. While too few other holders sign,
-`backup verify` stays incomplete.
+that the device signs, not that the key of this vault is there. The holder can compare the extended key
+that the device shows with the one in `wallet-policy.json`, which this command does not count. While too
+few other holders sign, `backup verify` stays incomplete.
 
 `backup verify` checks a copy of the sealed set offline, in this order, and names the file and
 the fix at the first failure: `backup-index.json` lists every file the set requires, each under
