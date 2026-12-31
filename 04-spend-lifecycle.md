@@ -109,6 +109,11 @@ MUST fail decoding as a node request if any input map carries any of these field
 - `PSBT_IN_WITNESS_SCRIPT` with a value that differs byte for byte from the vault's sealed witness
   script, including an empty value. The field is optional.
 
+It MUST also fail if an output map carries a malformed `PSBT_OUT_BIP32_DERIVATION`, because that field
+decides a refusal code (`POL-10`). Well formed is a key of 33 bytes that is a point of the curve, and a
+value of at least four bytes whose length is a multiple of four. A 65-byte key is malformed. No
+derivation field of an input is read.
+
 The `API-5` decode response is HTTP 400. Each decode step keeps its place and effects: no check
 moves before the nonce or the PIN. The decode step precedes replay lookup and neither relays nor
 stages the request on failure. `SPN-24` records "`Accepted` and the eligible spend-evaluation policy

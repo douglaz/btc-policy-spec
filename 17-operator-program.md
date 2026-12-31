@@ -277,9 +277,9 @@ is present, hashes to the input's txid, and its `vout` is in bounds; the mandato
 one; no global extended public key (`PSBT_GLOBAL_XPUB`) is present, which binds the composers and the
 validators, while a guardian ignores that field (`SPN-8` has what it refuses); inputs
 and outputs sum under checked arithmetic; outputs exceeding inputs is a refusal, not a wrap.
-Derivation fields (`OPR-94`) that are well formed under BIP-174 are accepted in any input and output, and
-no check compares their values with anything. Well formed includes a 33-byte key here: no signer of a
-P2WSH input writes a 65-byte one, and a field that has one is refused.
+Derivation fields (`OPR-94`) that are well formed as `SPN-8` has it are accepted in any input and output,
+and no check compares their values with anything. A malformed one is refused, one with a 65-byte key
+among them: no signer of a P2WSH input writes such a key.
 The member's fee, its outflow (outputs minus outputs paying the vault descriptor), its class
 and its outpoint set are derived from that one canonical source, and the policy evaluation
 (`03-policy-checks.md`) runs on the normalized clone.
@@ -1609,6 +1609,8 @@ any of its coins has passed the second threshold of `OPR-63`, 5/6 of the vault's
 plan` says so in a warning of its own, and the vault is not refreshed in the sense of `OPS-6` until
 those coins have moved: in a refresh at a lower fee rate, or in a Spend that passes its own checks.
 `refresh plan` exits `0` when it wrote at least one batch, and `1` when it set every batch aside.
+When it writes a batch and `refresh_max_feerate` is below the higher of the backend's two floors
+(`OPR-36`), it MUST warn that this backend's mempool takes no batch of the plan until the floor falls.
 
 Existing output validity, checked arithmetic and fee bounds still apply. `OPR-35`'s
 vsize bound applies to each batch, not to the whole inventory, so it refuses no refresh for the
@@ -1693,8 +1695,8 @@ refuses without `--successor`. A successor is checked as `retire plan` does (`OP
   them.
 - `complete` judges the boundary below by the confirmed chain. After `duress` or `compromise` it refuses
   without `--journal`, beside which the watch file lies (`OPR-87`). `--request` names a sweep that
-  `spend submit` or `freeze` sent, by its commitment id in that record. It exits `0` without a
-  successor too, and then MUST say that the rotation is not complete.
+  `spend submit` or `freeze` sent, by its commitment id in the authorization record. It exits
+  `0` without a successor too, and then MUST say that the rotation is not complete.
 
 `--record` is `OPS-59`'s audit record: an owner-only file of JSON lines that the steps only append to.
 It MUST NOT be the authorization record or have the name of a file of the watch. `plan` writes the

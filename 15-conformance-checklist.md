@@ -1041,7 +1041,9 @@ before. They are pointers, not the requirement.
       tagged request still answers `MALFORMED_PAYLOAD`. Repeat the PSBT cases above with, in place of the
       parent, an empty and a nonempty `PSBT_IN_FINAL_SCRIPTSIG`, an empty and a nonempty
       `PSBT_IN_FINAL_SCRIPTWITNESS`, and an empty, a truncated and a foreign `PSBT_IN_WITNESS_SCRIPT`.
-      An otherwise acceptable request passes with the sealed witness script and without the field.
+      Repeat them with a `PSBT_OUT_BIP32_DERIVATION` keyed by a 65-byte key, by 33 bytes that are no
+      point, and with a value of three and of five bytes. An otherwise acceptable request passes with the
+      sealed witness script and without the field.
       (`SPN-5`, `SPN-8`, `SPN-43`, `API-5`, `NCH-27`)
 - [ ] **CNF-162** Under the loopback form, with 128 TCP connections held open across all routes, one more
       is not served until one closes. Under the routable form, keep 128 connections that never start a
@@ -1967,7 +1969,8 @@ before. They are pointers, not the requirement.
       20 000-sat coin older than 5/6 of the timelock among 23 such deposits: the batch is set aside with
       `OPR-65`'s warning. Let 1 272 such deposits come from one creating transaction:
       its size counts for no batch set aside, and the later batches are written. With a fee rate of
-      zero, one coin of 300 sat is set aside for its output below dust. Add a young
+      zero, one coin of 300 sat is set aside for its output below dust. With a mempool-minimum floor above
+      `refresh_max_feerate`, the plan writes its batches and warns. Add a young
       coin while keeping the eligible set
       unchanged: the same batches proceed and the held-back report gives exactly one, with no
       outpoint or other chain identifier (`OPR-65`: "Coins held back for age or margin MUST be

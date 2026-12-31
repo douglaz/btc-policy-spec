@@ -1,5 +1,9 @@
 # ADR-0014: Hot-spend bound (per-tx cap + velocity ledger)
 
+> **Note, 2026-12-31.** Decision 3 gives as a reason that a zero cap leaves a vault
+> "escape-and-refresh-only". Such a vault has no Escape either: `POL-17` says what is left. What the
+> decision requires is unchanged.
+
 > **Amended 2026-12-20 by the specification owner (bead `bps-mwwj`).** Decisions 1, 2 and 4 now meter
 > a Hot spend's outflow plus its miner fee, not its outflow alone: `POL-11` caps that sum per
 > transaction, `POL-16` books it in the ledger, and `POL-20`'s bound is stated over it. A fee is
