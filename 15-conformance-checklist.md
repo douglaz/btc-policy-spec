@@ -1624,9 +1624,11 @@ before. They are pointers, not the requirement.
       shows the lock in units and in days, and the raw value it seals, before the Operator confirms
       it; `ceremony assemble` writes nothing before that confirmation. (`OPR-78`, `OPR-79`)
 - [ ] **CNF-115** The ceremony writes `refresh_min_interval_secs`, `refresh_max_feerate` and
-      `[pin_attempt_budget]` identically into every node config; it refuses a group- or
-      other-writable parent directory, and proceeds on a mode-less filesystem only under the
-      recorded flag. (`MAN-35`, `MAN-40`)
+      `[pin_attempt_budget]` identically into every node config; on a filesystem
+      with mode bits, `ceremony assemble` over a new folder's parent and `ceremony seal` over the assembly
+      folder refuse one that is group- or other-writable and one of mode `0755` that belongs to another
+      user, with the flag and without it; on a mode-less filesystem they proceed only under the recorded
+      flag, whatever owner it reports. (`MAN-35`, `MAN-40`)
 - [ ] **CNF-147** The implementation's trace adapter maps each recorded step to one input of
       `S25.Node.step` and each recorded effect to an effect that step returns. It replays a
       synthetic trace of accepted Spend and Refresh requests, a holder quorum, a release and a

@@ -706,17 +706,20 @@ reproduces the reference renderer while fixing the bytes independently of its la
 library version. The executable normalization fixtures are `WIR-34`.
 
 **MAN-40** The ceremony MUST validate the directory that will CONTAIN the staging root and
-`sealed/` before writing anything, and MUST refuse one that is writable by group or other,
+`sealed/` before writing anything, and MUST refuse one that is writable by group or other or that
+does not belong to the user who runs the ceremony (its effective user id),
 because the owner-only modes of `MAN-32` protect entries inside the published set and not the
 namespace around it: a local group member with write and execute on the parent can substitute
 the assembly folder's `ceremony.json` or `independence.txt` before the seal, rename `sealed/` aside
 after a successful seal and drop in an attacker-authored set, or swap the staging root mid-ceremony
-under a successful rename. Creating the parent with a tight mode closes nothing, since creation
-succeeds silently when it already exists. The same check binds the assembly folder and the device
-directories. On a filesystem that reports no meaningful mode bits — removable vfat or exfat media
+under a successful rename. The parent's owner can do the same, whatever its mode bits say. Creating
+the parent with a tight mode closes nothing, since creation succeeds silently when it already exists.
+`ceremony assemble` checks the parent of its new folder, and `ceremony seal` the assembly folder. The
+same check binds the device directories. On a filesystem that reports no meaningful mode bits — removable vfat or exfat media
 in an air-gapped ceremony — the ceremony MUST print one warning naming the risk and proceed only
 under an explicit `--allow-shared-parent` flag that it prints in its output for the Operator's
-audit record (`OPS-35`); it MUST NOT chmod or delete an operator-created path.
+audit record (`OPS-35`). The owner such a filesystem reports decides nothing. The flag admits nothing
+on any other filesystem. The ceremony MUST NOT chown, chmod or delete an operator-created path.
 
 **MAN-41** **One ceremony-phase validator.** One deterministic validator of the sealed public values
 MUST run in every phase, so that no phase seals or serves what another refuses.
