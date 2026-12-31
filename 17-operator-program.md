@@ -573,7 +573,10 @@ snapshot, not part of the consistency proof. The rate is `max(estimate if presen
 incremental-relay floor, mempool-minimum floor)` through checked amount arithmetic, divided by
 1000 rounding UP to integer sat/vB. Both floors may be zero, so an absent estimate can yield a
 zero rate; that is a named non-relay residual of what the backend reported, and the composer
-MUST NOT invent a positive floor it has no authority to set.
+MUST NOT invent a positive floor it has no authority to set. An estimate call that fails is not an
+absent estimate. A Bitcoin Core with `-blocksonly` always fails it, so over one `spend plan`,
+`refresh plan` and `recover plan` without `--fee` refuse, naming the call (`OPR-39`). `recover plan` with
+`--fee` needs no quote: it warns that the floors are unknown and composes.
 
 **OPR-37** Composition order: parse the destination and bind it to the sealed network BEFORE
 any chain read; derive the change script from the sealed descriptor; derive the Escape
@@ -2046,7 +2049,9 @@ fills its own template on its own host (`MAN-35`).
 choice is the Operator's within `CHN-4`'s canonical form: `0x00400000 | units`, no other bit set, `1
 ≤ units ≤ 65535`, default 30375 units (`4224679`, 180 days). On mainnet a below-default value
 requires a typed confirmation containing the VALUE in human units — never a fixed word, because a
-wrapper pipes a constant — and the confirmation is recorded in the assembly directory
+wrapper pipes a constant. It is the exact line `<D> days`, with two decimals rounded down, or
+`<S> seconds` for a lock shorter than one day; any other lock is confirmed with `yes`. The typed value
+is recorded in the assembly directory
 `ceremony assemble` writes (`MAN-29`, `OPR-89`), beside its copy of the ceremony input, so
 an auditor sees deliberateness; the manifest carries only the value, as `MAN-5`'s convenience field.
 Signet and regtest warn only. The ceremony displays the duration and the earliest expected maturity
