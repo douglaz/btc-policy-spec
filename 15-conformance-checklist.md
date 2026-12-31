@@ -2059,8 +2059,8 @@ before. They are pointers, not the requirement.
       without a wallet policy file they write none. The planned file with a device's partial signature on
       each input is accepted by `spend submit`, `refresh submit` and `recover finalize`, and still accepted
       with a derivation field altered or removed; a Recovery file that already carries another holder's
-      signature is signed and finalizes. A file with a global extended key, or with a finalized input, is
-      refused. Every planned input carries the sealed witness script. The request that leaves `spend
+      signature is signed and finalizes. A file with a global extended key, with a derivation field keyed
+      by a 65-byte key, or with a finalized input, is refused. Every planned input carries the sealed witness script. The request that leaves `spend
       submit`, and `refresh submit`, has no derivation field and
       equals byte for byte the request the same signatures give without the wallet policy file, nonce,
       expiry
@@ -2099,7 +2099,8 @@ before. They are pointers, not the requirement.
       refuses a client certificate not bound to a sealed member channel key; it submits parent
       and child in one package and sends a receipt only when both results verify. Exercise a
       package that would require a child fee above the selected satoshi ceiling and confirm
-      that it submits nothing and sends no receipt. No output line carries the credential,
+      that it submits nothing and sends no receipt. A session without an export leaves a line
+      that names no parent. No output line carries the credential,
       seed or a key. (`OPR-91`, `OPR-86`, `DUR-38`)
 - [ ] **CNF-184** `backup verify` names the file at the first failure for a missing file, an
       extra file, a hash mismatch, a wrong generation, a descriptor backup that disagrees with the
