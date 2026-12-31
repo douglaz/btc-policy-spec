@@ -173,11 +173,17 @@ extends to this ledger.
 
 **POL-17** The three parameters MUST be sealed in the manifest preimage (`MAN-2`) and validated
 at load: `hot_window_secs ≥ max_commitment_age_secs`, so no candidate outlives the window that
-meters it; both caps strictly positive, because a zero silently reduces the vault to
-escape-and-refresh-only ("disable the hot wallet" is an empty allowlist, not a budget setting);
+meters it; both caps strictly positive, because a zero silently disables every Spend ("disable the
+hot wallet" is an empty allowlist, not a budget setting);
 and `hot_max_per_tx ≤ hot_max_per_window`, equality meaning one maximal spend may consume the
 whole window. The pinned hot allowlist, the escape descriptor and `max_derivation_index` are
 sealed beside them because they decide what the sum counts.
+
+**A vault with an empty hot allowlist has no Escape**, the automatic one after a Duress PIN included.
+`CHN-32` says "A SpendRequest whose spend is any class other than hot MUST be refused", and with no
+allowlisted destination no spend is hot. The Escape travels only inside that request (`CHN-14`), and
+`DUR-5` says "A refused Carrier MUST NOT open any candidate". What is left is Refresh, and Recovery of
+each coin once it matures (`OPS-26`). No theorem carries this.
 
 **POL-18** A reservation is placed at acceptance, idempotently per commitment (a retry keeps the
 original reservation time), and is refunded ONLY when the candidate reaches a terminal state without

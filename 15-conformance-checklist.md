@@ -1760,8 +1760,15 @@ before. They are pointers, not the requirement.
       live vault to demonstrate that their polling and retention duties continue (`OPR-66`: "Routine
       rotations and live-vault monitoring retain their ordinary polling and retention duties").
 
+      Four ends of `rotate complete` after `compromise`: with the pair's Hot payment in a block it
+      refuses and deletes nothing; with a named coin that no step saw confirmed and no Escape in a
+      block it refuses and deletes nothing; with every named coin spent by a third transaction it
+      deletes, says that the vault can still be open and exits `1`; and with a vault that Recovery
+      emptied and no sweep in the record it refuses and deletes nothing. A vault with an empty hot
+      allowlist gets a plan that names Recovery and no sweep.
+
       `rotate` orders its steps by trigger, and help for every incident command cites the coercion
-      procedure's ordering. (`OPR-66`, `OPR-76`)
+      procedure's ordering. (`OPR-66`, `OPR-76`, `POL-17`)
 - [ ] **CNF-123** `status` reports an unreachable node rather than dropping it and does not
       hang; it reports each `state` of `vault_chain_sync`, an absent one and a malformed one, and
       only a chain-ready node leaves `status: ok`; a node that is chain-ready on the second read

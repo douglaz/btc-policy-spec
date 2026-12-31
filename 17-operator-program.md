@@ -55,7 +55,7 @@ send read requests. A reporting command refused locally, before or during its ru
 A command that sends a write request to a guardian, writes a ceremony artifact or broadcasts
 never exits `3`. For a command that prepares a local artifact (`key new`, `ceremony assemble`,
 `ceremony seal`, `spend plan`,
-`refresh plan`, `recover plan`, `test-sign`, `backup challenge`, `retire plan`,
+`refresh plan`, `recover plan`, `test-sign`, `backup challenge`, `retire plan`, `rotate plan`,
 `escape-wallet init`), `0` means its outputs were all written and flushed. `recover finalize` without
 `--broadcast yes` exits `0` when the final transaction was written and passed `OPR-75`'s acceptance
 test; `OPR-75` gives the one other case. A reporting command
@@ -1457,8 +1457,9 @@ in the file: one that holds when a run starts is raised by that run.
 
 At `OPR-66`'s boundary `rotate` takes the lock and deletes the watch file beside the record it was
 given, and it does not report the rotation as complete while a watch holds that lock. It cannot find
-a watch on another host, one with another record or none, or a timer that starts one later: it MUST
-say so, and the Operator stops these and deletes the watch file beside any other record.
+a watch on another host, one with another record or none, a timer that starts one later, a `--log` file,
+or what the Operator's own programs kept: it MUST say so, and the Operator stops and deletes these, with
+the watch file beside any other record.
 
 Every raise, clear and hook failure is one line of JSON on standard output and, with `--log`,
 appended to that file, which the command refuses before its first poll if it cannot append. A line
@@ -1653,6 +1654,38 @@ owned by `OPS-30`: "The order depends on the trigger"; a duress or compromise-si
 "sweeps FIRST and builds the successor after", while a routine rotation "verifies the successor
 FIRST".
 
+```
+btc-policy-operator rotate plan --sealed <DIR> --trigger <TRIGGER> --record <PATH>
+  --core <IP:PORT> --core-auth <PATH> [--successor <DIR>] [--sweep <NEW_DIR>]
+
+btc-policy-operator rotate sweep --sealed <DIR> --record <PATH> --key <PATH> --hot <PSBT>
+  --escape <PSBT> --core <IP:PORT> --core-auth <PATH> --journal <PATH>
+  --valid-secs <POSITIVE_U64> --watch-grace-secs <POSITIVE_U64> [--node <INDEX>]
+
+btc-policy-operator rotate complete --sealed <DIR> --record <PATH> --core <IP:PORT>
+  --core-auth <PATH> [--journal <PATH>] [--request <COMMITMENT_ID>] [--successor <DIR>]
+```
+
+`--sealed` is the predecessor. `<TRIGGER>` is `duress` or `compromise`, after which the coins go
+first, or `patch`, `dead-node`, `key-change`, `forgotten-pin` or `lost-recovery-key`, for which `plan`
+refuses without `--successor`. A successor is checked as `retire plan` does (`OPR-93`).
+
+- `plan` shows the coins and what each route can move, and with `--sweep` writes a pair for the
+  signer, a small Hot payment and its Escape. When none can be composed, `plan` says so, and it refuses
+  only if `--sweep` asked for one.
+- `sweep` is `spend submit` of that signed pair: every rule for `spend submit` binds it, the PIN's among
+  them.
+- `complete` judges the boundary below by the confirmed chain. After `duress` or `compromise` it refuses
+  without `--journal`, beside which the watch file lies (`OPR-87`). `--request` names a sweep that
+  `spend submit` or `freeze` sent, by its commitment id in that record. It exits `0` without a
+  successor too, and then MUST say that the rotation is not complete.
+
+`--record` is `OPS-59`'s audit record: an owner-only file of JSON lines that the steps only append to.
+It MUST NOT be the authorization record or have the name of a file of the watch. `plan` writes the
+trigger, both vaults and the confirmed coins. `sweep` writes both txids, the coins it names and those the
+vault holds before the first request byte. `complete` writes the confirmed coins that it saw, also when
+it then refuses, and at the end the Escape it saw, the burned keys and what it deleted.
+
 For a compromise-signal rotation, once the program's own chain view shows every predecessor
 coin named by the sweep as spent, `rotate` MUST delete everything the program persisted from
 the predecessor's nodes and MUST stop polling the predecessor's nodes. Here spent means absent
@@ -1665,6 +1698,21 @@ sweep alone does not establish the boundary. The predicate is spending the compl
 not a zero predecessor balance; later deposits do not postpone it. No additional confirmation
 depth or finality policy is imposed here. Routine rotations and live-vault monitoring retain
 their ordinary polling and retention duties.
+
+Absence alone can mislead, so `complete` also looks for both transactions of the pair in the blocks
+since the sweep:
+
+- A named coin counts as spent only if a step of the record saw it confirmed or the confirmed chain
+  shows the Escape. The change of a payment that still waits is absent as well.
+- The Hot payment of the pair in a block means that the PIN was the Normal one. No sweep happened, the
+  vault is open, and `complete` MUST refuse and delete nothing.
+- When every named coin is spent and the chain shows neither transaction, or the backend lacks a block
+  that could show one, the boundary is reached and the deletion is done. The end is inconclusive
+  (`OPR-4`): the report says that the vault can still be open and the exit is `1`. An Escape that an
+  earlier `complete` saw counts where a block is lacking.
+- Without a sweep no coin is named. There is then no boundary and nothing is deleted, also when Hot
+  spends or Recovery have emptied the vault, and always on a vault without a Hot destination
+  (`POL-17`). A routine rotation without a sweep ends when the vault holds no confirmed coin.
 
 `rotate` moves coins only by the routes `OPS-30` lists, and before the first request it MUST state
 that the sweep is terminal for the predecessor (`OPS-74`) and that no non-terminal route moves the
