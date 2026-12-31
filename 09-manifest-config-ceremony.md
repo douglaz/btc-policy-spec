@@ -550,9 +550,9 @@ if the ceremony took the option of `MAN-47`, and only then; and `backup-index.js
 exactly two members: `generation`, which is `manifest_hash`, and `files`, an object that
 maps the name of every other file of the set, each once, to the lowercase hex SHA-256 of its bytes.
 Both objects are closed. A reader MUST refuse any unlisted member, including a `files` member that
-names no other file of the set. Duplicate member names are refused under `WIR-1`. The set is its
-own backup (`OPS-24`). At each seal, regenerate every file from the verified state, never from a
-sibling.
+names no other file of the set; `MAN-48` has the one exception. Duplicate member names are refused under
+`WIR-1`. The set is its own backup (`OPS-24`). At each seal, regenerate every file from the verified
+state, never from a sibling.
 
 No secret is in the set. The template check (`MAN-35`) uses these credential placeholders:
 
@@ -904,9 +904,9 @@ with `MAN-28`'s comparisons for the option; and a command that reads the file fo
 first (`OPR-94`). No other command reads what is in it.
 
 Offline verification also reads `backup-index.json`, whether or not the file is there, and MUST refuse a
-set that has only one of the two: the file, or its entry in the index. It judges nothing else in the
-index beyond that it is JSON whose `files` maps names to strings; the rest is for `backup verify`
-(`OPR-92`). A folder without an index names no file.
+set that has only one of the two: the file, or its entry in the index. Of the rest of the
+index it judges only that it is JSON whose `files` maps names to strings: `MAN-33`'s closed form, the
+hashes and the generation are for `backup verify` (`OPR-92`). A folder without an index names no file.
 
 **What binds it.** No endorsement covers the extended keys, and none is needed: rule 3 lets anyone check
 each against the descriptor that `wallet_id` binds, and a second extended key with the same `/0/0` child

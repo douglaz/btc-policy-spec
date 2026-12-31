@@ -576,7 +576,7 @@ zero rate; that is a named non-relay residual of what the backend reported, and 
 MUST NOT invent a positive floor it has no authority to set. An estimate call that fails is not an
 absent estimate. A Bitcoin Core with `-blocksonly` always fails it, so over one `spend plan`,
 `refresh plan` and `recover plan` without `--fee` refuse, naming the call (`OPR-39`). `recover plan` with
-`--fee` needs no quote: it warns that the floors are unknown and composes. Neither does `recover
+`--fee` needs no quote: it warns that it has none to compare the fee with, and composes. Neither does `recover
 finalize`, so such a backend does not take Recovery away.
 
 **OPR-37** Composition order: parse the destination and bind it to the sealed network BEFORE
@@ -1717,13 +1717,15 @@ not a zero predecessor balance; later deposits do not postpone it. No additional
 depth or finality policy is imposed here. Routine rotations and live-vault monitoring retain
 their ordinary polling and retention duties.
 
-Absence alone can mislead, so `complete` also looks for both transactions of the pair in the blocks
-since the sweep:
+Absence alone can mislead, so `complete` also looks for both transactions of the pair in the blocks,
+from the tip back to the first whose median time past is more than 24 hours before the recorded time of
+the sweep:
 
 - A named coin counts as spent only if a step of the record saw it confirmed or the confirmed chain
   shows the Escape. The change of a payment that still waits is absent as well.
-- The Hot payment of the pair in a block means that the PIN was the Normal one. No sweep happened, the
-  vault is open, and `complete` MUST refuse and delete nothing.
+- The Hot payment of the pair in a block means that no sweep happened: the PIN was the Normal one, or a
+  freeze came after nodes had released that payment (`DUR-8`). The vault can be open, and `complete`
+  MUST refuse and delete nothing, although the coins are spent.
 - When every named coin is spent and the chain shows neither transaction, or the backend lacks a block
   that could show one, the boundary is reached and the deletion is done. The end is inconclusive
   (`OPR-4`): the report says that the vault can still be open and the exit is `1`. An Escape that an
@@ -1969,8 +1971,9 @@ btc-policy-operator backup verify <DIR> [--expect-generation <MANIFEST_HASH>]
 chain output holds, with its lock time set to the current time: a challenge for the
 recovery-key holders (`OPR-73`), with the derivation fields of `OPR-94` when the set has a wallet policy
 file. It reads no key and no backend. The input has no previous transaction to give, and some device
-libraries refuse a PSBT without one: such a holder proves the key by the signed Recovery of `OPS-76`'s
-rehearsal on a test network instead.
+libraries refuse a PSBT without one: such a holder cannot give this proof. `OPS-76`'s rehearsal shows
+that the device signs, not that the key of this vault is there. While too few other holders sign,
+`backup verify` stays incomplete.
 
 `backup verify` checks a copy of the sealed set offline, in this order, and names the file and
 the fix at the first failure: `backup-index.json` lists every file the set requires, each under
@@ -2123,8 +2126,8 @@ signer that needs none.
 
 **No authority.** The fields are hints to a device. Validation (`OPR-24`), `spend submit`, `refresh submit`,
 `recover finalize` and a guardian (`POL-4`) derive nothing from them and accept a file with them, with
-them altered or without them. The one thing a field changes is the refusal code `POL-10` gives an output
-that is refused anyway. What a device returns is therefore the planned file with one partial
-signature added on each input, and each of the three commands MUST accept it. The two that send strip the
-fields with the previous transactions (`OPR-46`, `OPR-65`), so the request, its projected size and what a
-guardian reads are those of a vault without the option.
+them altered but well formed (`SPN-8`), or without them. The one thing such a field changes is the
+refusal code `POL-10` gives an output that is refused anyway. What a device returns is therefore the
+planned file with one partial signature added on each input, and each of the three commands MUST accept
+it. The two that send strip the fields with the previous transactions (`OPR-46`, `OPR-65`), so the
+request, its projected size and what a guardian reads are those of a vault without the option.

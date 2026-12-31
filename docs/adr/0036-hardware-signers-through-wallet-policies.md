@@ -71,7 +71,8 @@ before real money** (`OPS-76`). No gate of the ladder moves, and the set names n
   the script, rest on HMAC-SHA512, SHA-256 and the discrete logarithm on secp256k1.
 - The test ran on simulators, one of which confirms every screen by itself. No person used a device.
 - It did not try a guardian that receives a device-signed request, which is why decision 5 leaves the
-  request as it is today; a device on `backup challenge`; or a hidden output beyond index 0.
+  request as it is today; a device on `backup challenge`; or a hidden output beyond index 0. *(2026-12-31: two
+  simulators have since hidden one at index 7, `SEC-55`.)*
 - That other devices accept the made-up origin of a guardian's key is read from their documents.
 
 ## Consequences
