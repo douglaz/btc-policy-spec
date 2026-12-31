@@ -1164,12 +1164,16 @@ On a routable vault every read is authenticated as `API-27` allows: with a clien
 bound to the coordinator auth key, which needs the coordinator credential (`--key`), or with a
 read credential from an explicitly named owner-only file (`--bearers`, `OPR-16`). Opening the
 coordinator credential for a read signs nothing and sends no `/sign` byte. A loopback vault
-needs neither. `status` writes one line per node and a federation summary, and its last line is
+needs neither. The `--bearers` file has one line for each guardian that it serves: the node index, one
+space and the 64 lowercase digits of that node's `bearer_hex` (`MAN-46`). A line of another form, a
+node named twice or an index the vault does not have MUST be refused, without showing the line; an
+empty line is skipped. `status` writes one line per node and a federation summary, and its last line is
 `status: ok` with exit `0` or `status: ATTENTION` with exit `3` (`OPR-4`). It reports
 ATTENTION when any node does not answer, is not serving, is locked down, has a heartbeat older
 than `--stale-secs` (default 60 seconds) or none, has fallen back from its vault wallet
 (`API-19`), is not chain-ready as defined below, reports a peer link failing (`OPS-75`) or alerts
-it has not consumed, or holds a pending id the authorization record does not hold (`OPR-53`).
+it has not consumed, or holds a pending id the authorization record does not hold (`OPR-53`). Without
+`--journal` every pending id counts as one that the record does not hold.
 Every value it prints is a closed status word, a count or a node index, a locally computed figure,
 or the scan percentage of `API-19`, checked and printed as an integer from 0 through 100: it prints no peer-chosen bytes
 (`OPR-8`).
@@ -1191,13 +1195,16 @@ is absent, or that `API-19`'s definitions do not admit, is reported as not repor
 chain-ready. The line MUST NOT say that an Escape will succeed: `API-19` says of a true value that
 it "reports the chain prerequisite only".
 
+One read has 10 seconds at each endpoint of a node. An HTTP 429 (`API-22`) is not its answer: the same
+endpoint is asked again, one second after the last request began, within the same 10 seconds.
+
 A new block takes a healthy node out of `ready` for a moment. When every node has been read, the
 command MUST read `/healthz` again at each node that answered and is not chain-ready, until it is
 chain-ready. Each further one of these reads of a node begins one second after the one before it
 began, or as soon as that one ends if it takes longer, so no older answer replaces a newer one. The
 reads of one node do not wait for those of another. No such read begins later than 15 seconds after
-the first of them in the poll, and one that is open then keeps the time limit of a first read. A
-node is unreachable when its last read fails or reaches that limit.
+the first of them in the poll, and one that is open then keeps the time limit of a first read. One
+that fails does not end them. A node is unreachable when its last read fails or reaches that limit.
 
 **OPR-53** `pending` presents the accepted-candidate set PER NODE and diffs it against the
 authorization record (`OPR-54`):
@@ -1357,7 +1364,7 @@ inside `hold_secs`. The classes are:
 
 | class | kind | raised while, or when |
 |---|---|---|
-| `GUARDIAN_UNREACHABLE_OR_STALE` | condition, per node | the node does not answer, is not serving, answers `/pending` with HTTP 500, has a heartbeat older than `--stale-secs` (default 60) or none, or answers `/healthz` and gives no readable `/events` answer; in that last case alone the node still counts as live and the level is `alerts not read` |
+| `GUARDIAN_UNREACHABLE_OR_STALE` | condition, per node | the node does not answer, is not serving, gives no readable `/pending` list in the time of one read (HTTP 429 and 500 included), has a heartbeat older than `--stale-secs` (default 60) or none, or answers `/healthz` and gives no readable `/events` answer; in that last case alone the node still counts as live and the level is `alerts not read` |
 | `QUORUM_LOSSES_REDUCED` | condition, federation | any node is not live; its level says how many are lost and whether a signing quorum remains |
 | `LOCKED_DOWN` | condition, per node | the node reports `locked_down`; it stays raised while that node is unreachable |
 | `AUTOMATIC_ESCAPE_UNAVAILABLE` | condition, per node | the node answers and is not chain-ready (`OPR-52`); its level is the reported `state`, or `not reported`; it stays raised, at its last level, while that node is unreachable |
@@ -1390,7 +1397,9 @@ consumed, each known by its `kind`, `spend_txid` and `outpoint`. It keeps every 
 last readable answer, in whatever order they came, and the 1 024 that it consumed last before those.
 An event is consumed by the first poll that reads it, whatever the later `/healthz` reads of that
 poll give. One poll raises at most one line for each node and event class, however many events it
-consumed. The authorization record is read after the last `/events` answer (`OPR-54`). An
+consumed. The authorization record is read after the last `/events` answer (`OPR-54`). When that read
+fails, the watch MUST say so on standard error, once until it succeeds again, and go on with what it
+last read of the record, or with nothing: a request is then at worst called unrecorded. An
 unrecognized spend whose txid it holds is consumed without a line; without `--journal` no spend is
 explained. `RECOVERY_PATH_SPEND` is raised even when the record holds the txid (`WTC-17`).
 
@@ -1468,7 +1477,8 @@ and `summary`, and nothing chosen by a peer: `key` is a node index, a node and p
 `federation`, never a txid or commitment id a node returned, and `level` and `summary` are locally
 authored (`OPR-8`). No line carries a credential, a PIN or a key. After each poll it writes a
 summary line; at the end it exits `0` when no alert was raised during the run and `3` otherwise
-(`OPR-4`), unless a line that neither output took ended it with `1`.
+(`OPR-4`), unless a line that neither output took ended it with `1`. A run without an alert also exits
+`1` when standard output did not take the last summary line.
 
 **The hook.** With `--on-alert`, every `raised` line runs that program once, isolated from the
 watch:

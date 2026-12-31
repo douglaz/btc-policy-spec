@@ -1792,7 +1792,8 @@ before. They are pointers, not the requirement.
       the field. Restart and use the local list to distinguish two equal-value outputs without
       exposing the field in diagnostics. Verify the field carries only the outpoints and an
       inconclusive watch stays inconclusive. The watch makes no second read and does not authorize a
-      reissue from the record. (`OPR-45`, `OPR-51`, `OPR-52`, `OPR-53`, `OPR-54`, `OPR-55`)
+      reissue from the record. A `--bearers` file with a malformed line, a node twice or an index
+      the vault does not have is refused before the first read. (`OPR-45`, `OPR-51`, `OPR-52`, `OPR-53`, `OPR-54`, `OPR-55`)
 - [ ] **CNF-124** `receive` renders the one address Bitcoin Core's `deriveaddresses` derives
       for the sealed definite descriptor on the sealed network, with the coordinator absent,
       holds no index state, discloses that every deposit reuses that address, and retires it
@@ -1991,7 +1992,11 @@ before. They are pointers, not the requirement.
       chain-ready is raised again when its level changes and not when only its percentage does, stays
       raised while it is unreachable, and is cleared once it is chain-ready. No line carries a txid,
       commitment id, node timestamp, credential or PIN. Exit is `0` with no raise, `3` with one, and
-      `1` when neither output took a line, with `--once` too. The `--on-alert` program receives
+      `1` when neither output took a line, with `--once` too, or when no alert was raised and standard
+      output did not take the last summary line. A record that becomes unreadable after the first poll
+      gives one line on standard error, and the next polls still know what it held. A `/pending` that
+      answers 429 to every request raises `GUARDIAN_UNREACHABLE_OR_STALE`, and one that answers 429 once
+      and then a list does not. The `--on-alert` program receives
       exactly two arguments and exactly the three `BTC_POLICY_ALERT_*` variables, an empty standard
       input and no other open descriptor. Hook output does not reach the watch's output streams. The
       hook runs in its own process group, is killed with its whole group at `--hook-secs`, and a
