@@ -576,7 +576,8 @@ zero rate; that is a named non-relay residual of what the backend reported, and 
 MUST NOT invent a positive floor it has no authority to set. An estimate call that fails is not an
 absent estimate. A Bitcoin Core with `-blocksonly` always fails it, so over one `spend plan`,
 `refresh plan` and `recover plan` without `--fee` refuse, naming the call (`OPR-39`). `recover plan` with
-`--fee` needs no quote: it warns that the floors are unknown and composes.
+`--fee` needs no quote: it warns that the floors are unknown and composes. Neither does `recover
+finalize`, so such a backend does not take Recovery away.
 
 **OPR-37** Composition order: parse the destination and bind it to the sealed network BEFORE
 any chain read; derive the change script from the sealed descriptor; derive the Escape

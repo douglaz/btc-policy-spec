@@ -1880,6 +1880,8 @@ before. They are pointers, not the requirement.
       A high-S recovery signature is refused. Show the fee, rate, share and
       origin of the rate with and without `--fee`; a fee above a tenth of the coins and a rate below
       the floors each warn and compose; a fee that leaves less than dust is refused naming `--fee`.
+      Over a backend whose estimate call fails, `recover plan --fee` warns and composes, `recover
+      finalize` finishes, and the plans without `--fee` refuse (`OPR-36`).
       Lose the answer of a broadcast and repeat `recover finalize`, once while the transaction is in
       the mempool and once after it has confirmed: it says which, sends nothing, writes the final
       transaction to a new `--out` and exits `0`.
