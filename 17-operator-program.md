@@ -1747,7 +1747,8 @@ give, and that those outputs pay the escape wallet. The escape wallet MUST:
 
 1. build one child that spends one or more of the exported parent's outputs that pay the escape
    wallet, optionally adds confirmed inputs the escape wallet controls, and pays a non-dust
-   output to the escape wallet;
+   output to the escape wallet, at an address of its choice: one of the sealed escape descriptor that
+   it checked, or a new one of the wallet itself;
 2. keep the child's absolute fee at or below the escape operator's chosen maximum in satoshis.
    The package feerate is the configured one or, when it is higher, the mempool-minimum floor that the
    escape wallet's own backend reports for this export, rounded up to integer sat/vB: `serve` runs long
@@ -1809,7 +1810,11 @@ then runs `OPR-86`, with `--package-feerate` as the configured package feerate a
 as the absolute child-fee limit, answers with its receipt only after both package results verify,
 and answers a failure without a receipt. Its backend is the escape wallet's own (`OPR-32`), and it
 broadcasts only through the package submission of `OPR-86`. It writes one JSON line per event to
-standard output, carrying no credential, seed or key. No theorem carries this requirement.
+standard output, carrying no credential, seed or key. The line of a session without an export names no
+parent, because its caller proved nothing; a line names a parent only once the exported bytes gave its id
+(`OPR-8`). `--connections` ends the command after that many connections, once no proved export waits for
+its answer. On a routable endpoint a caller that fails the handshake or the certificate check is not
+counted; every other connection is. No theorem carries this requirement.
 
 **OPR-72** `recover` runs with NO live federation: it parses the sealed descriptor from the
 cold artifacts, identifies the recovery branch and its relative timelock, verifies maturity

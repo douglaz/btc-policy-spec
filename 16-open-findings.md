@@ -335,6 +335,15 @@ routes of `OPS-30` stay the only ones, and the finding stays open so that the ga
 Evidence from runs on independent hosts that an Operator needs a route the three do not give reopens
 it.
 
+**F77. OPEN — strangers can hold every connection of the escape wallet's server.** (`OPR-91`,
+`DUR-38`, `API-26`.) A server that gives a place when a connection arrives, before the handshake, and has
+a fixed number of them can be filled by anyone who reaches its port. While they keep it full, no guardian
+delivers an Escape that needs the escape wallet's child (`OPR-86`), and the sweep's window can pass.
+`API-26` says "Under the routable form the node MUST keep 32 of the 128 places for the other members";
+`OPR-91` keeps no share for the vault's guardians. Lockdown and Recovery are unaffected, and an Escape
+that relays by itself does not use this server. Open: whether `escape-wallet serve` keeps such a share,
+and how it knows a guardian's address, or whether the custodian's network has to limit who connects.
+
 ## Withdrawn findings
 
 Never reused. Listed so an older citation still resolves.
