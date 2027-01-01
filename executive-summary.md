@@ -45,7 +45,8 @@ that signing the Escape under coercion raises no suspicion. A **PIN** entered at
 decides which one the nodes complete. The normal PIN completes the spend after a **Hold**; the **duress PIN** silently arms the Escape, within the scope of `SEC-10` (§3).
 
 There is one Escape per spend, at one fee. If network fees have left that fee too low for the Escape
-to travel alone, it waits for lower fees, and what never confirms is left to Recovery. A helper
+to travel alone, it can still go out if they fall within the short time in which the nodes send it, and
+otherwise the coins are left to Recovery. A helper
 transaction from the escape wallet could pay for both (`DUR-38`, `OPR-86`), but it needs that wallet's
 keys online, so it is for test networks only (`MAN-42`).
 

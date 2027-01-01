@@ -84,7 +84,9 @@ bring together a set that can spend, even over several days. `OPS-60` owns that 
 be generated independently on a device that holds no other vault role. Independence is required
 for every escape key, even when fewer than all keys suffice to spend. The shared-seed threat and
 the limits of detection are recorded in `ADR-0003`, and the ceremony check is `MAN-28`. The ceremony
-does not check the custody, and `F78` records what is still undecided about it.
+does not check the custody, and `F78` records what is still undecided about it. A test-network vault
+with an escape operator (`MAN-42`) is outside the custody rule, because its wallet signs by itself. Its
+coins MUST be worthless.
 
 **DOM-12** The recovery keys MUST be distinct from every other role and from each other, and
 SHOULD be distributed socially and geographically. The recovery keyset doubles as the

@@ -1300,8 +1300,8 @@ before. They are pointers, not the requirement.
       `network = "bitcoin"` a node with the table refuses to start with its own distinct fatal error, and
       `ceremony assemble` refuses an input with it; the same values on `signet` pass. A table that lacks the recipient, the credential or the link, or
       carries anything else, refuses to start. Adding, replacing or removing the table changes
-      neither `manifest_hash` nor `wallet_id`, no ceremony artifact carries it, and a sealed set
-      verifies offline with or without it. On a default-configured vault with the table the interval
+      neither `manifest_hash` nor `wallet_id`, no ceremony artifact carries its credential, and a
+      test-network set verifies offline with or without the table. On a default-configured vault with the table the interval
       is `(T + 60, T + 180]`: a finalized CPFP Escape is exported one second past its open end and
       at its closed end, and is not exported at its open end or one second past its closed end.
       (`MAN-7`, `MAN-9`, `MAN-42`, `MAN-41`, `DUR-38`)
@@ -1504,7 +1504,8 @@ before. They are pointers, not the requirement.
       outside the byte-for-byte comparison.
       Compose both delivery forms of `OPR-38`: the CPFP form refuses when no integer rate at or
       above the sealed floor gives a fee strictly below the current standalone requirement, and the
-      notice names the form chosen. Let the highest-ranked candidate have a `hot_charge` one satoshi
+      notice names the form chosen. With the sealed `network` `"bitcoin"`, coins from which the CPFP form
+      alone can be composed give a refusal and no file. Let the highest-ranked candidate have a `hot_charge` one satoshi
       above `hot_max_per_tx` while a lower-ranked one fits: the command refuses naming both numbers and
       composes nothing.
       (`POL-11`, `OPR-35`, `OPR-38`, `OPR-39`, `OPR-43`, `OPR-46`,
@@ -2175,14 +2176,15 @@ before. They are pointers, not the requirement.
       spending key sets and demonstrate restoration of spending authority under the supplied
       descriptor, following `OPS-60`: "The Operator MUST identify the key sets that can spend
       under the supplied descriptor". Assess whether a coercer holding the user can reach any
-      such set through keys or usable backups, even over several days. For a `k`-of-`m`
+      such set through keys or usable backups, even over several days (`DOM-11` exempts a test-network
+      vault with an escape operator). For a `k`-of-`m`
       wallet, record `k` and `m` and demonstrate restoration of enough distinct keys to reach
       `k`; `SEC-54` limits this formula: "The numeric threshold formulas apply only to a
       `k`-of-`m` escape wallet". Include a 2-of-3 assignment where
       reaching one key does not reach the threshold; a backup of that key MUST NOT count as
-      another key. A plan fails for a single-sig wallet, for the other-policy case in `CNF-78`, whose
-      one key can spend alone, and for a 2-of-3 wallet with two keys that the Operator alone can
-      collect, however far apart they are (`DOM-11`).
+      another key. Outside that exemption a plan fails for a single-sig wallet, for the other-policy
+      case in `CNF-78`, whose one key can spend alone, and for a 2-of-3 wallet with two keys that the
+      Operator alone can collect, however far apart they are (`DOM-11`).
       The check also covers the coordinator-auth-key combination in `OPS-33`, which names
       "the coordinator auth key together with any escape spending key set". Each recovery
       holder is confirmed reachable; the stage's recovery-holder realism is recorded.

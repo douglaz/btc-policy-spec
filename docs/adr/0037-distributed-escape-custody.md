@@ -4,7 +4,7 @@ Status: accepted 2027-01-01 by the specification owner (`bps-e7cu`). It amends t
 `ADR-0021` (the decision of 2026-10-05 and the row-10 decision), limits `ADR-0031` decision 5 to test
 networks, and withdraws the sentence of `ADR-0012` that allows a `duress_delay_secs` of `0`. It changes no
 other decision of the three. It amends `DOM-11`, `MAN-7`, `MAN-9`, `MAN-26`, `MAN-42`, `WIR-15`, `SEC-34`,
-`SEC-38`, `SEC-54`, `OPS-33`, `OPS-60`, `CNF-131` and `CNF-171`, and opens `F78`. The schema revision stays
+`SEC-38`, `SEC-54`, `OPS-33`, `OPS-60`, `OPR-38`, `OPR-92`, `CNF-131`, `CNF-157` and `CNF-171`, and opens `F78`. The schema revision stays
 `5`: no manifest, request, endorsement or envelope field changes.
 
 The duress PIN sends the coins to the escape wallet while the coercer may still hold the user. The set
@@ -24,12 +24,16 @@ That is the opposite of decision 1. The mechanism stays specified for test netwo
 
 **3. The duress delay is set by hand and above zero** (`MAN-7`, `MAN-9`; amends `ADR-0012`). With the former
 default of `0` the vault locked at the holder decision, a few seconds after the PIN, in front of the
-coercer, and every observer could tell which PIN it had been.
+coercer, and every observer could tell which PIN it had been. Above zero is a rule and not yet a
+protection: the delay counts from the arrival of the PIN, so one that is shorter than the holder decision
+takes is over when the node arms. How long it has to be is `F78`'s.
 
 ## What this costs
 
 - The Escape's own fee is all that carries it. If the market rises above that fee, the vault locks as
-  before and the coins wait for lower fees, or for Recovery (`SEC-38`).
+  before and the coins wait for Recovery, unless the market falls again while the fire window is open or
+  some mempool already holds the Escape (`SEC-38`). Only the sealed `escape_feerate_floor` prices an Escape above the quote of its day (`OPR-38`).
+- On mainnet the composer makes no CPFP Escape, because nothing there would pay for its child (`OPR-38`).
 - The coverage of `CHN-21` limits how much fee an Escape can carry, so a small vault cannot afford an Escape
   at high rates and cannot compose a request at all then. The helper transaction was the way around that.
 - To use the coins after a sweep the Operator has to get enough sites to agree. That is the purpose, and it

@@ -687,7 +687,8 @@ The failure-domain check belongs to `OPS-33`; the ceremony's detection limits be
 separation". Where the devices and backups live afterwards is this plan's to state and the
 set's to require, not to verify.
 
-On a test network, the plan MUST name the custodian of every escape-operator credential (`MAN-42`). The custodian holds
+A test-network vault with an escape operator is exempt from that rule (`DOM-11`). Its plan MUST name the
+custodian of every escape-operator credential (`MAN-42`). The custodian holds
 the escape wallet's custody role. The credential MUST NOT be held by the coordinator host or by
 anyone who holds the coordinator credential. `SEC-21` says "A post-wrench coordinator can censor,
 selectively deliver and compose the Escape". The plan MUST state where each copy is kept and how the custodian's

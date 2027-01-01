@@ -599,7 +599,9 @@ invocation, before `OPR-83` compares candidates:
   with no escape operator grants this form its partial like any other, and cannot export it: one
   finalizing node with the table is enough (`DUR-37`).
 
-This set fixes no criterion for choosing between them; `OPR-85`'s notice names the one chosen. The
+When the sealed `network` is `"bitcoin"` the composer MUST select the standalone form, and refuse when no
+candidate passes in it: no node there can export the parent (`MAN-42`), so a CPFP Escape would have no
+child. Elsewhere this set fixes no criterion for choosing between them; `OPR-85`'s notice names the one chosen. The
 request carries no field for it: at fire time each node applies `DUR-37` to the signed fee. The
 requested amount is preserved exactly; change and sweep are what is left by checked
 subtraction, never absorbed into a fee (`CHN-19`). Each concrete output is checked against its
@@ -1985,7 +1987,8 @@ that the device shows with the one in `wallet-policy.json`, which this command d
 few other holders sign, `--cold-proof` cannot pass and `backup verify` cannot exit `0`.
 
 `backup verify` checks a copy of the sealed set offline, in this order, and names the file and
-the fix at the first failure: `backup-index.json` lists every file the set requires, each under
+the fix at the first failure (a set that was sealed before a check of `MAN-35` existed is verified with the
+release that sealed it): `backup-index.json` lists every file the set requires, each under
 a safe name, with matching hashes and no file beside them; the set loads as a live vault would
 (`OPR-10`–`OPR-13`); the index's generation is the manifest hash, and equals
 `--expect-generation` when given; `descriptor-backup.json` carries the manifest's descriptor and
@@ -1996,7 +1999,8 @@ the escape and Hot descriptors derive. Its output MUST say whether the set has a
 enough recovery keys to satisfy the Recovery branch (`CHN-1`), its age within `[−300,
 --max-age-secs]` seconds (default 86 400). `--escape-wallet` requires the named wallet, on the
 escape wallet's own backend (`OPR-32`), to hold private keys and to own the escape descriptor's
-outputs at every index from 0 to `max_derivation_index`. It prints `backup: verified` and exits
+outputs at every index from 0 to `max_derivation_index`. That shows the right addresses and some key, not
+a set of keys that can spend: for a multisig the restoration of such a set is `OPS-60`'s to show. It prints `backup: verified` and exits
 `0` only when both proofs ran and passed; when either was not given it reports the check
 incomplete and exits `3`; any failure exits `1` (`OPR-4`). It signs nothing and sends nothing to a
 node.

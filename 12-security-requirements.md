@@ -51,7 +51,7 @@ outside every theorem. A cell, or a part of one, that names no law is an argumen
 | A5 | `c < t` compromised nodes | up to `t − 1` keys | cannot reach quorum for a spend no honest node opened under the normal PIN (`S25.law3`); the Hot bound is stated for `c < t` (`POL-20`, `S25.law5`); silence is NOT claimed against them (`SEC-10`) |
 | A6 | `≥ t` compromised nodes plus the user key | a quorum and the key | **out of scope — this breaks the vault.** The threshold is the boundary |
 | A7 | coordinator-auth-key thief | user key, PIN, and the auth key | can feed one node directly and let propagation arm the federation; bounded by allowlist, Hot budget and Hold (`S25.law5`, `S25.eligibleHotMature`); visible on every node's `/pending` (`API-21`) |
-| A8 | chain-level adversary | miners, mempool, fee market | cannot steal; can delay: fee spikes, censorship and reorgs are met by a child from the escape wallet (`OPR-86`), re-broadcast and reorg handling, and every failure degrades to frozen funds and Recovery |
+| A8 | chain-level adversary | miners, mempool, fee market | cannot steal; can delay: fee spikes, censorship and reorgs are met by re-broadcast, reorg handling and, on a test network alone, a child from the escape wallet (`OPR-86`, `MAN-42`), and every failure degrades to frozen funds and Recovery |
 | A9 | supply chain | a dependency or the build | bounded by a small dependency set and a written policy (`OPS-46`); weakly defended (`SEC-46`) |
 
 ## The compromise-and-loss matrix
@@ -481,8 +481,10 @@ arguments. No theorem carries this.
 **SEC-38** **A sustained fee spike above the Escape's signed fee** leaves the Escape unconfirmed and
 the coins frozen for Recovery, unless a child from the escape wallet pays for both (`OPR-86`). On
 mainnet no such child exists (`MAN-42`), so the Escape's own fee is all there is. It is signed with the
-spend and cannot be raised later: the Operator has to choose it for a fee market worse than today's, and
-`POL-12` and the coverage of `CHN-21` bound it. Elsewhere that
+spend and cannot be raised later. `OPR-38` prices it at that day's quote or at the sealed
+`escape_feerate_floor`, whichever is higher, so that floor is the one way to prepare for a worse market,
+and `POL-12` and the coverage of `CHN-21` bound it. A later fall of the market helps while the fire window
+is open, and afterwards only an Escape that some mempool already took. Elsewhere that
 child needs the escape operator, package acceptance at its own backend and a fee inside the
 operator's cap; a CPFP Escape that is not exported inside its window has no child to build on
 (`DUR-38`), and the window's default length is `MAN-7`'s. The spike interacts badly with
