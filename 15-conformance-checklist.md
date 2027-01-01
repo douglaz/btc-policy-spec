@@ -1240,7 +1240,8 @@ before. They are pointers, not the requirement.
       `MAN-7`)
 - [ ] **CNF-176** A guardian asked to endorse or start a manifest sealed for `network = "bitcoin"`
       refuses without the explicit pilot setting and proceeds with it, and no configuration value
-      sets it. A `signet` or `regtest` manifest needs no setting. (`MAN-14`, `OPS-41`)
+      sets it. A `signet` or `regtest` manifest needs no setting. A guardian whose ceremony had either
+      override of `MAN-38` refuses the same manifest with the setting too. (`MAN-14`, `OPS-41`, `MAN-38`)
 - [ ] **CNF-177** One start per configuration generation, and a failed start is not a death. Refuse
       a start once at each check before the claim — a manifest that does not verify, a bad local
       setting, a held key the descriptor does not name, an unreachable backend, a port already

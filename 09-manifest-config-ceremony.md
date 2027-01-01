@@ -657,7 +657,9 @@ check against a buggy tool, not an adversarial one.
 **MAN-38** Two overrides exist for test harnesses: a weak PIN-digest cost, which changes only
 `MAN-21`'s Argon2id parameters, and `STO-3`'s allow-durable-storage override. Each MUST be given
 explicitly to the guardian's ceremony, MUST announce itself on the error stream on every run it
-affects, and a production ceremony MUST omit both. Neither writes a key or a PIN digest anywhere.
+affects, and a production ceremony MUST omit both. A guardian whose ceremony had either one MUST refuse
+to endorse or start a configuration whose `network` is `bitcoin`, with `MAN-14`'s pilot setting too.
+Neither writes a key or a PIN digest anywhere.
 
 ## Canonical descriptor rendering
 
