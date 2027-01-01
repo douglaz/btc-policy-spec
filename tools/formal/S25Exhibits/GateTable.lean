@@ -93,7 +93,7 @@ def gateCases : List (String × List GateCase) := [
   ("7", [{ state := fun s => { s with nonceLog := [⟨[1], 150, some 55, none, 0⟩] } }]),
   ("8", [{ cfg := limited { nonceSlots := 0 } }]),
   ("consume", []),
-  ("9", [{ req := edit ({ · with shapeBytes := 800000 }) }, { cfg := limited { outboxBytes := 0 } }]),
+  ("9", [{ req := edit ({ · with shapeBytes := 800000 }) }, { cfg := limited { relayBytes := 0 } }]),
   ("10", [{ req := edit ({ · with expiry := 103 }) }]),
   ("release", []),
   ("11", [{ later := some locked }]),

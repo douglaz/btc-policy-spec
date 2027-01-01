@@ -181,11 +181,14 @@ runs during unwinding (`NCH-40`), which tolerates poison because a double panic 
 process and leave the node dead but unlatched.
 
 **STO-16** The **outbound effect queue** MUST be bounded at 64 MiB per node, independent of every
-other budget. Each exact payload is charged once at its serialized length, plus 128 bytes for each
-queued recipient row, and a retry reuses its space. The node MUST reserve the relay's whole fan-out
-right after `SPN-5` gate 9's size check. Exhaustion there consumes the nonce and refuses
-`HISTORY_CAPACITY` / `relay_outbox_capacity` under either PIN, staging nothing and changing no
-candidate or ledger row. A full queue yields no new authorization. Space is released on terminal
+other budget. Each exact payload is charged once at its padded length, without the envelope
+(`NCH-43`), plus 128 bytes for each queued recipient row, and a retry reuses its space. A relay is
+admitted only if the whole charge, its own included, is at most 56 MiB; the rest is for partials
+alone. Otherwise requests that wait for a peer that is down, which need no valid PIN to be relayed
+(`SPN-19`), could hold back every partial of an Escape until they expire. The node MUST reserve the
+relay's whole fan-out right after `SPN-5` gate 9's size check. No room there consumes the nonce and
+refuses `HISTORY_CAPACITY` / `relay_outbox_capacity` under either PIN, staging nothing and changing
+no candidate or ledger row. A full queue yields no new authorization. Space is released on terminal
 work or deadline expiry, and a failed exit releases what it reserved.
 
 ## Secrets in memory

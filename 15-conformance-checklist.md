@@ -1539,17 +1539,18 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-95** Secret buffers are zeroized on drop, redacted from every debug rendering, and
       never reallocate after a secret is written into them, asserted in a debug build; no PIN
       appears in any log, alert, replay entry or trace. (`STO-11`, `STO-12`)
-- [ ] **CNF-164** The outbound effect queue is bounded at 64 MiB as `STO-16` charges it: each payload
-      once, 128 bytes per recipient row, and nothing more for a retry. A relay whose fan-out exactly
-      fills the space passes, and one byte more refuses `HISTORY_CAPACITY` /
-      `relay_outbox_capacity`. The refusal is byte-identical under the Normal, the Duress and a wrong
-      PIN; it consumes the nonce, stages and relays nothing, spends no PIN attempt, and leaves every
-      candidate and ledger row as it was. Run it for a Spend and a Refresh. With the queue full, a
-      due candidate with passing evidence gets no new authorization and no journal row, and is
-      released on a later pass once there is room. Space returns on delivery of the last row, on
-      deadline expiry, and when a request that reserved it leaves by a refusal. A node that reserves
-      one recipient at a time, or leaks the reservation of a refused request, fails.
-      (`STO-16`, `SPN-5`, `SPN-43`, `DUR-29`, `NCH-43`)
+- [ ] **CNF-164** The outbound effect queue is bounded at 64 MiB as `STO-16` charges it: each
+      payload once without its envelope, 128 bytes per recipient row, and nothing more for a retry.
+      A relay whose fan-out brings the charge to exactly 56 MiB passes, and one byte more refuses
+      `HISTORY_CAPACITY` / `relay_outbox_capacity`. The refusal is byte-identical under the Normal,
+      the Duress and a wrong PIN; it consumes the nonce, stages and relays nothing, spends no PIN
+      attempt, and leaves every candidate and ledger row as it was. Run it for a Spend and a
+      Refresh. With relays at their 56 MiB and nothing else in the queue, a due Escape still gets
+      its partials. With the whole 64 MiB in use, a due candidate with passing evidence gets no new
+      authorization and no journal row, and is released on a later pass once there is room. Space
+      returns on delivery of the last row, on deadline expiry, and when a request that reserved it
+      leaves by a refusal. A node that reserves one recipient at a time, or leaks the reservation of
+      a refused request, fails. (`STO-16`, `SPN-5`, `SPN-43`, `DUR-29`, `NCH-43`)
 - [ ] **CNF-144** Lock order is sign lock then store lock wherever both are held, asserted by an
       instrumented build or lock-order checker that fails on inversion rather than by reading the
       code; the fire pass's release loop takes the sign lock before its nested store

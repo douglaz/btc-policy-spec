@@ -98,6 +98,7 @@ NUMBERS = [
     ("11-state-and-persistence.md", "STO-7", r"ancestor transactions and (\d+) edges", [F + "maxEdges"]),
     ("11-state-and-persistence.md", "STO-7", r"each sweep attempt at (\d+) edge", [F + "maxComparisons"]),
     ("11-state-and-persistence.md", "STO-16", r"bounded at (\d+) MiB", [L + "outboxMiB"], "STO-7"),
+    ("11-state-and-persistence.md", "STO-16", r"own included, is at most (\d+) MiB", [L + "relayMiB"], "STO-7"),
     ("10-watchtower-and-chain.md", "WTC-6", r"delta walk of at most (\d+) blocks", [F + "deltaWindow"]),
     ("10-watchtower-and-chain.md", "WTC-6", r"and (\d+) blocks above that anchor", [F + "deltaWindow"]),
     ("10-watchtower-and-chain.md", "WTC-7", r"\*\*settled depth\*\* — (\d+) blocks", [F + "settledDepth"]),

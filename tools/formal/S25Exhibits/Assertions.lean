@@ -25,6 +25,7 @@ theorem checkedSettlementRefreshPasses : checkedSettlementRefresh = true := by d
 theorem missingPrevoutRefusedPasses : missingPrevoutRefused = true := by decide
 
 theorem sharedOutboxCapacityPasses : sharedOutboxCapacity = true := by decide
+theorem partialsPassFullRelaysPasses : partialsPassFullRelays = true := by decide
 
 theorem registrationClockPasses : registrationClock = true := by decide
 theorem replayIndexExpiryPasses : replayIndexExpiry = true := by decide

@@ -467,7 +467,7 @@ network name against `MAN-14`, and matches both values to the vector.
 | Hot-budget ledger | 4 096 reservations |
 | candidate registry | 1 024 candidates, 64 MiB, defaults |
 | alert queue | 1 024 events |
-| outbound effect queue | 64 MiB (`STO-16`) |
+| outbound effect queue | 64 MiB, of which a relay may reach 56 MiB (`STO-16`) |
 
 **WIR-17** Padding (`NCH-21`, `NCH-22`) fixes one length for every protocol-valid request
 payload — independent of PIN length — and one length for every envelope independent of

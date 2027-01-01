@@ -148,6 +148,7 @@ def values : List Value :=
     v "Limits" "STO-7" (toString defaults.ledgerSlots) "ledgerSlots",
     v "Limits" "STO-7" (toString defaults.nonceSlots) "nonceSlots",
     v "Limits" "STO-7" (toString (defaults.outboxBytes / 1048576)) "outboxMiB",
+    v "Limits" "STO-7" (toString (defaults.relayBytes / 1048576)) "relayMiB",
     v "Limits" "STO-7" (toString defaults.alerts) "alerts",
     v "Figures.keyBytes" "MAN-16" (toString keyBytes),
     v "Figures.keyBits" "MAN-16" (toString keyBits),
