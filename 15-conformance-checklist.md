@@ -1249,6 +1249,11 @@ before. They are pointers, not the requirement.
       start in a fresh ceremony. Once serving, the guardian takes no further start from either
       file. A different guardian refuses the files both while the drawing guardian serves and
       after it dies. (`MAN-36`, `STO-4`)
+- [ ] **CNF-192** The unsealed values. A guardian shows the six timing values and the PIN attempt
+      budget of each template it endorses. Change one timing value and one value of the budget, each
+      on its own, in a configuration that is otherwise the endorsed one: the start is refused and the
+      guardian stays. Have the guardian endorse a template with the changed value: it then takes the
+      changed configuration and refuses the one before. (`MAN-30`, `MAN-36`)
 - [ ] **CNF-86** Every load-time inequality of `MAN-9` is refused at its boundary and accepted one
       unit inside it, including the channel-gated ones only when `[channel]` is present.
       (`MAN-9`)

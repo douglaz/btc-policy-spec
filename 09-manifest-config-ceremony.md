@@ -516,7 +516,12 @@ of `MAN-41`'s validator, require the recomputed `manifest_hash` to equal the con
 `signing_pubkey` and `channel_pubkey` are the keys it holds, apply `MAN-14`'s pilot rule, and sign
 the endorsement of `MAN-6` with the signing key it holds. It returns the signature to the invoking
 process, which prints it for the coordinator to keep as `endorsement-<node_id>.txt`. The guardian
-writes nothing.
+writes no file.
+
+The signature does not cover the template's **unsealed values**: the six timing values `MAN-7` lists
+as node-local, and the PIN attempt budget. So the guardian MUST keep in memory the unsealed values of
+the last template it endorsed, which `MAN-36` holds its start to, and MUST show them on its error
+stream at each endorsement. The Operator SHOULD compare them there with the values they chose.
 
 **MAN-31** `ceremony seal` reads the assembly folder's `ceremony.json` and one
 `endorsement-<node_id>.txt` per guardian, and reads no secret. Before writing anything it MUST:
@@ -624,7 +629,12 @@ absolute path of its filled configuration (`MAN-35`) on the host's RAM disk over
 socket; no configuration byte crosses the socket. The start
 MUST run the checks of `MAN-11`, `MAN-18`, `MAN-19`, `MAN-44`, `MAN-14`'s pilot rule and `STO-3`,
 reach its chain backend (`WTC-3`) and bind its listener, all before it writes `STO-4`'s
-process-generation marker; the listener it bound is the one that serves. A start refused at any of
+process-generation marker; the listener it bound is the one that serves. It MUST also refuse a
+configuration whose unsealed values (`MAN-30`) differ from those of the last template this guardian
+endorsed, each read with `MAN-7`'s or `WIR-14`'s default where its key is absent, and refuse every
+configuration when it has endorsed none. An edit of these values after the endorsement, which no hash
+and no signature would show, therefore stops here. To change one on purpose, the Operator has the
+guardian endorse the changed template first. A start refused at any of
 these steps, the marker's create included, MUST leave the guardian alive, holding its keys and PIN
 digests, with its ceremony socket open for a corrected start. Once the marker is written the
 guardian removes its ceremony socket (`MAN-43`) and serves. The host is then sealed (`ADR-0005`).
