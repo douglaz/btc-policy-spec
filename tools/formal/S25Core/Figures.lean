@@ -140,6 +140,16 @@ theorem disjointCoverage (value first second pct : Nat) (positive : 0 < value) (
 @[req "MAN-7"]
 theorem defaultWindowOpen : defaultDeliveryHorizon < defaultCombineSlack := by decide
 
+/-- What the ceremony takes for the Hold and for the duress delay when its input leaves one out. -/
+@[req "MAN-27"] abbrev standardWait : Nat := 21600
+@[req "MAN-7"] abbrev defaultEpsilon : Nat := 60
+
+/-- `SEC-37`'s floor with both waits and the margin at their defaults. -/
+@[req "SEC-37"] def standardFloor : Nat := min standardWait (standardWait - defaultEpsilon)
+
+/-- The least `max_commitment_age_secs` that `MAN-9` admits at the defaults. -/
+@[req "MAN-9"] def standardAge : Nat := standardWait + defaultCombineSlack
+
 @[req "STO-7"] abbrev maxAncestors : Nat := 256
 @[req "STO-7"] abbrev maxEdges : Nat := 16384
 @[req "STO-7"] abbrev maxComparisons : Nat := 1000000

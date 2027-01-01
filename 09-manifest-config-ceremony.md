@@ -181,9 +181,12 @@ giving `(T + 60, T + 180]`, which is 120 seconds long. `S25.Figures.defaultExpor
 that length from the two defaults. `S25.Figures.defaultWindowOpen` proves their strict ordering.
 
 There is no fee-cap field (`POL-12` is a constant) and no `duress_response` toggle (duress is one
-mandatory mechanism). `duress_delay_secs` has no default and MUST be above zero (`MAN-9`): at 0 the
-vault locks as soon as the holder decision arms the node, in front of the coercer. How long it has
-to be is undecided (`F78`).
+mandatory mechanism). `duress_delay_secs` MUST be above zero (`MAN-9`): at 0 the
+vault locks as soon as the holder decision arms the node, in front of the coercer.
+
+A guardian has no default for `hold_secs` or `duress_delay_secs` and MUST refuse a configuration that lacks
+either. The defaults are the ceremony's (`MAN-27`), which writes both values into every template, so a
+guardian always shows the wait it runs with (`MAN-30`).
 `refresh_min_interval_secs` and `refresh_max_feerate` are sealed (`MAN-2`, `ADR-0018`) and
 ceremony-written (`MAN-35`); `pin_attempt_budget` is node-enforced, ceremony-written (`MAN-35`) and
 node-local by decision (`ADR-0018`).
@@ -441,6 +444,11 @@ and a request for `[read_auth]` (`MAN-46`). It carries no secret: no backend cre
 credential or session credential, and no key a guardian holds. A member the input schema does not
 list MUST be refused at every depth.
 
+`hold_secs` and `duress_delay_secs` are each optional in the input. For one that the input leaves out the
+ceremony MUST take the **standard wait** of 21600 seconds, six hours, whatever the other one says
+(`ADR-0039`). `max_commitment_age_secs` has no default, and `MAN-9` refuses one below 21780 seconds when the
+Hold and `combine_slack_secs` are at their defaults.
+
 It MUST ask for every value it seals rather than defaulting one silently: a sealed value the
 Operator never chose is frozen for the vault's life by `OPS-1`, and the refresh bounds in particular
 price a burn ceiling the Operator is the only party able to size. It SHOULD ask for
@@ -505,7 +513,9 @@ copy of the ceremony input as `ceremony.json`. When `OPR-78` requires a typed ti
 confirmation, the assembly directory also keeps its public audit record. Its output MUST give
 the escape-custody warning of `MAN-26` and state that `duress_delay_secs` is a ceiling (`DUR-14`),
 with `SEC-37`'s floor beside it under every
-condition `SEC-37` attaches to the floor. It MUST also print the recovery timelock in days.
+condition `SEC-37` attaches to the floor. It MUST print `hold_secs` and `duress_delay_secs`, whether or not
+the input gave them, and state that contacts who watch the escape wallet (`OPS-60`) learn only of coins that
+reach it, which no sweep sends before `T` (`DUR-20`), and learn nothing when the duress PIN is used. It MUST also print the recovery timelock in days.
 
 **MAN-30** The guardian's endorsement hands the running guardian a public unsigned configuration
 template, its `node-<id>.unsigned.toml` of `MAN-29`, over its ceremony socket. It carries the sealed public values, the expected manifest

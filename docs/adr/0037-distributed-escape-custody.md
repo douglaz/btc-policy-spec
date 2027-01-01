@@ -4,6 +4,9 @@
 every way to spend replaces the demand that the Operator alone cannot collect two keys, and the number of
 keys, their places and the alarm are decided there.
 
+**Decision 3 amended by [ADR-0039](0039-one-standard-wait-of-six-hours.md) (2027-01-01).** The ceremony has a default
+of six hours for the duress delay. It stays above zero, and a guardian still refuses a configuration without it.
+
 Status: accepted 2027-01-01 by the specification owner (`bps-e7cu`). It amends the escape custody of
 `ADR-0021` (the decision of 2026-10-05 and the row-10 decision), limits `ADR-0031` decision 5 to test
 networks, and withdraws the sentence of `ADR-0012` that allows a `duress_delay_secs` of `0`. It changes no

@@ -42,6 +42,7 @@ L = V + "Limits."
 
 ADR_0024 = "docs/adr/0024-the-wallet-import-settles-ten-blocks-below-the-scan.md"
 ADR_0031 = "docs/adr/0031-multi-host-mtls-and-cpfp-defaults.md"
+ADR_0039 = "docs/adr/0039-one-standard-wait-of-six-hours.md"
 
 # (file, requirement or None for a whole ADR, regex, emitted value names for the groups[, the
 # owner this entry copies -- absent when the requirement IS the owner])
@@ -133,6 +134,13 @@ NUMBERS = [
     (ADR_0031, None, r"rises from \d+ to (\d+)", [F + "defaultCombineSlack"], "MAN-7"),
     (ADR_0031, None, r"keeps its default of (\d+)", [F + "defaultDeliveryHorizon"], "MAN-7"),
     (ADR_0031, None, r"A default export window of (\d+) seconds", [F + "defaultExportWindow"], "MAN-7"),
+    ("09-manifest-config-ceremony.md", "MAN-7", r"`epsilon_secs` \| u64 \| no \| (\d+) \|", [F + "defaultEpsilon"]),
+    ("09-manifest-config-ceremony.md", "MAN-27", r"\*\*standard wait\*\* of (\d+) seconds", [F + "standardWait"]),
+    ("09-manifest-config-ceremony.md", "MAN-27", r"refuses one below (\d+) seconds", [F + "standardAge"], "MAN-9"),
+    ("15-conformance-checklist.md", None, r"(\d+) for what is missing", [F + "standardWait"], "MAN-27"),
+    (ADR_0039, None, r"are (\d+) seconds each", [F + "standardWait"], "MAN-27"),
+    (ADR_0039, None, r"floor of (\d+) seconds", [F + "standardFloor"], "SEC-37"),
+    (ADR_0039, None, r"commitment age of at least (\d+)", [F + "standardAge"], "MAN-9"),
 ]
 
 # (file, owner id, emitted text name): the emitted string must appear in the owner's body.

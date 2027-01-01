@@ -338,14 +338,17 @@ Evidence from runs on independent hosts that an Operator needs a route the three
 it.
 
 **F78. OWNER DECISION — what is left of the escape custody.** (`DOM-11`, `OPS-60`, `MAN-7`,
-`MAN-26`; `ADR-0037`, `ADR-0038`.) Decided on 2027-01-01 (`bps-e9tl`): a lock of fourteen days on every way to spend the
+`MAN-26`; `ADR-0037`, `ADR-0038`, `ADR-0039`.) Decided on 2027-01-01 (`bps-e9tl`): a lock of fourteen days on every way to spend the
 escape wallet, any two of three keys in different places and none at home, and contacts outside the home
-who are alarmed without the coordinator. Undecided:
+who are alarmed without the coordinator. Also decided (`bps-e9sw`, `ADR-0039`): the Hold and the duress delay
+are six hours each unless the Operator sets them. Undecided:
 
-- how long `duress_delay_secs` has to be beyond "above zero". The floor of `SEC-37` is the smaller of
-  that value and `hold_secs − epsilon_secs`, so a short Hold makes a long delay worthless: whatever
-  the delay, a Hold of 120 seconds with the margin at 60 leaves one minute. A rule about the delay
-  therefore needs one about the Hold;
+- whether a very short Hold is refused or only named, and whether the ceremony warns about a delay longer than
+  the Hold (`bps-e9hd`). The floor of `SEC-37` is the smaller of `duress_delay_secs` and
+  `hold_secs − epsilon_secs`, so a short Hold makes a long delay worthless: with a Hold of 120 seconds and
+  the margin at 60 the floor is one minute at most, however long the delay;
+- whether an alarm leaves as soon as the duress PIN is used, unseen by the coercer. Today the contacts learn of
+  coins that reach the escape wallet, which at the standard wait is about six hours later if the sweep goes through, or sooner under `SEC-37`;
 - whether `ceremony assemble` refuses an escape wallet that breaks `DOM-11`. `MAN-26` says it
   "MUST NOT require a single numeric threshold, classify the spending policy, or add a policy-eligibility
   test", which the owner decided on 2026-10-06 (`ADR-0021`), so today it only warns. No program can check where
@@ -356,7 +359,7 @@ who are alarmed without the coordinator. Undecided:
 
 What this costs is known. Planned moves through the escape wallet wait as long. Its coins cannot pay for a
 stuck Escape, because they cannot be spent before they confirm, so the Escape's own fee carries it (`SEC-38`).
-The alarm comes when the coins move, so a long `duress_delay_secs` delays it too. The lock buys time and keeps
+The alarm comes when the coins reach the escape wallet, so a long `duress_delay_secs` delays it too. The lock buys time and keeps
 nobody safe by itself.
 
 **F77. OPEN — strangers can hold every connection of the escape wallet's server.** (`OPR-91`,

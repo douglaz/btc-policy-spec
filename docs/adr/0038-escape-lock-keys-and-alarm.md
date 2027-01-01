@@ -1,5 +1,8 @@
 # Fourteen days, any two of three keys, and an alarm outside the home
 
+**The length of the duress delay was decided afterwards, by [ADR-0039](0039-one-standard-wait-of-six-hours.md)
+(2027-01-01).** Its relation to the Hold is still open.
+
 Status: accepted 2027-01-01 by the specification owner (`bps-e9tl`). It amends `ADR-0037` decision 1,
 which left these points to `F78`, and changes none of its other decisions. It amends `DOM-11`, `MAN-26`'s warning,
 `OPS-33`, `OPS-60`, `SEC-54` row 10, `CNF-131` and `F78`. The schema revision stays `5`: no manifest, request,

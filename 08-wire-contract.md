@@ -220,7 +220,8 @@ allowlist minus the escape descriptor and its members are canonicalised strings 
 assigns it, its chain backend address and, under the routable form, an optional `listen_addr`
 (`MAN-45`). `escape_operator` carries only the public part of `MAN-42`'s table. The optional
 boolean `read_auth` requests `MAN-46`'s table in every template when true. False or omission
-leaves the table out. The optional `pin_attempt_budget` carries `MAN-23`'s
+leaves the table out. In `policy`, `hold_secs` and `duress_delay_secs` are each optional, and the ceremony
+takes the standard wait of `MAN-27` for one that is left out. The optional `pin_attempt_budget` carries `MAN-23`'s
 four keys, each optional, and the ceremony writes `MAN-23`'s default for any key it omits. A member
 this schema does not list is refused at every depth.
 

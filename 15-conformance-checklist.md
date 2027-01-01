@@ -1305,7 +1305,10 @@ before. They are pointers, not the requirement.
       `delivery_horizon_secs` runs with `MAN-7`'s defaults. With `[escape_operator]` configured, a
       node whose `delivery_horizon_secs` equals or exceeds its `combine_slack_secs` refuses to start
       with its own distinct fatal error, at equality too; the same timings with no
-      `[escape_operator]` start. One that omits `duress_delay_secs`, or sets it to 0, refuses to start. On
+      `[escape_operator]` start. One that omits `hold_secs` or `duress_delay_secs`, or sets the delay to 0,
+      refuses to start. `ceremony assemble` takes an input without either, or without one of them, and writes
+      21600 for what is missing and the given value for the other into every template. Its output shows both
+      values and says that the contacts learn of the coins and not of the PIN. On
       `network = "bitcoin"` a node with the table refuses to start with its own distinct fatal error, and
       `ceremony assemble` refuses an input with it; the same values on `signet` pass. A table that lacks the recipient, the credential or the link, or
       carries anything else, refuses to start. Adding, replacing or removing the table changes
@@ -1313,7 +1316,7 @@ before. They are pointers, not the requirement.
       test-network set verifies offline with or without the table. On a default-configured vault with the table the interval
       is `(T + 60, T + 180]`: a finalized CPFP Escape is exported one second past its open end and
       at its closed end, and is not exported at its open end or one second past its closed end.
-      (`MAN-7`, `MAN-9`, `MAN-42`, `MAN-41`, `DUR-38`)
+      (`MAN-7`, `MAN-9`, `MAN-27`, `MAN-29`, `MAN-42`, `MAN-41`, `DUR-38`, `WIR-14`)
 
 ## Chain and watchtower
 

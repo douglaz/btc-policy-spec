@@ -1124,7 +1124,7 @@ The child can keep its slot and booking, and a holder of released shares can sti
 the exact input returns. This watch neither restores the parent nor broadcasts it.
 Once delivery is possible, a failure to write any endpoint fact, warning or report is latched,
 MUST NOT skip the final poll, and makes the exit `1` even if the backend later observes the
-change. A hot TTL normally outlives the Hold plus combine slack — 24 hours by default — and
+change. A hot TTL normally outlives the Hold plus combine slack — about six hours by default (`MAN-27`) — and
 the watch is a foreground session the Operator keeps alive: there is no daemon, no signal
 handler and no second ingress loop.
 
