@@ -365,20 +365,20 @@ its candidate's authorized fire event, and an armed node releases no new Hot par
 from a reachable armed state, `S25.law2` excludes any effect authorizing a Hot member. Whether a coerced transaction can still reach a quorum
 depends on its whole release history.
 
-- `S25.law3` proves that a transaction paying outside the vault and the escape wallet never
-  collects `t` distinct counted signers on any input, and is never handed off with its exact input
-  facts, when no Normal opening covers any of its signing messages at the same input index. A step
-  that arms the node is no Normal opening. The theorem takes a positive threshold, a nonempty
-  input-fact list and one shared signing-message function with equal messages at the same input
-  index implying equal transactions. In this federation model, fewer than `t` keys are extracted. It
-  models all node steps and records extracted keys separately.
+- `S25.law3` proves that a transaction paying outside the vault and the escape wallet never collects
+  `t` distinct counted signers on any input, and is never handed off with its exact input facts,
+  when no Normal opening covers any of its signing messages at the same input index. A step that
+  arms the node is no Normal opening. The theorem takes a positive threshold, one input fact for
+  each of its one or more inputs, and one shared signing-message function for which no other
+  transaction has a message of this one at the same input. In this federation model, fewer than `t`
+  keys are extracted. It models all node steps and records extracted keys separately.
 - `S25.duressFreezeBlocksQuorum` proves, over a composed run `pre ++ post`, that every list of
   distinct counted signers for one input and signing message stays below threshold, given: a
   blocking list of members with distinct signing keys whose node states are armed at the end of
   `pre`; those keys unextracted in `pre ++ post` and their authority for that input and message
   unexposed in `pre`; the blocking list's size plus the threshold exceeding the membership; one
-  signing-message function in every local configuration, with equal messages at the same input
-  index implying equal transactions; and a destination outside the vault and the escape wallet.
+  signing-message function in every local configuration, for which no other transaction has a message
+  of this one at the same input; an index that is an input of the transaction; and a destination outside the vault and the escape wallet.
   `S25.holderQuorumBlocks` derives the size premise for a valid policy and a blocking list of
   length `t`. `S25.duressFreezeBlocksHandoff` excludes the handoff of that transaction under two
   further premises: all federation members have distinct signing keys, and at every prefix of

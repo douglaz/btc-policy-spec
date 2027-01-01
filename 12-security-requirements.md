@@ -27,12 +27,12 @@ outside every theorem. A cell, or a part of one, that names no law is an argumen
   effect at all. It does not recall a signature that already left.
 - `S25.law3`, authority: take any run and any transaction with a destination that is neither the
   vault nor the escape wallet. If no Normal opening at an honest node covers one of its input
-  signing messages, then no set of `t` distinct signers is counted for it on any input, and no
-  node hands it off with its exact input facts; a step that leaves the node armed is no Normal
-  opening. It takes a positive threshold, at least one input, every node using the same
-  signing-message function, and that function being injective on transactions. A counted signer is a
-  compromised node's key or a signature an honest node exposed; the model compromises fewer than `t`
-  keys, and signature unforgeability is an assumption.
+  signing messages, then no set of `t` distinct signers is counted for it on any input, and no node
+  hands it off with its exact input facts; a step that leaves the node armed is no Normal opening.
+  It takes a positive threshold, at least one input with one fact for each, every node using the
+  same signing-message function, and no other transaction having one of its signing messages at the
+  same input. A counted signer is a compromised node's key or a signature an honest node exposed;
+  the model compromises fewer than `t` keys, and signature unforgeability is an assumption.
 - `S25.law4`, Escape: every Escape handoff from a reachable state has escape class, passes the
   coverage check on that step's chain view and retained history, and carries for every input exactly
   `t` verifying witnesses from distinct signers in descriptor order. See `DUR-28` for the
