@@ -107,6 +107,7 @@ def run (cfg : Config) (s : NodeState) (env : StepEnv) : Action → Transition E
   | .rulingSpend token req phase =>
     let work := match phase with
       | .begin => s.beginRuling cfg env token req
+      | .commit => s.commitRuling cfg token req
       | .finish => s.endRuling cfg env token req false
       | .unwind => s.endRuling cfg env token req true
     work.mapEffects (fun r => .relay r.recipient r.request r.wireBytes)

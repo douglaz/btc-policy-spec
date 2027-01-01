@@ -268,20 +268,96 @@ def decodedPolicyRefusalReplay : Bool :=
   overBudget.state.replayKeys.isEmpty &&
   replyIs budgetAgain 200 (.refused ⟨.PSBT_INCONSISTENT, "prevout_ground_truth", "validation failed", none⟩)
 
-/-- `SPN-23`: the pair is looked up at gate 12, so one that another Carrier had accepted while this
-Carrier's PIN was being checked is bound, and gate 14's refusal stages it. -/
+/-- `SPN-23`: the pair is looked up once, at gate 12. One that another Carrier had accepted while this Carrier's
+PIN was being checked is bound, and gate 14's refusal stages it. One registered after gate 12 is not. A Lockdown
+before the commit hold meets gate 11, so nothing is written, and neither is anything for another body. -/
 def bindsAtCommit : Bool :=
   let cfg := config false
   let owner := token 40
   let env := timeEnv 100 5
-  let inFlight := beginLocal cfg spend owner
-  let second := { token 42 with permit := 1 }
-  let held := Node.step cfg inFlight.state env (.acquireSpendToken second)
-  let accepted := Node.step cfg held.state env (.ingressSpend second (sameBytesNewNonce spend 42))
-  let finish (s : NodeState) := (Node.step cfg s { env with pinBudgetOk := false } (.rulingSpend owner spend .finish)).state
-  let bound (s : NodeState) := (s.intents.find? (fun i => i.nonceKey == spend.auth.nonce)).bind HolderIntent.boundPair
-  bound accepted.state == none && bound (finish accepted.state) == some (hotId, escapeId) &&
-    bound (finish inFlight.state) == none
+  let inFlight := (beginLocal cfg spend owner).state
+  let accept (s : NodeState) :=
+    let second := { token 42 with permit := 1 }
+    let held := Node.step cfg s env (.acquireSpendToken second)
+    (Node.step cfg held.state env (.ingressSpend second (sameBytesNewNonce spend 42))).state
+  let gate12 (s : NodeState) := (Node.step cfg s env (.rulingSpend owner spend .commit)).state
+  let bound (s : NodeState) :=
+    let last := (Node.step cfg s { env with pinBudgetOk := false } (.rulingSpend owner spend .finish)).state
+    (last.intents.find? (fun i => i.nonceKey == spend.auth.nonce)).bind HolderIntent.boundPair
+  bound (gate12 (accept inFlight)) == some (hotId, escapeId) && bound (gate12 inFlight) == none &&
+    bound (accept (gate12 inFlight)) == none &&
+    (gate12 { accept inFlight with lockedDown := true }).intents == (accept inFlight).intents &&
+    (Node.step cfg (accept inFlight) env (.rulingSpend owner { spend with pin := [8] } .commit)).state.intents ==
+      (accept inFlight).intents
+
+/-- `SPN-5`, `SPN-18`: a request that gate 13 or 14 refused under the commit hold keeps that answer and stages,
+also when the node locks down before the finish step. One that passed them meets gate 15, also when another
+admission raised the high water since, and one that met the Lockdown under the commit hold met gate 11. -/
+def refusedBeforeLockdown : Bool :=
+  let cfg := config false
+  let owner := token 40
+  let commit := { timeEnv 100 5 with committed := some none }
+  let wrongPin := { spend with pin := [9] }
+  let finish (req : SpendRequest) (env : StepEnv) (reason : Refusal) (stages : Bool) (water := 0) :=
+    let locked := { (beginLocal cfg req owner).state with lockedDown := true, coordHighWater := water }
+    let last := Node.step cfg locked env (.rulingSpend owner req .finish)
+    replyIs last 200 (.refused reason.signView) && last.effects.isEmpty == !stages &&
+      last.state.intents.all (fun i => i.retired == !stages && (i.holders == [1]) == stages)
+  finish wrongPin commit .pin true && finish spend { commit with pinBudgetOk := false } .pinBudget true &&
+    finish spend { timeEnv 147 6 with committed := some (some .horizon) } .horizon true &&
+    finish spend commit .lockdown false && finish spend commit .lockdown false (water := 147) &&
+    finish wrongPin (timeEnv 100 5) .lockdown false
+
+/-- `NCH-29`, `DUR-5`: Lockdown admits nothing new, and the receipts of a Carrier staged before it still
+count. A refused Carrier of the other PIN arms the node without opening the pair, the cutoff latches, and
+the third holder of the first Carrier then opens it, also through an alternate signature. The Escape
+becomes eligible and Hot does not, the replies are the same under either PIN, and the outer-stale path
+stays closed (`NCH-37`). A derivation which that path claimed before the latch counts nothing when it ends
+after it, but keeps its result, so the same signature then counts in a fresh receipt (`NCH-39`, `NCH-42`). -/
+def countsInLockdown : Bool :=
+  let run := fun (swapped : Bool) =>
+    let cfg := config swapped
+    let late := { sameBytesNewNonce spend 52 with pin := [8] }
+    let first := relayAt cfg (directSpend cfg (timeEnv 100 5) spend).state (timeEnv 103 8) 2 46 103 spend
+    let refused := relayAt cfg first.state { timeEnv 104 9 with pinBudgetOk := false } 2 47 104 late
+    let armed := relayAt cfg refused.state (timeEnv 105 10) 3 48 105 late
+    let cutoff := timeEnv armed.state.overlayDeadline (armed.state.overlayDeadline - 95)
+    let locked := (Node.step cfg armed.state cutoff .deadlineTick).state
+    let receive := fun (s : NodeState) (nonce : UInt8) (req : SpendRequest) =>
+      relayAt cfg s cutoff 3 nonce cutoff.rawWall req
+    let last := receive locked 49 spend
+    let claimed := receive locked 50 (signedAgain spend 32)
+    let resolved := claimed.state.alternateWork.map (fun work =>
+      Node.step cfg claimed.state cutoff (.completeAlternate work.claim false))
+    let stale := relayAt cfg locked { cutoff with chanHighWater := 450 } 3 51 100 spend
+    let fresh := receive locked 53 (sameBytesNewNonce spend 54)
+    let poisoned := receive { locked with poisoned := true } 55 spend
+    let outer := relayAt cfg armed.state { timeEnv 105 10 with chanHighWater := 450 } 3 56 100 (signedAgain spend 32)
+    let latched := (Node.step cfg outer.state cutoff .deadlineTick).state
+    let ended := latched.alternateWork.map (fun work =>
+      Node.step cfg latched cutoff (.completeAlternate work.claim false))
+    let retried := ended.map (fun r => relayAt cfg r.state cutoff 3 57 150 (signedAgain spend 32))
+    let opens := fun (r : StepResult) =>
+      replyIs r 200 .ok && r.state.lockedDown && r.state.candidates.all (fun c =>
+        c.opened && c.eligible cfg r.state cutoff == (c.role == .escape)) &&
+      r.state.intents.any (fun i => i.committed && i.holders == [1, 2, 3] && i.nonceKey == spend.auth.nonce)
+    let dead := claimed.state.alternateWork.map (fun work =>
+      Node.step cfg { claimed.state with poisoned := true } cutoff (.completeAlternate work.claim false))
+    let silent := dead.any (fun r => r.effects.isEmpty && r.state.candidates.all (!·.opened) &&
+      r.state.intents.all (fun i => i.nonceKey != spend.auth.nonce || i.holders == [1, 2]))
+    let held := locked.lockedDown && locked.armed && locked.candidates.length == 2 &&
+      locked.candidates.all (!·.opened)
+    let closed := replyIs stale 400 (.rejected .STALE_TIMESTAMP) && stale.state.candidates.all (!·.opened) &&
+      fresh.state.nonceLog == locked.nonceLog && fresh.state.intents == locked.intents && fresh.effects.isEmpty &&
+      poisoned.state.intents == locked.intents && poisoned.effects.isEmpty
+    let kept := replyIs outer 429 (.rateLimited 1) && latched.lockedDown && retried.any opens &&
+      ended.any (fun r => replyIs r 400 (.rejected .STALE_TIMESTAMP) && r.state.candidates.all (!·.opened) &&
+        r.state.intents.any (fun i => i.nonceKey == spend.auth.nonce && i.holders == [1, 2]))
+    (held && opens last && replyIs claimed 429 (.rateLimited 1) && resolved.any opens && closed && kept &&
+      silent,
+      [last.obs, claimed.obs, stale.obs, fresh.obs, outer.obs] ++
+        ([resolved, ended, retried].filterMap id).map (·.obs))
+  (run false).1 && (run true).1 && (run false).2 == (run true).2
 
 /-- `SPN-23`: the pair of a Spend whose refusal gate 20 would replay is bound at gate 12, also when the
 refusal was recorded with another Escape. -/

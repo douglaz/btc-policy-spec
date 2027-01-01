@@ -1440,6 +1440,8 @@ theorem runBook (cfg : Config) (s : NodeState) (env : StepEnv) (action : Action)
   | rulingSpend token req phase =>
     cases phase
     · exact .same (beginRulingBook cfg s env token req)
+    · obtain ⟨intents, eq⟩ := commitRulingIntents cfg s token req
+      exact .same (show (s.commitRuling cfg token req).state.book = s.book by rw [eq]; rfl)
     · exact .same (endRulingBook cfg s env token req false)
     · exact .same (endRulingBook cfg s env token req true)
   | completeAlternate claim unwind => exact .same (completeAlternateBook cfg s env claim unwind)

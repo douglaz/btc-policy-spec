@@ -328,6 +328,8 @@ theorem runVerifiedHistory (cfg : Config) (s : NodeState) (env : StepEnv) (actio
   case rulingSpend t req phase =>
     cases phase
     · exact beginRulingVerified cfg s env t req prior
+    · obtain ⟨intents, eq⟩ := commitRulingIntents cfg s t req
+      exact prior.ofEqual (show (s.commitRuling cfg t req).state.retainedHistory.accepted = _ by rw [eq])
     · exact endRulingVerified cfg s env t req false prior
     · exact endRulingVerified cfg s env t req true prior
   case completeAlternate claim unwind => exact completeAlternateVerified cfg s env claim unwind prior

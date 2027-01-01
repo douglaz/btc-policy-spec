@@ -21,6 +21,8 @@ structure GateCase where
   state : NodeState → NodeState := id
   /-- Applied after the ingress hold released, for the gates behind the PIN evaluation. -/
   later : Option (NodeState → NodeState) := none
+  /-- Applied with `later`, but before the commit hold. -/
+  early : NodeState → NodeState := id
   env : StepEnv := timeEnv 100 5
   finishEnv : StepEnv := timeEnv 100 5
   req : SpendRequest := spend
@@ -32,7 +34,8 @@ def GateCase.run (g : GateCase) : GateOutcome :=
     | none => Node.step g.cfg ready g.env (.ingressSpend owner g.req)
     | some change =>
       let begun := (Node.step g.cfg ready g.env (.rulingSpend owner g.req .begin)).state
-      Node.step g.cfg (change begun) g.finishEnv (.rulingSpend owner g.req .finish)
+      let bound := (Node.step g.cfg (g.early begun) g.env (.rulingSpend owner g.req .commit)).state
+      Node.step g.cfg (change bound) g.finishEnv (.rulingSpend owner g.req .finish)
   let nonce := g.req.auth.nonce
   { status := result.obs.status
     refusal := match result.obs.body with
@@ -96,7 +99,7 @@ def gateCases : List (String × List GateCase) := [
   ("9", [{ req := edit ({ · with shapeBytes := 800000 }) }, { cfg := limited { relayBytes := 0 } }]),
   ("10", [{ req := edit ({ · with expiry := 103 }) }]),
   ("release", []),
-  ("11", [{ later := some locked }]),
+  ("11", [{ later := some id, early := locked }]),
   ("12", []),
   ("13", [{ later := some id, finishEnv := timeEnv 150 5 }, { later := some id, finishEnv := timeEnv 148 5 }]),
   ("14", [{ req := { spend with pin := [9] } }, { env := { timeEnv 100 5 with pinBudgetOk := false } }]),

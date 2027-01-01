@@ -218,10 +218,14 @@ theorem poisonQuiet (cfg : Config) (s : NodeState) (env : StepEnv) (action : Act
         intro unwind
         unfold NodeState.endRuling NodeState.endRulingWith
         have refuses : s.refusesSigning = true := by simp [NodeState.refusesSigning, poison]
-        cases unwind <;> simp only [Id.run, refuses, Bool.not_true, Bool.and_false, Bool.false_and,
-          ite_true] <;> (split <;> try rfl) <;> split <;> rfl
+        cases unwind <;> simp only [Id.run, refuses, poison, Bool.not_true, Bool.and_false,
+          Bool.false_and, Bool.not_false, Bool.and_self, ite_true] <;> (split <;> try rfl) <;> split <;> rfl
       cases phase
       · exact begin
+      · show (s.commitRuling cfg token req).effects = []
+        unfold NodeState.commitRuling NodeState.commitRulingWith
+        dsimp only
+        split <;> rfl
       · exact finish false
       · exact finish true
     case authorizePartial member mode =>

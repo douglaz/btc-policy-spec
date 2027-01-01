@@ -782,6 +782,10 @@ theorem runSteady (cfg : Config) (s : NodeState) (env : StepEnv) (action : Actio
   | rulingSpend token req phase =>
     cases phase
     · exact beginRulingSteady cfg s env token req
+    · obtain ⟨intents, eq⟩ := commitRulingIntents cfg s token req
+      have run : (Node.run cfg s env (.rulingSpend token req .commit)).state = { s with intents } := eq
+      rw [run]
+      exact Steady.same rfl rfl rfl rfl
     · exact endRulingSteady cfg s env token req false
     · exact endRulingSteady cfg s env token req true
   | completeAlternate claim unwind => exact completeAlternateSteady cfg s env claim unwind

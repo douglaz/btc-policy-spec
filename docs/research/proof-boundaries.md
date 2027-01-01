@@ -209,9 +209,13 @@ implementation sends them.
   outside the model.
 - `SPN-32`'s `candidate_registration` refusal, for a candidate that cannot be built from its
   accepted specification, cannot arise in the model: a member that passed ingress is already built.
-- The model takes a request through ingress gates 12 to 16 in one step, so no holder decision for another
-  Carrier runs between the gate 12 write and the end of gate 16. What such a decision reads in that
-  interval is for the programs to test (`SPN-23`, `CNF-158`).
+- `.ingressSpend` takes a request through ingress gates 12 to 16 in one step, so no holder decision for
+  another Carrier runs between the gate 12 write and the end of gate 16. `.rulingSpend` splits a request:
+  `.commit` is gate 12 and `.finish` is gates 13 to 30, and any step can fall between them. The laws hold for
+  every order and number of the phases, so they do not say that a caller runs `.commit`, or runs it once.
+  What a decision reads in that interval is for the programs to test (`SPN-23`, `CNF-158`).
+- What gates 13 and 14 decided under the commit hold reaches `.finish` as an input of the step
+  (`S25.StepEnv.committed` and the PIN budget). The model does not check that it is what the gates gave.
 - The relay-rate reading that `DUR-37` compares fees against is an input to the model, in whole
   sat/kvB. A backend's own acceptance of a transaction, and its refusal for the fee alone, are two more
   inputs, `S25.FinalEvidence.standaloneAccepted` and `S25.FinalEvidence.belowFloor`. No theorem says

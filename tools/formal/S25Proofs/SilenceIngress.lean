@@ -182,13 +182,18 @@ theorem registrationPins (env : StepEnv) (y : NodeState) (a : Bool) (d : Nat) (s
   unfold StepEnv.registrationSample
   split <;> rfl
 
-theorem effectivePins (env : StepEnv) (y : NodeState) (a : Bool) (d : Nat) (sl : List SelectedSlot)
-    (it : List HolderIntent) :
-    env.effective { y with armed := a, overlayDeadline := d, selectedSlots := sl, intents := it } =
-      env.effective y := rfl
+theorem commitGatePins (cfg : Config) (env : StepEnv) (expiry : Nat) (y : NodeState) (a : Bool) (d : Nat)
+    (sl : List SelectedSlot) (it : List HolderIntent) :
+    env.commitGate cfg { y with armed := a, overlayDeadline := d, selectedSlots := sl, intents := it } expiry =
+      env.commitGate cfg y expiry := rfl
 
 theorem pairPins (y : NodeState) (a : Bool) (d : Nat) (sl : List SelectedSlot) (it : List HolderIntent) :
     ({ y with armed := a, overlayDeadline := d, selectedSlots := sl, intents := it } : NodeState).pair = y.pair := rfl
+
+theorem bindIntentTwin {cfg : Config} {l r : NodeState} (twin : Twin cfg l r) (req : SpendRequest)
+    {il ir : HolderIntent} (iEq : il.erase = ir.erase) :
+    (l.bindIntent cfg req il).erase = (r.bindIntent cfg req ir).erase := by
+  rw [NodeState.eraseEq twin.erase, HolderIntent.eraseEq iEq]; rfl
 
 theorem ruleSpendTwin {cfg : Config} {l r : NodeState} (twin : Twin cfg l r) (env : StepEnv)
     (req : SpendRequest) {il ir : HolderIntent} (iEq : il.erase = ir.erase)
@@ -214,7 +219,7 @@ theorem ruleSpendTwin {cfg : Config} {l r : NodeState} (twin : Twin cfg l r) (en
   rw [HolderIntent.eraseEq iEq] at hL
   unfold NodeState.ruleSpend at hL hR
   simp only [Id.run, idPure, NodeState.acceptedReplay, invalid,
-    registrationPins, effectivePins, pairPins] at hL hR
+    registrationPins, commitGatePins, pairPins] at hL hR
   repeat' split at hL
   all_goals
     subst hL
@@ -248,8 +253,8 @@ theorem spendOwnerWithTwin {cfg : Config} {l r : NodeState} (twin : Twin cfg l r
       · exact refuseTwin admitted _ _
       · split
         · exact relayTwin admitted _ _
-        · exact ruleSpendTwin admitted env req (il := NodeState.spendIntent cfg env req n pl)
-            (ir := NodeState.spendIntent cfg env req n pr) rfl pl pr invalid
+        · exact ruleSpendTwin admitted env req (bindIntentTwin admitted req (il := NodeState.spendIntent cfg env req n pl)
+            (ir := NodeState.spendIntent cfg env req n pr) rfl) pl pr invalid
             (by simpa only [*, Bool.false_eq_true, ite_false] using belowL)
             (by simpa only [*, Bool.false_eq_true, ite_false] using belowR)
 
@@ -505,10 +510,11 @@ theorem lookupCarrierTwin {cfg : Config} {l r : NodeState} (twin : Twin cfg l r)
     l.lookupCarrier cfg env receipt outer = r.lookupCarrier cfg env receipt outer := by
   have owner : l.carrierNonce receipt env = r.carrierNonce receipt env :=
     twin.field (fun s => s.carrierNonce receipt env) (fun _ => rfl)
-  have refuses := twin.field NodeState.refusesSigning (fun _ => rfl)
+  have poisoned := twin.field NodeState.poisoned (fun _ => rfl)
+  have locked := twin.field NodeState.lockedDown (fun _ => rfl)
   have water := twin.field NodeState.coordHighWater (fun _ => rfl)
   unfold NodeState.lookupCarrier
-  simp only [Id.run, idPure, refuses, water, owner]
+  simp only [Id.run, idPure, poisoned, locked, water, owner]
   split
   · rfl
   · cases foundNonce : r.carrierNonce receipt env with
@@ -624,10 +630,10 @@ theorem completeAlternateTwin {cfg : Config} {l r : NodeState} (twin : Twin cfg 
           rw [HolderIntent.eraseEq same]
           rfl
         have hash : il.carrierHash = ir.carrierHash := by rw [HolderIntent.eraseEq same]
-        have look : ({ l with alternateWork := none } : NodeState).lookupCarrier cfg env claim.receipt claim.outerStale =
-            ({ r with alternateWork := none } : NodeState).lookupCarrier cfg env claim.receipt claim.outerStale :=
-          lookupCarrierTwin released env claim.receipt claim.outerStale
-        simp only [alt, hash, look]
+        have nonce : ({ l with alternateWork := none } : NodeState).carrierNonce claim.receipt env =
+            ({ r with alternateWork := none } : NodeState).carrierNonce claim.receipt env :=
+          released.field (fun s => s.carrierNonce claim.receipt env) (fun _ => rfl)
+        simp only [alt, hash, nonce]
         split
         · exact ⟨released, rfl, rfl⟩
         · split
@@ -789,6 +795,32 @@ theorem beginRulingTwin {cfg : Config} {l r : NodeState} (twin : Twin cfg l r) (
           · exact relayTwin (releaseTokenTwin pair token) _ _
           · exact ⟨putIntentTwin (setNonceOwnerTwin pair n.key (some token) _) rfl, rfl, rfl⟩
 
+theorem commitRulingWithTwin {cfg : Config} {l r : NodeState} (twin : Twin cfg l r) (token : SpendToken)
+    (req : SpendRequest) (pl pr : PinVerdict) :
+    TwinT cfg (l.commitRulingWith cfg token req pl) (r.commitRulingWith cfg token req pr) := by
+  let owns := fun (i : HolderIntent) =>
+    i.nonceKey == req.auth.nonce && i.ruling && i.carrierHash == cfg.crypto.carrierHash req
+  have admitted : l.intents.any owns = r.intents.any owns := by
+    rw [← List.isSome_find?, ← List.isSome_find?]
+    rcases forall₂Find twin.intents owns owns (fun a b same => by rw [HolderIntent.eraseEq same]) with
+      ⟨fl, fr⟩ | ⟨il, ir, fl, fr, _⟩ <;> rw [fl, fr] <;> rfl
+  simp only [owns] at admitted
+  simp only [NodeState.commitRulingWith, twin.field NodeState.refusesSigning (fun _ => rfl), admitted]
+  split
+  · exact ⟨twin, rfl, rfl⟩
+  refine ⟨?_, rfl, rfl⟩
+  simp only [NodeState.bindRuling,
+    twin.field (fun s => s.rulingOwned token req) (fun _ => rfl), twin.field (fun s => s.recorded req) (fun _ => rfl)]
+  split
+  · exact twin
+  · let owns := fun (i : HolderIntent) =>
+      i.nonceKey == req.auth.nonce && i.expiryWall == req.auth.expiry && i.ruling && !i.retired &&
+        i.signatureTag == cfg.crypto.signatureTag req.auth.coordSig
+    rcases forall₂Find twin.intents owns owns (fun a b same => by rw [HolderIntent.eraseEq same]) with
+      ⟨fl, fr⟩ | ⟨il, ir, fl, fr, same⟩ <;> simp only [owns] at fl fr <;> rw [fl, fr]
+    · exact twin
+    · exact putIntentTwin twin (bindIntentTwin twin _ (by rw [HolderIntent.eraseEq same]; rfl))
+
 theorem endRulingWithTwin {cfg : Config} {l r : NodeState} (twin : Twin cfg l r) (env : StepEnv)
     (token : SpendToken) (req : SpendRequest) (unwind : Bool) (pl pr : PinVerdict)
     (invalid : (pl == .invalid) = (pr == .invalid))
@@ -817,8 +849,8 @@ theorem endRulingWithTwin {cfg : Config} {l r : NodeState} (twin : Twin cfg l r)
       let released := releaseTokenTwin (setNonceOwnerTwin twin n.key none 0) token
       have deadline : il.deadlineMono = ir.deadlineMono := by rw [HolderIntent.eraseEq same]
       simp only [twin.field NodeState.inFlightTokens (fun _ => rfl),
-        twin.field NodeState.refusesSigning (fun _ => rfl),
-        twin.field (fun s => env.effective s) (fun _ => rfl),
+        twin.field NodeState.refusesSigning (fun _ => rfl), twin.field NodeState.poisoned (fun _ => rfl),
+        twin.field (fun s => env.commitGate cfg s req.auth.expiry) (fun _ => rfl),
         twin.field (fun s => env.registrationSample s) (fun _ => by cases env.registration <;> rfl),
         invalid, deadline] at belowL belowR ⊢
       have retired : Twin cfg _ _ := putIntentTwin released

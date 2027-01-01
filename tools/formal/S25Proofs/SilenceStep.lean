@@ -59,6 +59,10 @@ theorem runTwin {cl cr : Config} (twinCfg : ordinaryPinTwin cl cr) {l r : NodeSt
     · have eq : l.beginRuling cl env token req = l.beginRuling cr env token req := by rw [same]; rfl
       simp only [Node.run, Node.runRelay, eq]
       exact (beginRulingTwin twin env token req).map _
+    · have eq : l.commitRuling cl token req = l.commitRulingWith cr token req (cl.crypto.pinVerdict req.pin) := by
+        rw [same]; rfl
+      simp only [Node.run, eq]
+      exact (commitRulingWithTwin twin token req _ _).map _
     · exact (endRulingTwin twinCfg twin env token req false afterL afterR).map _
     · exact (endRulingTwin twinCfg twin env token req true afterL afterR).map _
   | completeAlternate claim unwind =>

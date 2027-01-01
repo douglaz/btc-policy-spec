@@ -112,4 +112,21 @@ theorem matchingHead (s : NodeState) (i : HolderIntent) : i ∈ s.matchingIntent
   unfold NodeState.matchingIntents
   split <;> simp
 
+/-- Gate 12's write touches the intents alone. -/
+theorem bindRulingIntents (cfg : Config) (s : NodeState) (token : SpendToken) (req : SpendRequest)
+    (tag carrier : Digest) (pin : PinVerdict) :
+    ∃ intents, s.bindRuling cfg token req tag carrier pin = { s with intents } := by
+  unfold NodeState.bindRuling
+  split
+  · exact ⟨_, rfl⟩
+  · split <;> exact ⟨_, rfl⟩
+
+theorem commitRulingIntents (cfg : Config) (s : NodeState) (token : SpendToken) (req : SpendRequest) :
+    ∃ intents, (s.commitRuling cfg token req).state = { s with intents } := by
+  unfold NodeState.commitRuling NodeState.commitRulingWith
+  dsimp only
+  split
+  · exact ⟨_, rfl⟩
+  · exact bindRulingIntents cfg s token req _ _ _
+
 end S25

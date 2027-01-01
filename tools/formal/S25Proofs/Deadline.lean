@@ -667,6 +667,10 @@ theorem runTightens (cfg : Config) (s : NodeState) (env : StepEnv) (action : Act
   | rulingSpend token req phase =>
     cases phase
     · exact beginRulingTightens cfg s env token req
+    · obtain ⟨intents, eq⟩ := commitRulingIntents cfg s token req
+      have run : (Node.run cfg s env (.rulingSpend token req .commit)).state = { s with intents } := eq
+      rw [run]
+      exact (Tightens.refl cfg _).same rfl
     · exact endRulingTightens cfg s env token req false
     · exact endRulingTightens cfg s env token req true
   | completeAlternate claim unwind => exact completeAlternateTightens cfg s env claim unwind

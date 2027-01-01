@@ -448,6 +448,8 @@ structure StepEnv where
   preflight : ChainView := {}
   registration : Option Clocks := none
   pinBudgetOk : Bool := true
+  /-- What gate 13 decided under the commit hold. None when the node was locked down there, or had no such hold. -/
+  committed : Option (Option Refusal) := none
   transport : Delivery := .sent
   link : Link := .loopback
   relayWorkerOwnsRows : Bool := false
@@ -487,8 +489,10 @@ inductive PartialMode where
   | localWitness | publicTransport (recipient : NodeId)
   deriving DecidableEq, BEq, Repr
 
+/-- The holds of one Spend ruling: gates 1 to 11, then gate 12's write when the slow PIN work has ended
+(`commit`), then gates 13 to 30. `unwind` ends a ruling whose worker stopped. -/
 inductive RulingPhase where
-  | begin | finish | unwind
+  | begin | commit | finish | unwind
   deriving DecidableEq, BEq, Repr
 
 inductive Action where

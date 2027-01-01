@@ -27,12 +27,14 @@ inductive CarrierLookup where
   | derive (key : CarrierKey)
   deriving DecidableEq, BEq, Repr
 
+-- Lockdown refuses new authority at `acquire`. An ordinary receipt of a Carrier staged before it still
+-- counts (NCH-29); only the outer-stale path stops there (NCH-37).
 @[req "NCH-36"]
 def NodeState.lookupCarrier (cfg : Config) (s : NodeState) (env : StepEnv)
     (receipt : CarrierReceipt) (outerStale : Bool) : CarrierLookup := Id.run do
-  if s.refusesSigning || receipt.peer == cfg.member.node ||
+  if s.poisoned || receipt.peer == cfg.member.node ||
       !cfg.policy.members.any (fun m => m.node == receipt.peer) ||
-      (outerStale && s.coordHighWater ≥ receipt.expiry) then return .quiet
+      (outerStale && s.lockedDown) || (outerStale && s.coordHighWater ≥ receipt.expiry) then return .quiet
   let some nonce := s.carrierNonce receipt env | return .quiet
   let some i := s.intents.find? (fun i =>
     i.nonceKey == nonce.key && i.expiryWall == nonce.expiry && some i.deadlineMono == nonce.monoDeadline)
@@ -89,6 +91,9 @@ def NodeState.startAlternate (cfg : Config) (s : NodeState) (receipt : CarrierRe
   return ⟨{ marked with alternateWork := some ⟨claim, req⟩, alternateInvocation := invocation },
     .rateLimited 1, []⟩
 
+/-- A finished derivation records its result, also when its receipt can no longer count: a pending mark left
+behind would refuse this sender until `D` (`NCH-39`, `NCH-42`). At `D` nothing changes
+(`NCH-35`), except that an unwind still removes its own mark. -/
 @[req "NCH-42"]
 def NodeState.completeAlternate (cfg : Config) (s : NodeState) (env : StepEnv)
     (claim : AlternateClaim) (unwind : Bool) : Transition Empty := Id.run do
@@ -101,7 +106,7 @@ def NodeState.completeAlternate (cfg : Config) (s : NodeState) (env : StepEnv)
   if i.alternate r.peer != some (.pending r.signatureTag claim.marker) then return quiet
   if unwind then
     return ⟨released.putIntent (i.recordAlternate r.peer none), .rateLimited 1, []⟩
-  if released.lookupCarrier cfg env r claim.outerStale != .busy then return quiet
+  if (released.carrierNonce r env).isNone then return quiet
   let result := if cfg.crypto.carrierHash work.request == i.carrierHash then Alternate.resolved r.signatureTag else .spent
   let next := released.putIntent (i.recordAlternate r.peer (some result))
   return next.finishCarrierReceipt cfg env r claim.outerStale (next.lookupCarrier cfg env r claim.outerStale)

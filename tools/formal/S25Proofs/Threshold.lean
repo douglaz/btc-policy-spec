@@ -584,6 +584,10 @@ theorem runCand (cfg : Config) (s : NodeState) (env : StepEnv) (action : Action)
   | rulingSpend token req phase =>
     cases phase
     · exact (beginRulingCand cfg s env token req).free _
+    · obtain ⟨intents, eq⟩ := commitRulingIntents cfg s token req
+      have run : (Node.run cfg s env (.rulingSpend token req .commit)).state = { s with intents } := eq
+      rw [run]
+      exact (CandStep.refl cfg s _).same rfl
     · exact (endRulingCand cfg s env token req false).free _
     · exact (endRulingCand cfg s env token req true).free _
   | completeAlternate claim unwind => exact completeAlternateCand cfg s env claim unwind

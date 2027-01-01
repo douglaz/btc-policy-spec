@@ -80,6 +80,11 @@ def expiryGate (cfg : Config) (env : StepEnv) (expiry : Nat) : Option Refusal :=
 def spendClockGate (cfg : Config) (env : StepEnv) (expiry : Nat) : Option Refusal :=
   (expiryGate cfg env expiry).or (if expiry < env.nowEff + cfg.policy.deliveryHorizon then some .horizon else none)
 
+/-- Gate 13: the decision of the commit hold where there was one. The high water can have risen since then, and
+gate 16 reads it as it stands. -/
+def StepEnv.commitGate (env : StepEnv) (cfg : Config) (s : NodeState) (expiry : Nat) : Option Refusal :=
+  env.committed.getD (spendClockGate cfg (env.effective s) expiry)
+
 def NonceRecord.live (n : NonceRecord) (env : StepEnv) : Bool :=
   n.owner.isSome || n.expiry > env.nowEff || n.monoDeadline.any (env.nowMono < ·)
 
@@ -362,12 +367,51 @@ def NodeState.bindIntent (cfg : Config) (s : NodeState) (req : SpendRequest) (i 
     else (s.replayKeys.find? (fun r => r.key == key)).bind ReplayRecord.pair
   { i with spendCommitId := binding.map Prod.fst, boundPair := binding }
 
+def NodeState.rulingOwned (s : NodeState) (token : SpendToken) (req : SpendRequest) : Bool :=
+  s.nonceLog.any (fun n => n.owner == some token && n.key == req.auth.nonce && n.expiry == req.auth.expiry)
+
+/-- The request with the members the node already holds for the same wire bytes and expiry. Gate 12 looks a
+pair up before its members are decoded, and a request refused at gates 13 to 15 never decodes them. The
+records the lookup reads are of evaluated pairs, so a pair not found here has no binding. -/
+def NodeState.recorded (s : NodeState) (req : SpendRequest) : SpendRequest :=
+  let same := fun (key : ReplayKey) => key.expiry == req.auth.expiry && key.principal.bytes == req.hot.bytes &&
+    key.escape.any (·.bytes == req.escape.bytes)
+  match (s.replayKeys.map ReplayRecord.key ++ s.retainedHistory.evaluated).find? same with
+  | some { principal, escape := some escape, .. } => { req with hot := principal, escape }
+  | _ => req
+
+/-- Gate 12 of a ruling's worker: the slow result and the pair go into the admitted nonce generation of this
+worker only. An unverified body cannot select another worker's ruling. -/
+def NodeState.bindRuling (cfg : Config) (s : NodeState) (token : SpendToken) (req : SpendRequest)
+    (tag carrier : Digest) (pin : PinVerdict) : NodeState :=
+  if !s.rulingOwned token req then s else
+  match s.intents.find? (fun i => i.nonceKey == req.auth.nonce && i.expiryWall == req.auth.expiry &&
+      i.ruling && !i.retired && i.signatureTag == tag) with
+  | none => s
+  | some intent =>
+    s.putIntent (s.bindIntent cfg (s.recorded req) { intent with
+      carrierHash := carrier
+      localDuress := pin == .duress })
+
+/-- The commit hold: gate 11, then gate 12 for the body that `begin` admitted. A node that refuses there writes
+nothing. -/
+def NodeState.commitRulingWith (cfg : Config) (s : NodeState) (token : SpendToken) (req : SpendRequest)
+    (pin : PinVerdict) : Transition RelayDelivery :=
+  let carrier := cfg.crypto.carrierHash req
+  let admitted := s.intents.any (fun i => i.nonceKey == req.auth.nonce && i.ruling && i.carrierHash == carrier)
+  if s.refusesSigning || !admitted then ⟨s, .ok, []⟩ else
+  ⟨s.bindRuling cfg token req (cfg.crypto.signatureTag req.auth.coordSig) carrier pin, .ok, []⟩
+
+def NodeState.commitRuling (cfg : Config) (s : NodeState) (token : SpendToken) (req : SpendRequest) :
+    Transition RelayDelivery :=
+  s.commitRulingWith cfg token req (cfg.crypto.pinVerdict req.pin)
+
+/-- Gates 13 to 30 of a Spend whose intent gate 12 has bound. The binding is not looked up again: a pair
+registered since then stays unnamed by a refusal at gate 13, 14 or 16. -/
 def NodeState.ruleSpend (cfg : Config) (admitted : NodeState) (env : StepEnv)
   (req : SpendRequest) (intent : HolderIntent) (pin : PinVerdict) : Transition RelayDelivery := Id.run do
-  let intent := admitted.bindIntent cfg req intent
   let finish := admitted.publishSpend cfg req intent
-  let commitEnv := env.effective admitted
-  if let some reason := spendClockGate cfg commitEnv req.auth.expiry then
+  if let some reason := env.commitGate cfg admitted req.auth.expiry then
     return finish (.refused reason) true true
   if !env.pinBudgetOk then return finish (.refused .pinBudget) true true
   if pin == .invalid then return finish (.refused .pin) true true
@@ -397,7 +441,8 @@ def NodeState.spendOwnerWith (cfg : Config) (s : NodeState) (env : StepEnv) (req
     if !admitted.canRelay cfg request then return .refuse admitted .outboxCapacity
     if req.auth.expiry < env.nowEff + cfg.policy.deliveryHorizon then
       return admitted.relay cfg request (.refused .horizon)
-    return admitted.ruleSpend cfg env req (NodeState.spendIntent cfg env req nonce pin) pin
+    let intent := admitted.bindIntent cfg req (NodeState.spendIntent cfg env req nonce pin)
+    return admitted.ruleSpend cfg env req intent pin
 
 def NodeState.spendOwner (cfg : Config) (s : NodeState) (env : StepEnv) (req : SpendRequest) :
     Transition RelayDelivery :=
@@ -449,11 +494,16 @@ def NodeState.endRulingWith (cfg : Config) (s : NodeState) (env : StepEnv) (t : 
     i.ruling && !i.retired && i.signatureTag == tag && i.carrierHash == cfg.crypto.carrierHash req)
     | return .refuse s .nonceReplay
   let needPreflight := !unwind && !s.refusesSigning && !(pin == .invalid) && env.pinBudgetOk &&
-    (spendClockGate cfg (env.effective s) req.auth.expiry).isNone
+    (env.commitGate cfg s req.auth.expiry).isNone
   if needPreflight && !s.inFlightTokens.contains t then return .refuse s .saturated
   let released := (s.setNonceOwner n.key none 0).releaseToken t
   if unwind then return ⟨released.putIntent i.retire, .ok, []⟩
-  if s.refusesSigning then return .refuse (released.putIntent i.retire) .lockdown
+  -- Gates 13 and 14 were decided under the commit hold. A Lockdown since then meets gate 15, which a
+  -- request that they refused never reaches. Poison silences every answer.
+  let refusedAtCommit := !s.poisoned && env.committed.any (fun clock =>
+    clock.isSome || pin == .invalid || !env.pinBudgetOk)
+  if s.refusesSigning && !refusedAtCommit then return .refuse (released.putIntent i.retire) .lockdown
+  -- At `D` a ruling has no authority to stage, also not a refusal (`NCH-34`).
   if (env.registrationSample s).nowMono ≥ i.deadlineMono then
     return .refuse (released.putIntent i.retire) .expiry
   if !(Request.spend req).fits cfg || NodeState.relayCost cfg (.spend req) != n.relayBytes then
