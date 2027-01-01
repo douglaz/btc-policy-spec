@@ -189,7 +189,10 @@ alone. Otherwise requests that wait for a peer that is down, which need no valid
 relay's whole fan-out right after `SPN-5` gate 9's size check. No room there consumes the nonce and
 refuses `HISTORY_CAPACITY` / `relay_outbox_capacity` under either PIN, staging nothing and changing
 no candidate or ledger row. A full queue yields no new authorization. Space is released on terminal
-work or deadline expiry, and a failed exit releases what it reserved.
+work or deadline expiry, and a failed exit releases what it reserved. A request that is still
+being ruled on MAY keep its space past its deadline until its ruling ends. A node that gives the
+space back sooner MUST have it again before the ruling registers anything, or refuse as above: a
+clock that jumps past the deadline and comes back must cost no accepted request its relay.
 
 ## Secrets in memory
 
