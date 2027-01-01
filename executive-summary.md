@@ -112,8 +112,8 @@ its whole release history, and `DUR-8` keeps the cases apart:
 - **The all-history condition.** If no honest node ever opened the target by a normal-PIN holder
   decision, under any commitment, and fewer than `t` keys are compromised, its signatures come
   only from compromised nodes, which is never a quorum. Those are premises of the theorem
-  (`S25.law3`), which also assumes that signatures cannot be forged and that each signing message
-  binds one transaction; arming establishes none of them.
+  (`S25.law3`), which also assumes that signatures cannot be forged and that no other
+  transaction has one of its signing messages at the same input; arming establishes none of them.
 - **A Hold-protected cohort.** Without that condition, a cohort of at least `n − t + 1` honest
   nodes whose keys were never copied, each armed or stopped before the Hold of any target request
   it accepted unarmed matured, leaves fewer than `t` possible contributors outside it. Nodes outside

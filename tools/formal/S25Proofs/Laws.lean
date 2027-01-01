@@ -92,7 +92,9 @@ def NormalOpeningCovers (cfg : FederationConfig) (trace : List FederationAction)
 
 /-- No other transaction has a signing message of `tx` at one of the inputs of `tx`. A premise that the function
 is injective on all transactions and indices would say nothing of a real one, which has one answer for every
-index beyond the last input. -/
+index beyond the last input. This one is still an assumption of a real one: that no two messages collide, on
+transactions that have a wire form. The numbers of the model have no upper limit, so `sm` stands for the real
+function with a value of its own for each transaction that has no wire form, which no node ever signs. -/
 def BindsInputs (sm : UnsignedTx → InputFact → Nat → Digest) (tx : UnsignedTx) : Prop :=
   ∀ other otherFact fact idx, idx < tx.inputs.length → sm other otherFact idx = sm tx fact idx → other = tx
 

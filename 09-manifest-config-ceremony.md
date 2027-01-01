@@ -518,10 +518,11 @@ the endorsement of `MAN-6` with the signing key it holds. It returns the signatu
 process, which prints it for the coordinator to keep as `endorsement-<node_id>.txt`. The guardian
 writes no file.
 
-The signature does not cover the template's **unsealed values**: the six timing values `MAN-7` lists
-as node-local, and the PIN attempt budget. So the guardian MUST keep in memory the unsealed values of
-the last template it endorsed, which `MAN-36` holds its start to, and MUST show them on its error
-stream at each endorsement. The Operator SHOULD compare them there with the values they chose.
+The signature covers the manifest hash and not the rest of the template. So the guardian MUST keep in
+memory the last template it endorsed, which `MAN-36` holds its start to. At each endorsement it MUST show
+on its error stream the values that decide how long a theft can be stopped and that the hash leaves out:
+the six timing values `MAN-7` lists as node-local, and the PIN attempt budget. The Operator SHOULD compare
+them there with the values they chose, and read the rest in the template.
 
 **MAN-31** `ceremony seal` reads the assembly folder's `ceremony.json` and one
 `endorsement-<node_id>.txt` per guardian, and reads no secret. Before writing anything it MUST:
@@ -630,11 +631,13 @@ socket; no configuration byte crosses the socket. The start
 MUST run the checks of `MAN-11`, `MAN-18`, `MAN-19`, `MAN-44`, `MAN-14`'s pilot rule and `STO-3`,
 reach its chain backend (`WTC-3`) and bind its listener, all before it writes `STO-4`'s
 process-generation marker; the listener it bound is the one that serves. It MUST also refuse a
-configuration whose unsealed values (`MAN-30`) differ from those of the last template this guardian
-endorsed, each read with `MAN-7`'s or `WIR-14`'s default where its key is absent, and refuse every
-configuration when it has endorsed none. An edit of these values after the endorsement, which no hash
-and no signature would show, therefore stops here. To change one on purpose, the Operator has the
-guardian endorse the changed template first. A start refused at any of
+configuration that differs from the last template this guardian endorsed (`MAN-30`) in anything but the
+value of a credential key (`MAN-33`) and the members' `channel_endorsement`, and refuse every configuration
+when it has endorsed none. The comparison is of keys and values, not of the text: comments, spacing and the
+order of a table's keys do not count, and a key left out MAY count as its default. An edit after the
+endorsement of a value that the manifest hash does not cover, such as the Hold or the address of the chain
+backend, therefore stops here. To change one on purpose, the Operator has the guardian endorse the changed
+template before its start. A start refused at any of
 these steps, the marker's create included, MUST leave the guardian alive, holding its keys and PIN
 digests, with its ceremony socket open for a corrected start. Once the marker is written the
 guardian removes its ceremony socket (`MAN-43`) and serves. The host is then sealed (`ADR-0005`).
@@ -752,7 +755,8 @@ A node's local startup checks are a separate closed list and do not change the s
 retired keys (`MAN-44`), the attempt budget (`MAN-23`), the timing ranges of `MAN-7`'s six values (`MAN-9`), the
 `[escape_operator]` and `[read_auth]` tables where configured (`MAN-42`, `MAN-46`, `MAN-9`),
 the `rpc_addr` and `listen_addr` checks (`MAN-8`, `MAN-45`), the match of the
-signing and channel keys its guardian holds (`MAN-18`, `MAN-19`), `MAN-14`'s pilot rule, the local items of `MAN-11` and its bind,
+signing and channel keys its guardian holds (`MAN-18`, `MAN-19`), the match of the last template it endorsed
+(`MAN-36`), `MAN-14`'s pilot rule, `MAN-38`'s refusal of a test override, the local items of `MAN-11` and its bind,
 chain-backend access (`WTC-3`), and the configuration file's inode and attribute checks (`STO-4`). A
 sealed set that offline verification accepts MUST pass the shared checks at node startup.
 

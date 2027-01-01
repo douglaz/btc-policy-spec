@@ -1818,7 +1818,9 @@ overwrites a file.
 `serve` takes the endpoint, the recipient and the pinned TLS key that `MAN-42` provisions on the
 nodes from the vault's public values, and refuses to start when none is provisioned, when the
 credential is not 32 bytes, or, with a pinned TLS key, when `--tls-seed` does not give exactly
-that key. On a loopback endpoint it serves the session in plaintext; on a routable one it serves
+that key. It MUST also refuse to start when every way to spend the sealed escape descriptor needs a
+relative or an absolute time lock: the child of `OPR-86` has to confirm with its parent, so it cannot
+wait, and the custodian would learn that only when an Escape needs it. On a loopback endpoint it serves the session in plaintext; on a routable one it serves
 TLS 1.3 under the pinned key only, and MUST require the client certificate the dialing node
 presents to be bound (`NCH-44`) to a channel key the manifest seals for a member, as
 `ADR-0031` decision 5 makes the connection "mutual TLS 1.3 anywhere else". Each connection

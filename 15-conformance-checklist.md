@@ -1241,7 +1241,8 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-176** A guardian asked to endorse or start a manifest sealed for `network = "bitcoin"`
       refuses without the explicit pilot setting and proceeds with it, and no configuration value
       sets it. A `signet` or `regtest` manifest needs no setting. A guardian whose ceremony had either
-      override of `MAN-38` refuses the same manifest with the setting too. (`MAN-14`, `OPS-41`, `MAN-38`)
+      override of `MAN-38`, each on its own, refuses the same manifest with the setting too, at the
+      endorsement and at the start. (`MAN-14`, `OPS-41`, `MAN-38`)
 - [ ] **CNF-177** One start per configuration generation, and a failed start is not a death. Refuse
       a start once at each check before the claim — a manifest that does not verify, a bad local
       setting, a held key the descriptor does not name, an unreachable backend, a port already
@@ -1250,11 +1251,12 @@ before. They are pointers, not the requirement.
       start in a fresh ceremony. Once serving, the guardian takes no further start from either
       file. A different guardian refuses the files both while the drawing guardian serves and
       after it dies. (`MAN-36`, `STO-4`)
-- [ ] **CNF-192** The unsealed values. A guardian shows the six timing values and the PIN attempt
-      budget of each template it endorses. Change one timing value and one value of the budget, each
-      on its own, in a configuration that is otherwise the endorsed one: the start is refused and the
-      guardian stays. Have the guardian endorse a template with the changed value: it then takes the
-      changed configuration and refuses the one before. (`MAN-30`, `MAN-36`)
+- [ ] **CNF-192** The endorsed template. A guardian shows the six timing values and the PIN attempt
+      budget of each template it endorses. Change one timing value, one value of the budget and the
+      chain backend's address, each on its own, in a configuration that is otherwise the endorsed one:
+      the start is refused and the guardian stays. Have the guardian endorse a template with the
+      changed value: it then takes the changed configuration and refuses the one before. (`MAN-30`,
+      `MAN-36`)
 - [ ] **CNF-86** Every load-time inequality of `MAN-9` is refused at its boundary and accepted one
       unit inside it, including the channel-gated ones only when `[channel]` is present.
       (`MAN-9`)
@@ -2112,7 +2114,8 @@ before. They are pointers, not the requirement.
       require byte-identical output and the same exit status. (`OPR-90`, `OPS-74`)
 - [ ] **CNF-183** `escape-wallet init` writes the credential and seed as new owner-only files and
       prints the seed's key; `escape-wallet serve` refuses to start without a provisioned
-      operator, with a credential of another length or a seed that does not give the pinned key;
+      operator, with a credential of another length or a seed that does not give the pinned key, and
+      for an escape descriptor whose every branch has a time lock, and starts when one branch has none;
       it refuses a session naming another vault or recipient, an export on another connection, a
       node proof that does not verify and a reused value of its own; on a routable link it
       refuses a client certificate not bound to a sealed member channel key; it submits parent

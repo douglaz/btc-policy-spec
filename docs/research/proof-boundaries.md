@@ -112,9 +112,9 @@ The freeze theorems feed laws 2 and 3 (`DUR-11`, `SPN-39`, `SPN-37`) over a comp
 keys. The matching node states are armed at the end of `pre`. The blocking signers' keys are
 unextracted in `pre ++ post` and their authority for the given input and signing message is
 unexposed in `pre`. The blocking list's size plus the threshold exceeds the membership. Each
-local configuration uses the same signing-message function, equal messages at the same input
-index imply equal transactions, and the transaction has a destination outside the vault and
-escape wallet. Under these premises every list of distinct counted signers for that input and
+local configuration uses the same signing-message function, for which no other transaction has a
+message of this one at the same input (`S25.BindsInputs`). The input index is one of the transaction's,
+and the transaction has a destination outside the vault and escape wallet. Under these premises every list of distinct counted signers for that input and
 message remains below threshold. `S25.holderQuorumBlocks` derives the size premise given
 `cfg.policy.valid = true` and a blocking list with length equal to the threshold.
 
