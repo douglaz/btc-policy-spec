@@ -1296,7 +1296,9 @@ before. They are pointers, not the requirement.
       `delivery_horizon_secs` runs with `MAN-7`'s defaults. With `[escape_operator]` configured, a
       node whose `delivery_horizon_secs` equals or exceeds its `combine_slack_secs` refuses to start
       with its own distinct fatal error, at equality too; the same timings with no
-      `[escape_operator]` start. A table that lacks the recipient, the credential or the link, or
+      `[escape_operator]` start. One that omits `duress_delay_secs`, or sets it to 0, refuses to start. On
+      `network = "bitcoin"` a node with the table refuses to start with its own distinct fatal error, and
+      `ceremony assemble` refuses an input with it; the same values on `signet` pass. A table that lacks the recipient, the credential or the link, or
       carries anything else, refuses to start. Adding, replacing or removing the table changes
       neither `manifest_hash` nor `wallet_id`, no ceremony artifact carries it, and a sealed set
       verifies offline with or without it. On a default-configured vault with the table the interval
@@ -2173,16 +2175,14 @@ before. They are pointers, not the requirement.
       spending key sets and demonstrate restoration of spending authority under the supplied
       descriptor, following `OPS-60`: "The Operator MUST identify the key sets that can spend
       under the supplied descriptor". Assess whether a coercer holding the user can reach any
-      such set through keys or usable backups within the sweep's window. For a `k`-of-`m`
+      such set through keys or usable backups, even over several days. For a `k`-of-`m`
       wallet, record `k` and `m` and demonstrate restoration of enough distinct keys to reach
       `k`; `SEC-54` limits this formula: "The numeric threshold formulas apply only to a
-      `k`-of-`m` escape wallet". Include the single-sig case and a 2-of-3 assignment where
+      `k`-of-`m` escape wallet". Include a 2-of-3 assignment where
       reaching one key does not reach the threshold; a backup of that key MUST NOT count as
-      another key. Also exercise the other-policy case in `CNF-78`, using the Operator's
-      identified spending key sets without demanding a numeric threshold or ceremony analysis:
-      assess both the one-key and the two-key spending alternatives and record the actual
-      restoration drill. Losing the one-key alternative alone need not destroy authority;
-      restoring only one key of the two-key alternative does not restore that alternative.
+      another key. A plan fails for a single-sig wallet, for the other-policy case in `CNF-78`, whose
+      one key can spend alone, and for a 2-of-3 wallet with two keys that the Operator alone can
+      collect, however far apart they are (`DOM-11`).
       The check also covers the coordinator-auth-key combination in `OPS-33`, which names
       "the coordinator auth key together with any escape spending key set". Each recovery
       holder is confirmed reachable; the stage's recovery-holder realism is recorded.

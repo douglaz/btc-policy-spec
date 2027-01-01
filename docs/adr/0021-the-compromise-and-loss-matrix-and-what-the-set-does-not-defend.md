@@ -1,5 +1,9 @@
 # The compromise-and-loss matrix, and what the set does not defend
 
+**Escape custody amended by [ADR-0037](0037-distributed-escape-custody.md) (2027-01-01).** Multisig in
+distributed custody is now required, and single-sig is no longer accepted. What the ceremony admits is
+unchanged: the decision of 2026-10-06 stands.
+
 Status: accepted 2026-09-14; escape custody amended 2026-10-05 and 2026-10-06;
 recovery exclusivity and permanent loss qualified 2026-11-01. Specification-repository
 decision. The decisions below record the matrix's custody and loss cases. The amendment changes
@@ -24,8 +28,8 @@ Rows L4 and L5 are what this tradeoff buys.
 **2. Escape custody follows the supplied descriptor (row 10).** The single-key assumption of
 the original decision and the universal threshold assumption of the 2026-10-05 amendment are
 superseded by the descriptor-choice decision below. `OPS-60` states: "The escape keys and their
-backups MUST be held so that a coercer holding the user cannot reach any such spending key set
-within the sweep's window."
+backups MUST be held so that a coercer holding the user cannot reach any such spending key set".
+This record bounded that by the sweep's window; `ADR-0037` has it hold over several days.
 `OPS-33`: "the user together with any escape spending key set" and "Reach includes usable backups
 of those keys". The ceremony checks public evidence, while the custody plan states where
 devices and backups live. The set cannot see a house.
@@ -70,8 +74,8 @@ transaction rule changes.
 
 ## Decision 2026-10-05: multisig escape preferred, single-sig accepted
 
-`DOM-11` owns the recommendation: "The escape wallet SHOULD be multisig; single-sig is
-accepted." Its per-key rule is "Each escape key MUST be generated independently on a device
+`DOM-11` owned the recommendation: multisig preferred, single-sig accepted (until `ADR-0037`). Its
+per-key rule is "Each escape key MUST be generated independently on a device
 that holds no other vault role." The independence rationale stays
 in `ADR-0003`; multisig does not turn fingerprint comparison into proof of separate seeds or
 devices. `MAN-28` states: "The evidence MUST NOT claim seed independence or physical device

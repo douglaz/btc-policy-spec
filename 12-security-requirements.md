@@ -70,7 +70,8 @@ The numeric threshold formulas apply only to a `k`-of-`m` escape wallet: `E` the
 least `k` of its `m` distinct keys, and losing `E` means retaining fewer than `k` keys: more than `m
 − k` keys and all their usable backups are lost. Fewer compromised keys do not give the attacker
 `E`; losing at most `m − k` keys does not remove the Operator's `E`. These are escape threshold
-variables, unrelated to the federation's `t` and `n`. Single-sig is the accepted `k = m = 1` case.
+variables, unrelated to the federation's `t` and `n`. `DOM-11` forbids `k = 1`. The rows still say what
+follows from a wallet that breaks it.
 For other descriptor policies, the set makes no threshold-based coercion, custody or loss claim.
 Authority follows the supplied descriptor, including any non-key spending conditions; it is not
 inferred from a count of keys. This notation describes the supplied wallet, not an additional escape
@@ -136,7 +137,7 @@ recorded in `ADR-0021` and `ADR-0030`.
 | 7 | `C` alone, or `C` + `n<t` | `U` `P` `D` `E` `R` | Nothing for fresh user-signing authority. Denial of fresh signing is possible under `SEC-21`'s “remaining lifetime history through fresh pin-less requests” conditions. Earlier signed material can commit history even when later checks refuse node signing | `STO-7` says “Commit the charge as soon as that verification succeeds”. `SPN-43` says “only as a RefreshRequest, pin-less” | availability residual |
 | 8 | coordinator host pre-wrench (`C`, reads `P`, `U` while software) | `D` `E` `R` | Bounded theft: hot spends under the same admission bound as row 2 (`S25.law5`), and duress is nullified by PIN substitution, a second-PIN freeze sent through that host included | `SEC-42`, `SEC-43`, `ADR-0015`; `SEC-21` adds “remaining lifetime history through fresh pin-less requests” where the coordinator already holds valid user-signed material | settled, conditional theft |
 | 9 | the wrench, on a coordinator holding "no history of the normal PIN" (`DOM-2`), subject to `SEC-10`'s "release-history premise" and "digest premise", with no record of either PIN from any source (`DUR-1`): the user, `U` `P` `D` `C` | `E` out of the coercer's reach, `N` `R` | Denial: Tier 1 gives equal semantic observations in the paired runs with `crossedCutoff` false in both, under `SEC-10` (`S25.law1`). A step from a reachable armed state emits no new Hot authority (`S25.law2`). An Escape handoff from reachable state has escape class (`S25.law4`), and pays the escape wallet if it confirms. Lockdown follows under `DUR-7` | `05`, `SEC-8`; `SEC-21` adds “remaining lifetime history through fresh pin-less requests” where the coordinator already holds valid user-signed material | settled (`A4`) |
-| 10 | the wrench reaching `E` too (for a `k`-of-`m` escape wallet, at least `k` distinct keys, including access through usable backups) | `N` `R` | **Theft**, when the sweep fires at `T`; against this coercer duress buys nothing and the set claims nothing | `OPS-60`, `ADR-0003` | amended 2026-10-06: `OPS-60` requires "a coercer holding the user cannot reach any such spending key set within the sweep's window"; the failure-domain check is `OPS-33`; physical custody remains unverifiable |
+| 10 | the wrench reaching `E` too (for a `k`-of-`m` escape wallet, at least `k` distinct keys, including access through usable backups) | `N` `R` | **Theft**, when the sweep fires at `T`; against this coercer duress buys nothing and the set claims nothing | `OPS-60`, `ADR-0003`, `ADR-0037` | amended 2027-01-01: `OPS-60` requires "a coercer holding the user cannot reach any such spending key set, even over several days"; the failure-domain check is `OPS-33`; physical custody remains unverifiable |
 | 11 | `n<t` node keys, with or without `U` `P` | the rest | Nothing beyond row 2's Bounded (`S25.law5`); no quorum for a spend no honest node opened under the normal PIN (`S25.law3`); silence not claimed against a node the attacker controls, which sees the PIN, or a holder of a PIN-digest copy (`SEC-10`); a copy of the keys that runs no node is inside `DUR-1`'s claim when the attacker also holds no record of either PIN from any source | `POL-20`, `SEC-10`, `DUR-1` | settled (`A5`); silence boundary for a copied key stated 2026-10-21 |
 | 12 | `N` (a quorum) without `U` | `U` `P` `D` `E` `R` | Nothing: the Normal path needs the user signature | `CHN-1`, `CHN-11` | settled |
 | 13 | `N` `U` | — | out of scope: the threshold is the boundary | `SEC-2` | settled (`A6`) |
@@ -436,8 +437,8 @@ below the current standalone fee requirement. With `DUR-37`'s below-floor result
 federation as an export to the escape operator (`DUR-38`), whose session the escape wallet's
 custodian holds (`MAN-42`). If, at every node that finalizes the Escape, no such operator is present
 in the window, or the node was provisioned with none, the sweep does not happen unless some node's
-own backend accepts the parent inside the fire window (`DUR-37`). The window's default length is
-`MAN-7`'s. Denial, not theft. `S25.law4` carries the coverage check at each Escape handoff from a
+own backend accepts the parent inside the fire window (`DUR-37`). On mainnet that is every node
+(`MAN-42`). The window's default length is `MAN-7`'s. Denial, not theft. `S25.law4` carries the coverage check at each Escape handoff from a
 reachable node state; no theorem carries the stranded share.
 
 **SEC-35** **Post-Lockdown stragglers versus stolen recovery keys.** After Lockdown a locked node
@@ -478,7 +479,10 @@ lands on the floor. Either arm can be the smaller. Where `hold_secs < epsilon_se
 arguments. No theorem carries this.
 
 **SEC-38** **A sustained fee spike above the Escape's signed fee** leaves the Escape unconfirmed and
-the coins frozen for Recovery, unless a child from the escape wallet pays for both (`OPR-86`). That
+the coins frozen for Recovery, unless a child from the escape wallet pays for both (`OPR-86`). On
+mainnet no such child exists (`MAN-42`), so the Escape's own fee is all there is. It is signed with the
+spend and cannot be raised later: the Operator has to choose it for a fee market worse than today's, and
+`POL-12` and the coverage of `CHN-21` bound it. Elsewhere that
 child needs the escape operator, package acceptance at its own backend and a fee inside the
 operator's cap; a CPFP Escape that is not exported inside its window has no child to build on
 (`DUR-38`), and the window's default length is `MAN-7`'s. The spike interacts badly with

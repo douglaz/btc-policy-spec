@@ -120,14 +120,14 @@ The 2-of-3 cold keys of the Recovery path; distributed socially, doubles as inhe
 _Avoid_: recovery wallet, cold keys (alone)
 
 **Escape wallet**:
-An offline wallet, preferably multisig with single-sig accepted, allowlisted at setup, whose
-only job is receiving sweeps (`DOM-11`). Keys independent of every other role — load-bearing, not
+An offline multisig wallet in distributed custody, allowlisted at setup, whose
+only job is receiving sweeps (`DOM-11`). The Operator alone cannot spend from it. Keys independent of every other role — load-bearing, not
 hygiene.
 _Avoid_: cold wallet (alone), backup wallet, panic wallet
 
 **Escape-wallet cosigner**:
 One key participant in the escape descriptor, identified in the ceremony bundle (`MAN-26`) and
-checked individually (`MAN-28`). This term includes the sole participant of a single-sig escape.
+checked individually (`MAN-28`).
 _Avoid_: federation node, node quorum
 
 **Hot wallet**:

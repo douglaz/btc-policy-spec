@@ -7,6 +7,9 @@ Status: accepted 2026-12-18 by the specification owner (`bps-eqt9`, `bps-bbay`).
 `ADR-0021`'s `SEC-54`; no other earlier ADR decision changes. The schema revision stays `5`: no
 manifest, request, endorsement or envelope field changes.
 
+**Decision 5 limited to test networks by [ADR-0037](0037-distributed-escape-custody.md)
+(2027-01-01).** On mainnet no node has an escape operator. The text below is unchanged.
+
 **Profiles decided by [ADR-0033](0033-routable-profiles-and-public-sealed-ceremony.md)
 (2026-12-22).** The byte-level profiles this record left open as `F74` are `WIR-38`–`WIR-42`,
 `MAN-45` and `MAN-46`, and `F74` is closed. Every decision below is unchanged.

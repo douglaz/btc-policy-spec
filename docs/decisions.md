@@ -47,6 +47,7 @@ requirements. For wire-shape precedence, see the introduction to `08-wire-contra
 | [`0034`](adr/0034-supervise-long-chain-scans.md) | Long scan supervision, wallet history checkpoints, Automatic Escape chain readiness, and an Operator scan carried forward to the tip |
 | [`0035`](adr/0035-large-network-chain-observations.md) | Named fire-time observations, bounded watchtower startup and cache disconnect |
 | [`0036`](adr/0036-hardware-signers-through-wallet-policies.md) | Hardware signers for new vaults through BIP-388: a guardian signs with the child of a drawn parent, an optional wallet policy file joins the sealed set, and the screen shows outputs, not the pair |
+| [`0037`](adr/0037-distributed-escape-custody.md) | The escape wallet is multisig in distributed custody that the Operator alone cannot complete; no escape operator on mainnet; a duress delay above zero |
 
 **Read `ADR-0012` before `05-duress-and-lockdown.md`**, and read its "Accepted residuals" section
 before treating any silence or theft claim as settled.

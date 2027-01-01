@@ -78,11 +78,13 @@ load-bearing, not hygiene:
 | Channel key | each node's guardian process, RAM-only, derived from the node key | `n` | Signs every channel envelope |
 | Escape-operator credential | each node provisioned with one, and the custodian named under `OPS-60` | one per provisioned node | `MAN-42`: "the secret that keys the session's proofs"; session checks in `DUR-38` |
 
-**DOM-11** The escape wallet SHOULD be multisig; single-sig is accepted. Each escape key MUST
+**DOM-11** The escape wallet MUST be multisig and in **distributed custody**: no single key can
+spend from it under any of its conditions, and its keys are kept so that the Operator alone cannot
+bring together a set that can spend, even over several days. `OPS-60` owns that custody. Each escape key MUST
 be generated independently on a device that holds no other vault role. Independence is required
 for every escape key, even when fewer than all keys suffice to spend. The shared-seed threat and
-the limits of detection are recorded in `ADR-0003`; the ceremony check is `MAN-28`, and escape
-custody is `OPS-60`.
+the limits of detection are recorded in `ADR-0003`, and the ceremony check is `MAN-28`. The ceremony
+does not check the custody, and `F78` records what is still undecided about it.
 
 **DOM-12** The recovery keys MUST be distinct from every other role and from each other, and
 SHOULD be distributed socially and geographically. The recovery keyset doubles as the

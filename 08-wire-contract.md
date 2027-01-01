@@ -340,7 +340,7 @@ writes it for `WIR-14`'s input, and it fixes that text:
   comma and one space.
 
 These are left out, and nothing moves, when the ceremony input omits them: `combine_slack_secs`,
-`duress_delay_secs`, `epsilon_secs`, `delivery_horizon_secs`, `listen_addr`, `[read_auth]`,
+`epsilon_secs`, `delivery_horizon_secs`, `listen_addr`, `[read_auth]`,
 `[escape_operator]` and that table's `tls_pubkey_hex`. No value a template admits needs a TOML
 escape, and a text that uses one is not canonical. In an unsigned template every
 `channel_endorsement` is the empty string; the sealed template differs in those values only.

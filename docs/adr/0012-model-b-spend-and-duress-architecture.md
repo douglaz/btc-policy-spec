@@ -6,6 +6,9 @@ Status: **LOCKED (design)** for V0-8; **V0-4 rides an implementation-semantics c
 silence claim into a proved tier and an engineered, measured tier, and removes the fee ladder and the
 claw-back. The text below describes Protocol v1 where it differs.
 
+**Amended by [ADR-0037](0037-distributed-escape-custody.md) (2027-01-01).** `duress_delay_secs` has to
+be above zero. The sentence below that allows `0` is history.
+
 **Escape-class pair history — withdrawn by ADR-0022.** The escape-class SpendRequest, its
 immediate spend plus delayed residual, sibling coverage credit, and two-slot display/schedule
 obligations below are historical. ADR-0022 records "Every SpendRequest is now exactly a hot

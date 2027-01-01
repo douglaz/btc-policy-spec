@@ -14,8 +14,9 @@ standard P2WSH Miniscript descriptor with two branches: the **Normal path**, the
 node signatures, every one of them policy-checked; and the **Recovery path**, 2-of-3 cold keys
 after a 180-day relative timelock. A **coordinator** program composes transactions, operates the
 user key, and relays signed requests to the nodes; the nodes assemble the signatures among
-themselves and broadcast. An **escape wallet** is where every sweep goes. `DOM-11` recommends:
-"The escape wallet SHOULD be multisig; single-sig is accepted." Its per-key rule is "Each escape
+themselves and broadcast. An **escape wallet** is where every sweep goes. `DOM-11` says
+"The escape wallet MUST be multisig and in **distributed custody**", so that the Operator alone cannot
+spend from it either. Its per-key rule is "Each escape
 key MUST be generated independently on a device that holds no other vault role."
 
 The problem it answers is that self-custody has no good answer to "what if my key is stolen, or
@@ -44,9 +45,9 @@ that signing the Escape under coercion raises no suspicion. A **PIN** entered at
 decides which one the nodes complete. The normal PIN completes the spend after a **Hold**; the **duress PIN** silently arms the Escape, within the scope of `SEC-10` (§3).
 
 There is one Escape per spend, at one fee. If network fees have left that fee too low for the Escape
-to travel alone, the nodes hand the finished transaction to the escape wallet's operator, and the
-escape wallet can add a second, helper transaction that pays the fee for both (`DUR-38`, `OPR-86`).
-Nothing guarantees that the pair confirms.
+to travel alone, it waits for lower fees, and what never confirms is left to Recovery. A helper
+transaction from the escape wallet could pay for both (`DUR-38`, `OPR-86`), but it needs that wallet's
+keys online, so it is for test networks only (`MAN-42`).
 
 The duress PIN is also the **stop button**. During the Hold every node lists the pending spend. If
 the Operator did not authorize it, submitting a request with the duress PIN makes the nodes that arm

@@ -151,7 +151,7 @@ as a fatal error. The top level:
 | `max_commitment_age_secs` | u64 | yes | | no |
 | `refresh_min_interval_secs` | u64 | no | 2 592 000 | yes |
 | `refresh_max_feerate` | u64 sat/vB | no | 100 | yes |
-| `duress_delay_secs` | u64 | no | 0 | no |
+| `duress_delay_secs` | u64 | yes; above 0 | | no |
 | `epsilon_secs` | u64 | no | 60 | no |
 | `delivery_horizon_secs` | u64 | no | 60 | no |
 | `escape_coverage_pct` | u8 | no | 95 | yes |
@@ -181,7 +181,9 @@ giving `(T + 60, T + 180]`, which is 120 seconds long. `S25.Figures.defaultExpor
 that length from the two defaults. `S25.Figures.defaultWindowOpen` proves their strict ordering.
 
 There is no fee-cap field (`POL-12` is a constant) and no `duress_response` toggle (duress is one
-mandatory mechanism). `duress_delay_secs` defaults to 0, which fires at the earliest `T`.
+mandatory mechanism). `duress_delay_secs` has no default and MUST be above zero (`MAN-9`): at 0 the
+vault locks as soon as the holder decision arms the node, in front of the coercer. How long it has
+to be is undecided (`F78`).
 `refresh_min_interval_secs` and `refresh_max_feerate` are sealed (`MAN-2`, `ADR-0018`) and
 ceremony-written (`MAN-35`); `pin_attempt_budget` is node-enforced, ceremony-written (`MAN-35`) and
 node-local by decision (`ADR-0018`).
@@ -217,7 +219,8 @@ does not parse; a descriptor that does not parse or fails `CHN-8`;
 zero; `hot_max_per_tx > hot_max_per_window`; `combine_slack_secs < 20` (twice the vault cache
 refresh interval); `refresh_min_interval_secs = 0`; `refresh_max_feerate = 0`, which would refuse
 every refresh of even one satoshi and so silently strand the vault toward its recovery timelock;
-`epsilon_secs > max_commitment_age_secs`; `duress_delay_secs > max_commitment_age_secs`; with
+`epsilon_secs > max_commitment_age_secs`; `duress_delay_secs = 0` or `> max_commitment_age_secs`;
+`[escape_operator]` when `network` is `"bitcoin"` (`MAN-42`); with
 `[channel]`: `delivery_horizon_secs = 0` or `≥ max_commitment_age_secs`, or `max_msg_bytes < 511`
 (`NCH-43`); with `[escape_operator]`: `delivery_horizon_secs ≥ combine_slack_secs`, which leaves
 `DUR-38`'s export interval empty, or a table that does not carry exactly what `MAN-42` lists;
@@ -407,7 +410,8 @@ holds it, and the ceremony input carries only its public form (`MAN-27`): the us
 recovery key as one definite compressed public key, or under the option of `MAN-47` as an extended
 public key with origin, and the escape wallet as a descriptor in `MAN-39`'s grammar. `ceremony
 assemble`'s output MUST warn that a shared-seed escape turns duress
-into theft and that a multisig escape wallet is preferred.
+into theft, and that `DOM-11` forbids an escape wallet from which one key, or the Operator alone, can
+spend. The ceremony gives this warning for every descriptor, because it judges none.
 
 Every descriptor key MUST be a ranged extended public key with origin. The escape wallet's
 **cosigners** are the distinct key expressions of its descriptor, as `MAN-39` renders them (origin,
@@ -766,6 +770,11 @@ then write `credential_hex` as its placeholder. No ceremony artifact carries the
 written into the node's configuration on the guardian host, after the ceremony and before the node
 starts. `MAN-36` says "A guardian can complete at most one start in its life". `OPS-60` governs
 custody and `DUR-38` governs how the table is used for an export.
+
+**Not on mainnet.** A node whose `network` is `"bitcoin"` MUST NOT have this table (`MAN-9`), and the
+ceremony MUST refuse to write its public part there (`MAN-35`). The child of `OPR-86` has to be signed
+within minutes, so its wallet needs enough escape keys online to spend. `DOM-11` forbids exactly that.
+On a test network the table, the session and the commands of `OPR-91` stay as specified (`ADR-0037`).
 
 **MAN-43** **The ceremony folder and socket.** A guardian's ceremony folder MUST be a directory,
 not a symbolic link, owned by the guardian's user with mode exactly `0700`, on tmpfs or ramfs

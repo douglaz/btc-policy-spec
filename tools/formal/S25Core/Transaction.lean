@@ -165,7 +165,7 @@ def Policy.valid (p : Policy) : Bool :=
     p.policyVersion < 2^32 ∧ 0 < p.hotMaxTx ∧ p.hotMaxTx ≤ p.hotMaxWindow ∧
     p.maxAge ≤ p.hotWindow ∧ Figures.coverageFloor ≤ p.escapeCoverage ∧ p.escapeCoverage ≤ Figures.coverageCeiling ∧
     (p.escapeCoverage < Figures.coverageCeiling ∨ p.escapeFloor = 0) ∧ Figures.envelopeBytes ≤ p.maxMessage ∧
-    (p.escapeOperator = none ∨ p.deliveryHorizon < p.slack))
+    (p.escapeOperator = none ∨ p.deliveryHorizon < p.slack) ∧ 0 < p.duressDelay)
 
 def Transport.pinned : Transport → List PeerPin
   | .loopback => []

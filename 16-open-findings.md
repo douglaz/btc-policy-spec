@@ -31,6 +31,8 @@ moves to the withdrawn list below and its narrative to the non-normative `docs/a
    command. Its open questions are recorded in `F45` (alert delivery), `F46` (the safety margin),
    `F1` (input topology for the fast exits), `F69` (an immature coinbase) and `F71` (moving a whole
    vault without ending it, which the owner has deferred).
+4. **Who can reach the escape keys?** `DOM-11` demands distributed custody, and `F78` lists what the
+   owner has yet to decide about it. Until then no plan under `OPS-60` is complete.
 
 ## Findings
 
@@ -335,6 +337,18 @@ routes of `OPS-30` stay the only ones, and the finding stays open so that the ga
 Evidence from runs on independent hosts that an Operator needs a route the three do not give reopens
 it.
 
+**F78. OWNER DECISION — what distributed escape custody consists of.** (`DOM-11`, `OPS-60`, `MAN-7`,
+`MAN-26`; `ADR-0037`.) The set requires that the Operator alone cannot bring together enough escape
+keys, even over several days. It does not say how:
+
+- how many sites and keys there are, and how many keys spend;
+- which rule a site keeps that the Operator cannot override, and who keeps it;
+- how long `duress_delay_secs` has to be beyond "above zero". The floor of `SEC-37` is the smaller of
+  that value and `hold_secs − epsilon_secs`, so a short Hold makes a long delay worthless;
+- whether `ceremony assemble` refuses a descriptor from which one key alone can spend. `MAN-26` says it
+  "MUST NOT require a single numeric threshold, classify the spending policy, or add a policy-eligibility
+  test", which the owner decided on 2026-10-06 (`ADR-0021`), so today it only warns.
+
 **F77. OPEN — strangers can hold every connection of the escape wallet's server.** (`OPR-91`,
 `DUR-38`, `API-26`.) A server that gives a place when a connection arrives, before the handshake, and has
 a fixed number of them can be filled by anyone who reaches its port. While they keep it full, no guardian
@@ -342,7 +356,8 @@ delivers an Escape that needs the escape wallet's child (`OPR-86`), and the swee
 `API-26` says "Under the routable form the node MUST keep 32 of the 128 places for the other members";
 `OPR-91` keeps no share for the vault's guardians. Lockdown and Recovery are unaffected, and an Escape
 that relays by itself does not use this server. Open: whether `escape-wallet serve` keeps such a share,
-and how it knows a guardian's address, or whether the custodian's network has to limit who connects.
+and how it knows a guardian's address, or whether the custodian's network has to limit who connects. Since
+`ADR-0037` this concerns test networks only.
 
 ## Withdrawn findings
 
