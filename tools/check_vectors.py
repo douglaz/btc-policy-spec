@@ -36,8 +36,8 @@ import re
 import sys
 
 try:
-    from vector_profiles import (check_canonical_template, check_commitment, check_descriptor_manifest,
-                                 check_escape_operator, check_node_key, check_recovery_locks,
+    from vector_profiles import (check_commitment, check_descriptor_manifest,
+                                 check_escape_operator, check_node_key, check_recovery_locks, check_setup,
                                  check_tls_binding, check_wallet_policy, check_wire,
                                  check_witness_weight, validate_preimage)
 except ImportError as error:
@@ -137,17 +137,12 @@ def main():
                                 ("wire", check_wire),
                                 ("recovery_locks", check_recovery_locks),
                                 ("tls_binding", check_tls_binding),
-                                ("escape_operator", check_escape_operator)):
+                                ("escape_operator", check_escape_operator),
+                                ("setup", check_setup)):
             validator(profiles[name])
             checked += 1
     except (ValueError, KeyError, TypeError, OSError) as error:
         print(f"FAIL tools/protocol-vectors.json: {error}")
-        failures += 1
-    try:
-        check_canonical_template()
-        checked += 1
-    except (ValueError, KeyError, TypeError, IndexError, OSError) as error:
-        print(f"FAIL 08-wire-contract.md: {error}")
         failures += 1
     print(f"vectors checked: {checked} | failures: {failures}")
     if fenced == 0:

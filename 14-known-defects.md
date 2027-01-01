@@ -242,7 +242,7 @@ The first provisioning wrote `node_seckey` into the node's configuration file. A
 provider console or rescue mode would have yielded the key.
 
 **Prohibition** — no signing key at rest, and no material it could be derived from: the guardian
-makes the key in its own memory at its ceremony and no file ever holds it (`MAN-15`, `MAN-16`).
+makes the key in its own memory at its start and no file ever holds it (`MAN-15`, `MAN-16`).
 
 *Reference: `btc-policy-9y5.5`.*
 
@@ -250,8 +250,8 @@ makes the key in its own memory at its ceremony and no file ever holds it (`MAN-
 
 The staging root and the sealed set were owner-only, but the directory that contained them was
 created at the operator's umask, so a local group member could replace the staging root
-mid-ceremony or the sealed set afterwards; the assembly folder's `ceremony.json` and
-`independence.txt` are read back from that namespace.
+mid-ceremony or the sealed set afterwards; the public files written before the set was sealed were read back from
+that namespace.
 
 **Prohibition** — the ceremony MUST validate the parent namespace and refuse a shared one
 (`MAN-40`); tightening the mode on the create call is not a fix, because creation succeeds

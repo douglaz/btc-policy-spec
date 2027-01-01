@@ -8,6 +8,7 @@ Cryptographic operations use the independent library flake.nix pins (cryptograph
 import base64
 import hashlib
 import hmac
+import ipaddress
 import json
 from pathlib import Path
 import re
@@ -67,6 +68,23 @@ def signing_secret(parent):
     return bip32_child(middle, chain, 0)[0]
 
 
+def channel_secret(secret):
+    """NCH-4's channel key from the signing secret."""
+    channel = tagged_hash("btc-policy/channel-key/v0", secret)
+    for counter in range(256):
+        if 1 <= int.from_bytes(channel, "big") < ORDER:
+            break
+        channel = tagged_hash("btc-policy/channel-key/v0", secret + bytes([counter]))
+    return channel
+
+
+def public_bundle(parent):
+    """MAN-17's public bundle of the guardian that drew this parent secret."""
+    secret = signing_secret(parent)
+    return {"parent_pubkey": public_key(parent), "signing_pubkey": public_key(secret),
+            "channel_pubkey": public_key(channel_secret(secret))}
+
+
 def check_node_key(vector):
     """WIR-33: the drawn parent (MAN-16) to the signing key and NCH-4's channel key. WIR-13 is
     this guardian's bundle."""
@@ -74,11 +92,7 @@ def check_node_key(vector):
     if len(parent) != 32:
         raise ValueError("node-key parent_secret is not 32 bytes (MAN-16)")
     secret = signing_secret(parent)
-    channel = tagged_hash("btc-policy/channel-key/v0", secret)
-    for counter in range(256):
-        if 1 <= int.from_bytes(channel, "big") < ORDER:
-            break
-        channel = tagged_hash("btc-policy/channel-key/v0", secret + bytes([counter]))
+    channel = channel_secret(secret)
     expected = {
         "parent_secret": parent.hex(), "parent_pubkey": public_key(parent),
         "chain_code": guardian_chain_code().hex(),
@@ -642,21 +656,23 @@ def fenced(document, identifier, language):
 NETWORK_CODES = {"bitcoin": 1, "signet": 2, "regtest": 3}
 
 
-def canonical_template(spec, node_id, placeholders):
-    """Render the WIR-14 fixture, which supplies normalized descriptors and the full PIN budget."""
+def canonical_configuration(spec, bundles):
+    """Render WIR-15's text from WIR-14's input, whose descriptors are normalized, and WIR-47's bundles."""
     def text(value):
         if isinstance(value, list):
             return "[" + ", ".join(map(text, value)) + "]"
+        if isinstance(value, bool):
+            return "true" if value else "false"
         return f'"{value}"' if isinstance(value, str) else str(value)
 
     def table(header, pairs):
         return (f"\n{header}\n" if header else "") + "".join(f"{k} = {text(v)}\n" for k, v in pairs)
 
-    def credential(key):
-        return key, placeholders[key]
-
-    guardians = sorted(spec["guardians"], key=lambda g: g["signing_pubkey"])
-    own, policy = guardians[node_id], spec["policy"]
+    policy, codes = spec["policy"], [pairing_code(line) for line in spec["guardians"]]
+    if len(codes) != len(bundles):
+        raise ValueError("WIR-14 and WIR-47 name different numbers of guardians")
+    guardians = sorted(({**bundle, "endpoints": code["endpoints"]} for code, bundle in zip(codes, bundles)),
+                       key=lambda g: g["signing_pubkey"])
     nodes = [{"node_id": i, **{k: g[k] for k in ("signing_pubkey", "channel_pubkey")},
               "channel_endorsement": "", "endpoints": g["endpoints"]} for i, g in enumerate(guardians)]
     keys = ",".join(node["signing_pubkey"] for node in nodes)
@@ -678,38 +694,136 @@ def canonical_template(spec, node_id, placeholders):
         "refresh_min_interval_secs", "refresh_max_feerate", "escape_coverage_pct",
         "escape_feerate_floor", "hold_secs", "max_commitment_age_secs")]
     top += [(k, policy[k]) for k in local if k in policy]
-    top += [("listen_port", int(own["endpoints"][0].rpartition(":")[2]))]
-    top += [("listen_addr", own["listen_addr"])] if "listen_addr" in own else []
+    top += [("read_auth", True)] if spec.get("read_auth") else []
     budget = spec["pin_attempt_budget"]
-    out = ("# btc-policy-node configuration template. It holds no secret.\n"
-           "# Replace each REPLACE-ON-THE-GUARDIAN value on the guardian.\n") + table("", top)
+    out = "# btc-policy vault configuration. It holds no secret.\n" + table("", top)
     out += table("[pin_attempt_budget]", [(k, budget[k]) for k in (
         "max_attempts", "window_secs", "backoff_schedule", "lockout_secs")])
-    out += table("[chain_backend]", [("rpc_addr", own["chain_backend"]), credential("auth")])
-    if spec.get("read_auth"):
-        out += table("[read_auth]", [credential("bearer_hex")])
     if "escape_operator" in spec:
         link = spec["escape_operator"]
-        out += table("[escape_operator]", [("recipient", link["recipient"]), ("endpoint", link["endpoint"]),
-                                           credential("credential_hex")]
-                     + [(k, link[k]) for k in ("tls_pubkey_hex",) if k in link])
-    out += table("[channel]", [("node_id", node_id), ("expected_manifest_hash", manifest_hash),
+        out += table("[escape_operator]", [(k, link[k]) for k in ("recipient", "endpoint", "tls_pubkey_hex")
+                                           if k in link])
+    out += table("[channel]", [("expected_manifest_hash", manifest_hash),
                                ("max_msg_bytes", policy["max_msg_bytes"])])
     return out + "".join(table("[[channel.nodes]]", node.items()) for node in nodes)
 
 
-def check_canonical_template():
-    """WIR-15's block is, byte for byte, the template WIR-14's input gives node 2."""
+def check_canonical_configuration(vector):
+    """WIR-15's block is, byte for byte, the configuration of WIR-14's input and WIR-47's bundles."""
     spec = json.loads(fenced("08-wire-contract.md", "WIR-14", "json"))
-    owner = requirement_text("09-manifest-config-ceremony.md", "MAN-33")
-    placeholders = dict(re.findall(r"^\| `\[\w+\]` `(\w+)` \| `([^`]+)` \|$", owner, re.M))
-    computed = canonical_template(spec, 2, placeholders).splitlines(keepends=True)
+    computed = canonical_configuration(spec, vector["bundles"]).splitlines(keepends=True)
     published = fenced("08-wire-contract.md", "WIR-15", "toml").splitlines(keepends=True)
     for number, (got, shown) in enumerate(zip(computed, published), 1):
         if got != shown:
-            raise ValueError(f"WIR-15 template line {number}: computed {got!r}, published {shown!r}")
+            raise ValueError(f"WIR-15 configuration line {number}: computed {got!r}, published {shown!r}")
     if len(computed) != len(published):
-        raise ValueError(f"WIR-15 template: computed {len(computed)} lines, published {len(published)}")
+        raise ValueError(f"WIR-15 configuration: computed {len(computed)} lines, published {len(published)}")
+    return "".join(computed)
+
+
+def admitted_endpoint(text):
+    """One endpoint of MAN-4's two forms: an address in its one spelling, or a host name."""
+    match = re.fullmatch(r"(\[[^\]/,]+\]|[^:\[\]/,]+):([1-9][0-9]{0,4})", text)
+    if not match or int(match[2]) > 65535:
+        return False
+    host = match[1]
+    if host[0] == "[" or re.fullmatch(r"[0-9.]+", host):
+        try:
+            address = ipaddress.ip_address(host.strip("[]"))
+        except ValueError:
+            return False
+        spelled = f"[{address}]" if address.version == 6 else str(address)
+        return spelled == host and not address.is_unspecified and (not address.is_loopback or host == "127.0.0.1")
+    return re.fullmatch(r"[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]*[A-Za-z0-9])?)*", host) is not None
+
+
+def pairing_code(line):
+    """Read one pairing code of WIR-45, whose checksum covers all that precedes it."""
+    parts = line.strip().split("/")
+    if len(parts) != 5:
+        raise ValueError("pairing code: not WIR-45's five parts")
+    if parts[0] != "btcpolicy1":
+        raise ValueError("pairing code: another version")
+    body, mark = line.strip().rsplit("/", 1)
+    if hashlib.sha256(body.encode()).hexdigest()[:8] != mark:
+        raise ValueError("pairing code: the checksum is not WIR-45's")
+    endpoints = parts[1].split(",")
+    loopback = [endpoint.startswith("127.") for endpoint in endpoints]
+    if not all(map(admitted_endpoint, endpoints)) or any(loopback) and len(endpoints) > 1:
+        raise ValueError("pairing code: an endpoint outside MAN-4's forms")
+    if not re.fullmatch("[0-9a-f]{64}", parts[2]) or not re.fullmatch("[0-9a-f]{32}", parts[3]):
+        raise ValueError("pairing code: the key or the secret is not lowercase hex of its length")
+    return {"endpoints": endpoints, "tls_key": parts[2], "secret": parts[3]}
+
+
+REFUSED_CODES = {
+    "wrong-checksum": "the checksum", "missing-part": "five parts", "another-version": "another version",
+    "endpoint-without-port": "an endpoint", "port-zero": "an endpoint", "malformed-address": "an endpoint",
+    "unspecified-address": "an endpoint", "mixed-forms": "an endpoint",
+    "upper-case-hex": "lowercase hex",
+    "short-secret": "lowercase hex", "second-line": "five parts"}
+# What each certificate was made with: the key, the tag and the guardian's TLS key.
+SETUP_BINDINGS = {"bound": ("coordinator", "setup", "guardian_tls_key"),
+                  "another-guardian": ("coordinator", "setup", "other_guardian_tls_key"),
+                  "coordinator-tag": ("coordinator", "coordinator", "guardian_tls_key"),
+                  "channel-tag": ("coordinator", "channel", "guardian_tls_key"),
+                  "another-key": ("other_key", "setup", "guardian_tls_key")}
+SETUP_BINDING_TAG, SETUP_CHECK_TAG = "btc-policy/tls-setup-binding/v0", "btc-policy/setup-check/v0"
+SETUP_ATTEMPT_TAG = "btc-policy/setup-attempt/v0"
+
+
+def check_setup(vector):
+    """WIR-47: the bundles, the configuration's digest and code, the pairing codes and the bindings."""
+    if (vector["binding_tag"], vector["check_tag"]) != (SETUP_BINDING_TAG, SETUP_CHECK_TAG):
+        raise ValueError("setup: tags differ from WIR-20's")
+    if [public_bundle(bytes.fromhex(parent)) for parent in vector["parent_secrets"]] != vector["bundles"]:
+        raise ValueError("setup: the bundles are not those of the parent secrets")
+    if tagged_hash(SETUP_ATTEMPT_TAG, bytes.fromhex(vector["attempt"])).hex() != vector["setup_attempt"]:
+        raise ValueError("setup: the hash of the attempt is not API-19's")
+    for name in ("07-node-api.md", "08-wire-contract.md"):
+        if set(re.findall(r'"setup_attempt": "([0-9a-f]*)"', (Path(__file__).resolve().parent.parent / name).read_text())) != {vector["setup_attempt"]}:
+            raise ValueError(f"{name}: a /healthz example does not carry the vector's setup_attempt")
+    digest = tagged_hash(SETUP_CHECK_TAG, check_canonical_configuration(vector).encode())
+    short = base64.b32encode(digest[:10]).decode()
+    shown = "-".join(short[i:i + 4] for i in range(0, 16, 4))
+    if (digest.hex(), shown) != (vector["check_digest"], vector["check_code"]):
+        raise ValueError(f"setup: computed check {digest.hex()} {shown} differs from the vector")
+    for case in vector["codes"]["accepted"]:
+        if pairing_code(case["code"]) != {k: case[k] for k in ("endpoints", "tls_key", "secret")}:
+            raise ValueError("setup: a pairing code does not read as published")
+    refused = {case["name"]: case["code"] for case in vector["codes"]["refused"]}
+    if set(refused) != set(REFUSED_CODES):
+        raise ValueError("setup: the refused codes are not WIR-47's")
+    for name, code in refused.items():
+        body, mark = code.rsplit("/", 1)
+        if (hashlib.sha256(body.encode()).hexdigest()[:8] == mark) != (name != "wrong-checksum"):
+            raise ValueError(f"setup: the checksum of the code {name} is not as its name says")
+        try:
+            pairing_code(code)
+        except ValueError as error:
+            if REFUSED_CODES[name] in str(error):
+                continue
+            raise ValueError(f"setup: the code {name} is refused for another fault, {error}") from error
+        raise ValueError(f"setup: WIR-45 admits the code published as refused, {name}")
+    binding = vector["binding"]
+    if [case["name"] for case in binding["cases"]] != list(SETUP_BINDINGS):
+        raise ValueError("setup: the bindings are not WIR-47's")
+    if len({binding[k] for k in ("coordinator", "other_key", "guardian_tls_key", "other_guardian_tls_key")}) != 4:
+        raise ValueError("setup: the keys of the bindings are not four")
+    tags = {"setup": SETUP_BINDING_TAG, "channel": BINDING_TAGS[0], "coordinator": BINDING_TAGS[1]}
+
+    def verifies(certificate, key, tag, target):
+        profile = {"manifest_hash": binding[target], "members": [], "channel_tag": "",
+                   "coordinator": binding[key], "coordinator_tag": tags[tag]}
+        return binding_class(profile, bytes.fromhex(certificate)) == "coordinator"
+
+    for case in binding["cases"]:
+        name, certificate = case["name"], case["certificate"]
+        bound = verifies(certificate, *SETUP_BINDINGS["bound"])
+        if bound != case["bound"] or bound != (name == "bound"):
+            raise ValueError(f"setup binding {name}: computed {bound}, vector says {case['bound']}")
+        if not verifies(certificate, *SETUP_BINDINGS[name]):
+            raise ValueError(f"setup binding {name}: its proof is not the one its name says")
 
 
 def wire_profile():

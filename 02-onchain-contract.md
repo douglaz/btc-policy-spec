@@ -35,7 +35,7 @@ subsets of size `t` intersect, so no unfrozen signing quorum exists outside an a
 standardness edge: every admitted shape sits far inside P2WSH standardness, with a `34 × n +
 152`-byte witness script (`CHN-34`) against the 3 600-byte limit, `t + 4` stack items (`CHN-9`)
 against 100, and 72-byte signature items against 80. The template parser MUST refuse `t < 2`, `n ≠ 2t − 1` and
-`n > 15` each by name, so the shape is fatal at `ceremony assemble`, at `ceremony seal` and at node load alike
+`n > 15` each by name, so the shape is fatal at the coordinator's `setup` and at every guardian alike
 (`CNF-79`): a parser that admits a shape the channel later rejects seals a vault no node can
 serve.
 
@@ -57,10 +57,10 @@ Every worked figure in this set uses that default. The parser MUST require bit 2
 zero units — `older(4194304)` carries no units, so no delay — a value above the 65535-unit field,
 and any other set bit, the disable bit 31 included. `S25.Figures.canonicalLockIff` proves, for every
 raw value, that the parser's range test admits exactly the values of that form. One shared parser
-MUST apply the rule at `ceremony assemble`, at `ceremony seal`, at offline verification, at live-vault
-construction (`OPR-13`) and at node load. Equality between the descriptor's `older` argument and the
-manifest's `recovery_timelock` is checked wherever a manifest is in hand — at `ceremony seal` (`MAN-31`),
-at offline verification and at live-vault construction (`OPR-13`) — and not at node load, where the
+MUST apply the rule at `setup` (`MAN-27`), at offline verification, at live-vault
+construction (`OPR-13`) and at every guardian (`MAN-30`, `MAN-36`). Equality between the descriptor's `older` argument and the
+manifest's `recovery_timelock` is checked wherever a manifest is in hand — when `setup` writes the sealed set (`MAN-31`),
+at offline verification and at live-vault construction (`OPR-13`) — and not at a guardian, where the
 descriptor is the only source (`MAN-7`). There is no hard floor above one unit; the ceremony's
 controls on a short lock are `OPR-78`. A cold Recovery tool reads an older artifact with that
 artifact's own parser (`OPS-31`).

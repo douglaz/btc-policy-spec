@@ -37,18 +37,17 @@ backend interoperates if it provides the same contract.
 | confirming block of a transaction | the ACTIVE chain's `(height, hash)` in which the transaction confirmed, or none if unconfirmed or not on the active chain | `getrawtransaction` verbose (`blockhash`) + `getblockheader` (active check) |
 | block median-time-past | the BIP113 median-time-past of the active block at a hash, or none if not active; what `SPN-46` reads for both the tip and a coin's confirming block | `getblockheader` `mediantime` |
 
-**WTC-3** At startup, before any bind and before the generation claim, a node MUST verify in this
-order: the sealed network is supported; the backend's reported chain equals the sealed
-`network`, and on signet its `signet_challenge` equals the default public signet's
-(case-insensitively; a custom signet, a missing challenge, or a challenge on a non-signet chain
-is refused); the backend is not in initial block download; the transaction index is present and
-synced; and the backend's incremental relay fee is at most 1 000 sat/kvB. Chain identity comes
-FIRST because a backend caught up on the wrong chain answers every later query completely and
-wrongly. Known residuals: two regtest instances are indistinguishable, a fork truthfully
-reporting `main` passes, and the check runs once. With the other backend checks a node MUST
-probe whether the backend has a usable wallet RPC — wallet support compiled in, not
-`-disablewallet`, a writable wallet directory — and print one loud warning at boot when it does
-not. The cold-scan fallback is in `WTC-6`; the wallet-serving and cache-sync reports are in
+**WTC-3** At each preparation (`MAN-36`), before it answers that it is ready, a node MUST verify in this order:
+the sealed network is supported; the backend's reported chain equals the sealed `network`, and on signet its
+`signet_challenge` equals the default public signet's (case-insensitively; a custom signet, a missing challenge,
+or a challenge on a non-signet chain is refused); the backend is not in initial block download; the transaction
+index is present and synced; and the backend's incremental relay fee is at most 1 000 sat/kvB. Before it shows
+its pairing code it makes the checks that need no sealed network (`MAN-25`). Chain identity comes FIRST because
+a backend caught up on the wrong chain answers every later query completely and wrongly. Known residuals: two
+regtest instances are indistinguishable, a fork truthfully reporting `main` passes, and no check runs again
+after the start. With the other backend checks a node MUST probe whether the backend has a usable wallet RPC —
+wallet support compiled in, not `-disablewallet`, a writable wallet directory — and print one loud warning at
+boot when it does not. The cold-scan fallback is in `WTC-6`; the wallet-serving and cache-sync reports are in
 `API-19`. This probe warns and does not refuse.
 
 **WTC-4** The closed set of long backend operations is full UTXO-set scan, wallet load, descriptor

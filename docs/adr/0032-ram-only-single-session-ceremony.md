@@ -18,6 +18,13 @@ host, not a ceremony state file. Every decision below is unchanged.
 code (`MAN-16`). The public bundle also carries the parent public key (`MAN-17`), and `WIR-33`'s vector
 starts from the parent secret. Every other decision below is unchanged.
 
+**Decisions 1, 3, 4 and 5 amended by [ADR-0040](0040-setup-through-the-coordinator.md) (2027-01-01).** The
+Operator types the two PINs once, at the coordinator, and not at every guardian. A guardian is still one process
+from its start to its death, but it is not started on a folder of its host's RAM disk. It has no ceremony folder
+and no socket on its host: it hears the coordinator over its own listener until it serves. A start claims no
+file's generation, because there is no file. A guardian still completes at most one start, a refused one is
+still not a death, and decisions 2, 6 and 7 stand, with the pilot setting given at the guardian's start.
+
 `ADR-0007` already holds that "A dead node never rejoins the old vault", and its 2026-07-25
 strengthening said why reprovisioning with the same key could not happen: "the material to do it
 does not exist on the machine". It still existed off the machine. The node key was derived from a
@@ -93,6 +100,6 @@ so no sealed or copied file can carry it.
 - A guardian that dies before its start, its host's reboot included, takes its key with it. Its
   bundle and any endorsement name a key nobody holds, so the ceremony assembles again with a new
   guardian (`MAN-24`).
-- `MAN-20` says “The same two PINs are typed at every guardian's ceremony.”
+- Each guardian's ceremony asks for the same two PINs (until `ADR-0040`).
 - `WIR-33`'s vector keeps every published output. Its preimage, salt and cost inputs are dropped,
   because no implementation derives a signing key from them; the signing secret is now its input.

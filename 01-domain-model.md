@@ -175,9 +175,8 @@ than re-describe it.
 **vault-authorized txid set** the watchtower recognises (`WTC-18`), the **Lockdown latch**
 (`DUR-7`), the **deadline heartbeat** (`API-19`), and the **vault-unspent cache** (`WTC-5`).
 
-**DOM-23** Nothing in `DOM-20`–`DOM-22` MAY be written to durable storage. The one exception is
-the two extended attributes on the tmpfs config inode that carry the process-generation marker
-and the Lockdown latch, which have exactly the RAM disk's durability (`STO-4`).
+**DOM-23** Nothing in `DOM-20`–`DOM-22` MAY be written to durable storage. There is no exception: a
+guardian writes no file (`MAN-15`), and the Lockdown latch lives in its memory (`STO-5`).
 
 ## Time
 

@@ -212,15 +212,15 @@ A wallet import uses a settled block ten blocks below its scan anchor for accoun
 ### 4.1 A guardian is one process
 
 `MAN-15` says "A node holds no signing key at rest." Each node runs as a guardian: one
-operating-system process from its ceremony to its death, started once in ceremony mode on a folder
-of its host's RAM disk (`ADR-0032`).
+operating-system process from its setup to its death (`ADR-0032`), which the coordinator reaches over
+the guardian's own listener until it serves (`ADR-0040`).
 
 - **The key comes from one draw in memory.** The guardian draws a 256-bit secp256k1 scalar from the
   operating system's random generator into locked memory, redrawing until it is valid. Its signing
   key is that scalar's `/0/0` child under a public constant chain code, its channel key is derived
   from the signing key, and the drawn scalar is wiped (`ADR-0032`, decision 2, amended by `ADR-0036`).
   No seed, preimage or file copy exists.
-- **The PINs are read once.** The guardian reads the Normal and the Duress PIN at its ceremony,
+- **The PINs are typed once, at the coordinator.** It sends them to every guardian at the setup (`MAN-20`). The guardian
   refuses two equal PINs, and hashes each into a PIN slot. Each has "a fresh 16-byte salt"
   (`MAN-21`) and Argon2id version `0x13` with three passes, 65 536 KiB and four lanes, a 32-byte
   output that is wiped once a verifier is derived from it, no stored role label, an order drawn
@@ -232,46 +232,42 @@ of its host's RAM disk (`ADR-0032`).
   channel secrets and request bodies are covered by `STO-11`'s "zeroized on drop" rule and its
   ban on secret logging and disk writes. Secret-bearing buffers are allocated "at their final
   size before the secret is copied in" (`STO-11`).
-- **One start, then death.** A start checks the sealed manifest, the local settings, the
-  guardian's own keys, the backend and a bound listener before it claims its configuration's
-  generation once, on the file's inode on the RAM disk. A refused start leaves the guardian alive;
-  a claimed one can never be claimed again, and no copy of the configuration can start a second
-  guardian with the same keys (`ADR-0032`, decision 5).
+- **One start, then death.** A guardian first prepares: it checks the sealed values, the local settings, its own
+  keys and its backend, and hashes the PINs. A refused preparation leaves it alive. The coordinator starts the
+  guardians only when all of them are ready, and each completes at most one start (`MAN-36`). A guardian writes
+  no file, so nothing on its host can start a second one with the same keys (`STO-5`).
 
 There is therefore no paper preimage, no PIN digest in any file, and nothing to destroy after the
-ceremony beyond filled-in node configurations copied off a guardian host (`OPS-35`).
+ceremony beyond what a person wrote down beside the program (`OPS-35`).
 
-### 4.2 The ceremony seals public files only
+### 4.2 The ceremony runs through the coordinator
 
-The ceremony proceeds "in two rounds: the public keys first, then the endorsements over the
-manifest they make" (`MAN-24`).
+"No step writes a file by hand, copies one between machines or fills one in" (`MAN-24`).
 
-| Step | Where | Command |
+| Step | Where | What |
 |---|---|---|
-| 1 | Each node host | The guardian's ceremony, `--ceremony DIR` |
-| 2 | Each key device | Escape, user and recovery keys, each made on the device that holds it |
-| 3 | Coordinator | `key new`, the coordinator auth key; only its public key enters the ceremony |
-| 4 | Coordinator | `ceremony assemble`, which opens no key |
-| 5 | Each node host | The guardian's endorsement, `--endorse DIR FILE` |
-| 6 | Coordinator | `ceremony seal`, which opens no key |
-| 7 | Each node host | The node template filled in on that host, then the guardian's start, `--start DIR FILE` |
+| 1 | Each key device | Escape, user and recovery keys, each made on the device that holds it |
+| 2 | Each node host | The guardian is started with its endpoint and its Bitcoin Core, and shows a pairing code |
+| 3 | Coordinator | `key new`, the coordinator auth key |
+| 4 | Coordinator | `setup`, which takes the pairing codes and the vault's public values and does the rest |
+| 5 | Each node host | The guardian's screen shows the values it got and a check code, compared before any deposit |
 
-The sealed set is public (`ADR-0033`, decision 7). It includes one node configuration **template**
-per guardian, in which every node-local secret, such as the backend credential, the read
-credential or the escape-operator credential, holds an explicit placeholder of the form
-`REPLACE-ON-THE-GUARDIAN:…` that is filled in only on that guardian's host, in an owner-only file
-on its RAM disk. Moving or backing up the sealed set therefore moves no secret, and the backup set
+The pairing code carries the guardian's TLS key and a one-time secret, so each end knows the other before a
+secret is sent (`MAN-49`). `setup` sends one configuration, the same text for every guardian, collects their
+endorsements, asks for the two PINs, prepares every guardian, writes the sealed set and starts them together
+(`MAN-36`). The credential of a guardian's Bitcoin Core is given on that guardian's host and never reaches the
+coordinator (`MAN-25`).
+
+The sealed set is public (`MAN-33`), so moving or backing it up moves no secret, and the backup set
 is the sealed set (`OPS-24`). A ceremony that takes the hardware-signer option seals one more public
 file, the vault as a BIP-388 wallet policy, which devices register (`ADR-0036`). For what
-such a device's screen leaves out see `SEC-55`. In the implementation, `ceremony seal` builds each invocation's
-output in a private staging directory and publishes it atomically without replacing an existing
-one; how a retry proves a stale staging directory orphaned is open as `F49`.
+such a device's screen leaves out see `SEC-55`. `setup` builds the set in a staging directory of its own new folder and
+publishes it with one rename (`MAN-32`).
 
-The ceremony socket is owner-only on an owner-only RAM-disk folder, refuses peers of another user
-id, and is removed when the guardian starts serving, so a serving guardian has no ceremony
-interface left (`MAN-43`). A guardian refuses to endorse or start a vault sealed for
-`network = "bitcoin"` unless that invocation carries an explicit pilot setting, which is typed
-each time and is never read from a file (`MAN-14`).
+A serving guardian has no setup interface left (`MAN-43`). A coordinator that is infected during the setup
+learns both PINs, which is why the setup belongs on a freshly installed machine (`SEC-42`). A guardian refuses
+to endorse or prepare a vault for `network = "bitcoin"` unless it was started with an explicit pilot setting,
+which is an argument on its own host and in no message (`MAN-14`).
 
 ### 4.3 Transport: manifest-pinned mutual TLS 1.3
 

@@ -7,9 +7,10 @@ protocol behind `/channel` is `06-node-channel.md`; what each gate decides is
 
 ## Transport
 
-**API-1** A node has one listener and one port for every route. `listen_port` is mandatory
-configuration and MUST NOT be 0. Under the loopback form of `MAN-4` the node MUST bind
-`127.0.0.1:<listen_port>` only, with no TLS and no authentication header on any route:
+**API-1** A node has one listener and one port for every route: the port of its own first endpoint (`MAN-25`), which
+MUST NOT be 0. The guardian binds it when it starts, and until it serves the listener carries only the setup
+interface (`MAN-43`). What follows holds from the moment it serves. Under the loopback form of `MAN-4` the node MUST bind
+`127.0.0.1` at that port only, with no TLS and no authentication header on any route:
 authentication is the coordinator signature in the body of `/sign` and the envelope signature in the
 body of `/channel`. This is the rollout stage-1 transport.
 
@@ -19,8 +20,8 @@ The routes and their bodies are the same in both forms. The transport check of `
 `/channel` and the coordinator ingress of `OPS-50` in front of `/sign` precede `API-2`'s request
 checks. The read routes apply caller authentication at the point specified by `API-27`.
 
-*The routable listener.* It binds the host of the node's own first endpoint at `listen_port`: an IP
-literal's address, or the first address a host name resolves to. `listen_addr` (`MAN-45`) names
+*The routable listener.* It binds the host and port of the node's own first endpoint: an IP
+literal's address, or the first address a host name resolves to. The listening address of `MAN-45` names
 another local address instead. Whatever it binds, the node MUST serve a connection only when the
 local address and port it arrived at is one of the node's own pinned endpoints, comparing the
 canonical text of `MAN-11` with an IPv4 arrival on an IPv6 socket written as its IPv4 address. A
@@ -49,7 +50,7 @@ channel key, which the coordinator checks before it sends a byte because `OPS-50
 key. The coordinator signature in the body is still checked (`SPN-7`). No theorem carries this
 table: the model has no caller identity (`API-27`).
 
-**API-2** A node MUST serve exactly these routes:
+**API-2** From its start (`MAN-36`) a node MUST serve exactly these routes:
 
 | method | path | when |
 |---|---|---|
@@ -69,8 +70,8 @@ it MUST proceed without checking a body size limit, waiting for the body or read
 close the connection after responding. The header checks of `API-26` and the caller checks of
 `API-1` and `API-27` still apply. No theorem carries these request-target or connection rules.
 
-A node MUST refuse to serve at all without channel configuration and MUST claim its
-process generation (`STO-4`) after binding and before accepting its first connection.
+A node MUST refuse to serve at all without channel configuration. Before its start it answers only the four requests
+of `WIR-46`, and after it none of them: each is then an unknown path.
 
 A node MUST check a request in this order on every route: method and path, then `API-26`'s header
 bounds, then the route's own checks. On `/sign` those are the body size (`API-4`), the request
@@ -137,13 +138,13 @@ also forces the fail-closed Lockdown of `DUR-9` where a critical lock is poisone
 oversize, a 5-second body read under a pre-authentication concurrency permit
 (`NCH-19`), and has no handler deadline of its own.
 
-**API-26** **Connection bounds.** A node MUST hold at most 128 concurrent TCP connections across all
-routes, MUST accept at most 16 KiB of request headers, and MUST allow at most 5 seconds to receive
-them. Those 5 seconds run from the connection's arrival and include the handshake, so a connection that
-stays silent keeps its place no longer than that. One whose handshake is not complete by then is closed
-with no response. All three are checked before the body is read and are
-identical under either PIN. Malformed or
-oversize headers answer HTTP 400 and the header timeout answers HTTP 408, with `API-3`'s error body.
+**API-26** **Connection bounds.** A node MUST hold at most 128 concurrent TCP connections across all routes, the
+setup interface included (`MAN-43`), MUST accept at most 16 KiB of request headers, and MUST allow at most 5
+seconds to receive them. Those 5 seconds run from the connection's arrival and include the handshake, so a
+connection that stays silent keeps its place no longer than that. One whose handshake is not complete by then is
+closed with no response. All three are checked before the body is read and are identical under either PIN.
+Malformed or oversize headers answer HTTP 400 and the header timeout answers HTTP 408, with `API-3`'s error
+body.
 
 *The members' share.* Under the routable form the node MUST keep 32 of the 128 places for the other
 members and MUST assign a place when a connection arrives, before the handshake. A share given only to
@@ -401,20 +402,19 @@ The JSON bodies here and in `WIR-9` are decoder fixtures with fixed decoded valu
 values follow the field definitions below.
 
 ```json
-{"serving": true, "locked_down": false, "last_deadline_tick": 1757456400, "generation_claimed": true, "vault_wallet_serving": true, "vault_chain_sync": {"state": "ready", "percent": null, "automatic_escape_chain_ready": true}}
+{"serving": true, "locked_down": false, "last_deadline_tick": 1757456400, "setup_attempt": "ea0092a24c0a9e9940082122aa2bd91b1b46d683838fbaea3d8c230b5c56a34b", "vault_wallet_serving": true, "vault_chain_sync": {"state": "ready", "percent": null, "automatic_escape_chain_ready": true}}
 ```
 
-`serving` is the constant `true`; `locked_down` is the Lockdown latch; `last_deadline_tick` is
-`null` before the deadline driver's first pass and thereafter a unix second bucketed down to a
-multiple of 10, published by the deadline driver alone and never regressing — it attests that
-the deadline driver's own thread is alive and has not stopped itself on poison, and NOT that
-the async runtime is scheduling, because that thread is independent of the runtime
-(`STO-13`); `generation_claimed` is whether this process wrote the one-shot generation marker
-(`STO-4`); `vault_wallet_serving` is whether the watch-only descriptor wallet is serving the
-vault-unspent cache, `false` while the node has fallen back to the full UTXO-set scan
-(`WTC-6`), fed from the fallback counter the cache refresher already keeps. The handler reads
-published values, takes no lock, makes no backend calls, and answers while every other lock
-is held.
+`serving` is the constant `true`; `locked_down` is the Lockdown latch; `last_deadline_tick` is `null` before the
+deadline driver's first pass and thereafter a unix second bucketed down to a multiple of 10, published by the
+deadline driver alone and never regressing — it attests that the deadline driver's own thread is alive and has
+not stopped itself on poison, and NOT that the async runtime is scheduling, because that thread is independent
+of the runtime (`STO-13`); `setup_attempt` is `tagged_hash("btc-policy/setup-attempt/v0", attempt)` over the 32
+bytes of the attempt that started this guardian (`MAN-36`), as 64 lowercase hex characters, the same in every
+answer of this guardian; `vault_wallet_serving` is whether the watch-only descriptor wallet is serving the
+vault-unspent cache, `false` while the node has fallen back to the full UTXO-set scan (`WTC-6`), fed from the
+fallback counter the cache refresher already keeps. The handler reads published values, takes no lock, makes no
+backend calls, and answers while every other lock is held.
 
 `vault_chain_sync` is one snapshot published by the cache refresher alone. Its `state` is the
 first of these that applies: `ready` when the cache matches a successfully observed current tip;
@@ -433,7 +433,7 @@ Under the routable form of `MAN-4`, and only there, the body carries one more me
 `/healthz` has no `peers`. A routable decoder fixture:
 
 ```json
-{"serving": true, "locked_down": false, "last_deadline_tick": 1757456400, "generation_claimed": true, "vault_wallet_serving": true, "vault_chain_sync": {"state": "ready", "percent": null, "automatic_escape_chain_ready": true}, "peers": [{"member": 1, "ok": true, "failing_since": null}, {"member": 2, "ok": false, "failing_since": 1757456380}]}
+{"serving": true, "locked_down": false, "last_deadline_tick": 1757456400, "setup_attempt": "ea0092a24c0a9e9940082122aa2bd91b1b46d683838fbaea3d8c230b5c56a34b", "vault_wallet_serving": true, "vault_chain_sync": {"state": "ready", "percent": null, "automatic_escape_chain_ready": true}, "peers": [{"member": 1, "ok": true, "failing_since": null}, {"member": 2, "ok": false, "failing_since": 1757456380}]}
 ```
 
 `member` is the peer's node id; `failing_since` is the unix second at which a delivery to that
@@ -441,22 +441,22 @@ peer was first given up unanswered since the peer's last reply, or `null`; `ok` 
 while `failing_since` is `null`. The handler reads the rows without the sign lock or any lock a
 writer of the rows waits on.
 
-**API-20** Every `/healthz` field MUST be pin-uniform and MUST be byte-identical between an
-armed pre-`T` node and an idle one. There is deliberately no arm state, candidate count, `T`,
-fire deadline or per-commitment field, and no timing derived from the completion-scheduled
-release pass; a stale heartbeat beside `locked_down: true` is the signal of a poison-bricked
-node (`DUR-9`). Adding a field requires the `DUR-1` test: if a pre-`T` duress carrier could
-change it, it does not belong here. `vault_wallet_serving` passes that test because the cache
-refresher reads no PIN, duress or arm state, and the byte-identity assertion of `CNF-41` covers
-it. `vault_chain_sync` uses only the cache refresher's own chain observations, clock and scan
-state. No ingress, arm, release or fire path may drive or delay its publication, and neither
-`/sign` nor `/channel` reads it. On the premise of the same starting cache and the same
-backend replies, clock and refresh schedule, the new snapshot and chain warning are
-PIN-uniform. No theorem carries this projection. `peers` is admitted on the same test because `OPS-75` requires that "The report MUST be derived
-from transport outcomes alone": its rows change only with what the links do, never with PIN class,
-arm state or content. That holds on the premise that the twin's links answer alike; no theorem
-carries it, and the formal `/healthz` observation (`S25.ObservationBody`) does not include
-`peers`, so law 1 of the proof record says nothing about it.
+**API-20** Every `/healthz` field MUST be pin-uniform and MUST be byte-identical between an armed pre-`T` node
+and an idle one. There is deliberately no arm state, candidate count, `T`, fire deadline or per-commitment
+field, and no timing derived from the completion-scheduled release pass; a stale heartbeat beside `locked_down:
+true` is the signal of a poison-bricked node (`DUR-9`). Adding a field requires the `DUR-1` test: if a pre-`T`
+duress carrier could change it, it does not belong here. `vault_wallet_serving` passes that test because the
+cache refresher reads no PIN, duress or arm state, and the byte-identity assertion of `CNF-41` covers it.
+`vault_chain_sync` uses only the cache refresher's own chain observations, clock and scan state. No ingress,
+arm, release or fire path may drive or delay its publication, and neither `/sign` nor `/channel` reads it. On
+the premise of the same starting cache and the same backend replies, clock and refresh schedule, the new
+snapshot and chain warning are PIN-uniform. No theorem carries this projection. `peers` is admitted on the same
+test because `OPS-75` requires that "The report MUST be derived from transport outcomes alone": its rows change
+only with what the links do, never with PIN class, arm state or content. That holds on the premise that the
+twin's links answer alike; no theorem carries it, and the formal `/healthz` observation (`S25.ObservationBody`)
+does not include `peers`, so law 1 of the proof record says nothing about it. Nor does it include
+`setup_attempt`: that is fixed before the guardian serves, so nothing that happens afterwards changes it. The
+observation still has a flag for the generation, which no body carries any more.
 
 ## `GET /pending`
 

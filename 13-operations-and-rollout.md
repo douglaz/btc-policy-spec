@@ -201,17 +201,18 @@ is unavailable; earlier authenticated requests or signed transactions may still 
 Coins no other permitted Normal-path spend can still move exit through Recovery after the
 timelock (`SEC-36`, `SEC-54`); stop refreshing so the coins mature.
 
-### A node will not boot
+### A node does not start at the setup
 
-**OPS-21** Read the error. Check which configuration belongs to the guardian when its held
-signing key is absent from the descriptor (`MAN-18`). For a manifest hash mismatch, compare the
-configuration against the sealed manifest (`MAN-11`). For backend errors, check the chain and
-signet (`WTC-3`). For storage errors, check the volatile filesystem and its support for extended
-attributes (`STO-3`, `STO-4`). For a refused start before sealing, correct the configuration
-or environment and retry. To change any value but a credential, have the guardian endorse the
-changed template first: it takes only the template it endorsed last (`MAN-36`).
-`MAN-36` says the refusal “MUST leave the guardian alive”. If the guardian dies, follow
-`OPS-5`.
+**OPS-21** Read the error, at the guardian and at the coordinator. A guardian that ends before it shows its
+pairing code could not bind its endpoint or use its Bitcoin Core: correct the host value (`MAN-25`) and start it
+again. A guardian that refuses the pairing knows another coordinator key, or the code was mistyped or already
+used (`MAN-49`). For a refused endorsement or preparation the coordinator names the guardian and the check that
+failed: a manifest hash mismatch (`MAN-11`), another chain or signet (`WTC-3`), a value out of range (`MAN-9`).
+Correct the input or the environment and run `setup` again with the same coordinator auth key. `MAN-36` says a
+refused preparation “MUST leave the guardian alive”, and the guardian takes the last configuration it endorsed.
+
+If some guardian was started and the setup did not reach its end, stop every guardian and begin again (`MAN-24`). If a
+guardian of a vault in use dies, follow `OPS-5`.
 
 ### Fewer than `t` nodes can sign
 
@@ -239,17 +240,16 @@ descriptor, `CHN-6`) and `network` (`MAN-14`).
 For a vault with a wallet policy file, `wallet-policy.json` (`MAN-48`) MUST be kept beside each recovery
 key together with the descriptor backup. The descriptor backup still locates the coins, and it is all a
 software signer needs. A device that signs through BIP-388 needs every key of the vault in extended form,
-so losing every copy of the file blocks device signing in Recovery. The file can be made again from any
-copy of the ceremony input. Failing that, a holder can move the coins only with the `/0/0` key computed
+so losing every copy of the file blocks device signing in Recovery. It cannot be made again, because nothing else of the
+setup keeps the guardians' parent public keys. Without it a holder can move the coins only with the `/0/0` key computed
 from their seed words in software, which exposes that account. The file is public, but it names the master
 fingerprint and account of every person's device, so it needs no wider spread than this.
 
-**OPS-24** The backup set is `MAN-33`'s sealed set, all of it public, checked against its
-`backup-index.json`. A copy of it MUST be moved off the coordinator to storage the Operator
-controls, and the Operator MUST check that copy offline before funding (`backup verify`, `OPR-92`). A filled
-node configuration is not part of it: it carries that host's credentials, and it lives on the
-host's RAM disk only (`MAN-35`). The coordinator auth secret of `key new` (`MAN-27`, `OPR-88`) MUST be
-backed up and stored separately from the sealed set.
+**OPS-24** The backup set is `MAN-33`'s sealed set, all of it public, checked against its `backup-index.json`. A
+copy of it MUST be moved off the coordinator to storage the Operator controls, and the Operator MUST check that
+copy offline before funding (`backup verify`, `OPR-92`). A guardian's host values are not part of it: the
+credential of its Bitcoin Core stays on its own host (`MAN-25`). The coordinator auth secret of `key new`
+(`MAN-27`, `OPR-88`) MUST be backed up and stored separately from the sealed set.
 
 Nothing hash-bound names `wallet-policy.json`, so a copy that lost the file and its index entry together
 passes as the set of a vault without one. For a vault sealed with the option of `MAN-47`, the Operator
@@ -300,8 +300,8 @@ mistakes, not tampering (`MAN-37`).
 
 The mechanical test for the second category: does the value feed the manifest preimage? Then
 it is sealed. One relation escapes that test — the extended-key flavour of the hot and escape
-descriptors against the sealed network — and is refused independently at `ceremony assemble`,
-`ceremony seal` and node load (`POL-8`).
+descriptors against the sealed network — and is refused independently at `setup` and at every
+guardian (`POL-8`).
 
 **OPS-29** A revision of the manifest schema is a new `protocol_version` (`MAN-3`), a new
 manifest, and a new vault. A sealed host keeps computing its own revision's bytes with the
@@ -384,22 +384,23 @@ A PIN enrolled in another vault leaves `SEC-10`'s "digest premise" unmet. Enroll
 not check this duty; it adds no ceremony refusal, digest comparison or predecessor-digest
 persistence.
 
-**OPS-35** A guardian's keys and PIN digests never leave its memory (`MAN-15`, `MAN-21`): there is
-no paper preimage and no artifact holding a digest. After the last node start (`MAN-36`) and before
-the vault is first funded (`OPS-36`), the Operator MUST keep the ceremony's audit records
-(`OPR-78`'s confirmation, `MAN-40`'s flag) in a file that holds no digest and no secret, and MUST
-destroy every filled node configuration that exists anywhere but on its own guardian host's RAM disk
-(`MAN-35`), and every snapshot, backup or synchronised copy of one. The ceremony's own artifacts
-hold no secret (`MAN-33`); the output of an aborted or repeated `ceremony assemble` or
-`ceremony seal`, including staging residue (`OPR-80`), is public and needs no destruction. A copy
-is destroyed only when the medium that held it was volatile storage, with swap and hibernation off,
-that has since been cleared, or has been cryptographically erased or physically destroyed; deleting or rewriting a file
-on a disk that stays in service does not destroy it. No copy is kept as a backup. Under the default
-lifecycle (`OPS-62` (a)) nothing needs one: a guardian completes at most one start (`MAN-36`), a sealed vault is
-never reconfigured (`OPS-1`), and a rotation needs neither the old PINs nor their digests
-(`OPS-30`). No digest is written because a copy would be an offline test: each digest checks a PIN
-against its enrolled role in one Argon2 evaluation, and whoever holds the coordinator at the wrench
-(`DOM-2`) sees every PIN the user enters (`DOM-4`).
+**OPS-35** A guardian's keys and PIN digests never leave its memory (`MAN-15`, `MAN-21`): there is no paper
+preimage and no artifact holding a digest. The setup writes only public files (`MAN-29`, `MAN-33`) and, for a
+vault with `read_auth`, one owner-only file of read credentials (`MAN-46`). An aborted or repeated one, its
+residue included (`OPR-80`), leaves nothing else to destroy, and those credentials open nothing at a guardian
+that was stopped. The Operator MUST keep the ceremony's audit records (`OPR-78`'s confirmation, `MAN-40`'s flag)
+in a file that holds no digest and no secret.
+
+What is left to destroy is what a person made beside the program: a PIN written on paper or in a file, a file
+that fed the PINs or a Bitcoin Core credential to a program, and every snapshot, backup or synchronised copy of
+one. The Operator MUST destroy each before the vault is first funded (`OPS-36`). A copy is destroyed only when
+the medium that held it was volatile storage, with swap and hibernation off, that has since been cleared, or has
+been cryptographically erased or physically destroyed; deleting or rewriting a file on a disk that stays in
+service does not destroy it. Under the default lifecycle (`OPS-62` (a)) nothing needs such a copy: a guardian
+completes at most one start (`MAN-36`), a sealed vault is never reconfigured (`OPS-1`), and a rotation needs
+neither the old PINs nor their digests (`OPS-30`). No digest is written because a copy would be an offline test:
+each digest checks a PIN against its enrolled role in one Argon2 evaluation, and whoever holds the coordinator
+at the wrench (`DOM-2`) sees every PIN the user enters (`DOM-4`).
 
 ## Funding
 
@@ -563,21 +564,19 @@ operator — and no compliance claim dates from before stage 6. Verification: fi
 hosts complete an honest spend, a refresh and a duress arm to Lockdown; a co-located
 federation is REFUSED at deploy time unless the recorded bypass is set.
 
-**OPS-53** The **sealed node image** MUST contain the node binary and its declared runtime
-dependencies and nothing that constitutes an administrative path: no SSH, no remote
-administration, no reset, no reconfiguration, no upgrade in place, no post-seal package
-manager or network install path, no operator program, and no embedded user key, coordinator
-secret or PIN. Its only surfaces after sealing are the node API and its chain backend. The
-configuration resides on volatile storage (`STO-3`). The keys and PIN digests stay inside the
-guardian under `MAN-15`: “none of them, and no material they could be derived from, is ever written
-to a file, a RAM disk or an output stream”. See `MAN-36` for the start and sealing. The image build MUST be
-reproducible (`OPS-47`): two independent builds produce identical artifacts, because after
-sealing there is no way to inspect the running host. The reviewed binary's hash and version
-MUST be bound into the stage's release evidence, and a stage readiness check FAILS if the
-artifact present is not the reviewed one. The image deliverable MUST enumerate in writing every
-capability that survives on the host after sealing and why a coercer cannot use it, and MUST
-state plainly that patching a node costs a full vault rotation and a dead node has no remedy.
-How an image reaches a host that has no SSH, and its format, is `F40`.
+**OPS-53** The **sealed node image** MUST contain the node binary and its declared runtime dependencies and
+nothing that constitutes an administrative path: no SSH, no remote administration, no reset, no reconfiguration,
+no upgrade in place, no post-seal package manager or network install path, no operator program, and no embedded
+user key, coordinator secret or PIN. Its only surfaces after sealing are the node API and its chain backend. It
+has no swap and no hibernation (`SEC-44`). The configuration stays in the guardian's memory (`MAN-30`). The keys
+and PIN digests stay inside the guardian under `MAN-15`: “none of them, and no material they could be derived
+from, is ever written to a file, a RAM disk or an output stream”. See `MAN-36` for the start and sealing. The
+image build MUST be reproducible (`OPS-47`): two independent builds produce identical artifacts, because after
+sealing there is no way to inspect the running host. The reviewed binary's hash and version MUST be bound into
+the stage's release evidence, and a stage readiness check FAILS if the artifact present is not the reviewed one.
+The image deliverable MUST enumerate in writing every capability that survives on the host after sealing and why
+a coercer cannot use it, and MUST state plainly that patching a node costs a full vault rotation and a dead node
+has no remedy. How an image reaches a host that has no SSH, and its format, is `F40`.
 
 **OPS-54** The **coordinator host** MUST NOT have remote administration of any kind, ambient
 network egress beyond what the relay needs, other tenants, or provider-console sessions for

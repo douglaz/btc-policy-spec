@@ -19,7 +19,7 @@ chain view.
 `http://<endpoint>/channel` under the loopback form, and the same request inside the TLS 1.3
 connection of `NCH-44` under the routable form. A sending node MUST disable ambient proxies and MUST
 refuse to follow any redirect: a 3xx is a misbehaving peer, never a hop, because a redirect could
-exfiltrate a partial. The response read MUST be bounded by `max_response_bytes` (default 65 536). At
+exfiltrate a partial. The response read MUST be bounded by `max_response_bytes` (65 536). At
 rollout stage 1 every endpoint is `127.0.0.1:<port>`; from stage 2 the transport follows `OPS-51`.
 
 **NCH-3** **The signing-oracle prohibition.** A peer assertion or partial MUST NEVER authorize
@@ -118,7 +118,7 @@ other stale outcome — any other message type, a Refresh, malformed or unknown 
 `STALE_TIMESTAMP`. Every stale outcome calls the same freshness diagnostic and consumes no
 nonce.
 
-**NCH-15** Each peer has a rolling quota of `per_peer_quota_per_min` (default 600) envelopes per
+**NCH-15** Each peer has a rolling quota of `per_peer_quota_per_min` (600) envelopes per
 60-second window, keyed by the **authenticated** sender and charged on every authenticated
 envelope including stale and replayed ones — forged traffic cannot charge a peer because the
 guard runs after signature verification. Over quota answers `RATE_LIMITED` with
@@ -194,7 +194,7 @@ bytes and padding are checked after that guard and before dispatch (`NCH-43`). D
 `NCH-20`; partial validation order, including the `UNKNOWN_CANDIDATE` branches, by `NCH-24`.
 
 **NCH-19** Before authentication the receiver MUST bound concurrency at
-`max_concurrent_channel_requests` (default 64), answering `RATE_LIMITED{1}` when saturated with
+`max_concurrent_channel_requests` (64), answering `RATE_LIMITED{1}` when saturated with
 the permit moved into the processing job so a disconnecting sender cannot release it early, and
 MUST bound the body read at 5 seconds, answering `RATE_LIMITED{1}` on timeout. A node that is
 locked down with a poisoned critical lock answers HTTP 500 before parsing (`API-23`).

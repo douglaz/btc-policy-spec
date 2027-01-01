@@ -92,7 +92,7 @@ Deleted from the documents. Never reused. Listed so an older citation still reso
 | `DUR-27` | "The latch MUST be monotone and bounded by the ladder length" | `ADR-0030` decision 1 |
 | `DUR-30` | "The bump target MUST be a pure function of the confirmed chain" | `ADR-0030` decision 1; the relay-rate reading is `DUR-37` |
 | `DUR-36` | "An armed node MUST sign a claw-back under the same applicable role and registry rules as an idle node" | `ADR-0030` decision 2; the freeze is `DUR-11` |
-| `MAN-13` | "`escape_bump_max_fee_pct` is sealed and bounded at the ceremony" | `ADR-0030` decision 1; the check at `ceremony seal` is `MAN-41` |
+| `MAN-13` | "`escape_bump_max_fee_pct` is sealed and bounded at the ceremony" | `ADR-0030` decision 1; the ceremony's check is `MAN-41` |
 | `API-24` | "A `ClawbackRequest` is the third `/sign` variant" | `ADR-0030` decision 2; the variants are `API-9` |
 | `OPR-27` | "Ladder validation is authorization, not construction" | `ADR-0030` decision 1; the Escape's shape checks are `OPR-25` |
 | `OPR-28` | "The ceiling check is an honest-path composition discipline, not enforcement against a hostile coordinator" | `ADR-0030` decision 1 |
@@ -111,3 +111,5 @@ Deleted from the documents. Never reused. Listed so an older citation still reso
 | `CNF-149` | "Start with one common user-signed base and three already signed distinct higher rungs" | `ADR-0030` decision 1 |
 | `CNF-155` | "Register a hot spend and change-free Escape, then submit the Escape's identical complete PSBT as a claw-back" | `ADR-0030` decision 2 |
 | `CNF-156` | "A pair acceptance never answers a singleton claw-back" | `ADR-0030` decision 2 |
+| `STO-3` | "At startup a node MUST verify that the filesystem holding its configuration inode is tmpfs or ramfs" | `ADR-0040` decision 5; a guardian reads and writes no configuration file (`MAN-30`), and `SEC-44` names the premise that is left |
+| `STO-4` | "A node MUST record two lifecycle markers as user extended attributes on the configuration inode" | `ADR-0040` decision 5; the latch and the one start are in the guardian's memory (`STO-5`, `MAN-36`) |

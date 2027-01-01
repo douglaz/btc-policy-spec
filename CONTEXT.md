@@ -126,7 +126,7 @@ hygiene.
 _Avoid_: cold wallet (alone), backup wallet, panic wallet
 
 **Escape-wallet cosigner**:
-One key participant in the escape descriptor, identified in the ceremony bundle (`MAN-26`) and
+One key participant in the escape descriptor, identified in the ceremony input (`MAN-26`) and
 checked individually (`MAN-28`).
 _Avoid_: federation node, node quorum
 
@@ -145,15 +145,13 @@ A node's per-process key, derived from its signing key, that signs every channel
 (`NCH-4`); endorsed in the manifest by the signing key (`MAN-6`).
 _Avoid_: transport key, session key
 
-**Guardian**:
-The one process a node runs as, from its ceremony to its death: it makes the node's signing key and
-reads the two PINs at the ceremony, holds the keys and the PIN digests in memory only, and is
-reached once to endorse and once to start (`MAN-15`, `ADR-0032`). A guardian that stops is a dead
-node.
+**Guardian**: The one process a node runs as, from its start on its host to its death: it makes the node's
+signing key, gets its configuration and the two PINs from the coordinator at the setup, and holds the keys, the
+PIN digests and the configuration in memory only (`MAN-15`, `ADR-0040`). A guardian that stops is a dead node.
 _Avoid_: node daemon, keyholder
 
 **Parent secret**:
-The 32 bytes a guardian draws at its ceremony and wipes once the signing key is derived from them
+The 32 bytes a guardian draws at its start and wipes once the signing key is derived from them
 (`MAN-16`). Its public key, the parent public key, is in the guardian's public bundle.
 _Avoid_: seed, master key, root key
 
@@ -210,7 +208,19 @@ _Avoid_: spend limit, rate limit (that is the PIN budget)
 **Ceremony**:
 The one-time setup that produces a vault and ends with its hosts sealed (`MAN-24`–`MAN-38`).
 Every question is asked exactly once, of the Operator.
-_Avoid_: setup (when the sealed event is meant), provisioning, onboarding
+_Avoid_: provisioning, onboarding
+
+**Setup interface**: The four requests a guardian answers from its start until it serves (`MAN-43`, `WIR-46`):
+pair, endorse, prepare, start. The coordinator's `setup` command makes them. _Avoid_: ceremony socket, admin API
+
+**Pairing code**:
+The one line a guardian shows at its start and the Operator gives the coordinator (`MAN-49`). It names the guardian and
+carries a one-time secret.
+_Avoid_: invite, token (bare), setup PIN
+
+**Check code**:
+The short text every guardian and the coordinator show for the same configuration (`MAN-50`).
+_Avoid_: checksum, fingerprint (that is a key's)
 
 ### Transactions
 

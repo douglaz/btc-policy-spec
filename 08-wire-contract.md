@@ -15,10 +15,10 @@ counts, versions, node ids — except that a request's `expiry` (`WIR-7`) and an
 `timestamp` (`NCH-11`) admit any `u64`. A reader MUST validate numbers before any conversion that
 would round them. Unix timestamps are integer seconds. There are no floats anywhere on the wire.
 
-The UTF-8 and number rules above also bind every JSON artifact of the current ceremony and sealed
-set, including a guardian's `bundle.json`. Neither `u64` exception applies to an artifact. An
+The UTF-8 and number rules above also bind the setup's input (`WIR-14`) and every JSON artifact of the sealed
+set. Neither `u64` exception applies to an artifact. An
 artifact reader MUST refuse repeated object member names at any depth. The same integer bound applies to every
-sealed integer in all phases of `MAN-41`, including values read from a guardian's TOML. The cold
+sealed integer in all phases of `MAN-41`, including values read from the configuration's TOML. The cold
 path retains the older artifact readers of `OPR-12` and `OPR-74`.
 
 A JSON example in this set fixes decoded member names, types and values. For `/healthz`,
@@ -140,7 +140,7 @@ other refusal MUST omit it." A complete synthetic refusal with that member:
 ```
 
 ```json
-{"serving": true, "locked_down": true, "last_deadline_tick": 1757456400, "generation_claimed": true, "vault_wallet_serving": true, "vault_chain_sync": {"state": "ready", "percent": null, "automatic_escape_chain_ready": true}}
+{"serving": true, "locked_down": true, "last_deadline_tick": 1757456400, "setup_attempt": "ea0092a24c0a9e9940082122aa2bd91b1b46d683838fbaea3d8c230b5c56a34b", "vault_wallet_serving": true, "vault_chain_sync": {"state": "ready", "percent": null, "automatic_escape_chain_ready": true}}
 ```
 
 ```json
@@ -208,34 +208,33 @@ checksum, `wallet_id`, canonical node order and manifest digest all reproduce to
 `descriptor_manifest` object of `WIR-34`, which the gate executes. `hot_allowlist` is the
 allowlist minus the escape descriptor and its members are canonicalised strings (`MAN-2`).
 
-**WIR-13** A guardian's public bundle (`MAN-17`). `MAN-17` owns it. This one is the bundle of
-`WIR-33`'s guardian.
+**WIR-13** A guardian's public bundle (`MAN-17`), its answer to the pairing (`WIR-46`). `MAN-17` owns it. This
+one is the bundle of `WIR-33`'s guardian.
 
 ```json
 {"parent_pubkey": "0324ad215a4f29dc89510cb2c3a161802fbb37ea1d0bd656dae6facb0dce6e01da", "signing_pubkey": "03f08b56dc360334574144ab2d439e34e02e4674f226ac27667710b59afa16eea5", "channel_pubkey": "026873ca82f10c22807fbb08ffa06234cff3223d40653c1f83b2ebc9c6d3782c5d"}
 ```
 
-**WIR-14** The ceremony input `ceremony.json` of `MAN-27`. Every value is public and inline. Each
-`guardians` entry carries one guardian's bundle keys (`WIR-13`), the endpoints the coordinator
-assigns it, its chain backend address and, under the routable form, an optional `listen_addr`
-(`MAN-45`). `escape_operator` carries only the public part of `MAN-42`'s table. The optional
-boolean `read_auth` requests `MAN-46`'s table in every template when true. False or omission
-leaves the table out. In `policy`, `hold_secs` and `duress_delay_secs` are each optional, and the ceremony
+**WIR-14** The setup's input of `MAN-27`, as one JSON text. Every value is public except the pairing codes, which
+are secret until their guardians are paired. Each item of `guardians` is one guardian's pairing code (`WIR-45`), and
+the guardian's keys come from its answer. `escape_operator` carries only the public part of `MAN-42`'s table. The optional
+boolean `read_auth` sets `MAN-46`'s key when true. False or omission
+leaves the key out. In `policy`, `hold_secs` and `duress_delay_secs` are each optional, and the setup
 takes the standard wait of `MAN-27` for one that is left out. The optional `pin_attempt_budget` carries `MAN-23`'s
-four keys, each optional, and the ceremony writes `MAN-23`'s default for any key it omits. A member
+four keys, each optional, and the setup writes `MAN-23`'s default for any key it omits. A member
 this schema does not list is refused at every depth.
 
 The optional boolean `wallet_policy` asks for the option of `MAN-47` when true, and changes these
-members of the input below and no other: `user_xpub`, a string, replaces `user_pubkey`;
-`recovery_xpubs`, an array of three strings, replaces `recovery_pubkeys`; and each `guardians` entry
-adds `parent_pubkey`, 66 hex characters. `MAN-47` fixes their values, and `WIR-44` publishes two sets.
+members of the input below and no other: `user_xpub`, a string, replaces `user_pubkey`, and
+`recovery_xpubs`, an array of three strings, replaces `recovery_pubkeys`. `MAN-47` fixes their values, and `WIR-44`
+publishes two sets.
 
-`chain_backend` is one canonical socket address, `<IPv4>:<port>` or `[<IPv6>]:<port>`, and
-`ceremony assemble` MUST refuse any other text. Write IPv4 in dotted decimal and IPv6 according to
-RFC 5952 §4, except that an IPv4-mapped IPv6 address uses `::ffff:` followed by its dotted quad.
-Zone identifiers and host names are outside this form. Write IPv4 octets and the port in decimal
-without leading zeros. The port ranges from 1 to 65 535. The text MUST equal its canonical
-rendering byte for byte. See `WTC-3` for the separate reachability check.
+The address of a guardian's Bitcoin Core, which is a host value (`MAN-25`) and not in this input, is one
+canonical socket address, `<IPv4>:<port>` or `[<IPv6>]:<port>`, and the guardian MUST refuse any other text.
+Write IPv4 in dotted decimal and IPv6 according to RFC 5952 §4, except that an IPv4-mapped IPv6 address uses
+`::ffff:` followed by its dotted quad. Zone identifiers and host names are outside this form. Write IPv4 octets
+and the port in decimal without leading zeros. The port ranges from 1 to 65 535. The text MUST equal its
+canonical rendering byte for byte. See `WTC-3` for the separate reachability check.
 
 ```json
 {
@@ -247,7 +246,7 @@ rendering byte for byte. See `WTC-3` for the separate reachability check.
     "02c54ca1b4cefe53acff165b3885cf0fdca6874d82cd99a3e0622c56d7b2cac377"
   ],
   "recovery_timelock": 4224679,
-  "coordinator_auth_pubkey": "03e3c22d7bc80830bc3542871db9d0fb1bd4be2078bc9153d207d8ad7a201a5b23",
+  "coordinator_auth_pubkey": "036039ccc1a8f9196c5d43d8459d6a51cdaf0a2b9ddf0e8654d4f47241d47c9f1a",
   "escape_descriptor": "wsh(sortedmulti(2,[e8b5f0dc]tpubD6NzVbkrYhZ4XJYvY7znb2ZM7E5sLwXakaaFuk978bpKv1mvo9CNy8Bbe4tuZZ7GY3pe1kYzaqm3U8yZG6r4Fo8VSWzdKHZHdapvakz6nka/*,[02e62151]tpubD6NzVbkrYhZ4WX2qCbbbsgAGXBpEUERfD7MchX3d5cRfaMkhAP9iLUpUjmd3tGypNgMAz47Zuxs2cpSere9yGCNFBwKWvwBfPyjRdQp6X2y/*,[2bd696e5]tpubD6NzVbkrYhZ4XMnY1ZSrrq16wjStWngtVQ1nbqv6nc2TmahuUts5n18tCwrJyGf8m8F6syY6ypWbAJwgbNLeS9KiN9G2YGhd1sCYtqHszd7/*))",
   "hot_allowlist": [
     "wpkh([1a2b3c4d]tpubD8THQQqNN2prHGuUY7SvJNtYhe4tpvS4ugBTMhnatHWJxod8MVTnPqnAX7xvFZdzKUkzxXLxVbNqgTj2TnmL8uiXi7DBnt8FNqtxzeYmeaR/*)"
@@ -277,47 +276,11 @@ rendering byte for byte. See `WTC-3` for the separate reachability check.
     "lockout_secs": 900
   },
   "guardians": [
-    {
-      "signing_pubkey": "02d040af73fc1445504b93253dc7293d18f990d94d771c910f7cbd1a5fa2250d5f",
-      "channel_pubkey": "037b43d7c7757fc217465e7f800c2997d34474099d9c38e3a11946a4e2b0e0312f",
-      "endpoints": [
-        "guardian-0.example:9000"
-      ],
-      "chain_backend": "127.0.0.1:38332",
-      "listen_addr": "0.0.0.0:9000"
-    },
-    {
-      "signing_pubkey": "02498d9441d6875c3017fc36a8f3e8d6546b731b4511712177aa564be75d3f4cab",
-      "channel_pubkey": "03d17a3ed4a39f52f13ffceaef580fb4dd2900b9c9ec3866d9f6378fbf26f9b806",
-      "endpoints": [
-        "guardian-1.example:9000"
-      ],
-      "chain_backend": "127.0.0.1:38332"
-    },
-    {
-      "signing_pubkey": "02ef4336d5eb130f3771724ada64c47be39d00865a37124304f829cdd4d4f8a25d",
-      "channel_pubkey": "030b9790d49dbdcb615f06cd0c7af5128be81a4f23b3c5a952109a860bf8205fd7",
-      "endpoints": [
-        "guardian-2.example:9000"
-      ],
-      "chain_backend": "127.0.0.1:38332"
-    },
-    {
-      "signing_pubkey": "025a91a7a117c5abd5b6e316e1c6c74e694bb9e6942f26e87e0d35e74fb5721c7f",
-      "channel_pubkey": "03b082ff41e29d927b199eb9391548e2c600920a979eb3e5342dbc7f538a42200b",
-      "endpoints": [
-        "guardian-3.example:9000"
-      ],
-      "chain_backend": "127.0.0.1:38332"
-    },
-    {
-      "signing_pubkey": "03b36e06f9459383589cd7d2c04114f148734dd3e83a180249bd7097dcfa78843a",
-      "channel_pubkey": "02e634f6ba7d1ec6f48e0c23e260719379633034566cbde456857ff54fe410878b",
-      "endpoints": [
-        "guardian-4.example:9000"
-      ],
-      "chain_backend": "127.0.0.1:38332"
-    }
+    "btcpolicy1/guardian-0.example:9000/f086d4edcc80697eb2bebb5c3c46bb2053ac000290dec1ad77a530a684401d33/05fe258a16cc6212661294b36dc3f7d6/a29b5913",
+    "btcpolicy1/guardian-1.example:9000/b9ce063c13856b5917ff7323d17c1a1c09b501dbe05c6085b002cd94e7451a31/b7b73d3417ca27835067f7624aa15db1/aefc201a",
+    "btcpolicy1/guardian-2.example:9000/b823ea046deedb44eea55f6fefa22e4043176bdfd3394505acc6f29c6e232a38/12618e511adb4f1cc45a411bd388d31c/afdc0131",
+    "btcpolicy1/guardian-3.example:9000/d34d5cccf78354dcee13baf5b701d87d59df4db9a25672087bc671444948651d/79e19c9a566ffb9767e889cbe2426b8c/df68749f",
+    "btcpolicy1/guardian-4.example:9000/6a6774302798b7cd628d95dbd21c3cba6b1e78cf358e57ea831e975836e98796/f2ed198abba0a415640ab8f110ffb9f7/94cd3ec2"
   ],
   "escape_operator": {
     "endpoint": "escape-wallet.example:9100",
@@ -328,35 +291,34 @@ rendering byte for byte. See `WTC-3` for the separate reachability check.
 }
 ```
 
-**WIR-15** **Canonical template.** A configuration template (`MAN-35`) has exactly one text for the
-values it carries. The block below is the whole of `node-2.unsigned.toml` as `ceremony assemble`
-writes it for `WIR-14`'s input, and it fixes that text:
+**WIR-15** **Canonical configuration.** A configuration (`MAN-35`) has exactly one text for the
+values it carries. The block below is the whole text that `setup` sends for `WIR-14`'s input and the bundles of
+`WIR-47`, and it fixes that text:
 
-- UTF-8 without a byte-order mark, LF line endings, one final LF, and the two comment lines shown as
+- UTF-8 without a byte-order mark, LF line endings, one final LF, and the comment line shown as
   the only comment;
 - the keys and tables shown, each once and in this order, with one empty line before each table
   header and no other empty line; `[[channel.nodes]]` repeats once per member, in node order;
 - `key = value` with one space on each side of the `=`; an integer in unsigned decimal without
-  leading zeros; a string between double quotes; an array on one line, its elements separated by a
+  leading zeros; a boolean as `true`; a string between double quotes; an array on one line, its elements separated by a
   comma and one space.
 
-These are left out, and nothing moves, when the ceremony input omits them: `combine_slack_secs`,
-`epsilon_secs`, `delivery_horizon_secs`, `listen_addr`, `[read_auth]`,
-`[escape_operator]` and that table's `tls_pubkey_hex`. No value a template admits needs a TOML
-escape, and a text that uses one is not canonical. In an unsigned template every
-`channel_endorsement` is the empty string; the sealed template differs in those values only.
-`tools/check_vectors.py` rebuilds the block from `WIR-14`'s input and compares every byte.
+These are left out, and nothing moves, when the input omits them: `combine_slack_secs`,
+`epsilon_secs`, `delivery_horizon_secs`, `read_auth`,
+`[escape_operator]` and that table's `tls_pubkey_hex`. No value a configuration admits needs a TOML
+escape, and a text that uses one is not canonical. In the configuration a guardian endorses every
+`channel_endorsement` is the empty string; the sealed `configuration.toml` differs in those values only.
+`tools/check_vectors.py` rebuilds the block from that input and those bundles and compares every byte.
 
 ```toml
-# btc-policy-node configuration template. It holds no secret.
-# Replace each REPLACE-ON-THE-GUARDIAN value on the guardian.
+# btc-policy vault configuration. It holds no secret.
 protocol_version = 5
 network = "signet"
 policy_version = 1
-descriptor = "wsh(or_i(and_v(v:pk(03fc5e2fff5b575098ed1cceaced54879c37e1c34e9b32ac8fe47dbba044c1d255),multi(3,02498d9441d6875c3017fc36a8f3e8d6546b731b4511712177aa564be75d3f4cab,025a91a7a117c5abd5b6e316e1c6c74e694bb9e6942f26e87e0d35e74fb5721c7f,02d040af73fc1445504b93253dc7293d18f990d94d771c910f7cbd1a5fa2250d5f,02ef4336d5eb130f3771724ada64c47be39d00865a37124304f829cdd4d4f8a25d,03b36e06f9459383589cd7d2c04114f148734dd3e83a180249bd7097dcfa78843a)),and_v(v:older(4224679),multi(2,039fc64f0580c29f0d71d350d1cb845b1478af03184d14b35c14f8e1c125e17b14,02ad8a0509ed7b295d649a607650bff9791e45c8a9be0d2848f648dac2ff844003,02c54ca1b4cefe53acff165b3885cf0fdca6874d82cd99a3e0622c56d7b2cac377))))#e30wu2dl"
+descriptor = "wsh(or_i(and_v(v:pk(03fc5e2fff5b575098ed1cceaced54879c37e1c34e9b32ac8fe47dbba044c1d255),multi(3,023c7dbf77631cf250ed5fae3113a5ee3a79e95507d736a3ccb1c2194d2ec75830,02cb1ba3ff4915265d2ed6b27f332e75a172b92255e7bd46ccd8c80787640b9080,02ce998299cb69f66f255d0c3dcb3e16b3404cc7c5a3d9b551b5bf0c9ba981e2c2,02e80b7ac9ea5010f077850165a3feefc519d6655523cef85a99807dfba4d21841,030f869f944861cb3cc98c849f08874409fed142e559cfb14ac9fec14495877984)),and_v(v:older(4224679),multi(2,039fc64f0580c29f0d71d350d1cb845b1478af03184d14b35c14f8e1c125e17b14,02ad8a0509ed7b295d649a607650bff9791e45c8a9be0d2848f648dac2ff844003,02c54ca1b4cefe53acff165b3885cf0fdca6874d82cd99a3e0622c56d7b2cac377))))#78wylxyj"
 escape_descriptor = "wsh(sortedmulti(2,[e8b5f0dc]tpubD6NzVbkrYhZ4XJYvY7znb2ZM7E5sLwXakaaFuk978bpKv1mvo9CNy8Bbe4tuZZ7GY3pe1kYzaqm3U8yZG6r4Fo8VSWzdKHZHdapvakz6nka/*,[02e62151]tpubD6NzVbkrYhZ4WX2qCbbbsgAGXBpEUERfD7MchX3d5cRfaMkhAP9iLUpUjmd3tGypNgMAz47Zuxs2cpSere9yGCNFBwKWvwBfPyjRdQp6X2y/*,[2bd696e5]tpubD6NzVbkrYhZ4XMnY1ZSrrq16wjStWngtVQ1nbqv6nc2TmahuUts5n18tCwrJyGf8m8F6syY6ypWbAJwgbNLeS9KiN9G2YGhd1sCYtqHszd7/*))#jhatdms6"
 allowlist = ["wpkh([1a2b3c4d]tpubD8THQQqNN2prHGuUY7SvJNtYhe4tpvS4ugBTMhnatHWJxod8MVTnPqnAX7xvFZdzKUkzxXLxVbNqgTj2TnmL8uiXi7DBnt8FNqtxzeYmeaR/*)#40h8d79h", "wsh(sortedmulti(2,[e8b5f0dc]tpubD6NzVbkrYhZ4XJYvY7znb2ZM7E5sLwXakaaFuk978bpKv1mvo9CNy8Bbe4tuZZ7GY3pe1kYzaqm3U8yZG6r4Fo8VSWzdKHZHdapvakz6nka/*,[02e62151]tpubD6NzVbkrYhZ4WX2qCbbbsgAGXBpEUERfD7MchX3d5cRfaMkhAP9iLUpUjmd3tGypNgMAz47Zuxs2cpSere9yGCNFBwKWvwBfPyjRdQp6X2y/*,[2bd696e5]tpubD6NzVbkrYhZ4XMnY1ZSrrq16wjStWngtVQ1nbqv6nc2TmahuUts5n18tCwrJyGf8m8F6syY6ypWbAJwgbNLeS9KiN9G2YGhd1sCYtqHszd7/*))#jhatdms6"]
-coordinator_auth_pubkey = "03e3c22d7bc80830bc3542871db9d0fb1bd4be2078bc9153d207d8ad7a201a5b23"
+coordinator_auth_pubkey = "036039ccc1a8f9196c5d43d8459d6a51cdaf0a2b9ddf0e8654d4f47241d47c9f1a"
 max_derivation_index = 1000
 hot_max_per_tx = 50000000
 hot_max_per_window = 100000000
@@ -371,8 +333,7 @@ combine_slack_secs = 3600
 duress_delay_secs = 43200
 epsilon_secs = 60
 delivery_horizon_secs = 60
-listen_port = 9000
-listen_addr = "0.0.0.0:9000"
+read_auth = true
 
 [pin_attempt_budget]
 max_attempts = 5
@@ -380,58 +341,49 @@ window_secs = 3600
 backoff_schedule = [0]
 lockout_secs = 900
 
-[chain_backend]
-rpc_addr = "127.0.0.1:38332"
-auth = "REPLACE-ON-THE-GUARDIAN:base64-of-rpcuser:rpcpassword"
-
-[read_auth]
-bearer_hex = "REPLACE-ON-THE-GUARDIAN:64-hex-read-credential"
-
 [escape_operator]
 recipient = 7
 endpoint = "escape-wallet.example:9100"
-credential_hex = "REPLACE-ON-THE-GUARDIAN:64-hex-shared-with-the-escape-wallet"
 tls_pubkey_hex = "86c329d533c54843354039bb4806ed65d9ba29b4378b2601758e34ea61c634f9"
 
 [channel]
-node_id = 2
-expected_manifest_hash = "f07b8d1bc57f4b8c50da90d928480b57c1b65ff780d53dd6909c2b1b68575a0d"
+expected_manifest_hash = "efd63542a807a0abfd1279cb6f9702cfb9d6d4546f4f8a40fdfbafa80a72f4a4"
 max_msg_bytes = 1048576
 
 [[channel.nodes]]
 node_id = 0
-signing_pubkey = "02498d9441d6875c3017fc36a8f3e8d6546b731b4511712177aa564be75d3f4cab"
-channel_pubkey = "03d17a3ed4a39f52f13ffceaef580fb4dd2900b9c9ec3866d9f6378fbf26f9b806"
-channel_endorsement = ""
-endpoints = ["guardian-1.example:9000"]
-
-[[channel.nodes]]
-node_id = 1
-signing_pubkey = "025a91a7a117c5abd5b6e316e1c6c74e694bb9e6942f26e87e0d35e74fb5721c7f"
-channel_pubkey = "03b082ff41e29d927b199eb9391548e2c600920a979eb3e5342dbc7f538a42200b"
+signing_pubkey = "023c7dbf77631cf250ed5fae3113a5ee3a79e95507d736a3ccb1c2194d2ec75830"
+channel_pubkey = "02d5ca1dd015e2378894f6259d7a9798b3aff8baa96eb9b5232b6d8d6df580c8e8"
 channel_endorsement = ""
 endpoints = ["guardian-3.example:9000"]
 
 [[channel.nodes]]
+node_id = 1
+signing_pubkey = "02cb1ba3ff4915265d2ed6b27f332e75a172b92255e7bd46ccd8c80787640b9080"
+channel_pubkey = "02a36b5bd33d56925d3911bad0f7bb38bf363f135c648f0835f16a0e263a68c10a"
+channel_endorsement = ""
+endpoints = ["guardian-2.example:9000"]
+
+[[channel.nodes]]
 node_id = 2
-signing_pubkey = "02d040af73fc1445504b93253dc7293d18f990d94d771c910f7cbd1a5fa2250d5f"
-channel_pubkey = "037b43d7c7757fc217465e7f800c2997d34474099d9c38e3a11946a4e2b0e0312f"
+signing_pubkey = "02ce998299cb69f66f255d0c3dcb3e16b3404cc7c5a3d9b551b5bf0c9ba981e2c2"
+channel_pubkey = "02ed1874d203e1c201cd1b32769a9d2a82ca828c60fb7a52a3645307d9b5634b96"
 channel_endorsement = ""
 endpoints = ["guardian-0.example:9000"]
 
 [[channel.nodes]]
 node_id = 3
-signing_pubkey = "02ef4336d5eb130f3771724ada64c47be39d00865a37124304f829cdd4d4f8a25d"
-channel_pubkey = "030b9790d49dbdcb615f06cd0c7af5128be81a4f23b3c5a952109a860bf8205fd7"
+signing_pubkey = "02e80b7ac9ea5010f077850165a3feefc519d6655523cef85a99807dfba4d21841"
+channel_pubkey = "035b9e7746eb8e4cb6fac193aac40d007767b10da69ba901562f961cdbc7a8a7c3"
 channel_endorsement = ""
-endpoints = ["guardian-2.example:9000"]
+endpoints = ["guardian-4.example:9000"]
 
 [[channel.nodes]]
 node_id = 4
-signing_pubkey = "03b36e06f9459383589cd7d2c04114f148734dd3e83a180249bd7097dcfa78843a"
-channel_pubkey = "02e634f6ba7d1ec6f48e0c23e260719379633034566cbde456857ff54fe410878b"
+signing_pubkey = "030f869f944861cb3cc98c849f08874409fed142e559cfb14ac9fec14495877984"
+channel_pubkey = "03bc498186e5a3f0ac2462b205320083c917f98db24aef2bf9342fa18fe38ef4cb"
 channel_endorsement = ""
-endpoints = ["guardian-4.example:9000"]
+endpoints = ["guardian-1.example:9000"]
 ```
 
 **WIR-43** Example `descriptor-backup.json` for the sealed set (`MAN-33`). `OPS-23` owns its shape: "one
@@ -453,20 +405,21 @@ network name against `MAN-14`, and matches both values to the vector.
 |---|---|
 | `/sign` body | 1 048 576 bytes |
 | `/channel` body | `max_msg_bytes`, default 1 048 576, sealed |
+| setup request bodies | 4 096 bytes for `pair` and `start`, 16 384 for `prepare`, 1 048 576 for `endorse` (`WIR-46`) |
 | padded request payload | `3 × ⌊(max_msg_bytes − 511) / 4⌋`, 786 048 at the default (`NCH-43`) |
 | partial payload and its envelope | exactly 562 and 1 263 bytes (`NCH-43`) |
 | request headers | 16 KiB, received within 5 seconds (`API-26`) |
 | concurrent TCP connections | 128, of which 32 are kept for the other members under the routable form (`API-26`) |
-| channel response read | `max_response_bytes`, default 65 536 |
+| channel response read | `max_response_bytes`, 65 536 |
 | coordinator nonce | 1–64 bytes; over 64 fails decode (`API-5`) |
 | channel nonce | exactly 16 bytes |
 | PIN | at most 64 bytes, else fails decode (`API-5`); empty is refused |
 | DER signature | at most 72 bytes, 144 hex; a longer `coord_sig` fails decode (`API-5`) |
 | freshness window | `[now − 300, now + 60]` seconds |
-| per-peer quota | 600 per 60 seconds, default |
+| per-peer quota | 600 per 60 seconds |
 | coordinator nonce log | 4 096 live entries |
 | Hot-budget ledger | 4 096 reservations |
-| candidate registry | 1 024 candidates, 64 MiB, defaults |
+| candidate registry | 1 024 candidates, 64 MiB |
 | alert queue | 1 024 events |
 | outbound effect queue | 64 MiB, of which a relay may reach 56 MiB (`STO-16`) |
 
@@ -510,6 +463,9 @@ protocol that happens to interoperate until it does not.
 | outer-stale claim | `btc-policy/outer-stale-claim/v0` |
 | TLS binding by a member's channel key | `btc-policy/tls-channel-binding/v0` |
 | TLS binding by the coordinator auth key | `btc-policy/tls-coordinator-binding/v0` |
+| TLS binding by the coordinator auth key at the setup | `btc-policy/tls-setup-binding/v0` |
+| check digest of a configuration | `btc-policy/setup-check/v0` |
+| a setup attempt in `/healthz` | `btc-policy/setup-attempt/v0` |
 
 The `/v0` separates domains, not revisions; the manifest schema revision is `protocol_version`
 inside the manifest preimage (`MAN-3`), and retagging would invalidate every digest for no gain.
@@ -546,9 +502,9 @@ untagged SHA-256 (`CHN-26`). Do not apply `WIR-18`'s encoder or `WIR-19`'s hash 
 below is part of the interoperation contract: two implementations that differ in one of them do not
 connect.
 
-**WIR-38** **TLS profile.** Under the routable form of `MAN-4`, every TLS connection to or from a
-node, and every connection to an escape operator's routable endpoint (`WIR-41`), MUST use exactly
-these settings:
+**WIR-38** **TLS profile.** Under the routable form of `MAN-4`, every TLS connection to or from a node, every
+connection of the setup interface under either form (`MAN-43`), and every connection to an escape operator's
+routable endpoint (`WIR-41`), MUST use exactly these settings:
 
 | setting | value |
 |---|---|
@@ -558,7 +514,7 @@ these settings:
 | signature algorithm | Ed25519, for server and client certificates |
 | resumption | none: no session tickets or session cache. Each handshake proves possession of the key for each certificate presented |
 | record compression, certificate compression and renegotiation | disabled |
-| connection use | one request and response on a node listener. The escape operator uses the session in `WIR-41` |
+| connection use | one request and response on a node listener, the setup interface included. The escape operator uses the session in `WIR-41` |
 
 A listener MUST ask every caller for a certificate and MUST let a caller that presents none finish
 the handshake as a caller bound to no sealed key. A Certificate message that presents a certificate
@@ -566,18 +522,17 @@ MUST carry exactly one, the leaf. An endpoint MUST fail the handshake when its p
 list holds a second entry, or any byte after the leaf's entry whether or not it parses as one. A
 caller that presents no certificate sends an empty list. No certificate chain is validated, nothing
 is read from a trust store and no name is compared: `WIR-39`'s binding check replaces chain
-validation. A certificate whose key is not Ed25519 fails the handshake under this profile.
+validation, and `WIR-45`'s at the setup. A certificate whose key is not Ed25519 fails the handshake under this profile.
 A plaintext connection reaches `127.0.0.1` only.
 
-**WIR-39** **Certificate and binding.** Each node or coordinator process that presents a
-sealed-key binding MUST create a fresh Ed25519 key and one certificate for it at startup, keep
-both for the life of the process, and store both only in memory. For an escape operator's pinned
-identity, see `WIR-41`. A bound certificate MUST be X.509 v3 in DER, self-signed with that key, with:
-serial number 1; subject and issuer both `CN=btc-policy-node`; validity from UTCTime
-`700101000000Z` to GeneralizedTime `99991231235959Z`; the 32-byte Ed25519 key as a subject public
-key with no algorithm parameters; and exactly one extension, not critical, with OID
-`2.25.270205548249704595419336065827323936178` and the 64-byte binding proof as its value. The
-bound certificate is 324 bytes and carries no subject alternative name (SAN) extension.
+**WIR-39** **Certificate and binding.** Each node or coordinator process that presents a sealed-key binding MUST
+create a fresh Ed25519 key and one certificate for it at startup, keep both for the life of the process, and
+store both only in memory. The setup has certificates of its own (`WIR-45`). For an escape operator's pinned
+identity, see `WIR-41`. A bound certificate MUST be X.509 v3 in DER, self-signed with that key, with: serial
+number 1; subject and issuer both `CN=btc-policy-node`; validity from UTCTime `700101000000Z` to GeneralizedTime
+`99991231235959Z`; the 32-byte Ed25519 key as a subject public key with no algorithm parameters; and exactly one
+extension, not critical, with OID `2.25.270205548249704595419336065827323936178` and the 64-byte binding proof
+as its value. The bound certificate is 324 bytes and carries no subject alternative name (SAN) extension.
 
 The **binding proof** is a secp256k1 ECDSA signature, `r` then `s`, each 32 bytes big-endian,
 with low `s` as `WIR-6` defines it, by a key `MAN-2` seals, over
@@ -975,3 +930,113 @@ public value from the secrets, and the wallet policy file and everything after i
 the threshold, the timelock and the network alone. The guardians' ceremony order differs from canonical
 node order in both, so a file that keeps
 the ceremony's order does not reproduce.
+
+**WIR-45** **Pairing code, setup binding and check code.** The pairing code of `MAN-49` is one line of ASCII without
+spaces:
+
+```text
+btcpolicy1/<endpoints>/<TLS key>/<secret>/<checksum>
+```
+
+`<endpoints>` is the guardian's endpoints in order, each as `MAN-4` writes it, separated by a comma. `<TLS key>` is the
+32-byte Ed25519 public key of the guardian's certificate as 64 lowercase hex characters, `<secret>` the 16-byte
+one-time secret as 32, and `<checksum>` the first 8 hex characters of the SHA-256 of everything before the last `/`. A
+reader removes white space around the line, MUST refuse any other difference from this form, and MUST check the
+checksum before it uses a part.
+
+*The setup binding.* Before a manifest exists, no sealed key can bind a certificate. The guardian presents a
+certificate that step 1 of `WIR-39` decodes, and the coordinator compares its key with `<TLS key>` and nothing
+else. For each guardian the coordinator presents a certificate of `WIR-39`'s exact form whose binding proof is
+the coordinator auth key's signature over `tagged_hash("btc-policy/tls-setup-binding/v0", guardian_tls_key ‖
+coordinator_tls_key)`, each key as its 32 bytes. The guardian's own TLS key takes the place of the manifest
+hash, so a proof for one guardian binds nothing at another. The tag differs from the two of `WIR-39`, so neither
+kind of proof passes for the other. After the setup the guardian presents the certificate of `WIR-39`, under a
+new TLS key.
+
+*The check digest* is `tagged_hash("btc-policy/setup-check/v0", configuration)` over the bytes of the
+configuration with every `channel_endorsement` empty. *The check code* is its first 10 bytes in the base32 of
+RFC 4648, upper case and without padding, in four groups of four characters joined by `-`.
+
+**WIR-46** **The setup requests.** Each is one HTTP/1.1 `POST` with a JSON body under `WIR-1`, on a connection
+of its own, and each object is closed. `Content-Type: application/json` and exactly one `Content-Length` are
+required. Hex is lowercase.
+
+```text
+POST /setup/pair     {"protocol_version": V, "secret": S, "coordinator_auth_pubkey": K}
+  200                the public bundle of WIR-13
+POST /setup/endorse  {"configuration": T}
+  200                {"endorsement": E}
+POST /setup/prepare  {"check": D, "attempt": A, "endorsements": [E_0, …, E_(n−1)], "normal_pin": P, "duress_pin": Q,
+                      "read_credential": R}
+  200                {"ready": A}
+POST /setup/start    {"attempt": A}
+  200                {"started": A}
+```
+
+`V` is the protocol version (`MAN-3`), `S` the 32 hex characters of the secret, and `K` the coordinator auth
+public key as 66. A guardian compares `K` and the configuration's `coordinator_auth_pubkey` as text. `T` is the
+text of `WIR-15`. `E` and each `E_i`, in node order, is an endorsement as the DER hex of `MAN-6`. `D` is the
+check digest and `A` the attempt, each as 64 hex characters. `P` and `Q` are the PINs as `API-10` writes one.
+`R` is this guardian's read credential as 64 hex characters, present exactly when the configuration has
+`read_auth = true`.
+
+The guardian takes a request in this order, and the first failure decides:
+
+1. The header bounds of `API-26`, with its answers and its silent closes.
+2. An unknown path answers 404 and a wrong method 405, as `API-2` has it.
+3. For every request but `pair`, a connection whose certificate is not bound (`WIR-45`) to the key of the
+   pairing is closed with no response, before the body is read. So is every one before a pairing.
+4. A `Content-Type` that is missing or another, or a `Content-Length` that is missing, repeated or no decimal
+   number, answers 400. A length over the bound of `WIR-16` answers 413.
+5. A body that is not complete 30 seconds after the connection arrived answers 408, and one that does not decode
+   answers 400.
+6. For `pair`, a secret that is not the one of the code closes the connection with no response.
+7. A guardian that is still at work on another request answers 503. Work on a request begins after this step, so
+   a caller that has not shown the secret or the key never keeps the guardian busy.
+8. Every other refusal answers 422.
+
+A body decodes when it is JSON under `WIR-1`, has exactly the members of its request, each of its JSON type, and
+`S`, `K`, `D`, `A`, `R` and the member `T` keep the lengths, the hex and the bounds that this item and `WIR-16`
+give them. Whatever else is wrong in `T`, in an `E_i`, in `P` or in `Q` is a refusal of step 8, a PIN of any
+length included. Only a request that reaches step 8 changes what the guardian holds.
+
+The guardian closes the connection after its answer. The body of a 400, 408, 413, 422 or 503 is the error body
+of `API-3`. Its text is exactly one of the words below, and never a detail of the request. The guardian prints
+on its own screen which check failed, with the value (`MAN-9`) but never a credential, a PIN or the secret.
+
+| status | word | when |
+|---|---|---|
+| 400 | `malformed` | step 1, 4 or 5 |
+| 408 | `timeout` | step 1 or 5 |
+| 413 | `too-large` | step 4 |
+| 503 | `busy` | step 7 |
+| 422 | `protocol-version` | `pair`: not the guardian's |
+| 422 | `certificate` | `pair`: not bound to `K`, or `K` is no key |
+| 422 | `paired` | `pair`: the guardian is paired with another key |
+| 422 | `configuration` | `endorse`: a check of `MAN-33`, `MAN-35`, `MAN-41`, `MAN-9` or `MAN-44` that has no word of its own below |
+| 422 | `coordinator-key` | `endorse`: the configuration names another coordinator key than the one of the pairing |
+| 422 | `member` | `endorse`: the guardian's keys or endpoints are not those of one member (`MAN-11`) |
+| 422 | `network` | `endorse`: `MAN-14`'s pilot rule or `MAN-38`'s refusal |
+| 422 | `escape-credential` | `endorse`: the table without the credential or the reverse (`MAN-42`) |
+| 422 | `check` | `prepare`: not the digest of the last endorsed configuration, or none was endorsed |
+| 422 | `endorsement` | `prepare`: one is not the hex of a signature, one does not verify, or their number is wrong |
+| 422 | `read-credential` | `prepare`: `MAN-46` |
+| 422 | `backend` | `prepare`: `WTC-3` |
+| 422 | `pins` | `prepare`: `MAN-20`, `MAN-21` |
+| 422 | `attempt` | `start`: not prepared for this attempt |
+
+A request with two faults of step 8 gets the word of either. The coordinator waits 60 seconds for an answer, and
+300 for that of `prepare`; a guardian MUST end a preparation within 240 seconds, and refuses it with `backend`
+when its Bitcoin Core has not answered by then. After a wait that ended without an answer, and after a 503, the
+coordinator MAY send the same request again.
+
+**WIR-47** The `setup` object in [the executable protocol vectors](tools/protocol-vectors.json) fixes `WIR-45`.
+Every key and secret in it is public test material. `parent_secrets` are the parent secrets (`MAN-16`) of the
+five guardians of `WIR-14`'s input, in the input's order, and `bundles` the public bundles they answer. With the
+bundles the input gives the text of `WIR-15`, whose check digest and check code are published. `attempt` is an
+attempt and `setup_attempt` its hash (`API-19`). `codes` has pairing codes with their parts, and texts that MUST
+be refused, each with a name for its one fault; where the fault is not the checksum, the checksum is right.
+`binding` has a coordinator auth public key, another key, the TLS keys of two guardians, a certificate that
+`WIR-45` binds to that coordinator key for that guardian, and certificates that bind nothing there: one made for
+another guardian, one under each tag of `WIR-39`, and one by another key.
+

@@ -25,7 +25,7 @@ moves to the withdrawn list below and its narrative to the non-normative `docs/a
    specified (`OPS-50`–`OPS-52`, `NCH-44`, `API-27`; `ADR-0031`), and so are their byte-level
    profiles (`WIR-38`–`WIR-42`; `ADR-0033`). Build the transport or state that you have not.
 2. **Which node lifecycle are you building?** This set specifies immutable one-shot nodes
-   (`STO-1`–`STO-4`); the alternative and the procedure for choosing it are `OPS-62` and `F8`.
+   (`STO-1`, `STO-2`, `STO-5`); the alternative and the procedure for choosing it are `OPS-62` and `F8`.
    If you build the other, five RAM-only security states must become durable first (`F9`).
 3. **What does the operator program leave undecided?** `17-operator-program.md` specifies every
    command. Its open questions are recorded in `F45` (alert delivery), `F46` (the safety margin),
@@ -146,7 +146,7 @@ accept has latched the high-water past.
 `OPS-62` is the procedure: one ADR choosing immutable one-shot nodes — the specified default —
 or recoverable hardware-backed nodes, from stage-4 measurements alone, superseding every
 document it contradicts. The owner decided on 2026-12-13 that a node built before that ADR is the
-specified one-shot node, which starts exactly once (`STO-1`–`STO-4`). That decision is not the ADR,
+specified one-shot node, which starts exactly once (`MAN-36`, `STO-1`). That decision is not the ADR,
 which still takes the stage-4 measurements and nothing else, so the finding stays open until they
 exist. It admits no residual beyond what `STO-1` already accepts: a dead node never rejoins, and
 restoring capacity means rotating to a successor vault.
@@ -246,24 +246,6 @@ when its notification channel is down must be stated.
 **F46. OWNER DECISION — the numeric refresh safety margin.** (`btc-policy-msj`; `OPS-6`,
 `OPR-63`.) Decided only that it is a fraction of the vault's own timelock, never a day count.
 
-**F47. OPEN — the Lockdown latch write on a runtime worker.** (`btc-policy-wqd`; `STO-9`,
-`STO-4`.) The extended-attribute write plus sync on the post-await poison path runs on a runtime
-worker: blocking I/O, not a lock, on the poison path only. Accept explicitly as a documented
-exception, or move it with the rest. The owner decided on 2026-12-13 that a node built under this
-decision runs every path that forces the latch on a thread that is not a shared runtime worker:
-inside the dedicated blocking sections rule (2) of `STO-9` already requires, or on the deadline
-driver's own thread (`STO-13`). Such a node meets `STO-9` as written and needs no exception, so no
-text changes, and the finding stays open for a design that runs the write on a runtime worker; if
-some path cannot be arranged that way, the question returns for it. The admitted residual: the
-write blocks the thread that performs it for the length of the sync, and a failed write leaves only
-the in-memory latch, which `STO-4` already accepts.
-
-**F49. OPEN — how a `ceremony seal` retry proves a stale staging directory is orphaned.**
-(`btc-policy-sq7`; `MAN-32`, `OPR-80`.) A process id in the name is not proof, because ids are
-reused; the reference discloses the residue and tells the operator to inspect it. The
-mechanism — a token, a lock file, or the chosen equivalent — is open; treating pid existence
-alone as proof is ruled out.
-
 **F69. OPEN — an immature coinbase paying the vault script can hold off the Spend for 99 blocks.**
 (`OPR-33`, `OPR-38`, `WTC-6`, `DUR-22`.) A miner can pay the vault script from a coinbase without
 any vault authorization. `DUR-22` counts it in every node's denominator. Until it has 100
@@ -349,7 +331,7 @@ are six hours each unless the Operator sets them. Undecided:
   the margin at 60 the floor is one minute at most, however long the delay;
 - whether an alarm leaves as soon as the duress PIN is used, unseen by the coercer. Today the contacts learn of
   coins that reach the escape wallet, which at the standard wait is about six hours later if the sweep goes through, or sooner under `SEC-37`;
-- whether `ceremony assemble` refuses an escape wallet that breaks `DOM-11`. `MAN-26` says it
+- whether `setup` refuses an escape wallet that breaks `DOM-11`. `MAN-26` says it
   "MUST NOT require a single numeric threshold, classify the spending policy, or add a policy-eligibility
   test", which the owner decided on 2026-10-06 (`ADR-0021`), so today it only warns. No program can check where
   the keys are kept;
@@ -393,7 +375,9 @@ Never reused. Listed so an older citation still resolves.
 | `F32` | incompatible rules and ineffective checks: admission accounting read as a completion-loss guarantee, an expiry predicate that selected live entries, and a gate that checked copied constants. | Corrected at `POL-20`, `ADR-0014`, `SPN-42`, `CHN-20`, `MAN-17`, `MAN-39`, `CHN-25`, `SPN-21`, `SPN-23`, `ADR-0013`; [archived narrative](docs/archive/closed-findings.md) |
 | `F33` | conflicting implementer contracts across replay, settlement, the release cursor, signing groups and response rules. | Corrected at `SPN-23`, `SPN-24`, `SPN-33`, `SPN-38`, `CHN-22`, `CHN-23`, `WIR-6`, `NCH-24`, `API-3`, `WIR-1`; [archived narrative](docs/archive/closed-findings.md) |
 | `F44` | whether the residual of an escape-class pair gets a fee ladder. | Decided at `ADR-0022`; the subject left the set with `ADR-0030`; [archived narrative](docs/archive/closed-findings.md) |
+| `F47` | The Lockdown latch write on a runtime worker | `ADR-0040`: the latch is not written anywhere (`STO-5`) |
 | `F48` | whether a node accepts a `/sign` PSBT whose inputs carry no full previous transaction. | Decided: absence is accepted subject to the other checks; a PSBT carrying a `non_witness_utxo` fails decode at its request kind's existing decode step with the existing HTTP 400, and the operator program strips the field from every wire PSBT it sends. `SPN-8`, `SPN-5`, `API-5`, `SPN-43`, `NCH-27`, `OPR-65` |
+| `F49` | How a `ceremony seal` retry proves a stale staging directory is orphaned | `ADR-0040`: every run of `setup` writes in a new folder of its own, and none reclaims another's (`MAN-32`) |
 | `F50` | values that existed only as a library's behaviour, with no bytes or rule of their own. | Corrected at `CHN-34`, `SPN-38`, `SPN-9`, `API-21`, `WIR-11`, `MAN-2`, `NCH-11`, `WTC-2`, `DUR-10`, `ADR-0020`; [archived narrative](docs/archive/closed-findings.md) |
 | `F51` | `SPN-38`'s cap anchored on the cursor, so a candidate whose lowest admissible rung sat above the cursor released nothing, forever; and two interop splits. | Corrected at `SPN-38`, `SPN-47`, `CHN-34`, `MAN-2`, `WIR-1`; the cursor left the set with `ADR-0030`; [archived narrative](docs/archive/closed-findings.md) |
 | `F52` | the refresh interval is read from the chain, not from a node's own log. | Corrected at `SPN-46`, `ADR-0019`; [archived narrative](docs/archive/closed-findings.md) |

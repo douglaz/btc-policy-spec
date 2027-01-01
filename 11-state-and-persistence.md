@@ -1,19 +1,18 @@
 # 11 — State and persistence
 
-What a node holds, where, and what survives what. The short version: nothing survives. Every
-mutable state that bears on safety is RAM-only, a reboot leaves a bare machine, and a rebooted
-node never rejoins its vault. The two exceptions — a process-generation marker and the Lockdown
-latch — live as extended attributes on a tmpfs inode and have exactly the RAM disk's
-durability. This is the model this set specifies; `OPS-62` is the procedure by which the
-alternative could replace it, and `F8` the open question.
+What a node holds, where, and what survives what. The short version: nothing survives. Every mutable state that
+bears on safety is RAM-only, a reboot leaves a bare machine, and a rebooted node never rejoins its vault. There
+is no exception: a guardian writes no file. This is the model this set specifies; `OPS-62` is the procedure by
+which the alternative could replace it, and `F8` the open question.
 
 ## Reboot-death
 
 **STO-1** The ENTIRE node deployment MUST run from volatile storage — the operating system as
-provisioned, the binary, the configuration and all runtime state — so that a reboot leaves a
+provisioned, the binary and all runtime state — so that a reboot leaves a
 bare machine with no key, no configuration, no attempt budget, no Lockdown latch, no schedule,
 and no PIN digest. `MAN-15` says the guardian's keys and PIN digests “exist only in the
-guardian's memory”. `MAN-36` owns the start procedure.
+guardian's memory”. The configuration reaches the
+guardian over its setup interface and stays in that memory too (`MAN-30`). `MAN-36` owns the start procedure.
 A dead node never rejoins: reprovisioning with the same key and manifest is the resurrection
 `ADR-0007` rejects, and a new key is not in the immutable manifest. Restoring capacity means
 rotating to a successor vault.
@@ -25,41 +24,13 @@ Hot-budget velocity window; and the process-generation and channel-replay state.
 persists any one of them without the others reopens a theft or brute-force path (`F9`).
 The dead-node rule also enforces `STO-7`'s “There is no same-wallet history reset.”
 
-**STO-3** At startup a node MUST verify that the filesystem holding its configuration inode is
-tmpfs or ramfs, as its guardian verified the ceremony folder's (`MAN-43`), and MUST refuse to start otherwise unless an explicit
-allow-durable-storage override is set, in which case it MUST print one warning; a failure to
-read the filesystem type is treated as non-volatile. The check reads the filesystem of the
-already-open configuration descriptor, which is held for the process lifetime so that symlinks
-and hardlinks resolve to one inode. *(This is an assumption enforced by a warning, not by the
-platform — `SEC-44`.)*
+## The Lockdown latch
 
-## The two extended attributes
-
-**STO-4** A node MUST record two lifecycle markers as user extended attributes on the
-configuration inode, with names in the `btc-policy` namespace and version-suffixed:
-
-- the **process-generation marker**, written with create-only semantics at the serving
-  boundary — after the listener is bound, before the first connection is accepted — so that a
-  transient bind failure cannot permanently brick the key while no request can arm the node
-  before the marker exists. A second process on the same inode fails the create and MUST refuse
-  to start: a signing key whose RAM-only armed and candidate state may have died MUST NOT be
-  reloaded. The marker records only "this key generation has run", never whether duress
-  occurred;
-- the **Lockdown latch**, created EMPTY with create-only semantics at load — proving the
-  filesystem can take the later write, with a concurrent first start re-reading the winner's
-  value — and written non-empty, then synced, by the Lockdown transition AFTER it has set the
-  in-RAM latch. The write never delays that latch, and a failed write or sync neither clears it
-  nor reopens serving. A crash between the two leaves the attribute empty, and the
-  process-generation marker still refuses a second start. Absent means fresh; present-and-empty
-  means writable and not locked; present-and-non-empty means locked, and is adopted at load. A
-  persistence failure never prevents the in-RAM latch.
-
-The filesystem MUST support user extended attributes; on Linux that is tmpfs from kernel 6.6,
-and a node MUST refuse to start on one that does not, rather than run unable to lock down.
-
-**STO-5** Both attributes have the config inode's durability and vanish with it on
-reboot-death, which is strictly stronger than any persisted lockdown. There is no durable
-lockdown flag on disk, no `/unseal`, and no reset.
+**STO-5** The Lockdown latch and the fact that a guardian has used its one start live in the guardian's memory and
+nowhere else. They end with the process, and so do the keys, so no later process can need them: another one draws
+other keys (`MAN-16`), which no manifest of this vault names. There is no durable
+lockdown flag on disk, no `/unseal`, and no reset. A design that lets keys outlive their process needs a durable latch
+first (`STO-2`).
 
 ## What each store holds
 
@@ -83,7 +54,7 @@ queue holds the state:
 
 | state | bound |
 |---|---|
-| candidate registry | 1,024 candidates and 64 MiB, the defaults of `MAN-8` |
+| candidate registry | 1,024 candidates and 64 MiB (`MAN-8`) |
 | coordinator nonces, with their intents and tombstones | 4,096 (`SPN-11`) |
 | Hot reservations | 4,096 (`POL-16`) |
 | pending entries | 4,096 (`SPN-30`) |
@@ -148,12 +119,11 @@ the same sizes, order, bounded backend schedule and allocation effects. Exposure
 writes MUST use the same masked write and allocation schedule under each PIN. Equal work here is
 Tier 2 of SILENCE (`DUR-1`). No theorem carries this.
 
-**STO-8** Independently of both locks, and never taken by `/healthz`: the alert queue
-(`WTC-20`); the vault-authorized txid set (`SPN-33`), with its generation bound to the retained
-lineage at authorization and checked by `DUR-29`; the vault-unspent cache and its anchor
-(`WTC-5`); the watchtower cursor, owned by its driver task (`WTC-13`); the Lockdown latch, the
-deadline heartbeat, the generation flag and the wallet-serving flag as atomics (`API-19`); the cache-sync snapshot
-(`API-19`).
+**STO-8** Independently of both locks, and never taken by `/healthz`: the alert queue (`WTC-20`); the
+vault-authorized txid set (`SPN-33`), with its generation bound to the retained lineage at authorization and
+checked by `DUR-29`; the vault-unspent cache and its anchor (`WTC-5`); the watchtower cursor, owned by its
+driver task (`WTC-13`); the Lockdown latch, the deadline heartbeat, the hash of the setup's attempt and the
+wallet-serving flag as atomics (`API-19`); the cache-sync snapshot (`API-19`).
 
 **STO-9** Lock order MUST be sign lock, then store lock, wherever both are held; the fire pass's
 release loop holds the sign lock across nested store acquisitions and that ordering is
@@ -167,14 +137,12 @@ from `/sign` and `/channel` run their lock touches inside dedicated blocking sec
 rule (2) holds, via a thread-local marker set by every blocking-pool spawn, because no runtime
 API distinguishes a worker from a pool thread. The state locks MUST NOT be replaced with
 await-aware locks, which would delete the compile-time tripwire for rule (1), and the chain RPC
-stays synchronous. Whether the Lockdown latch's extended-attribute write on the post-await
-poison path counts as a violation is `F47`.
+stays synchronous.
 
 **STO-10** Every lock a critical section holds MUST be poison-aware: a panic inside one poisons it,
 the poison is read as a flag without acquiring, and the node then forces the Lockdown latch through
-`DUR-9`'s lock-free path and stops its driver passes. That path MUST set the in-RAM poison flag and
-the in-RAM latch before it attempts `STO-4`'s write. Both are sticky for the process lifetime, and
-nothing the write does can delay or clear them. By definition, a poisoned commit latches Lockdown
+`DUR-9`'s lock-free path and stops its driver passes. That path MUST set the poison flag and
+the latch. Both are sticky for the process lifetime. By definition, a poisoned commit latches Lockdown
 (`S25.poisonLocks`). `S25.law2`: for every step from a reachable node state, both stay set and a
 poisoned node emits no effect at all. The one deliberate exception is the Carrier retirement that
 runs during unwinding (`NCH-40`), which tolerates poison because a double panic would abort the

@@ -16,6 +16,15 @@ preimage and `MAN-6`'s endorsement preimage are unchanged, and no published dige
 ceremony that takes the hardware-signer option seals one more public file, `wallet-policy.json`
 (`MAN-48`). The set still holds no secret, and every other decision below is unchanged.
 
+**Decisions 2, 3, 4, 7, 10 and 11 amended by [ADR-0040](0040-setup-through-the-coordinator.md) (2027-01-01).**
+One command, `setup`, replaces the two ceremony commands. The sealed set holds one public configuration for the
+whole vault, without placeholders, in place of one template per guardian; the secrets a guardian needs reach it
+over the setup interface or are given on its own host. Decision 10's folder lock goes with the folder. In
+decision 11 the ceremony is `key new` and `setup`. Decision 4's `listen_addr`, decision 2's `bearer_hex` and
+decision 3's `credential_hex` are no longer configuration keys: the first and the last are given on the
+guardian's host, and the second comes with the preparation. The set is public as before, and every other
+decision below is unchanged.
+
 `ADR-0031` decided the mechanisms of the routable form and left their encodings open as `F74`: "Two
 implementations cannot interoperate across hosts until they are." The verified implementation fixed
 those encodings, and its operator kit sealed a ceremony whose artifacts are all public. This record

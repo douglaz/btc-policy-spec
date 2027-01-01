@@ -29,7 +29,7 @@ before. They are pointers, not the requirement.
       error: not `wsh`, not `or_i`, wrong branch forms, an `older` that is height-based
       (`older(30375)` by name) or differs from the sealed `recovery_timelock`, recovery not
       2-of-3, any ranged key, any duplicate key, `t < 2`, `n ≠ 2t − 1`, `n > 15` — the last
-      three at `ceremony assemble`, `ceremony seal` and node load alike. (`CHN-1`–`CHN-5`)
+      three at `setup` and at a guardian's endorsement alike. (`CHN-1`–`CHN-5`)
 - [ ] **CNF-6** The default `4224679 = 30375 | (1 << 22)` is a time-based relative lock of 180
       days; a vault sealed with another time-based value parses and a Recovery spend sets
       exactly the sealed value as `nSequence`; `0xffffffff` fails to satisfy the branch.
@@ -37,8 +37,8 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-168** The lock parser accepts exactly `CHN-4`'s canonical values. `4194305`, `4224679` and
       `4259839` pass. `4194304` (zero units), `30375` (bit 22 clear), `4259840` (above the unit
       field) and `2151708327` (the default with bit 31 set) are refused, with the same verdict at
-      `ceremony assemble`, `ceremony seal`, offline verification, live-vault construction and node
-      load. Wherever a
+      `setup`, offline verification, live-vault construction and a guardian's endorsement and
+      preparation. Wherever a
       manifest is in hand, a descriptor whose `older` argument differs from `recovery_timelock` is
       refused. The cold path still reads an older artifact's lock with that artifact's own parser.
       An implementation that tests only bit 22, or masks the value before checking it, fails.
@@ -83,7 +83,7 @@ before. They are pointers, not the requirement.
       order is drawn again, never reduced or hashed. With the HMAC replaced by one whose left half is
       the group order, or makes the child key zero, at either step, the guardian draws a new parent
       secret and does not take another child number. The published bundle has exactly its three
-      members, and a memory probe of the guardian after it is published finds neither the parent
+      members, and a memory probe of the guardian after it shows its pairing code finds neither the parent
       secret nor the first step's child key. (`MAN-16`, `MAN-17`, `STO-11`, `WIR-13`, `WIR-33`)
 - [ ] **CNF-103** Canonical descriptor fixtures reproduce lexical and alias normalization,
       checksums, hardened paths and ordered multipath; equivalent accepted spellings yield the
@@ -237,7 +237,7 @@ before. They are pointers, not the requirement.
       demonstrated the way the language allows — in Rust, a dependency list of exactly the
       consensus and descriptor crates and no I/O in the module. (`POL-1`, `POL-15`, `OPS-46`)
 - [ ] **CNF-21** An allowlist or escape descriptor whose extended-key flavour disagrees with the
-      sealed network is refused at `ceremony assemble`, at `ceremony seal` and at node load, naming the
+      sealed network is refused at `setup` and at a guardian's endorsement, naming the
       role and
       never printing key material; a definite key passes on every network. (`POL-8`)
 - [ ] **CNF-22** A spend paying 99% to the hot wallet and dust to the escape wallet passes
@@ -532,7 +532,7 @@ before. They are pointers, not the requirement.
       the semantic part of this equality under its own premises (`DUR-1`). (`DUR-1`, `SEC-47`,
       `DEF-11`) *(reference: `normal_and_duress_ingress_op_sequences_*`, `two-spend-probe`)*
 - [ ] **CNF-41** `/healthz` and `/pending` bodies are byte-identical between a node armed through
-      the production confirmation path before `T` and an idle twin from the same configuration,
+      the production confirmation path before `T` and an idle twin from the same configuration and the same attempt,
       and between the same request under the normal and the duress PIN. (`API-20`, `API-21`)
       *(reference: `healthz_is_byte_identical_on_an_armed_pre_t_node`,
       `pending_is_byte_identical_*`)*
@@ -692,10 +692,9 @@ before. They are pointers, not the requirement.
       does not restart (`POL-18`). Both PINs give identical observables throughout. (`DUR-1`,
       `DUR-7`, `NCH-41`, `POL-18`, `POL-22`, `SPN-30`, `SPN-38`, `SPN-39`)
 - [ ] **CNF-48** Lockdown lands at `T` when the sweep is inadmissible, when the backend is
-      unreadable, when package acceptance fails, when the chain reorgs under it, and when the write
-      or the sync of `STO-4`'s latch attribute fails, which poisons nothing; every
+      unreadable, when package acceptance fails, and when the chain reorgs under it; every
       subsequent spend and refresh is `FRAUD_SUSPECTED` and the in-flight Escape combine is not
-      blocked. (`DUR-7`, `DUR-9`, `DUR-19`, `DUR-32`, `STO-4`) *(reference: `fire-time-failure`,
+      blocked. (`DUR-7`, `DUR-9`, `DUR-19`, `DUR-32`, `STO-5`) *(reference: `fire-time-failure`,
       `reorg-duress-lockdown`)*
 - [ ] **CNF-49** A sign lock or store lock poisoned by a panic makes the fire pass release
       NOTHING, forces the Lockdown latch through the lock-free path, stops the driver passes, and
@@ -874,13 +873,13 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-54** An Escape chains off an in-flight refresh's output rather than conflicting with
       its input; coarse subordination holds; the coerced spend is dead. (`DUR-22`, `SPN-45`)
       *(reference: `in-flight-refresh`)*
-- [ ] **CNF-56** A killed node cannot restart on the same generation and cannot rejoin.
+- [ ] **CNF-56** A killed node cannot restart and cannot rejoin: a guardian started in its place holds other keys.
       Supply an admissible common Escape with exact eligible shares from at least `t` armed
       survivors, timely delivery and successful final checks. The Escape can fire. In a fresh
       case with no earlier usable shares and fewer than `t` participating signers it cannot fire.
       Also exercise the `SEC-21` same-tip case with five armed survivors, two eligible signers
       and three local coverage refusals. Assert two exact shares, no quorum and the independent
-      Lockdown outcome. (`DUR-18`, `DUR-28`, `STO-1`, `STO-4`) *(reference: `reboot-death`)*
+      Lockdown outcome. (`DUR-18`, `DUR-28`, `STO-1`, `STO-5`) *(reference: `reboot-death`)*
 - [ ] **CNF-57** An armed Escape whose confirming block is re-orged out re-settles from the
       retained candidate inside its window, and still beats the coerced spend whose input the reorg
       re-opened. (`DUR-31`) *(reference: `reorg-escape-resettles`)*
@@ -969,34 +968,30 @@ before. They are pointers, not the requirement.
       node while the federation is whole. A relayed coordinator-authenticated request executes
       local ingress and may sign only after local acceptance. (`NCH-3`, `SPN-2`, `NCH-27`)
       *(reference: `wiretap_positive_control`; request-relay case requires separate evidence)*
-- [ ] **CNF-169** Transport identity on routable endpoints. With five nodes on distinct non-loopback
-      addresses and a manifest in `MAN-4`'s routable form, an honest spend, a refresh and a duress
-      arm complete over TLS 1.3 with both ends authenticated. A capture of every node-to-node link
-      contains no plaintext request and no PIN, even with `payload_b64` decoded. A peer whose
-      certificate is bound to no sealed channel key gets no HTTP response on `/channel`, on a
-      healthy node and on a poisoned one, without consuming a concurrency permit or changing the
-      replay log or quotas. Exercise the header bounds on an admitted connection to confirm their
-      precedence over the poison answer.
-      A member whose certificate is bound to its own sealed key and whose envelope names another
-      member as `sender` is refused `UNKNOWN_SENDER`, though the envelope signature is valid for the
-      named sender, after the preceding checks pass on a healthy node. With a poisoned critical
-      lock and valid request headers, the same member gets the `API-23` answer before the body is
-      read. A connection that arrives at an address the manifest does not pin for the node,
-      and a plaintext connection, are served nothing. A sending node whose peer presents a
-      certificate bound to another key sends no request byte. A manifest that mixes loopback and
-      routable endpoints is refused by every phase of the validator, and a node whose first
-      endpoint's port is not its `listen_port` refuses to start, under the loopback form even when a
-      later endpoint carries that port. Every certificate of `WIR-42`'s `tls_binding` vector gets
-      its published class from the node's classifier; a handshake that offers only another
-      protocol version, cipher suite, group or signature algorithm fails, and no session is
-      resumed. A peer whose Certificate message carries its valid leaf and then a second certificate,
-      the leaf again, or bytes that are no entry fails the handshake, as server and as client. With
-      `listen_addr` bound to a wildcard address, a connection arriving at an address the node does not
-      pin is closed before the handshake, and a served request names the pinned
-      endpoint as the manifest writes it; a `listen_addr` that is a host name or whose port is not
-      `listen_port`, and `listen_addr` under the loopback form, refuse the start. (`NCH-44`,
-      `NCH-2`, `MAN-4`, `MAN-11`, `MAN-45`, `NCH-5`, `OPS-51`, `API-1`, `WIR-38`, `WIR-39`,
-      `WIR-42`)
+- [ ] **CNF-169** Transport identity on routable endpoints. With five nodes on distinct non-loopback addresses
+      and a manifest in `MAN-4`'s routable form, an honest spend, a refresh and a duress arm complete over TLS
+      1.3 with both ends authenticated. A capture of every node-to-node link contains no plaintext request and
+      no PIN, even with `payload_b64` decoded. A peer whose certificate is bound to no sealed channel key gets
+      no HTTP response on `/channel`, on a healthy node and on a poisoned one, without consuming a concurrency
+      permit or changing the replay log or quotas. Exercise the header bounds on an admitted connection to
+      confirm their precedence over the poison answer. A member whose certificate is bound to its own sealed key
+      and whose envelope names another member as `sender` is refused `UNKNOWN_SENDER`, though the envelope
+      signature is valid for the named sender, after the preceding checks pass on a healthy node. With a
+      poisoned critical lock and valid request headers, the same member gets the `API-23` answer before the body
+      is read. A connection that arrives at an address the manifest does not pin for the node, and a plaintext
+      connection, are served nothing. A sending node whose peer presents a certificate bound to another key
+      sends no request byte. A manifest that mixes loopback and routable endpoints is refused by every phase of
+      the validator, and a node whose first endpoints in the manifest are not, in order, the ones it was started
+      with refuses the endorsement, under the loopback form even when a later endpoint carries its port. Every
+      certificate of `WIR-42`'s `tls_binding` vector gets its published class from the node's classifier; a
+      handshake that offers only another protocol version, cipher suite, group or signature algorithm fails, and
+      no session is resumed. A peer whose Certificate message carries its valid leaf and then a second
+      certificate, the leaf again, or bytes that are no entry fails the handshake, as server and as client. With
+      the listening address of `MAN-45` a wildcard address, a connection arriving at an address the node does
+      not pin is closed before the handshake, and a served request names the pinned endpoint as the manifest
+      writes it; a listening address that is a host name or whose port is not the first endpoint's, and one
+      under the loopback form, refuse the start. (`NCH-44`, `NCH-2`, `MAN-4`, `MAN-11`, `MAN-45`, `NCH-5`,
+      `OPS-51`, `API-1`, `WIR-38`, `WIR-39`, `WIR-42`)
 
 ## The HTTP API
 
@@ -1060,27 +1055,24 @@ before. They are pointers, not the requirement.
       error body. Each check fires before any body byte is read, consumes no nonce and no PIN
       attempt, and gives the same result whichever PIN the unread body carries. A node that reads
       the body first, or bounds connections per route, fails. (`API-26`, `API-3`)
-- [ ] **CNF-170** Authenticated read surfaces. For requests that pass the method, path and header
-      checks, `/pending`, `/events` and `/healthz` on a non-loopback listener each answer
-      HTTP 401 with an empty body to a caller with neither a
-      certificate bound to the sealed coordinator auth key nor the read credential. The answer is
-      byte-identical across the three routes and across a Normal run and a Duress run, an armed node
-      and an idle one, a locked-down node, a poisoned node, and a node whose `/pending` snapshot
-      permit is held; its latency does not depend on the sign lock being held. A caller with either
-      credential gets the loopback answer on every node directly, which is the poll of `OPS-2`. The
-      read credential is refused as a coordinator signature and as a PIN, and a member's channel
-      certificate does not authenticate a read. On a loopback listener the three routes answer with
-      no credential. Compare the 401 byte for byte with `WIR-40`, including with two authorization
-      headers, another scheme, uppercase hex, or a credential provisioned only on a different
-      node. Exercise ASCII case folding of the header name and whitespace at the ends of its value.
-      On a routable listener `/sign` from a caller whose certificate is not bound to the coordinator
-      auth key, and `/channel` from one not bound to a member's channel key, get no HTTP response.
-      The listener drops these at the request line before any further byte is read. With the
-      correct certificate for a write route, a request carrying the read credential is dropped
-      after the headers and before reading its body. A `[read_auth]` table
-      under the loopback form, and a credential equal to the coordinator auth key's x coordinate, to
-      the escape-operator credential or to a secret of the coordinator auth key, refuse the start.
-      (`API-27`, `API-1`, `API-3`, `WIR-40`, `MAN-46`, `SEC-20`, `OPS-2`)
+- [ ] **CNF-170** Authenticated read surfaces. For requests that pass the method, path and header checks,
+      `/pending`, `/events` and `/healthz` on a non-loopback listener each answer HTTP 401 with an empty body to
+      a caller with neither a certificate bound to the sealed coordinator auth key nor the read credential. The
+      answer is byte-identical across the three routes and across a Normal run and a Duress run, an armed node
+      and an idle one, a locked-down node, a poisoned node, and a node whose `/pending` snapshot permit is held;
+      its latency does not depend on the sign lock being held. A caller with either credential gets the loopback
+      answer on every node directly, which is the poll of `OPS-2`. The read credential is refused as a
+      coordinator signature and as a PIN, and a member's channel certificate does not authenticate a read. On a
+      loopback listener the three routes answer with no credential. Compare the 401 byte for byte with `WIR-40`,
+      including with two authorization headers, another scheme, uppercase hex, or a credential provisioned only
+      on a different node. Exercise ASCII case folding of the header name and whitespace at the ends of its
+      value. On a routable listener `/sign` from a caller whose certificate is not bound to the coordinator auth
+      key, and `/channel` from one not bound to a member's channel key, get no HTTP response. The listener drops
+      these at the request line before any further byte is read. With the correct certificate for a write route,
+      a request carrying the read credential is dropped after the headers and before reading its body.
+      `read_auth = true` under the loopback form refuses the endorsement, and a credential equal to the
+      coordinator auth key's x coordinate, to the escape-operator credential or to a secret of the coordinator
+      auth key refuses the preparation. (`API-27`, `API-1`, `API-3`, `WIR-40`, `MAN-46`, `SEC-20`, `OPS-2`)
 - [ ] **CNF-145** Every refusal `code` the implementation can emit is one of exactly `API-13`'s
       set and every `check` one of exactly `API-14`'s, asserted by enumerating the
       implementation's emitters against the two lists — a string either side does not name is a
@@ -1099,24 +1091,23 @@ before. They are pointers, not the requirement.
       earlier schema revision as a version error before any other schema check, and an
       implementation refuses revisions 1–3 outright rather than carrying encoders for them.
       (`MAN-2`, `MAN-3`, `MAN-11`)
-- [ ] **CNF-77** An endorsement that does not verify is refused at `ceremony seal` and, if smuggled
-      past it, at every node's startup; the wire carries none. (`MAN-6`, `NCH-5`)
-- [ ] **CNF-163** One shared validator decides the sealed set in every phase. Run one corpus through
-      `ceremony assemble`, `ceremony seal`, offline verification, live-vault construction and node
-      startup: a valid
-      set passes in all of them, and a fixture breaking one shared rule is refused in all of them for
-      that rule, one fixture per rule, including a coordinator auth key equal to a recovery key and a
-      sealed integer just above `WIR-1`'s bound. The guardian exercises that bound on TOML as well.
-      The endorsed phases also refuse a missing endorsement, one
-      that does not verify, and a `manifest_hash` that differs from the one recomputed, before any
-      local check runs. A set that passes the shared rules, with one host's filled configuration
-      breaking one local startup check, is refused at that node alone, with an error naming the local
-      check. A
-      ceremony input that breaks one timing relation of `MAN-35`'s template check, each in turn at its
-      boundary, is refused by `ceremony assemble`, and by `ceremony seal` when `ceremony.json` was
-      edited after assembly; neither writes anything. A phase that skips a shared
-      rule, or applies a stricter private copy of one, fails.
-      (`MAN-41`, `MAN-6`, `MAN-9`, `MAN-10`, `MAN-11`, `MAN-31`, `MAN-35`, `WIR-1`, `OPR-13`)
+- [ ] **CNF-77** An endorsement that does not verify is refused by `setup` before it asks for a PIN, by offline
+      verification, and by every guardian's preparation, each tested on its own; the channel carries none.
+      (`MAN-6`, `MAN-30`, `MAN-36`, `NCH-5`)
+- [ ] **CNF-163** One shared validator decides the sealed set in every phase. Run one corpus through `setup`, a
+      guardian's endorsement and preparation, offline verification and live-vault construction: a valid set
+      passes in all of them, and a fixture breaking one shared rule is refused for that rule in all of them, at
+      the guardian by its endorsement, one fixture per rule, including a coordinator auth key equal to a
+      recovery key and a sealed integer just above `WIR-1`'s bound. The guardian exercises that bound on TOML as
+      well. A guardian that is asked to prepare such a fixture answers `check`, since it endorsed none. The
+      endorsed phases also refuse a missing endorsement, one that does not verify, and, where a set is read, a
+      `manifest_hash` that differs from the one recomputed, before any local check runs. A set that passes the
+      shared rules, with one guardian's host value breaking one local check, is refused at that guardian alone,
+      with an error naming the local check. A setup input that breaks one timing relation of `MAN-35`'s
+      configuration check, each in turn at its boundary, is refused by `setup` before it sends the
+      configuration, and by a guardian that is sent it all the same. A phase that skips a shared rule, or
+      applies a stricter private copy of one, fails. (`MAN-41`, `MAN-6`, `MAN-9`, `MAN-10`, `MAN-11`, `MAN-31`,
+      `MAN-35`, `WIR-1`, `OPR-13`)
 - [ ] **CNF-78** The ceremony accepts a valid independent 2-of-3 escape descriptor and a valid
       independent single-sig escape descriptor, each supplied as `WIR-14`'s `escape_descriptor`
       alone, with the cosigners read from it (`MAN-26`). Also accept an otherwise valid independent
@@ -1157,23 +1148,21 @@ before. They are pointers, not the requirement.
       mismatched entries, including a later entry's fingerprint inconsistent with its origin;
       a scalar fingerprint on a multisig descriptor; and a bundle carrying both fingerprint
       forms. Supply otherwise valid inputs with a host name, a missing or out-of-range port,
-      noncanonical address or port text, a zone identifier or whitespace in `chain_backend` at
-      assembly and seal, and in `rpc_addr` at guardian startup. Each fails the address-format check.
+      noncanonical address or port text, a zone identifier or whitespace as the address of the chain backend at the
+      guardian's start. Each fails the address-format check.
       An address in each canonical form passes that check.
-      (`CHN-2`, `MAN-4`, `MAN-8`, `MAN-26`, `MAN-27`, `WIR-14`)
-- [ ] **CNF-186** For an implementation that offers the option of `MAN-47`: from `WIR-44`'s two inputs
-      the ceremony seals the published wallet policy file, descriptor and `wallet_id`. The same definite
-      keys given without the option seal the same descriptor, `wallet_id`, manifest bytes and node
-      templates, and no `wallet-policy.json`.
-      Refuse at `ceremony assemble`, each alone in an otherwise valid input: a `parent_pubkey` whose
-      `/0/0` child is not the entry's `signing_pubkey`; every half-given option — one guardian without
-      `parent_pubkey`, a missing `user_xpub` or recovery entry, a `user_pubkey` or `recovery_pubkeys`
-      beside the new members, and each new member without `wallet_policy` or with it `false`; a private
-      extended key, a version of the other network kind or of neither, a bad checksum; an origin that
-      is missing or has no path; a last path component that is not hardened; a depth or child number
-      that is not the path's; and a path or wildcard after the key. (`MAN-47`, `MAN-27`, `POL-8`,
-      `WIR-14`, `WIR-44`)
-- [ ] **CNF-187** `ceremony seal`, offline verification, `backup verify` and every command that reads
+      (`CHN-2`, `MAN-4`, `MAN-8`, `MAN-25`, `MAN-26`, `MAN-27`, `WIR-14`)
+- [ ] **CNF-186** For an implementation that offers the option of `MAN-47`: from `WIR-44`'s two inputs the
+      ceremony seals the published wallet policy file, descriptor and `wallet_id`. The same definite keys given
+      without the option seal the same descriptor, `wallet_id`, manifest bytes and configuration, and no
+      `wallet-policy.json`. Refuse at `setup`, each alone beside an otherwise valid input: a guardian's bundle
+      whose `parent_pubkey` has a `/0/0` child that is not its `signing_pubkey`; every half-given option — a
+      missing `user_xpub` or recovery entry, a `user_pubkey` or `recovery_pubkeys` beside the new members, and
+      each new member without `wallet_policy` or with it `false`; a private extended key, a version of the other
+      network kind or of neither, a bad checksum; an origin that is missing or has no path; a last path
+      component that is not hardened; a depth or child number that is not the path's; and a path or wildcard
+      after the key. (`MAN-47`, `MAN-27`, `POL-8`, `WIR-14`, `WIR-44`)
+- [ ] **CNF-187** `setup`, offline verification, `backup verify` and every command that reads
       `wallet-policy.json` for its keys refuse the same corpus: a key whose `/0/0` child is another
       point, for the user, a guardian and a recovery key; two guardians exchanged in `keys`, in the
       template or in both; another threshold or lock; `/<0;1>/*` or `/<1;0>/*` in place of `/**`; a
@@ -1182,8 +1171,8 @@ before. They are pointers, not the requirement.
       newline, an escaped character. Refresh the index hash so that each reaches this check. A set
       holding the file without an index entry, and an entry without the file, are refused. Offline
       verification passes a set whose index has only another file's hash wrong. A file whose
-      user-key origin has only another fingerprint passes, because nothing binds that field. A guardian
-      template and a node start carry nothing of the file, and a submit or `freeze` of a signed request
+      user-key origin has only another fingerprint passes, because nothing binds that field. The
+      configuration and the setup's requests carry nothing of the file, and a submit or `freeze` of a signed request
       succeeds while the file is damaged. (`MAN-48`, `MAN-33`, `MAN-41`, `OPR-92`, `OPR-94`)
 - [ ] **CNF-188** With the option, the independence check refuses, each alone in an otherwise valid
       input: the user key and a recovery key, two recovery keys, and a vault key and an escape cosigner
@@ -1195,92 +1184,119 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-81** Only `bitcoin`, `signet` and `regtest` are accepted as the network, with every
       alias, testnet and custom signet refused naming the allowed set; the code bytes are `1`,
       `2`, `3`. (`MAN-14`, `WIR-27`)
-- [ ] **CNF-82** `ceremony seal` interrupted before any artifact leaves a directory with no sealed set,
-      interrupted after leaves one complete set, refuses an existing `sealed/` even when
-      byte-identical, and two overlapping runs cannot publish each other's remnant. On a filesystem
-      with meaningful mode bits, run `ceremony assemble` and `ceremony seal` under both `000` and
-      `0777` umasks and check each directory and file for `MAN-32`'s modes. A readable copy of the
-      sealed set with other modes still passes artifact verification. (`MAN-32`)
-      *(reference: the staging fail-point seam)*
-- [ ] **CNF-83** `key new` and `escape-wallet init` create each secret file owner-only from its first
-      byte, never over an existing file and never through a symbolic link. Every file `ceremony
-      assemble` and `ceremony seal` write is public: the sealed set holds exactly `MAN-33`'s files,
-      `backup-index.json` names every other file with its SHA-256 and `manifest_hash` as its
-      generation, and each template's credential keys hold their exact placeholders. A renderer
-      that produces a different `auth`, `bearer_hex` or `credential_hex` makes the ceremony fail
-      before writing artifacts. Offline verification refuses a template with the same defect.
-      A ceremony input carrying any member its schema does not list,
-      a credential included, is refused by `ceremony assemble`. For each file in `MAN-33`'s size
-      table, exactly the maximum passes the size check and one byte more fails before parsing or
-      writing the file. Each current JSON artifact is refused for invalid UTF-8 or a repeated member
-      name at any depth, and for a numeric token just above `WIR-1`'s bound or with a fraction or
-      exponent. Rendering `WIR-14`'s input reproduces `WIR-15`'s block byte for byte.
-      (`MAN-27`, `MAN-33`, `MAN-34`, `MAN-35`, `WIR-1`, `WIR-14`, `WIR-15`)
-- [ ] **CNF-84** The guardian reads the two PINs once at its ceremony, with echo suppressed on a
-      terminal, each of 1 to 63 bytes, and never prompts again; two equal PINs end the ceremony
-      with no bundle published; no signing secret, channel secret, PIN or PIN digest appears in any file the ceremony writes
-      or on any output stream; and a start whose held key is absent from the descriptor is refused
-      naming the cause. (`MAN-16`, `MAN-18`, `MAN-20`)
+- [ ] **CNF-82** `setup` interrupted before it publishes the set leaves no `sealed/`, and after it one complete
+      set. A setup that fails before every guardian is ready creates no output folder. An existing output folder
+      is refused before any guardian is paired, even an empty one. On a filesystem with meaningful mode bits,
+      run `setup` under both `000` and `0777` umasks and check each directory and file for `MAN-32`'s modes. A
+      readable copy of the sealed set with other modes still passes artifact verification. (`MAN-31`, `MAN-32`,
+      `OPR-80`) *(reference: the staging fail-point seam)*
+- [ ] **CNF-83** `key new` and `escape-wallet init` create each secret file owner-only from its first byte,
+      never over an existing file and never through a symbolic link. Every file `setup` writes is public, but
+      for the read credential's own file: the sealed set holds exactly `MAN-33`'s files, `backup-index.json`
+      names every other file with its SHA-256 and `manifest_hash` as its generation, and a search of `sealed/`
+      and `record/` for the bytes of each PIN, credential, pairing secret and private key used finds none.
+      Offline verification refuses a `configuration.toml` that names a credential. A setup input carrying any
+      member its schema does not list, a credential included, is refused by `setup`. For each file in `MAN-33`'s
+      size table, exactly the maximum passes the size check and one byte more fails before parsing or writing
+      the file. Each current JSON artifact is refused for invalid UTF-8 or a repeated member name at any depth,
+      and for a numeric token just above `WIR-1`'s bound or with a fraction or exponent. Rendering `WIR-14`'s
+      input with the bundles of `WIR-47` reproduces `WIR-15`'s block byte for byte. (`MAN-27`, `MAN-29`,
+      `MAN-33`, `MAN-34`, `MAN-35`, `WIR-1`, `WIR-14`, `WIR-15`, `WIR-47`)
+- [ ] **CNF-84** `setup` reads each PIN twice, once for the whole vault, with echo suppressed on a terminal and
+      after every guardian has endorsed. Two entries that differ, two equal PINs, an empty one and one of 64
+      bytes are each refused before anything is sent, and a guardian that is sent equal ones or one of 64 bytes
+      refuses the preparation. The guardian never asks for a PIN. A probe of both processes' memory finds
+      neither PIN after every guardian is ready, and after a setup that failed. No signing secret, channel
+      secret, PIN, PIN digest or credential appears in any file, log, error text or output stream of either
+      program, but for the read credentials in their own file (`MAN-46`), which `setup` refuses to put inside
+      `--out`; and a configuration without the held key is refused at the endorsement naming the cause.
+      (`MAN-16`, `MAN-18`, `MAN-20`)
 - [ ] **CNF-85** The two PIN digests carry distinct fresh salts, no role label and a random order,
-      and live only in the guardian's locked memory; equal salts end the ceremony; and the Carrier
+      and live only in the guardian's locked memory; equal salts refuse the preparation; and the Carrier
       KDF uses the maximum parameters of both slots with a fresh per-boot salt. (`MAN-21`,
       `MAN-22`)
-- [ ] **CNF-174** The ceremony folder and socket. A ceremony is refused on a folder that is a
-      symbolic link, has a mode other than `0700`, belongs to another user or sits outside tmpfs
-      and ramfs without `STO-3`'s override, and a second guardian on a locked folder is refused.
-      `ceremony.sock` is `0600`; a peer of another user id is closed without an answer at either
-      end; the socket is gone once the guardian serves and after a handled exit; and neither request
-      carries a secret. The folder lock is held through every endorsement and every refused start,
-      so a second guardian is refused until then, and is released when the guardian serves; a
-      guardian started in the folder after that draws its own keys, and its endorsement and start
-      requests never reach the serving guardian. (`MAN-43`)
+- [ ] **CNF-174** The setup interface. Before its start a guardian answers the four requests of `WIR-46` and
+      nothing else, over TLS 1.3 on a loopback endpoint too: plaintext, and every route of `API-2`, get no
+      answer a serving node would give. Without the secret of the pairing code a `pair` is closed with no
+      response. After a pairing, each other request from a caller with no certificate, with one bound to another
+      key, with one bound for another guardian and with one under a tag of `WIR-39` is closed with no response
+      before its body is read. A coordinator whose connection reaches another TLS key than the code's sends no
+      byte. Each request over its bound of `WIR-16`, one with a member missing, added or repeated, one that
+      stops in the middle of its body, and one sent while another is in work get their status and word of
+      `WIR-46`. While a caller without the secret holds a `pair` body open, the coordinator's request is
+      answered. Once the guardian serves, each of the four paths answers 404, also to the coordinator's own
+      certificate. (`MAN-43`, `WIR-16`, `WIR-45`, `WIR-46`, `API-1`, `API-2`, `API-26`)
 - [ ] **CNF-175** Each retired key in `MAN-44`, added on its own to an otherwise valid
       configuration, is refused at
-      endorsement and at start with an error naming that key, not as an unknown key. (`MAN-44`,
+      endorsement with an error naming that key, not as an unknown key. (`MAN-44`,
       `MAN-7`)
-- [ ] **CNF-176** A guardian asked to endorse or start a manifest sealed for `network = "bitcoin"`
-      refuses without the explicit pilot setting and proceeds with it, and no configuration value
-      sets it. A `signet` or `regtest` manifest needs no setting. A guardian whose ceremony had either
-      override of `MAN-38`, each on its own, refuses the same manifest with the setting too, at the
-      endorsement and at the start. (`MAN-14`, `OPS-41`, `MAN-38`)
-- [ ] **CNF-177** One start per configuration generation, and a failed start is not a death. Refuse
-      a start once at each check before the claim — a manifest that does not verify, a bad local
-      setting, a held key the descriptor does not name, an unreachable backend, a port already
-      bound, and failure to create the generation marker — and show the guardian still alive and
-      a corrected start serving on the listener the start bound. Use a valid copy for a first
-      start in a fresh ceremony. Once serving, the guardian takes no further start from either
-      file. A different guardian refuses the files both while the drawing guardian serves and
-      after it dies. (`MAN-36`, `STO-4`)
-- [ ] **CNF-192** The endorsed template. A guardian shows the six timing values and the PIN attempt
-      budget of each template it endorses. Change one timing value, one value of the budget, the chain
-      backend's address, the escape operator's endpoint and, where the program has channel limits
-      outside the manifest, one of those, each on its own, in a configuration that is otherwise the
-      endorsed one: the start is refused and the guardian stays. Have the guardian endorse a template with the
-      changed value: it then takes the changed configuration and refuses the one before. (`MAN-30`,
-      `MAN-36`)
+- [ ] **CNF-176** A guardian asked to endorse or prepare a configuration for `network = "bitcoin"` refuses when
+      it was started without the explicit pilot setting and proceeds with it, and no message of the setup and no
+      configuration value sets it. A `signet` or `regtest` configuration needs no setting. A guardian started
+      with the override of `MAN-38` refuses the same configuration with the setting too, at the endorsement and
+      at the preparation. (`MAN-14`, `OPS-41`, `MAN-38`)
+- [ ] **CNF-177** One start in a guardian's life, and a refused one is not a death. Prepare a guardian, and then
+      refuse it a preparation once at each check — another check digest than that of the last endorsed
+      configuration, an endorsement that does not verify, an unreachable backend, a backend on another chain, a
+      PIN of 64 bytes, a missing and an unasked read credential — and show the guardian still alive, no longer
+      prepared for the first attempt, and a corrected preparation and start serving on the listener it held from
+      the beginning. A start before any preparation, one with the attempt of an earlier preparation, one after a
+      refused preparation, one after a new endorsement and one after a refused endorsement are each refused. A
+      body that does not decode leaves the preparation as it was, and its start is taken. Once serving, the
+      guardian takes no further request of the setup. After it dies, a guardian started with the same host
+      values draws other keys, and refuses the vault's configuration. (`MAN-36`, `MAN-25`, `STO-5`)
+- [ ] **CNF-192** The endorsed configuration. Have a guardian endorse a configuration, then another that differs
+      from it in one value the manifest hash leaves out: each timing value, one value of the PIN attempt budget,
+      the escape operator's endpoint. The guardian takes a preparation with the digest of the last one and
+      refuses one with the digest of the one before. One it was never asked to endorse is refused, and a
+      configuration that is right in everything, its manifest hash included, but names another coordinator key
+      than the one that paired the guardian gets `coordinator-key`. (`MAN-30`, `MAN-36`, `MAN-50`)
+- [ ] **CNF-193** The pairing code. Each code of `WIR-47` reads as published, and each refused text is refused
+      before any part is used. Two guardians show different TLS keys and secrets, and neither program writes the
+      code to a file; the coordinator never prints it, in an error either. A repeated pairing by the same
+      coordinator key gets the same bundle, and one by another key gets `paired` with the right secret and no
+      response with a wrong one. A pairing with another protocol version is refused. Each binding of `WIR-47`
+      has its published verdict. (`MAN-49`, `MAN-25`, `MAN-17`, `WIR-13`, `WIR-45`, `WIR-46`, `WIR-47`)
+- [ ] **CNF-194** The guardians start together or not at all. Let one guardian, each in turn first, middle and
+      last, refuse its pairing, its endorsement and its preparation, answer nothing, and die before each of
+      these three: `setup` starts no guardian, writes no set, and a later run with the same key and the living
+      guardians succeeds, with other PINs too. Lose the answer of a start that the guardian took, and one that
+      it did not: `setup` exits `0` both times with every guardian serving. Kill a guardian after another one
+      started: `setup` does not exit `0`, and says to stop every guardian and begin again, at most 300 seconds
+      after the first start. Run two setups at once with the same key and different PINs, so that each gets
+      every guardian's readiness and each then starts some of them: neither exits `0`. Run a second setup up to
+      its starts while the first one reaches its end: the second does not exit `0`, names the other run, and
+      does not say to stop the guardians without that condition. End a guardian under the loopback form when it
+      has been started, and let another process answer `/healthz` at its port without `setup_attempt` and with
+      another value: `setup` does not exit `0`. (`MAN-24`, `MAN-31`, `MAN-36`, `API-19`, `OPR-89`, `OPR-4`)
+- [ ] **CNF-195** The check code. For `WIR-47`'s configuration both programs show the published code. Every
+      guardian of a setup shows the same code as the coordinator, a change of any one value of the configuration
+      changes it, and the endorsements do not. Each guardian's screen has every value that `MAN-50` lists, in
+      days, satoshis and seconds a person can read, and no PIN. The coordinator shows its values and the code,
+      and takes no PIN before a typed `yes`. Give the coordinator the code of a guardian that is not the
+      Operator's: the guardian whose code was replaced shows no check code. (`MAN-50`, `MAN-29`, `WIR-45`,
+      `WIR-47`)
 - [ ] **CNF-86** Every load-time inequality of `MAN-9` is refused at its boundary and accepted one
       unit inside it, including the channel-gated ones only when `[channel]` is present.
       (`MAN-9`)
-- [ ] **CNF-137** `policy_version` is manifest-sealed: the ceremony writes one value into every
-      `node-<id>.toml`, and a node whose configured value differs from the federation's recomputes
-      a different `manifest_hash` and refuses to start, before binding a socket. Demonstrate the
-      reason it exists separately, and note that the obvious test does not reach it: once
-      `policy_version` is sealed, two nodes differing in it also differ in `manifest_hash`, so a
-      relay between them is rejected `WRONG_MANIFEST` at the envelope (`NCH-18`) long before any
-      candidate lookup. To exercise the underlying failure, hold the channel's manifest identity
-      constant and perturb only the value each node bakes into the commitment: the two then
-      compute different `commitment_id`s for identical transaction bytes, both answer `Accepted`,
-      and each one's partials draw `UNKNOWN_CANDIDATE` until the sender's message deadline lapses,
-      so quorum forms only inside a group that shares a value and reaches `t`. Arming and Lockdown
-      at `T` still work throughout, because a relay is matched to its Carrier by coordinator nonce
-      (`NCH-32`). (`MAN-2`, `MAN-11`, `MAN-27`, `CHN-24`, `API-15`, `NCH-24`)
+- [ ] **CNF-137** `policy_version` is manifest-sealed: `setup` sends one configuration to every guardian, and a
+      node whose configured value differs from the federation's recomputes a different `manifest_hash` and
+      refuses the endorsement. Demonstrate the reason it exists separately, and note that the obvious test does
+      not reach it: once `policy_version` is sealed, two nodes differing in it also differ in `manifest_hash`,
+      so a relay between them is rejected `WRONG_MANIFEST` at the envelope (`NCH-18`) long before any candidate
+      lookup. To exercise the underlying failure, hold the channel's manifest identity constant and perturb only
+      the value each node bakes into the commitment: the two then compute different `commitment_id`s for
+      identical transaction bytes, both answer `Accepted`, and each one's partials draw `UNKNOWN_CANDIDATE`
+      until the sender's message deadline lapses, so quorum forms only inside a group that shares a value and
+      reaches `t`. Arming and Lockdown at `T` still work throughout, because a relay is matched to its Carrier
+      by coordinator nonce (`NCH-32`). (`MAN-2`, `MAN-11`, `MAN-27`, `CHN-24`, `API-15`, `NCH-24`)
 - [ ] **CNF-138** Both refresh bounds are manifest-sealed: a node whose `refresh_min_interval_secs`
       or `refresh_max_feerate` differs from the federation's refuses to start, and
       `refresh_max_feerate = 0` is refused at load rather than silently stranding the vault.
       Neither `REFRESH_FEE_EXCEEDS_CAP` nor `REFRESH_TOO_SOON` propagates — both are read from
       state every honest node shares — and `REFRESH_SUBORDINATED` still does, because the pending
       log and the in-flight marker are the per-node inputs the refresh path has left. The ceremony writes one value for
-      each bound into every node config rather than defaulting it. (`MAN-2`, `MAN-7`, `MAN-9`,
+      each bound into the configuration rather than defaulting it. (`MAN-2`, `MAN-7`, `MAN-9`,
       `MAN-27`, `SPN-43`, `SPN-46`, `SPN-47`)
 - [ ] **CNF-139** Refresh age is read from the chain and from nothing else, and a node holds no
       refresh log. With every node at the same tip: a coin whose creating transaction confirmed
@@ -1302,21 +1318,23 @@ before. They are pointers, not the requirement.
       that is otherwise valid leaving no replay entry (`SPN-24`), and a refresh with more than 24
       inputs is refused (`SPN-44`). (`SPN-46`, `SPN-47`, `WTC-1`, `ADR-0019`, `F52`)
 - [ ] **CNF-171** The default export window. A configuration that omits `combine_slack_secs` and
-      `delivery_horizon_secs` runs with `MAN-7`'s defaults. With `[escape_operator]` configured, a
-      node whose `delivery_horizon_secs` equals or exceeds its `combine_slack_secs` refuses to start
-      with its own distinct fatal error, at equality too; the same timings with no
-      `[escape_operator]` start. One that omits `hold_secs` or `duress_delay_secs`, or sets the delay to 0,
-      refuses to start. `ceremony assemble` takes an input without either, or without one of them, and writes
-      21600 for what is missing and the given value for the other into every template. Its output shows both
-      values and says that the contacts learn of the coins and not of the PIN. On
-      `network = "bitcoin"` a node with the table refuses to start with its own distinct fatal error, and
-      `ceremony assemble` refuses an input with it; the same values on `signet` pass. A table that lacks the recipient, the credential or the link, or
-      carries anything else, refuses to start. Adding, replacing or removing the table changes
-      neither `manifest_hash` nor `wallet_id`, no ceremony artifact carries its credential, and a
-      test-network set verifies offline with or without the table. On a default-configured vault with the table the interval
-      is `(T + 60, T + 180]`: a finalized CPFP Escape is exported one second past its open end and
-      at its closed end, and is not exported at its open end or one second past its closed end.
-      (`MAN-7`, `MAN-9`, `MAN-27`, `MAN-29`, `MAN-42`, `MAN-41`, `DUR-38`, `WIR-14`)
+      `delivery_horizon_secs` runs with `MAN-7`'s defaults. With `[escape_operator]` configured, a node whose
+      `delivery_horizon_secs` equals or exceeds its `combine_slack_secs` refuses to start with its own distinct
+      fatal error, at equality too; the same timings with no `[escape_operator]` start. One that omits
+      `hold_secs` or `duress_delay_secs`, or sets the delay to 0, refuses to start. `setup` takes an input
+      without either, or without one of them, and writes 21600 for what is missing and the given value for the
+      other into the configuration. Its output shows both values and says that the contacts learn of the coins
+      and not of the PIN. For an escape descriptor whose `older` has the argument 2016 it shows 2016 blocks, for
+      4194305 it shows 512 seconds, and for 65536 that the lock enforces no wait. On `network = "bitcoin"` a
+      node with the table refuses to start with its own distinct fatal error, and `setup` refuses an input with
+      it; the same values on `signet` pass. A table that lacks the recipient or the link, or carries anything
+      else, a credential included, is refused, and so is the table at a guardian started without the credential
+      and a configuration without the table at one started with it. Adding, replacing or removing the table
+      changes neither `manifest_hash` nor `wallet_id`, no ceremony artifact carries its credential, and a
+      test-network set verifies offline with or without the table. On a default-configured vault with the table
+      the interval is `(T + 60, T + 180]`: a finalized CPFP Escape is exported one second past its open end and
+      at its closed end, and is not exported at its open end or one second past its closed end. (`MAN-7`,
+      `MAN-9`, `MAN-27`, `MAN-29`, `MAN-42`, `MAN-41`, `DUR-38`, `WIR-14`)
 
 ## Chain and watchtower
 
@@ -1545,9 +1563,8 @@ before. They are pointers, not the requirement.
 
 ## State and secrets
 
-- [ ] **CNF-94** A node on a non-volatile filesystem refuses to start without the override, a
-      second process on the same config inode fails the generation claim, and a non-empty
-      Lockdown attribute is adopted as locked at load. (`STO-3`, `STO-4`)
+- [ ] **CNF-94** Record every file a guardian opens for writing from its start to its death, through a setup with one
+      refused preparation, a spend, a duress arm and Lockdown: there is none. (`STO-1`, `STO-5`, `MAN-15`, `DOM-23`)
 - [ ] **CNF-95** Secret buffers are zeroized on drop, redacted from every debug rendering, and
       never reallocate after a secret is written into them, asserted in a debug build; no PIN
       appears in any log, alert, replay entry or trace. (`STO-11`, `STO-12`)
@@ -1633,18 +1650,16 @@ before. They are pointers, not the requirement.
       predicate, of the manifest preimage field list, and of the spend-request field list is
       caught by the gates, demonstrated once per rule. (`F14`, `AGENTS.md`)
 - [ ] **CNF-114** On mainnet a below-default `recovery_timelock` requires a typed confirmation
-      containing the value, recorded in the assembly directory `ceremony assemble` writes, beside its copy of the ceremony
-      input, while the manifest carries only
+      containing the value, recorded in the `record/` folder of `setup`, while the manifest carries only
       the value as `MAN-5`'s convenience field; the ceremony
       displays the duration and earliest maturity in human units; the timelock is one question that
       shows the lock in units and in days, and the raw value it seals, before the Operator confirms
-      it; `ceremony assemble` writes nothing before that confirmation. (`OPR-78`, `OPR-79`)
+      it; `setup` pairs with no guardian before that confirmation. (`OPR-78`, `OPR-79`, `MAN-29`)
 - [ ] **CNF-115** The ceremony writes `refresh_min_interval_secs`, `refresh_max_feerate` and
-      `[pin_attempt_budget]` identically into every node config; on a filesystem
-      with mode bits, `ceremony assemble` over a new folder's parent and `ceremony seal` over the assembly
-      folder refuse one that is group- or other-writable and one of mode `0755` that belongs to another
-      user, with the flag and without it; on a mode-less filesystem they proceed only under the recorded
-      flag, whatever owner it reports. (`MAN-35`, `MAN-40`)
+      `[pin_attempt_budget]` into the one configuration that every guardian gets; on a filesystem with mode
+      bits, `setup` refuses a parent of its new folder that is group- or other-writable and one of mode `0755`
+      that belongs to another user, with the flag and without it; on a mode-less filesystem it proceeds only
+      under the recorded flag, whatever owner it reports. (`MAN-35`, `MAN-40`)
 - [ ] **CNF-147** The implementation's trace adapter maps each recorded step to one input of
       `S25.Node.step` and each recorded effect to an effect that step returns. It replays a
       synthetic trace of accepted Spend and Refresh requests, a holder quorum, a release and a
@@ -2068,12 +2083,12 @@ before. They are pointers, not the requirement.
       output, or the watch exits `1`. A failed replacement changes neither the exit status nor the
       polling. The file holds no txid, no outpoint and no reject count. (`OPR-87`, `OPR-60`, `OPR-8`,
       `OPR-66`, `OPS-75`)
-- [ ] **CNF-180** `key new` writes one lowercase-hex line in a new `0600` file, refuses an
-      existing path or a symlink, never reduces an invalid draw, and prints the public key.
-      `ceremony assemble` and `ceremony seal` open no key and no network connection; `seal`
-      refuses an existing sealed set and a node template whose credential key holds anything but
-      its placeholder, and every file of the published set holds no secret. (`OPR-88`, `OPR-89`,
-      `OPR-16`, `OPR-80`)
+- [ ] **CNF-180** `key new` writes one lowercase-hex line in a new `0600` file, refuses an existing path or a
+      symlink, never reduces an invalid draw, and prints the public key. `setup` refuses an input whose
+      `coordinator_auth_pubkey` is not the key's, an existing output folder, and a `--read-credential-out` that
+      the vault does not ask for or lacks; it connects to the guardians and to nothing else, exits `0` only
+      after it saw every guardian serve, and for a failure names the guardian and the next step. (`OPR-88`,
+      `OPR-89`, `OPR-16`, `OPR-80`)
 - [ ] **CNF-181** `test-sign` refuses a vault sealed for `bitcoin` before opening the key, under
       every flag, environment variable and file an implementation has; on signet and regtest it
       validates and displays the group before opening the key, refuses an input that is not the vault's,
@@ -2128,27 +2143,27 @@ before. They are pointers, not the requirement.
       that it submits nothing and sends no receipt. A session without an export leaves a line
       that names no parent. No output line carries the credential,
       seed or a key. (`OPR-91`, `OPR-86`, `DUR-38`)
-- [ ] **CNF-184** `backup verify` names the file at the first failure for a missing file, an
-      extra file, a hash mismatch, a wrong generation, a descriptor backup that disagrees with the
-      manifest, an index with an unknown or repeated member at either level, and a node template that
-      holds a secret, is empty, belongs to another generation or another node, or states its own
-      values in another TOML spelling (a byte-order mark, an inline table, a hexadecimal integer, a
-      reordered key or an added comment). Refresh the index hashes for the descriptor backup and
-      template content variants so they reach the intended check. Leave the index defects and the
-      missing, extra and hash-mismatched file cases as planted. With neither optional proof it reports
-      incomplete and exits `3`; its output says whether the set has a wallet policy file, and says that it
-      has none when the file and its index entry are both gone; with a cold proof signed by too few
-      recovery keys, or older than
-      `--max-age-secs`, it exits `1`; with both proofs passing it exits `0`. For an escape wallet of any two
-      of three keys with a lock, an escape proof with one signature exits `1`, as does one signed by one of its keys and a key outside the
-      descriptor, one with no signature, one made for another escape descriptor, one whose sequence, script or amount was changed, and one that is too
-      old; each of the three pairs passes, and the output names the two that signed. The descriptor
-      with another condition that one key satisfies accepts that key alone. `backup challenge` refuses
-      `--escape-out` for a descriptor that is not `wsh`. A key holder
-      signs a PSBT of `backup challenge` only after seeing that its input states 1 000 sats and carries no previous transaction, that its output is
-      546 sats and that the input spends no output the chain holds. `retire plan` contacts no node and no backend, refuses each successor fault `OPR-93`
-      lists, and never replaces an existing record.
-      (`OPR-92`, `OPR-93`, `OPR-73`, `OPR-4`, `MAN-33`, `MAN-35`)
+- [ ] **CNF-184** `backup verify` names the file at the first failure for a missing file, an extra file, a hash
+      mismatch, a wrong generation, a descriptor backup that disagrees with the manifest, an index with an
+      unknown or repeated member at either level, and a `configuration.toml` that holds a credential, is empty,
+      belongs to another generation, or states its own values in another TOML spelling (a byte-order mark, an
+      inline table, a hexadecimal integer, a reordered key or an added comment). Refresh the index hashes for
+      the descriptor backup and configuration variants so they reach the intended check. Leave the index defects
+      and the missing, extra and hash-mismatched file cases as planted. With neither optional proof it reports
+      incomplete and exits `3`; its output says whether the set has a wallet policy file, and says that it has
+      none when the file and its index entry are both gone; with a cold proof signed by too few recovery keys,
+      or older than `--max-age-secs`, it exits `1`; with both proofs passing it exits `0`. For an escape wallet
+      of any two of three keys with a lock, an escape proof with one signature exits `1`, as does one signed by
+      one of its keys and a key outside the descriptor, one with no signature, one made for another escape
+      descriptor, one whose sequence, script or amount was changed, and one that is too old; each of the three
+      pairs passes, and the output names the two that signed. The transaction id that `backup challenge` prints
+      is the one `backup verify` prints for its proof. A proof without its witness script passes, and one with
+      another script is refused. The descriptor with another condition that one key satisfies accepts that key
+      alone. `backup challenge` refuses `--escape-out` for a descriptor that is not `wsh`. A key holder signs a
+      PSBT of `backup challenge` only after seeing that its input states 1 000 sats and carries no previous
+      transaction, that its output is 546 sats and that the input spends no output the chain holds. `retire
+      plan` contacts no node and no backend, refuses each successor fault `OPR-93` lists, and never replaces an
+      existing record. (`OPR-92`, `OPR-93`, `OPR-73`, `OPR-4`, `MAN-33`, `MAN-35`)
 
 ## Deployment and rollout
 
@@ -2247,9 +2262,9 @@ transaction agreed** (`CNF-5`–`CNF-12`, `CNF-51`, `CNF-59`, `CNF-76`, `CNF-77`
 `CNF-163`, `CNF-168`, `CNF-186`), **a theft admitted** (`CNF-13`–`CNF-25`, `CNF-27`–`CNF-30`, `CNF-34`,
 `CNF-38`,
 `CNF-58`, `CNF-139`, `CNF-165`, `CNF-178`, `CNF-190`, `CNF-191`,
-`CNF-192`), **a
+`CNF-192`, `CNF-194`, `CNF-195`), **a
 secret escaped** (`CNF-78`, `CNF-188`, `CNF-83`–`CNF-85`, `CNF-95`, `CNF-116`, `CNF-117`, `CNF-169`,
-`CNF-174`, `CNF-180`, `CNF-181`), **the chain
+`CNF-174`, `CNF-180`, `CNF-181`, `CNF-193`), **the chain
 misread** (`CNF-87`–`CNF-92`, `CNF-151`, `CNF-154`, `CNF-185`), **the exit lost** (`CNF-96`, `CNF-126`,
 `CNF-140`, `CNF-166`, `CNF-171`, `CNF-183`, `CNF-187`), **a coin spent
 twice or a sweep under-covered by the coordinator** (`CNF-118`–`CNF-122`), the ingress and claim

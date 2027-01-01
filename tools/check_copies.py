@@ -80,7 +80,7 @@ NUMBERS = [
     ("06-node-channel.md", "NCH-43", r"Partial envelope (\d+) bytes", [F + "partialWire"]),
     ("06-node-channel.md", "NCH-43", r"default `B = (\d+)` admits (\d+)",
      [F + "defaultMaxMessage", F + "maxPayload"]),
-    ("09-manifest-config-ceremony.md", "MAN-16", r"at its ceremony as (\d+) bytes \((\d+) bits\)",
+    ("09-manifest-config-ceremony.md", "MAN-16", r"at its start as (\d+) bytes \((\d+) bits\)",
      [F + "keyBytes", F + "keyBits"]),
     ("09-manifest-config-ceremony.md", "MAN-20", r"each of 1 to\s+(\d+) bytes", [F + "pinMaxBytes"]),
     ("09-manifest-config-ceremony.md", "MAN-21", r"a fresh\s+(\d+)-byte salt", [F + "slotSaltBytes"]),

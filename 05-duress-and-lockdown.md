@@ -126,10 +126,8 @@ driver attempts it on every 1-second tick with no backend I/O, one lock and one 
 every subsequent spend and refresh answers `FRAUD_SUSPECTED` / `lockdown` / `funds
 quarantined by policy`, presented as automated fraud prevention and never as "duress PIN used".
 Lockdown blocks
-NEW signing and MUST NOT block the in-flight Escape combine the sweep needs. The transition
-publishes the in-RAM latch first and then attempts the marker; a persistence failure neither delays
-nor clears the latch. The latch is
-persisted only as `STO-4`'s extended attribute. Recovery is the only exit for coins no other
+NEW signing and MUST NOT block the in-flight Escape combine the sweep needs. The latch lives in the
+node's memory only (`STO-5`), so no write can delay it or fail. Recovery is the only exit for coins no other
 permitted Normal-path spend can still move (`SEC-54`); Lockdown revokes no earlier signature.
 
 `S25.tickLocks`: a tick at or past the cutoff latches Lockdown. It holds for every node state and is

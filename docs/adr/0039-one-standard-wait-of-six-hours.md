@@ -5,6 +5,9 @@ asked for a duress delay above zero and left its length to `F78`, and it amends 
 `WIR-14`, `CNF-171` and `F78`. The schema revision stays `5`: no manifest, request, endorsement or
 envelope field changes.
 
+**Amended by [ADR-0040](0040-setup-through-the-coordinator.md) (2027-01-01).** `setup` writes both waits into
+the vault's one configuration, where this record says every template. Nothing else changes.
+
 Two waits protect a coerced user. The Hold gives the user time to stop a payment, and the duress delay keeps
 the vault quiet after the duress PIN. Both were required and had no default, so each user had to find two
 numbers. The ceremony gave no help, and the example showed 24 and 12 hours.

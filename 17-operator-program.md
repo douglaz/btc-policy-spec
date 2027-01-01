@@ -7,7 +7,7 @@ The commands are:
 
 | group | commands | owner |
 |---|---|---|
-| ceremony | `key new`, `ceremony assemble`, `ceremony seal` | `OPR-88`, `OPR-89` |
+| ceremony | `key new`, `setup` | `OPR-88`, `OPR-89` |
 | spending | `spend plan`, `spend submit`, `freeze`, `refresh plan`, `refresh submit` | `OPR-42`–`OPR-51`, `OPR-90`, `OPR-65` |
 | test signing | `test-sign` | `OPR-30` |
 | reading | `status`, `pending`, `watch` | `OPR-52`–`OPR-55`, `OPR-87` |
@@ -53,8 +53,8 @@ command (`status`, `watch`, `backup verify`) ran to its end and found an unhealt
 or incomplete result, as specified by `OPR-52`, `OPR-87` and `OPR-92`. Reporting commands may
 send read requests. A reporting command refused locally, before or during its run, exits `1`.
 A command that sends a write request to a guardian, writes a ceremony artifact or broadcasts
-never exits `3`. For a command that prepares a local artifact (`key new`, `ceremony assemble`,
-`ceremony seal`, `spend plan`,
+never exits `3`. `setup` exits `0` only when it has seen every guardian
+serve (`MAN-36`). For a command that prepares a local artifact (`key new`, `spend plan`,
 `refresh plan`, `recover plan`, `test-sign`, `backup challenge`, `retire plan`, `rotate plan`,
 `escape-wallet init`), `0` means its outputs were all written and flushed. `recover finalize` without
 `--broadcast yes` exits `0` when the final transaction was written and passed `OPR-75`'s acceptance
@@ -82,11 +82,12 @@ refuses rather than authenticating the prefix. Prompting order is echo off, chec
 write and flush, direct read, checked restore. No secret byte MAY be echoed before the guard
 exists, and a failed UTF-8 conversion MUST recover the bytes into a zeroizing owner.
 
-**OPR-7** A terminal-restore failure, or an empty PIN on a command that reads a PIN
+**OPR-7** A terminal-restore failure, or an empty PIN on a command that reads a PIN for a request
 (`spend submit`, `freeze`, `rotate sweep`), terminates the command before the
 coordinator credential is opened, before the request or nonce is constructed, before any
 node's PIN attempt budget is consumed, and before `/sign`. The read-only composition RPCs of
-`spend plan` and the user signature have by then already happened. No other command reads a
+`spend plan` and the user signature have by then already happened. `setup` reads both PINs under `MAN-20`, and the same
+failure ends it before any guardian is prepared. No other command reads a
 PIN. Destructor-based restoration is only the
 unwind fallback; a signal that kills the process may prevent it, and the documented recovery
 is a terminal reset.
@@ -129,13 +130,12 @@ cannot authorize dropping a coin, recomposing a batch or retrying.
 
 **OPR-10** A **live vault** is the only thing the program authorizes against. It is built from
 one sealed-set directory the caller names outright (`--sealed`): the program MUST NOT infer a
-ceremony root or a subdirectory, and MUST NOT read a node configuration a guardian host filled
-in. Its authority is exactly `manifest.json`, `descriptor.txt`, `wallet-id.txt`,
+ceremony root or a subdirectory. Its authority is exactly `manifest.json`, `descriptor.txt`, `wallet-id.txt`,
 `manifest-hash.txt` and `coordinator-auth.pubkey` (`MAN-33`), each read as trimmed text. It MAY
 also verify the other public files of the sealed set against `backup-index.json` and refuse the
 set when one fails, except `wallet-policy.json`, whose fault or absence refuses only a command that reads it
 (`OPR-94`), but it MUST NOT take a hash-bound value from them. It MAY read a value that
-is not hash-bound from a public node template of the set only as a default the Operator can
+is not hash-bound from the set's `configuration.toml` only as a default the Operator can
 override on the command line, never as authority. The set holds no secret (`MAN-33`), the
 coordinator credential is never read from it, and a file beside the public artifacts that
 names a secret, such as a decoy `coordinator-auth.secret`, MUST be ignored, because the
@@ -996,9 +996,9 @@ fallible work between. Checked arithmetic derives `expiry = wall + TTL`, the agg
 deadline `monotonic + TTL`, and the watch deadline `ingress deadline + grace`. Watch grace is
 a positive deployment input that MUST be at least the maximum combine slack plus the 60-second
 poll cadence; the program enforces positivity and arithmetic, the runbook proves the floor.
-Where the sealed node templates show `combine_slack_secs` (`MAN-7`), the program MUST warn on
-stderr, before the display, of a grace below the longest of them plus that cadence. It MUST NOT
-refuse for it, since a node's own configuration can differ from its template.
+From the `combine_slack_secs` of the set's `configuration.toml` (`MAN-7`), the program MUST warn on
+stderr, before the display, of a grace below it plus that cadence. It MUST NOT
+refuse for it, since no hash binds that value.
 The request carries one fresh 32-byte nonce from the operating system's CSPRNG and is
 authenticated (`WIR-31`). For routable delivery, also create the invocation's `WIR-39` TLS
 identity before dropping the coordinator credential. Drop the credential BEFORE the first request byte. The
@@ -1167,23 +1167,21 @@ btc-policy-operator status --sealed <DIR> [--key <PATH>] [--bearers <PATH>] [--j
   [--stale-secs <POSITIVE_U64>]
 ```
 
-On a routable vault every read is authenticated as `API-27` allows: with a client certificate
-bound to the coordinator auth key, which needs the coordinator credential (`--key`), or with a
-read credential from an explicitly named owner-only file (`--bearers`, `OPR-16`). Opening the
-coordinator credential for a read signs nothing and sends no `/sign` byte. A loopback vault
-needs neither. The `--bearers` file has one line for each guardian that it serves: the node index, one
-space and the 64 lowercase digits of that node's `bearer_hex` (`MAN-46`). A line of another form, a
-node named twice or an index the vault does not have MUST be refused, without showing the line; an
-empty line is skipped. `status` writes one line per node and a federation summary, and its last line is
-`status: ok` with exit `0` or `status: ATTENTION` with exit `3` (`OPR-4`). It reports
-ATTENTION when any node does not answer, is not serving, is locked down, has a heartbeat older
-than `--stale-secs` (default 60 seconds) or none, has fallen back from its vault wallet
-(`API-19`), is not chain-ready as defined below, reports a peer link failing (`OPS-75`) or alerts
-it has not consumed, or holds a pending id the authorization record does not hold (`OPR-53`). Without
-`--journal` every pending id counts as one that the record does not hold.
-Every value it prints is a closed status word, a count or a node index, a locally computed figure,
-or the scan percentage of `API-19`, checked and printed as an integer from 0 through 100: it prints no peer-chosen bytes
-(`OPR-8`).
+On a routable vault every read is authenticated as `API-27` allows: with a client certificate bound to the
+coordinator auth key, which needs the coordinator credential (`--key`), or with a read credential from an
+explicitly named owner-only file (`--bearers`, `OPR-16`). Opening the coordinator credential for a read signs
+nothing and sends no `/sign` byte. A loopback vault needs neither. The `--bearers` file has one line for each
+guardian that it serves: the node index, one space and the 64 lowercase digits of that node's read credential
+(`MAN-46`). `setup` writes such a file (`OPR-89`). A line of another form, a node named twice or an index the
+vault does not have MUST be refused, without showing the line; an empty line is skipped. `status` writes one
+line per node and a federation summary, and its last line is `status: ok` with exit `0` or `status: ATTENTION`
+with exit `3` (`OPR-4`). It reports ATTENTION when any node does not answer, is not serving, is locked down, has
+a heartbeat older than `--stale-secs` (default 60 seconds) or none, has fallen back from its vault wallet
+(`API-19`), is not chain-ready as defined below, reports a peer link failing (`OPS-75`) or alerts it has not
+consumed, or holds a pending id the authorization record does not hold (`OPR-53`). Without `--journal` every
+pending id counts as one that the record does not hold. Every value it prints is a closed status word, a count
+or a node index, a locally computed figure, or the scan percentage of `API-19`, checked and printed as an
+integer from 0 through 100: it prints no peer-chosen bytes (`OPR-8`).
 
 A node chooses the length of its `/pending` list and the time of its heartbeat, so a number taken
 from either could spell a short PIN. `status` and `pending` MUST print a count of pending ids as a
@@ -2003,27 +2001,30 @@ view alone is not enough: the coin of an Escape or a deposit that somebody has s
 signature over it would spend it later. A signature commits to the amount, so one over 1 000 sats fits no coin of another amount. A signer
 that finds a previous transaction in the file takes the amount from there and not from the stated one.
 
-`backup verify` checks a copy of the sealed set offline, in this order, and names the file and
-the fix at the first failure (a set that was sealed before a check of `MAN-35` existed is verified with the
-release that sealed it): `backup-index.json` lists every file the set requires, each under
-a safe name, with matching hashes and no file beside them; the set loads as a live vault would
-(`OPR-10`–`OPR-13`); the index's generation is the manifest hash, and equals
-`--expect-generation` when given; `descriptor-backup.json` carries the manifest's descriptor and
-network (`OPS-23`); every node template passes `MAN-35`'s template check against that manifest;
-`wallet-policy.json`, when the set has one, passes `MAN-48`'s check; and
-the escape and Hot descriptors derive. Its output MUST say whether the set has a wallet policy file
-(`OPS-24`). Two proofs are optional. `--cold-proof` requires the challenge signed by
-enough recovery keys to satisfy the Recovery branch (`CHN-1`), its age within `[−300,
---max-age-secs]` seconds (default 86 400). `--escape-proof` requires an escape challenge for this vault's escape descriptor,
-within the same age, signed by one or more keys that together satisfy one spending condition of the sealed escape
-descriptor once its locks have passed. Each signature is checked against the key of the challenge's own script, and
-a key the descriptor repeats counts as itself. A signature by any other key counts for nothing. The signatures MUST be
-partial ones: a finalized input is refused, so a holder's tool returns the file without finalizing it. The output MUST name the keys that signed by the fingerprints of
-their origins. This shows that those keys can spend what an Escape pays. It does not show where they are
-kept or that the other keys still exist, which is `OPS-60`'s. No wallet and no backend takes part. It prints `backup: verified` and exits
-`0` only when both proofs ran and passed; when either was not given, as for an escape descriptor that is
-not `wsh`, it reports the check incomplete and exits `3`; any failure exits `1` (`OPR-4`). It signs nothing and sends nothing to a
-node.
+`backup verify` checks a copy of the sealed set offline, in this order, and names the file and the fix at the
+first failure (a set that was sealed before a check of `MAN-35` existed is verified with the release that sealed
+it): `backup-index.json` lists every file the set requires, each under a safe name, with matching hashes and no
+file beside them; the set loads as a live vault would (`OPR-10`–`OPR-13`); the index's generation is the
+manifest hash, and equals `--expect-generation` when given; `descriptor-backup.json` carries the manifest's
+descriptor and network (`OPS-23`); `configuration.toml` passes `MAN-35`'s configuration check against that
+manifest; `wallet-policy.json`, when the set has one, passes `MAN-48`'s check; and the escape and Hot
+descriptors derive. Its output MUST say whether the set has a wallet policy file (`OPS-24`). Two proofs are
+optional. `--cold-proof` requires the challenge signed by enough recovery keys to satisfy the Recovery branch
+(`CHN-1`), its age within `[−300, --max-age-secs]` seconds (default 86 400). `--escape-proof` requires an escape
+challenge for this vault's escape descriptor, within the same age, signed by one or more keys that together
+satisfy one spending condition of the sealed escape descriptor once its locks have passed. Each signature is
+checked against the key of the challenge's own script, and a key the descriptor repeats counts as itself. A
+signature by any other key counts for nothing. The signatures MUST be partial ones: a finalized input is
+refused, so a holder's tool returns the file without finalizing it. A file whose input no longer carries the
+witness script passes, because the command makes the script itself; one that carries another script is refused.
+The output MUST name the keys that signed by the fingerprints of their origins. This shows that those keys can
+spend what an Escape pays. It does not show where they are kept or that the other keys still exist, which is
+`OPS-60`'s. It shows no more about the day than the file says: a holder can date a challenge of their own ahead
+and sign it in advance. So `backup challenge` MUST print the transaction id of each challenge it writes, `backup
+verify` MUST print the one of each proof, and the Operator MUST compare them. No wallet and no backend takes
+part. It prints `backup: verified` and exits `0` only when both proofs ran and passed; when either was not
+given, as for an escape descriptor that is not `wsh`, it reports the check incomplete and exits `3`; any failure
+exits `1` (`OPR-4`). It signs nothing and sends nothing to a node.
 
 **OPR-93** **`retire plan`.** Before a vault is retired the Operator plans its exit:
 
@@ -2051,36 +2052,35 @@ the ceremony:
 btc-policy-operator key new --out <NEW_PATH>
 ```
 
-It draws 32 bytes from the operating system's random generator and writes them as one line of
-lowercase hex in a new owner-only file (`MAN-34`, `OPR-16`). If the bytes are not a
-valid secp256k1 scalar it draws again. It never reduces or hashes them. Its output MUST state
-that losing the secret without a backup bricks the Normal path (`OPS-9`), and that the secret
-must be backed up separately (`OPS-24`). It prints the
-compressed public key, which the Operator puts in the ceremony input as the coordinator auth public
-key (`WIR-14`); the file is the coordinator credential of
-`OPR-14`, and its custody is `OPS-24`'s. The same command MAY make throwaway user and recovery
-keys for `test-sign` on a test network; a vault's real user and recovery keys come from their own
-signers (`DOM-10`). No guardian key ever comes from it (`MAN-16`).
+It draws 32 bytes from the operating system's random generator and writes them as one line of lowercase hex in a
+new owner-only file (`MAN-34`, `OPR-16`). If the bytes are not a valid secp256k1 scalar it draws again. It never
+reduces or hashes them. Its output MUST state that losing the secret without a backup bricks the Normal path
+(`OPS-9`), and that the secret must be backed up separately (`OPS-24`). It prints the compressed public key.
+`setup` takes the file as its `--key`, and puts the public key in the vault (`OPR-89`); it is the coordinator
+credential of `OPR-14`, and its custody is `OPS-24`'s. The same command MAY make throwaway user and recovery
+keys for `test-sign` on a test network; a vault's real user and recovery keys come from their own signers
+(`DOM-10`). No guardian key ever comes from it (`MAN-16`).
 
-**OPR-89** **`ceremony assemble` and `ceremony seal`.** The coordinator's two ceremony steps
-read and write public files only:
+**OPR-89** **`setup`.** One command sets a vault up with its running guardians:
 
 ```
-btc-policy-operator ceremony assemble --spec <ceremony.json> --out <NEW_DIR> [--allow-shared-parent]
-
-btc-policy-operator ceremony seal --assembly <DIR> [--allow-shared-parent]
+btc-policy-operator setup --key <COORD_KEY> --out <NEW_DIR> [--input <FILE>]
+  [--read-credential-out <NEW_PATH>] [--allow-shared-parent]
 ```
 
-`ceremony assemble` reads the ceremony input (`WIR-14`) and nothing secret, creates `--out`,
-refusing one that exists, and writes there what `MAN-27` and `MAN-29` require, including each
-node's unsigned public template and a copy of the input. Each guardian endorses its own
-template (`MAN-30`), and the Operator saves the answers in the assembly directory as
-`endorsement-<id>.txt`. `ceremony seal` reads only that directory, runs `MAN-31`'s checks,
-and stages and publishes the sealed set as `MAN-32` requires; the set is `MAN-33`'s, public
-files only, and the command refuses to publish a node template whose credential keys hold
-anything but their placeholders. Neither command opens a key, reads a PIN, contacts a node or a
-backend, or writes a secret. The coordinator credential comes from `OPR-88`, and each guardian
-fills its own template on its own host (`MAN-35`).
+It asks for each value of `MAN-27` in turn, and then does steps 4 to 11 of `MAN-24`. `--input` names a file with
+the whole input as `WIR-14`'s JSON text, and the command then asks only for the confirmations and the two PINs.
+The program MUST refuse an input whose `coordinator_auth_pubkey` is not the public key of `--key`, and where it
+asks for the values it takes that one from the key. `--out` is a folder that does not exist. It gets `sealed/`
+and `record/`, both public (`MAN-29`, `MAN-32`, `MAN-33`). `--read-credential-out` is required when the vault
+has `read_auth` and refused otherwise, and refused inside `--out` (`MAN-46`).
+
+The command opens the coordinator credential, because that key is what a guardian is paired with (`MAN-43`). It
+makes one TLS identity for the run (`WIR-45`). It contacts the guardians and no backend. For each step it MUST
+print which guardian it waits for, and for a failure the guardian and the reason, where the answer is an error
+body the word of `WIR-46`'s table, and any other text only as unrecognized (`OPR-8`). On a failure it MUST say
+what to do next: run `setup` again, or stop every guardian and begin again (`MAN-24`). At the end it prints the
+check code again.
 
 ## The configurable timelock
 
@@ -2090,8 +2090,7 @@ choice is the Operator's within `CHN-4`'s canonical form: `0x00400000 | units`, 
 requires a typed confirmation containing the VALUE in human units — never a fixed word, because a
 wrapper pipes a constant. It is the exact line `<D> days`, with two decimals rounded down, or
 `<S> seconds` for a lock shorter than one day; any other lock is confirmed with `yes`. The typed value
-is recorded in the assembly directory
-`ceremony assemble` writes (`MAN-29`, `OPR-89`), beside its copy of the ceremony input, so
+is recorded in the `record/` folder of `setup` (`MAN-29`, `OPR-89`), so
 an auditor sees deliberateness; the manifest carries only the value, as `MAN-5`'s convenience field.
 Signet and regtest warn only. The ceremony displays the duration and the earliest expected maturity
 in human units, as "earliest maturity for coins confirmed now". The template parser checks the
@@ -2105,18 +2104,16 @@ MUST accept every lock one of those parsers accepts.
 
 **OPR-79** The ceremony asks for the timelock as ONE question that displays the resulting lock
 in units and in days, and the raw value it seals, before the Operator confirms it. The question is
-the ceremony input's one `recovery_timelock` value (`WIR-14`): `ceremony assemble` MUST display
-it in those three forms and take the Operator's confirmation before it writes anything.
+the ceremony input's one `recovery_timelock` value (`WIR-14`): `setup` MUST display
+it in those three forms and take the Operator's confirmation before it pairs with a guardian.
 
 ## Ceremony residue
 
-**OPR-80** An interrupted `ceremony seal` can leave its staging directory behind. The set it
-stages holds no secret (`MAN-33`), but a partial set is unverified and MUST NOT be mistaken for a
-sealed one. The ceremony documentation MUST disclose that residue and tell the Operator to
-inspect and remove it. A retry MAY reclaim only a staging directory proven not to belong to a
-live invocation; a process id in the name is NOT proof, because ids are reused (`MAN-32`). The
-coordinator credential is never in a staging directory: `key new` writes it once, elsewhere
-(`OPR-88`).
+**OPR-80** A `setup` that stops while it writes can leave its output folder with a staging directory and no
+`sealed/`. What it stages holds no secret (`MAN-33`), but a partial set is unverified and MUST NOT be mistaken
+for a sealed one. The ceremony documentation MUST disclose that residue and tell the Operator to inspect and
+remove it. No run reclaims it: the next one needs a new folder (`MAN-32`). The coordinator credential is never
+in it: `key new` writes it once, elsewhere (`OPR-88`).
 
 **OPR-81** Every property the ceremony or the program claims to have verified with an
 "independent" tool MUST name the oracle per property; the word is reserved for implementation

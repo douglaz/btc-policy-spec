@@ -363,8 +363,8 @@ node state. A pre-wrench-compromised one can substitute the PIN (`SEC-42`).
 
 **SEC-22** The chain backend requires a synced transaction index and the sealed chain's identity
 before any other check (`WTC-3`). The ceremony is the highest-consequence surface (`MAN-24`–
-`MAN-38`). The node configuration is the at-rest surface, and it holds no key and no PIN digest:
-both exist only in the guardian process that drew them (`MAN-15`).
+`MAN-38`, `MAN-43`, `MAN-49`, `MAN-50`). A node has no at-rest surface of its own: its keys, its PIN digests and its
+configuration exist only in the guardian process (`MAN-15`).
 
 ## The PIN
 
@@ -449,8 +449,8 @@ counted from its confirmation (`CHN-4`), with only an alert in opposition. Recov
 the sole protection from Lockdown until that coin's own timelock matures.
 
 **SEC-36** **Coordinator auth-key loss bricks the Normal path.** The pubkey is pinned in the
-immutable manifest; rotation is a new vault, and the ceremony backs the key up separately for
-that reason (`MAN-29`).
+immutable manifest; rotation is a new vault, and the key is backed up separately for
+that reason (`OPS-24`, `OPR-88`).
 
 **SEC-37** **A hot spend accepted before the duress PIN can bring Lockdown forward to a moment a
 coercer chooses.** A hot spend accepted before the first duress-PIN ingress, not broadcast, whose
@@ -518,15 +518,25 @@ remaining controls are the Hot budget and velocity window, the Hold, the allowli
 user signing; they do not justify a rolling loss budget (`POL-20`). The only true prevention is a
 device-bound PIN, which is hardware-gated and unplanned.
 
+*At the setup it is worse, because both PINs are typed there* (`MAN-20`). A coordinator that is infected at that
+moment learns the Normal and the Duress PIN, and can send the guardians others than the ones typed, for example
+the two exchanged. Cleaning the coordinator later undoes neither. The guardians' screens cannot show it: no
+screen may print a PIN, and the check code covers none (`MAN-50`). The setup SHOULD therefore run on a freshly
+installed machine that has done nothing else, and a user who suspects that machine afterwards rotates to a new
+vault with new PINs (`OPS-30`). The owner chose this over typing the PINs at each guardian (`ADR-0040`).
+
 **SEC-43** **The user key is software in every current driver**, on the coordinator host, which
 merges A3 with `SEC-42`: an attacker who owns that host skips the wrench and signs. Hardware signing
 is deliberately deferred past the dust-capped rollout rungs and MUST gate the lift of the caps
 (`ADR-0015`, `OPS-37`). A vault is made ready for it at its ceremony (`MAN-47`). For what it leaves
 open see `SEC-55`.
 
-**SEC-44** **Reboot-death is an assumption enforced by a warning** (`STO-3`). The node warns on a
-non-volatile filesystem and proceeds only under an explicit override; in that state the model's
-premise does not hold.
+**SEC-44** **Reboot-death assumes that nobody copies a guardian's memory.** A guardian writes nothing, so a
+restarted host finds nothing to start again (`STO-1`). A virtual machine's snapshot, its live migration, a
+hibernation image or a memory dump holds the keys, the PIN digests and the latch as they were, and a guardian
+restored from one before Lockdown does not know that it was locked. No guardian can detect it. The Operator MUST
+NOT snapshot a running node host, and the sealed image has neither swap nor hibernation (`OPS-53`). Where a
+provider can copy the machine's memory, the model's premise does not hold.
 
 **SEC-45** **A wall clock already wrong at Carrier acceptance** makes `D` too early or too late
 (`NCH-33`). Later excursions cannot delete or extend Carrier state, but no local stopwatch can prove
