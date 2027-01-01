@@ -1,5 +1,9 @@
 # Distributed escape custody, no escape operator on mainnet, and a duress delay above zero
 
+**Decision 1 amended by [ADR-0038](0038-escape-lock-keys-and-alarm.md) (2027-01-01).** A lock of fourteen days on
+every way to spend replaces the demand that the Operator alone cannot collect two keys, and the number of
+keys, their places and the alarm are decided there.
+
 Status: accepted 2027-01-01 by the specification owner (`bps-e7cu`). It amends the escape custody of
 `ADR-0021` (the decision of 2026-10-05 and the row-10 decision), limits `ADR-0031` decision 5 to test
 networks, and withdraws the sentence of `ADR-0012` that allows a `duress_delay_secs` of `0`. It changes no

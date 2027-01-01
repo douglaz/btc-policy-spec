@@ -364,8 +364,8 @@ key set, or the user together with any escape spending key set. The spending key
 those identified by the Operator under `OPS-60`: "The Operator MUST identify the key sets
 that can spend under the supplied descriptor". Reach includes usable backups of those keys;
 `SEC-54`: "copies of one key count once".
-The coercer's reach is subject to `OPS-60`: "The escape keys and their backups MUST be held so
-that a coercer holding the user cannot reach any such spending key set, even over several days."
+The coercer's reach is subject to `OPS-60`: "The custody MUST be such that a coercer holding the user
+cannot move the coins of the escape wallet before its lock ends."
 `SEC-54` row 10 records the consequence.
 Two recovery keys alone spend after maturity (`OPS-26`); a check that also requires the user
 key passes on an assignment that is already fatal. The Operator MUST drill restoring each
@@ -672,13 +672,21 @@ timelock and a reused key; the audit record reconstructs the event unaided.
 an independence check for every escape key. The Operator MUST identify the key sets that can
 spend under the supplied descriptor and record their custody, including usable backups, so
 that the Operator retains spending authority. The ceremony does not calculate these sets.
-The escape keys and their backups MUST be held so that a coercer holding the user cannot
-reach any such spending key set, even over several days. The sweep pays this wallet while the coercer
-may still hold the user, so what protects the coins from then on is that the user cannot spend them
-either. The plan MUST therefore keep the keys at separate sites, and MUST state for every spending key
-set what stops the Operator from completing it alone. Distance alone is no such reason, because the
-time to travel it can pass. The number of sites and keys, and the rule that each site keeps, are
-undecided (`F78`). The authority and formula boundary
+The custody MUST be such that a coercer holding the user cannot move the coins of the escape wallet
+before its lock ends. The sweep pays this wallet while the coercer may still hold the user, so what
+protects the coins from then on is that the user cannot spend them either. The user can visit two sites, and
+a coercer can go along, so the lock of `DOM-11` gives that protection and distance does not. The plan MUST
+keep each key and each backup of it away from the user's home, and no two keys in one place. Each place SHOULD have controls of its own, such
+as a bank's safe deposit box or a vault company that checks identity and has opening hours; a relative's
+house is weaker.
+
+The lock helps only if somebody uses the time. The plan MUST name at least two contacts outside the
+home, one of whom MAY be a monitoring company, who learn of coins that reach the escape wallet and call for
+help without calling the user first. What they watch MUST NOT depend on the coordinator, because whoever controls
+that machine can silence it, and the plan MUST say how the alarm was tested. No program of this set
+watches those addresses for them, and how a planned move is announced is undecided (`F78`).
+
+The authority and formula boundary
 is `SEC-54`'s: "`E` means spending authority under the supplied escape descriptor" and "The
 numeric threshold formulas apply only to a `k`-of-`m` escape wallet". For such a wallet, the plan
 MUST record `k` and `m`; other descriptor policies require no numeric threshold. A backup is

@@ -27,9 +27,9 @@ Rows L4 and L5 are what this tradeoff buys.
 
 **2. Escape custody follows the supplied descriptor (row 10).** The single-key assumption of
 the original decision and the universal threshold assumption of the 2026-10-05 amendment are
-superseded by the descriptor-choice decision below. `OPS-60` states: "The escape keys and their
-backups MUST be held so that a coercer holding the user cannot reach any such spending key set".
-This record bounded that by the sweep's window; `ADR-0037` has it hold over several days.
+superseded by the descriptor-choice decision below. `OPS-60` owns what the custody has to
+withstand. This record bounded that by the sweep's window, `ADR-0037` had it hold over several days, and
+`ADR-0038` has a lock in the coins do it.
 `OPS-33`: "the user together with any escape spending key set" and "Reach includes usable backups
 of those keys". The ceremony checks public evidence, while the custody plan states where
 devices and backups live. The set cannot see a house.

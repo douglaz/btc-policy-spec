@@ -410,8 +410,8 @@ holds it, and the ceremony input carries only its public form (`MAN-27`): the us
 recovery key as one definite compressed public key, or under the option of `MAN-47` as an extended
 public key with origin, and the escape wallet as a descriptor in `MAN-39`'s grammar. `ceremony
 assemble`'s output MUST warn that a shared-seed escape turns duress
-into theft, and that `DOM-11` forbids an escape wallet from which one key, or the Operator alone, can
-spend. The ceremony gives this warning for every descriptor, because it judges none.
+into theft, and that `DOM-11` forbids an escape wallet that one key can spend, or that can be spent
+without waiting for its lock. The ceremony gives this warning for every descriptor, because it judges none.
 
 Every descriptor key MUST be a ranged extended public key with origin. The escape wallet's
 **cosigners** are the distinct key expressions of its descriptor, as `MAN-39` renders them (origin,

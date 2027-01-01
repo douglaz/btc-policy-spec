@@ -31,8 +31,8 @@ moves to the withdrawn list below and its narrative to the non-normative `docs/a
    command. Its open questions are recorded in `F45` (alert delivery), `F46` (the safety margin),
    `F1` (input topology for the fast exits), `F69` (an immature coinbase) and `F71` (moving a whole
    vault without ending it, which the owner has deferred).
-4. **Who can reach the escape keys?** `DOM-11` demands distributed custody, and `F78` lists what the
-   owner has yet to decide about it. Until then no plan under `OPS-60` is complete.
+4. **Who can reach the escape keys, and who hears the alarm?** `DOM-11` demands distributed custody and a
+   lock of fourteen days, and `OPS-60` an alarm outside the home. `F78` lists what is still undecided.
 
 ## Findings
 
@@ -337,28 +337,27 @@ routes of `OPS-30` stay the only ones, and the finding stays open so that the ga
 Evidence from runs on independent hosts that an Operator needs a route the three do not give reopens
 it.
 
-**F78. OWNER DECISION — what distributed escape custody consists of.** (`DOM-11`, `OPS-60`, `MAN-7`,
-`MAN-26`; `ADR-0037`.) The set requires that the Operator alone cannot bring together enough escape
-keys, even over several days. It does not say how:
+**F78. OWNER DECISION — what is left of the escape custody.** (`DOM-11`, `OPS-60`, `MAN-7`,
+`MAN-26`; `ADR-0037`, `ADR-0038`.) Decided on 2027-01-01 (`bps-e9tl`): a lock of fourteen days on every way to spend the
+escape wallet, any two of three keys in different places and none at home, and contacts outside the home
+who are alarmed without the coordinator. Undecided:
 
-- how many sites and keys there are, and how many keys spend;
-- what makes the Operator wait or stops them at a site. A second person at each site who can refuse was
-  judged too hard for most users. The direction agreed in principle on 2027-01-01 (`bps-e9tl`) is an
-  escape wallet with a time lock on every way to spend it, and somebody outside the home who watches its
-  addresses and calls for help when coins arrive unannounced. Nothing in the set requires either yet.
-  Open: how long the lock is, who gets the alarm, and how a planned move is announced to them;
 - how long `duress_delay_secs` has to be beyond "above zero". The floor of `SEC-37` is the smaller of
-  that value and `hold_secs − epsilon_secs`, so a short Hold makes a long delay worthless;
-- whether `ceremony assemble` refuses a descriptor from which one key alone can spend. `MAN-26` says it
+  that value and `hold_secs − epsilon_secs`, so a short Hold makes a long delay worthless: whatever
+  the delay, a Hold of 120 seconds with the margin at 60 leaves one minute. A rule about the delay
+  therefore needs one about the Hold;
+- whether `ceremony assemble` refuses an escape wallet that breaks `DOM-11`. `MAN-26` says it
   "MUST NOT require a single numeric threshold, classify the spending policy, or add a policy-eligibility
-  test", which the owner decided on 2026-10-06 (`ADR-0021`), so today it only warns. Whatever is decided,
-  a descriptor with a time lock stays accepted.
+  test", which the owner decided on 2026-10-06 (`ADR-0021`), so today it only warns. No program can check where
+  the keys are kept;
+- what the contacts do when the alarm comes, what it shows them, and how a planned move is announced
+  to them so that it raises none;
+- what watches the escape wallet's addresses. Nothing in the set does it without the coordinator.
 
-What that direction costs is known. Only a relative lock gives a wait that starts when the coins arrive.
-Planned moves through the escape wallet wait as long. Its coins cannot pay for a stuck Escape, because they
-cannot be spent before they confirm, so the Escape's own fee carries it (`SEC-38`). The alarm comes when the
-coins move, so a long `duress_delay_secs` delays it too. It must not depend on the coordinator, because
-whoever controls that machine can silence it. The lock buys time and keeps nobody safe by itself.
+What this costs is known. Planned moves through the escape wallet wait as long. Its coins cannot pay for a
+stuck Escape, because they cannot be spent before they confirm, so the Escape's own fee carries it (`SEC-38`).
+The alarm comes when the coins move, so a long `duress_delay_secs` delays it too. The lock buys time and keeps
+nobody safe by itself.
 
 **F77. OPEN — strangers can hold every connection of the escape wallet's server.** (`OPR-91`,
 `DUR-38`, `API-26`.) A server that gives a place when a connection arrives, before the handshake, and has

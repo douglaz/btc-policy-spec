@@ -15,8 +15,8 @@ node signatures, every one of them policy-checked; and the **Recovery path**, 2-
 after a 180-day relative timelock. A **coordinator** program composes transactions, operates the
 user key, and relays signed requests to the nodes; the nodes assemble the signatures among
 themselves and broadcast. An **escape wallet** is where every sweep goes. `DOM-11` says
-"The escape wallet MUST be multisig and in **distributed custody**", so that the Operator alone cannot
-spend from it either. Its per-key rule is "Each escape
+"The escape wallet MUST be multisig and in **distributed custody**", and every way to spend it waits fourteen
+days, so that a coercer who holds the user cannot empty it either. Its per-key rule is "Each escape
 key MUST be generated independently on a device that holds no other vault role."
 
 The problem it answers is that self-custody has no good answer to "what if my key is stolen, or

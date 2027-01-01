@@ -2186,16 +2186,17 @@ before. They are pointers, not the requirement.
       key-role list in `DOM-10` and naming every escape key's backup. Record the Operator-identified
       spending key sets and demonstrate restoration of spending authority under the supplied
       descriptor, following `OPS-60`: "The Operator MUST identify the key sets that can spend
-      under the supplied descriptor". Assess whether a coercer holding the user can reach any
-      such set through keys or usable backups, even over several days (`DOM-11` exempts a test-network
+      under the supplied descriptor". Check that every condition of the descriptor waits for the lock of
+      `DOM-11`, that no two keys or backups of different keys share a place, that none is at the user's home, and that the alarm of
+      `OPS-60` was tested without the coordinator (`DOM-11` exempts a test-network
       vault with an escape operator). For a `k`-of-`m`
       wallet, record `k` and `m` and demonstrate restoration of enough distinct keys to reach
       `k`; `SEC-54` limits this formula: "The numeric threshold formulas apply only to a
       `k`-of-`m` escape wallet". Include a 2-of-3 assignment where
       reaching one key does not reach the threshold; a backup of that key MUST NOT count as
       another key. Outside that exemption a plan fails for a single-sig wallet, for the other-policy
-      case in `CNF-78`, whose one key can spend alone, and for a 2-of-3 wallet with two keys that the
-      Operator alone can collect, however far apart they are (`DOM-11`).
+      case in `CNF-78`, whose one key can spend alone, and for a 2-of-3 wallet with one condition that
+      can be spent without the lock (`DOM-11`).
       The check also covers the coordinator-auth-key combination in `OPS-33`, which names
       "the coordinator auth key together with any escape spending key set". Each recovery
       holder is confirmed reachable; the stage's recovery-holder realism is recorded.

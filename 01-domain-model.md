@@ -79,8 +79,12 @@ load-bearing, not hygiene:
 | Escape-operator credential | each node provisioned with one, and the custodian named under `OPS-60` | one per provisioned node | `MAN-42`: "the secret that keys the session's proofs"; session checks in `DUR-38` |
 
 **DOM-11** The escape wallet MUST be multisig and in **distributed custody**: no single key can
-spend from it under any of its conditions, and its keys are kept so that the Operator alone cannot
-bring together a set that can spend, even over several days. `OPS-60` owns that custody. Each escape key MUST
+spend from it under any of its conditions, and each of its keys is kept in a different place, none of them
+the user's home. Every condition under which it can be spent MUST wait for a relative lock of at least fourteen
+days, 2 016 blocks or the same time in BIP68's unit of time, so that nobody can move a coin of it
+sooner after that coin confirms, whatever keys they hold. Any two of three keys SHOULD spend it. A different
+threshold MUST still need two keys or more and survive the loss of one. The lock of a wallet on a test
+network MAY be shorter. `OPS-60` owns the custody, and `ADR-0038` the reasons. Each escape key MUST
 be generated independently on a device that holds no other vault role. Independence is required
 for every escape key, even when fewer than all keys suffice to spend. The shared-seed threat and
 the limits of detection are recorded in `ADR-0003`, and the ceremony check is `MAN-28`. The ceremony
