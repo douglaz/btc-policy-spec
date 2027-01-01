@@ -278,7 +278,8 @@ take the same work whether or not an envelope was retired or already exposed (`S
 armed node emits no effect that authorizes a Hot transaction; a poisoned node emits no effect at all.
 
 **DUR-12** A hot spend already pending at a holder decision on a pair whose duress bit is set
-MUST be suppressed by that decision: its fire is tombstoned and its partial never released.
+MUST be suppressed by that decision: its fire is tombstoned and its partial never released. A
+partial that the node authorized before the decision is not pending any more, and `DUR-8` governs it.
 An unbound duress holder decision suppresses it too (`DUR-5`: "An unbound intent uses only its own
 duress bit"). Until a holder decision sets the node's arm bit, the node is not armed and the
 spend is not suppressed. A later accepted Carrier naming a marked pair can supply that decision,
