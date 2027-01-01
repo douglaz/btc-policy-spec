@@ -215,14 +215,16 @@ one is the bundle of `WIR-33`'s guardian.
 {"parent_pubkey": "0324ad215a4f29dc89510cb2c3a161802fbb37ea1d0bd656dae6facb0dce6e01da", "signing_pubkey": "03f08b56dc360334574144ab2d439e34e02e4674f226ac27667710b59afa16eea5", "channel_pubkey": "026873ca82f10c22807fbb08ffa06234cff3223d40653c1f83b2ebc9c6d3782c5d"}
 ```
 
-**WIR-14** The setup's input of `MAN-27`, as one JSON text. Every value is public except the pairing codes, which
-are secret until their guardians are paired. Each item of `guardians` is one guardian's pairing code (`WIR-45`), and
-the guardian's keys come from its answer. `escape_operator` carries only the public part of `MAN-42`'s table. The optional
-boolean `read_auth` sets `MAN-46`'s key when true. False or omission
-leaves the key out. In `policy`, `hold_secs` and `duress_delay_secs` are each optional, and the setup
-takes the standard wait of `MAN-27` for one that is left out. The optional `pin_attempt_budget` carries `MAN-23`'s
-four keys, each optional, and the setup writes `MAN-23`'s default for any key it omits. A member
-this schema does not list is refused at every depth.
+**WIR-14** The setup's input of `MAN-27`, as one JSON text. Every value is public except the pairing codes,
+which are secret until their guardians are paired. Each item of `guardians` is one guardian's pairing code
+(`WIR-45`), and the guardian's keys come from its answer. `escape_operator` carries only the public part of
+`MAN-42`'s table. The optional boolean `read_auth` sets `MAN-46`'s key when true. False or omission leaves the
+key out. In `policy`, `hold_secs` and `duress_delay_secs` are each optional, and the setup takes the standard
+wait of `MAN-27` for one that is left out. `combine_slack_secs`, `epsilon_secs` and `delivery_horizon_secs` are
+optional as `WIR-15` has it, and every other member of `policy` is required, `max_msg_bytes` too: the default of
+`MAN-8` is what a program offers that asks for the values. The optional `pin_attempt_budget` carries `MAN-23`'s
+four keys, each optional, and the setup writes `MAN-23`'s default for any key it omits. A member this schema
+does not list is refused at every depth.
 
 The optional boolean `wallet_policy` asks for the option of `MAN-47` when true, and changes these
 members of the input below and no other: `user_xpub`, a string, replaces `user_pubkey`, and
@@ -413,7 +415,7 @@ network name against `MAN-14`, and matches both values to the vector.
 | channel response read | `max_response_bytes`, 65 536 |
 | coordinator nonce | 1–64 bytes; over 64 fails decode (`API-5`) |
 | channel nonce | exactly 16 bytes |
-| PIN | at most 64 bytes, else fails decode (`API-5`); empty is refused |
+| PIN in a SpendRequest, relayed or not | at most 64 bytes, else fails decode (`API-5`); empty is refused |
 | DER signature | at most 72 bytes, 144 hex; a longer `coord_sig` fails decode (`API-5`) |
 | freshness window | `[now − 300, now + 60]` seconds |
 | per-peer quota | 600 per 60 seconds |
@@ -980,22 +982,25 @@ check digest and `A` the attempt, each as 64 hex characters. `P` and `Q` are the
 `R` is this guardian's read credential as 64 hex characters, present exactly when the configuration has
 `read_auth = true`.
 
-The guardian takes a request in this order, and the first failure decides:
+The guardian takes a request in this order, which for the setup replaces the order of `API-2` and the rule of
+`API-3` on request headers, and the first failure decides:
 
 1. The header bounds of `API-26`, with its answers and its silent closes.
 2. An unknown path answers 404 and a wrong method 405, as `API-2` has it.
 3. For every request but `pair`, a connection whose certificate is not bound (`WIR-45`) to the key of the
    pairing is closed with no response, before the body is read. So is every one before a pairing.
-4. A `Content-Type` that is missing or another, or a `Content-Length` that is missing, repeated or no decimal
+4. A `Content-Type` that is missing, repeated or another, or a `Content-Length` that is missing, repeated or no decimal
    number, answers 400. A length over the bound of `WIR-16` answers 413.
-5. A body that is not complete 30 seconds after the connection arrived answers 408, and one that does not decode
-   answers 400.
+5. A body that is not complete 30 seconds after the connection arrived answers 408. One whose sender ends its
+   input before it is complete, and one that does not decode, answer 400, as far as the connection still takes
+   an answer.
 6. For `pair`, a secret that is not the one of the code closes the connection with no response.
 7. A guardian that is still at work on another request answers 503. Work on a request begins after this step, so
    a caller that has not shown the secret or the key never keeps the guardian busy.
 8. Every other refusal answers 422.
 
-A body decodes when it is JSON under `WIR-1`, has exactly the members of its request, each of its JSON type, and
+A body decodes when it is JSON under `WIR-1`, has exactly the members of its request, each of its JSON type, where
+`read_credential` MAY be absent, and
 `S`, `K`, `D`, `A`, `R` and the member `T` keep the lengths, the hex and the bounds that this item and `WIR-16`
 give them. Whatever else is wrong in `T`, in an `E_i`, in `P` or in `Q` is a refusal of step 8, a PIN of any
 length included. Only a request that reaches step 8 changes what the guardian holds.
@@ -1020,9 +1025,9 @@ on its own screen which check failed, with the value (`MAN-9`) but never a crede
 | 422 | `escape-credential` | `endorse`: the table without the credential or the reverse (`MAN-42`) |
 | 422 | `check` | `prepare`: not the digest of the last endorsed configuration, or none was endorsed |
 | 422 | `endorsement` | `prepare`: one is not the hex of a signature, one does not verify, or their number is wrong |
-| 422 | `read-credential` | `prepare`: `MAN-46` |
-| 422 | `backend` | `prepare`: `WTC-3` |
-| 422 | `pins` | `prepare`: `MAN-20`, `MAN-21` |
+| 422 | `read-credential` | `prepare`: `MAN-46`, one that is absent or unasked included |
+| 422 | `backend` | `prepare`: `WTC-3`, or the host fails to give the guardian the memory, the randomness or the thread that it needs to serve |
+| 422 | `pins` | `prepare`: `MAN-20`, and two equal salts of `MAN-21` |
 | 422 | `attempt` | `start`: not prepared for this attempt |
 
 A request with two faults of step 8 gets the word of either. The coordinator waits 60 seconds for an answer, and

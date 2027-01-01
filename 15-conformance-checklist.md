@@ -1206,11 +1206,13 @@ before. They are pointers, not the requirement.
       after every guardian has endorsed. Two entries that differ, two equal PINs, an empty one and one of 64
       bytes are each refused before anything is sent, and a guardian that is sent equal ones or one of 64 bytes
       refuses the preparation. The guardian never asks for a PIN. A probe of both processes' memory finds
-      neither PIN after every guardian is ready, and after a setup that failed. No signing secret, channel
-      secret, PIN, PIN digest or credential appears in any file, log, error text or output stream of either
-      program, but for the read credentials in their own file (`MAN-46`), which `setup` refuses to put inside
-      `--out`; and a configuration without the held key is refused at the endorsement naming the cause.
-      (`MAN-16`, `MAN-18`, `MAN-20`)
+      neither PIN, in the coordinator after every guardian is ready and after a setup that failed, and in a
+      guardian after its preparation has ended, outside the TLS library's buffers that the program's documents
+      name. While a preparation waits for the backend, both programs hold its PINs in locked pages only, with
+      the same exception. No signing secret, channel secret, PIN, PIN digest or credential appears in any file,
+      log, error text or output stream of either program, but for the read credentials in their own file
+      (`MAN-46`), which `setup` refuses to put inside `--out`; and a configuration without the held key is
+      refused at the endorsement naming the cause. (`MAN-16`, `MAN-18`, `MAN-20`)
 - [ ] **CNF-85** The two PIN digests carry distinct fresh salts, no role label and a random order,
       and live only in the guardian's locked memory; equal salts refuse the preparation; and the Carrier
       KDF uses the maximum parameters of both slots with a fresh per-boot salt. (`MAN-21`,
@@ -1221,11 +1223,12 @@ before. They are pointers, not the requirement.
       response. After a pairing, each other request from a caller with no certificate, with one bound to another
       key, with one bound for another guardian and with one under a tag of `WIR-39` is closed with no response
       before its body is read. A coordinator whose connection reaches another TLS key than the code's sends no
-      byte. Each request over its bound of `WIR-16`, one with a member missing, added or repeated, one that
-      stops in the middle of its body, and one sent while another is in work get their status and word of
-      `WIR-46`. While a caller without the secret holds a `pair` body open, the coordinator's request is
-      answered. Once the guardian serves, each of the four paths answers 404, also to the coordinator's own
-      certificate. (`MAN-43`, `WIR-16`, `WIR-45`, `WIR-46`, `API-1`, `API-2`, `API-26`)
+      byte. Each request over its bound of `WIR-16`, one with a required member missing, one with a member added
+      or repeated, one that stops in the middle of its body and stays open, one that ends its input there and
+      still reads, and one sent while another is in work get their status and word of `WIR-46`. While a caller
+      without the secret holds a `pair` body open, the coordinator's request is answered. Once the guardian
+      serves, each of the four paths answers 404, also to the coordinator's own certificate. (`MAN-43`,
+      `WIR-16`, `WIR-45`, `WIR-46`, `API-1`, `API-2`, `API-26`)
 - [ ] **CNF-175** Each retired key in `MAN-44`, added on its own to an otherwise valid
       configuration, is refused at
       endorsement with an error naming that key, not as an unknown key. (`MAN-44`,
@@ -1253,10 +1256,11 @@ before. They are pointers, not the requirement.
       than the one that paired the guardian gets `coordinator-key`. (`MAN-30`, `MAN-36`, `MAN-50`)
 - [ ] **CNF-193** The pairing code. Each code of `WIR-47` reads as published, and each refused text is refused
       before any part is used. Two guardians show different TLS keys and secrets, and neither program writes the
-      code to a file; the coordinator never prints it, in an error either. A repeated pairing by the same
-      coordinator key gets the same bundle, and one by another key gets `paired` with the right secret and no
-      response with a wrong one. A pairing with another protocol version is refused. Each binding of `WIR-47`
-      has its published verdict. (`MAN-49`, `MAN-25`, `MAN-17`, `WIR-13`, `WIR-45`, `WIR-46`, `WIR-47`)
+      code to a file; the coordinator never prints it, in an error either. A guardian whose output for the code
+      is a regular file does not start. A repeated pairing by the same coordinator key gets the same bundle, and
+      one by another key gets `paired` with the right secret and no response with a wrong one. A pairing with
+      another protocol version is refused. Each binding of `WIR-47` has its published verdict. (`MAN-49`,
+      `MAN-25`, `MAN-17`, `WIR-13`, `WIR-45`, `WIR-46`, `WIR-47`)
 - [ ] **CNF-194** The guardians start together or not at all. Let one guardian, each in turn first, middle and
       last, refuse its pairing, its endorsement and its preparation, answer nothing, and die before each of
       these three: `setup` starts no guardian, writes no set, and a later run with the same key and the living
@@ -1266,7 +1270,11 @@ before. They are pointers, not the requirement.
       after the first start. Run two setups at once with the same key and different PINs, so that each gets
       every guardian's readiness and each then starts some of them: neither exits `0`. Run a second setup up to
       its starts while the first one reaches its end: the second does not exit `0`, names the other run, and
-      does not say to stop the guardians without that condition. End a guardian under the loopback form when it
+      does not say to stop the guardians without that condition. Do so also when each of its starts fails
+      because the guardians serve the same sealed manifest already. Interrupt `setup` after its first start: it
+      says to stop the guardians, with the same condition. Interrupt it after it wrote the set and before its
+      first start: it says that it started no guardian. Both times it says not to fund the vault, and names for
+      removal the set and the read-credential file that it wrote. End a guardian under the loopback form when it
       has been started, and let another process answer `/healthz` at its port without `setup_attempt` and with
       another value: `setup` does not exit `0`. (`MAN-24`, `MAN-31`, `MAN-36`, `API-19`, `OPR-89`, `OPR-4`)
 - [ ] **CNF-195** The check code. For `WIR-47`'s configuration both programs show the published code. Every
@@ -1659,7 +1667,8 @@ before. They are pointers, not the requirement.
       `[pin_attempt_budget]` into the one configuration that every guardian gets; on a filesystem with mode
       bits, `setup` refuses a parent of its new folder that is group- or other-writable and one of mode `0755`
       that belongs to another user, with the flag and without it; on a mode-less filesystem it proceeds only
-      under the recorded flag, whatever owner it reports. (`MAN-35`, `MAN-40`)
+      under the recorded flag, whatever owner it reports. The folder of the read-credential file is refused in
+      each of these cases, with the flag too. (`MAN-35`, `MAN-40`)
 - [ ] **CNF-147** The implementation's trace adapter maps each recorded step to one input of
       `S25.Node.step` and each recorded effect to an effect that step returns. It replays a
       synthetic trace of accepted Spend and Refresh requests, a holder quorum, a release and a

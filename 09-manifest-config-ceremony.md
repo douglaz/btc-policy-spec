@@ -346,11 +346,13 @@ hold them in memory locked against paging, with its core dumps disabled before i
 the preparation of `MAN-36`, and MUST wipe them as soon as every guardian is ready or the setup fails. No PIN is an
 argument, and none reaches a file, a log, an error text or an answer.
 
-The guardian MUST check both lengths and refuse two equal PINs again, and MUST wipe the received request once it has
-the two digests. The two MUST be deliberately distinct — never typo-neighbours —
-because a false duress trigger costs a full Recovery ceremony (`ADR-0005`); the programs check
-only equality. There is no separate enrolment step, and no PIN or PIN digest reaches any artifact. Request limits are
-cited in `WIR-16`.
+The guardian MUST check both lengths and refuse two equal PINs again. It MUST hold the received request in
+memory locked against paging, as the coordinator holds what it sends, and MUST wipe it, or the part that
+arrived, once it has the two digests or the request ends in any other way. What a TLS library buffers on the
+way, at either end, is outside the two rules on locked memory and wiping, and a program's documents MUST say
+what can remain there. The two MUST be deliberately distinct — never typo-neighbours — because a false duress
+trigger costs a full Recovery ceremony (`ADR-0005`); the programs check only equality. There is no separate
+enrolment step, and no PIN or PIN digest reaches any artifact. Request limits are cited in `WIR-16`.
 
 **MAN-21** The guardian MUST hash each PIN into one **PIN digest**, a slot in its memory: a fresh
 16-byte salt from the operating system's random generator, and Argon2id version `0x13` with
@@ -416,8 +418,9 @@ values: as arguments, its endpoint or endpoints (`MAN-4`), the address of its Bi
 listening address (`MAN-45`), the pilot setting of `MAN-14` and, for a vault with an escape operator, that a
 second secret follows; and on standard input, with terminal echo suppressed when it is a terminal, one line with
 the `user:password` of that Bitcoin Core and then, when announced, one with the 64 lowercase hex characters of
-`MAN-42`'s credential. Neither secret MAY be an argument, and neither goes to the coordinator: with the first,
-one machine would reach every vault member's view of the chain, and `OPS-60` forbids the second there.
+`MAN-42`'s credential. A line MUST be refused when it has more than 4096 bytes before its line feed. Neither
+secret MAY be an argument, and neither goes to the coordinator: with the first, one machine would reach every
+vault member's view of the chain, and `OPS-60` forbids the second there.
 
 The guardian MUST make its keys on that host and in that process (`MAN-15`, `MAN-16`, `MAN-17`), bind its listener,
 and then show its pairing code (`MAN-49`). It MUST check its Bitcoin Core (`WTC-3`) before it shows the code, except for
@@ -652,20 +655,25 @@ prepared that guardian. On the right attempt the guardian answers, closes its se
 failure from then on ends the guardian.
 
 *The end.* The coordinator MUST see every guardian serve under its own attempt: an answer of `/healthz` whose
-`setup_attempt` is the one of that attempt (`API-19`), on a connection bound to that member's channel key under the
-sealed manifest (`WIR-39`), or on a plain connection under the loopback form. It MUST repeat a start whose answer it did
-not get until it has the answer or sees that guardian serve so; the second settles the first, since a guardian
-that took the start has closed its setup interface. Only when it has seen all of them MAY `setup` say that the vault is
-ready. It has 300 seconds for this from the first start that it sent, and after them the setup has failed.
+`setup_attempt` is the one of that attempt (`API-19`), on a connection bound to that member's channel key under
+the sealed manifest (`WIR-39`), or on a plain connection under the loopback form. It MUST repeat a start whose
+answer it did not get until it has the answer or sees that guardian serve so; the second settles the first,
+since a guardian that took the start has closed its setup interface. Only when it has seen all of them MAY
+`setup` say that the vault is ready. It has 300 seconds for this from the first start that it sent, and 60 to
+get a first start to any guardian at all. After either the setup has failed.
 
 A guardian has one attempt in its life, so two runs at once cannot both succeed. Under the loopback form the
 value finds a wrong process at the port and not a hostile one, which could repeat an answer it has read; that
 form is for one machine and local testing (`MAN-4`).
 
-*After a failure.* When a start was sent and the setup failed, `setup` MUST say to stop every guardian
-(`MAN-24`). When a guardian refused a start with `attempt`, or serves under another attempt, `setup` MUST say
-first that another run reached that guardian, and to stop the guardians only when no other run has said that the
-vault is ready. Otherwise the run that lost would have the Operator stop a vault that works.
+*After a failure.* The end of either time is a failure, and so is an interruption that the program can handle,
+`SIGINT` and `SIGTERM` at least. When a start was sent and the setup failed, `setup` MUST tell the Operator to
+stop every guardian (`MAN-24`), and in the same message that this holds only if no other run has said that the
+vault is ready. Without that condition a run that lost, or that was stopped before it knew, would have the
+Operator stop a vault that works. When a guardian refused a start with `attempt`, or serves under another
+attempt, `setup` MUST say first that another run reached that guardian, and then give the same advice with the
+same condition, whether it sent a start itself or not. When it sent none and saw no other run, it MUST say that
+it started no guardian.
 
 No copy of a configuration starts anything: it holds no key, and a guardian takes one only from the coordinator it is
 paired with. After a guardian dies, nothing can bring it back. These are the process-lifetime premises of the no-clone and
@@ -747,20 +755,20 @@ listed lexical/alias rewrites need not have equal strings or manifest hashes. Th
 reproduces the reference renderer while fixing the bytes independently of its language or
 library version. The executable normalization fixtures are `WIR-34`.
 
-**MAN-40** The ceremony MUST validate the directory that will CONTAIN the staging root and
-`sealed/` before writing anything, and MUST refuse one that is writable by group or other or that
-does not belong to the user who runs the ceremony (its effective user id),
-because the owner-only modes of `MAN-32` protect entries inside the published set and not the
-namespace around it: a local group member with write and execute on the parent can rename `sealed/` aside
-after a successful setup and drop in an attacker-authored set, or swap the staging root mid-ceremony
-under a successful rename. The parent's owner can do the same, whatever its mode bits say. Creating
-the parent with a tight mode closes nothing, since creation succeeds silently when it already exists.
-`setup` checks the parent of its new folder. The
-same check binds the device directories. On a filesystem that reports no meaningful mode bits — removable vfat or exfat media
-in an air-gapped ceremony — the ceremony MUST print one warning naming the risk and proceed only
-under an explicit `--allow-shared-parent` flag that it prints in its output for the Operator's
-audit record (`OPS-35`). The owner such a filesystem reports decides nothing. The flag admits nothing
-on any other filesystem. The ceremony MUST NOT chown, chmod or delete an operator-created path.
+**MAN-40** The ceremony MUST validate the directory that will CONTAIN the staging root and `sealed/` before
+writing anything, and MUST refuse one that is writable by group or other or that does not belong to the user who
+runs the ceremony (its effective user id), because the owner-only modes of `MAN-32` protect entries inside the
+published set and not the namespace around it: a local group member with write and execute on the parent can
+rename `sealed/` aside after a successful setup and drop in an attacker-authored set, or swap the staging root
+mid-ceremony under a successful rename. The parent's owner can do the same, whatever its mode bits say. Creating
+the parent with a tight mode closes nothing, since creation succeeds silently when it already exists. `setup`
+checks the parent of its new folder, and the folder that will hold the read-credential file (`MAN-46`), for
+which `--allow-shared-parent` admits nothing. The same check binds the device directories. On a filesystem that
+reports no meaningful mode bits — removable vfat or exfat media in an air-gapped ceremony — the ceremony MUST
+print one warning naming the risk and proceed only under an explicit `--allow-shared-parent` flag that it prints
+in its output for the Operator's audit record (`OPS-35`). The owner such a filesystem reports decides nothing.
+The flag admits nothing on any other filesystem. The ceremony MUST NOT chown, chmod or delete an
+operator-created path.
 
 **MAN-49** **The pairing code.** One line of text that a guardian shows when it starts and the Operator pastes
 into the coordinator (`WIR-45`). It carries the guardian's endpoints, the public key of its TLS certificate, a
@@ -777,7 +785,8 @@ The code MUST reach the coordinator unaltered. Its checksum finds mistakes and n
 code for a guardian of their own, and a coordinator given that one would pair with it and send it both PINs. The
 comparison of `MAN-50` before the PINs finds it, because the Operator's guardian then shows no check code.
 
-The code is not written to a file by either program. A coordinator MUST NOT print it or put it in an error text.
+The code is not written to a file by either program, and a guardian MUST refuse to start when the output that
+would show it is a regular file. A coordinator MUST NOT print it or put it in an error text.
 
 **MAN-50** **The check code.** The **check digest** of a configuration is a tagged hash of its bytes, and the
 **check code** is a short text made from it (`WIR-45`). At each endorsement the guardian MUST show on its
@@ -855,7 +864,8 @@ loopback one. No other route answers. It has no ceremony folder, no socket on th
 - *Who the guardian hears.* A `pair` request is heard from a caller that has the one-time secret of the pairing
   code and a certificate bound to the coordinator auth key it names (`WIR-45`). The first one fixes that key for
   the life of the process. After that the guardian MUST hear only a caller whose certificate is bound to that
-  key. `WIR-46` has the order of these checks, and what a refused caller gets.
+  key, except that a `pair` with the right secret still gets its answer, and changes nothing. `WIR-46`
+  has the order of these checks, and what a refused caller gets.
 - *Who the coordinator speaks to.* The coordinator MUST complete a handshake only with the TLS key that the pairing
   code names, before it sends a byte.
 - *Its bounds.* The connection bounds of `API-26` apply, without a members' share, since no member is known yet.

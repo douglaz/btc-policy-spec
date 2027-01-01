@@ -211,7 +211,7 @@ failed: a manifest hash mismatch (`MAN-11`), another chain or signet (`WTC-3`), 
 Correct the input or the environment and run `setup` again with the same coordinator auth key. `MAN-36` says a
 refused preparation “MUST leave the guardian alive”, and the guardian takes the last configuration it endorsed.
 
-If some guardian was started and the setup did not reach its end, stop every guardian and begin again (`MAN-24`). If a
+If some guardian was started and no run of `setup` reached its end, stop every guardian and begin again (`MAN-24`). If a
 guardian of a vault in use dies, follow `OPS-5`.
 
 ### Fewer than `t` nodes can sign
