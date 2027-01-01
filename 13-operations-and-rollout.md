@@ -208,7 +208,8 @@ signing key is absent from the descriptor (`MAN-18`). For a manifest hash mismat
 configuration against the sealed manifest (`MAN-11`). For backend errors, check the chain and
 signet (`WTC-3`). For storage errors, check the volatile filesystem and its support for extended
 attributes (`STO-3`, `STO-4`). For a refused start before sealing, correct the configuration
-or environment and retry.
+or environment and retry. To change any value but a credential, have the guardian endorse the
+changed template first: it takes only the template it endorsed last (`MAN-36`).
 `MAN-36` says the refusal “MUST leave the guardian alive”. If the guardian dies, follow
 `OPS-5`.
 

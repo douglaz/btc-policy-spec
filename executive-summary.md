@@ -109,11 +109,13 @@ its whole release history, and `DUR-8` keeps the cases apart:
 - **Authority already out stays out.** Arming revokes no partial an honest node released earlier,
   and a new commitment over the same transaction revokes none either. Two earlier honest releases
   and one compromised key can still reach quorum after every honest node has armed.
-- **The all-history condition.** If no honest node ever opened the target by a normal-PIN holder
-  decision, under any commitment, and fewer than `t` keys are compromised, its signatures come
-  only from compromised nodes, which is never a quorum. Those are premises of the theorem
-  (`S25.law3`), which also assumes that signatures cannot be forged and that no other
-  transaction has one of its signing messages at the same input; arming establishes none of them.
+- **The all-history condition.** Take a target that pays anyone but the vault and the escape
+  wallet. If no honest node ever opened it by a normal-PIN holder decision, under any commitment,
+  and fewer than `t` keys are compromised, its signatures come only from compromised nodes, which
+  is never a quorum. Those are premises of the theorem (`S25.law3`), which also assumes that
+  signatures cannot be forged, that every node computes the same signing messages and that no other
+  transaction has one of the target's at the same input; arming establishes none of them. A
+  transaction that pays only the vault, a Refresh, needs no such decision and is outside the claim.
 - **A Hold-protected cohort.** Without that condition, a cohort of at least `n − t + 1` honest
   nodes whose keys were never copied, each armed or stopped before the Hold of any target request
   it accepted unarmed matured, leaves fewer than `t` possible contributors outside it. Nodes outside

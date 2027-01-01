@@ -1252,9 +1252,10 @@ before. They are pointers, not the requirement.
       file. A different guardian refuses the files both while the drawing guardian serves and
       after it dies. (`MAN-36`, `STO-4`)
 - [ ] **CNF-192** The endorsed template. A guardian shows the six timing values and the PIN attempt
-      budget of each template it endorses. Change one timing value, one value of the budget and the
-      chain backend's address, each on its own, in a configuration that is otherwise the endorsed one:
-      the start is refused and the guardian stays. Have the guardian endorse a template with the
+      budget of each template it endorses. Change one timing value, one value of the budget, the chain
+      backend's address, the escape operator's endpoint and, where the program has channel limits
+      outside the manifest, one of those, each on its own, in a configuration that is otherwise the
+      endorsed one: the start is refused and the guardian stays. Have the guardian endorse a template with the
       changed value: it then takes the changed configuration and refuses the one before. (`MAN-30`,
       `MAN-36`)
 - [ ] **CNF-86** Every load-time inequality of `MAN-9` is refused at its boundary and accepted one
@@ -2236,7 +2237,8 @@ transaction agreed** (`CNF-5`–`CNF-12`, `CNF-51`, `CNF-59`, `CNF-76`, `CNF-77`
 `CNF-102`–`CNF-106`, `CNF-108`, `CNF-109`, `CNF-112`, `CNF-136`–`CNF-138`, `CNF-141`, `CNF-142`,
 `CNF-163`, `CNF-168`, `CNF-186`), **a theft admitted** (`CNF-13`–`CNF-25`, `CNF-27`–`CNF-30`, `CNF-34`,
 `CNF-38`,
-`CNF-58`, `CNF-139`, `CNF-165`, `CNF-178`, `CNF-190`, `CNF-191`), **a
+`CNF-58`, `CNF-139`, `CNF-165`, `CNF-178`, `CNF-190`, `CNF-191`,
+`CNF-192`), **a
 secret escaped** (`CNF-78`, `CNF-188`, `CNF-83`–`CNF-85`, `CNF-95`, `CNF-116`, `CNF-117`, `CNF-169`,
 `CNF-174`, `CNF-180`, `CNF-181`), **the chain
 misread** (`CNF-87`–`CNF-92`, `CNF-151`, `CNF-154`, `CNF-185`), **the exit lost** (`CNF-96`, `CNF-126`,
