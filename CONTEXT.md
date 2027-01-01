@@ -121,7 +121,7 @@ _Avoid_: recovery wallet, cold keys (alone)
 
 **Escape wallet**:
 An offline multisig wallet in distributed custody, allowlisted at setup, whose
-only job is receiving sweeps (`DOM-11`). Nobody can spend a coin of it within fourteen days of its arrival. Keys independent of every other role — load-bearing, not
+only job is receiving sweeps (`DOM-11`). Nobody can spend a coin of it within about fourteen days of its arrival. Keys independent of every other role — load-bearing, not
 hygiene.
 _Avoid_: cold wallet (alone), backup wallet, panic wallet
 

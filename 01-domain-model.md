@@ -80,8 +80,8 @@ load-bearing, not hygiene:
 
 **DOM-11** The escape wallet MUST be multisig and in **distributed custody**: no single key can
 spend from it under any of its conditions, and each of its keys is kept in a different place, none of them
-the user's home. Every condition under which it can be spent MUST wait for a relative lock of at least fourteen
-days, 2 016 blocks or the same time in BIP68's unit of time, so that nobody can move a coin of it
+the user's home. Every condition under which it can be spent MUST wait for a relative lock of at least
+2 016 blocks, which is about fourteen days and a little less while blocks come fast, or of fourteen days in BIP68's unit of time, so that nobody can move a coin of it
 sooner after that coin confirms, whatever keys they hold. Any two of three keys SHOULD spend it. A different
 threshold MUST still need two keys or more and survive the loss of one. The lock of a wallet on a test
 network MAY be shorter. `OPS-60` owns the custody, and `ADR-0038` the reasons. Each escape key MUST

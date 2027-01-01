@@ -14,7 +14,8 @@ not in the keys.
 
 **1. Every way to spend the escape wallet waits fourteen days** (`DOM-11`). The lock is a relative one of
 Bitcoin's own, in every spending condition of the descriptor, and counts for each coin from its own
-confirmation: 2,016 blocks. No key and no set of keys shortens it.
+confirmation: 2,016 blocks. That is about fourteen days, and a little less while blocks come faster than one in ten
+minutes. Who wants the time itself takes BIP68's unit of time instead. No key and no set of keys shortens it.
 
 **2. Any two of three keys spend, each key in a different place and none at the user's home** (`DOM-11`,
 `OPS-60`). One key can be lost, and one stolen key moves nothing. A site should have controls of its own,

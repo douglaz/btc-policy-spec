@@ -394,11 +394,10 @@ Only the walk of `OPR-82` may call `getblock`, and only at verbosity 0. A serial
 most 4 000 000 bytes by consensus, so its hex always fits `OPR-50`'s 16 MiB reply cap. The decoded
 verbosities can exceed that cap on a valid block, which would end the walk and lose the scan.
 
-Three paths sit outside this funnel, each with its own client and none reachable from it:
+Two paths sit outside this funnel, each with its own client and none reachable from it:
 `recover finalize`'s broadcast client (`OPR-75`); and, on the escape wallet's machine and
 against the escape wallet's own backend, never the coordinator's, the package submission of
-`escape-wallet serve` (`OPR-86`, `OPR-91`) and the wallet-ownership read of
-`backup verify --escape-wallet` (`OPR-92`).
+`escape-wallet serve` (`OPR-86`, `OPR-91`).
 
 Only `OPR-39` may call `gettxspendingprevout`. Request exactly one outpoint with positional
 parameters `[[{"txid": txid, "vout": vout}], {"mempool_only": true, "return_spending_tx": true}]`.
@@ -1907,8 +1906,7 @@ recovery-key holder MUST verify, from the descriptor backup they hold (`OPS-23`)
 view: that every input is a coin of that descriptor, that the destination is the one the Operator
 named to them out of band, and that the transaction pays nothing else; a holder asked to sign anything
 else refuses. The one exception is the backup challenge of `OPR-92`, which a holder signs only after
-verifying from their own chain view that its one input spends no output the chain holds, so the
-signature can move no coin.
+verifying its amounts as that requirement says and, from their own chain view, that its one input spends no output the chain holds.
 
 A device's screen does not replace this check, because it hides an output to the policy's second branch
 and no guardian takes part in a Recovery to refuse one (`SEC-55`). Before the device signs, the holder
@@ -1972,21 +1970,38 @@ vault's Normal path, which a newer program cannot reach (`OPS-31`).
 cadence the custody plan states (`OPS-60`), the Operator proves the backups usable:
 
 ```
-btc-policy-operator backup challenge --sealed <DIR> --out <NEW_PATH>
+btc-policy-operator backup challenge --sealed <DIR> --out <NEW_PATH> [--escape-out <NEW_PATH>]
 
 btc-policy-operator backup verify <DIR> [--expect-generation <MANIFEST_HASH>]
-  [--cold-proof <PSBT> [--max-age-secs <POSITIVE_U64>]]
-  [--escape-wallet <NAME> --core <IP:PORT> --core-auth <PATH>]
+  [--cold-proof <PSBT>] [--escape-proof <PSBT>] [--max-age-secs <POSITIVE_U64>]
 ```
 
 `backup challenge` writes a recovery-shaped PSBT over one input drawn at random, which no
-chain output holds, with its lock time set to the current time: a challenge for the
+chain output holds, with its lock time set to the current time. The input states 1 000 sats and the one
+output pays 546 sats to the vault. It is a challenge for the
 recovery-key holders (`OPR-73`), with the derivation fields of `OPR-94` when the set has a wallet policy
 file. It reads no key and no backend. The input has no previous transaction to give, and some device
 libraries refuse a PSBT without one: such a holder cannot give this proof. `OPS-76`'s rehearsal shows
 that the device signs, not that the key of this vault is there. The holder can compare the extended key
 that the device shows with the one in `wallet-policy.json`, which this command does not count. While too
 few other holders sign, `--cold-proof` cannot pass and `backup verify` cannot exit `0`.
+
+*The escape challenge.* `--escape-out` also writes a challenge for the keys of the escape wallet, which
+stay on their own devices (`DOM-11`). It is a version 0 PSBT for a version 2 transaction that looks like a spend of the
+escape wallet. Its one input is output 0 of a transaction id drawn at random and states 1 000 sats. Its one
+output pays 546 sats to the script of that input, and its lock time is the current time. The script
+is the escape descriptor's, on its first branch, at the index that the first eight hex characters of the displayed
+transaction id give as a number, modulo `max_derivation_index + 1`. The input's sequence is the largest argument of
+an `older` in the descriptor, or `0xfffffffe` when it has none. The input carries its witness UTXO, the witness
+script, `SIGHASH_ALL` and one derivation field for each distinct public key of that script: the fingerprint and the path of the key's
+origin, then its path in the descriptor. It carries no previous transaction, as above. The command MUST refuse
+`--escape-out` for an escape descriptor that is not `wsh`.
+
+*Before a key signs either challenge*, its holder MUST read on a machine of their own that its one input is output 0 of its
+transaction, states 1 000 sats and carries no previous transaction, and that its one output is 546 sats, and verify from a chain view of their own that the input spends no output the chain holds. The chain
+view alone is not enough: the coin of an Escape or a deposit that somebody has signed and not yet sent is not in the chain either, and a
+signature over it would spend it later. A signature commits to the amount, so one over 1 000 sats fits no coin of another amount. A signer
+that finds a previous transaction in the file takes the amount from there and not from the stated one.
 
 `backup verify` checks a copy of the sealed set offline, in this order, and names the file and
 the fix at the first failure (a set that was sealed before a check of `MAN-35` existed is verified with the
@@ -1999,12 +2014,15 @@ network (`OPS-23`); every node template passes `MAN-35`'s template check against
 the escape and Hot descriptors derive. Its output MUST say whether the set has a wallet policy file
 (`OPS-24`). Two proofs are optional. `--cold-proof` requires the challenge signed by
 enough recovery keys to satisfy the Recovery branch (`CHN-1`), its age within `[−300,
---max-age-secs]` seconds (default 86 400). `--escape-wallet` requires the named wallet, on the
-escape wallet's own backend (`OPR-32`), to hold private keys and to own the escape descriptor's
-outputs at every index from 0 to `max_derivation_index`. That shows the right addresses and some key, not
-a set of keys that can spend: for a multisig the restoration of such a set is `OPS-60`'s to show. It prints `backup: verified` and exits
-`0` only when both proofs ran and passed; when either was not given it reports the check
-incomplete and exits `3`; any failure exits `1` (`OPR-4`). It signs nothing and sends nothing to a
+--max-age-secs]` seconds (default 86 400). `--escape-proof` requires an escape challenge for this vault's escape descriptor,
+within the same age, signed by one or more keys that together satisfy one spending condition of the sealed escape
+descriptor once its locks have passed. Each signature is checked against the key of the challenge's own script, and
+a key the descriptor repeats counts as itself. A signature by any other key counts for nothing. The signatures MUST be
+partial ones: a finalized input is refused, so a holder's tool returns the file without finalizing it. The output MUST name the keys that signed by the fingerprints of
+their origins. This shows that those keys can spend what an Escape pays. It does not show where they are
+kept or that the other keys still exist, which is `OPS-60`'s. No wallet and no backend takes part. It prints `backup: verified` and exits
+`0` only when both proofs ran and passed; when either was not given, as for an escape descriptor that is
+not `wsh`, it reports the check incomplete and exits `3`; any failure exits `1` (`OPR-4`). It signs nothing and sends nothing to a
 node.
 
 **OPR-93** **`retire plan`.** Before a vault is retired the Operator plans its exit:

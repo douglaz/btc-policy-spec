@@ -2136,9 +2136,14 @@ before. They are pointers, not the requirement.
       incomplete and exits `3`; its output says whether the set has a wallet policy file, and says that it
       has none when the file and its index entry are both gone; with a cold proof signed by too few
       recovery keys, or older than
-      `--max-age-secs`, it exits `1`; with both proofs passing it exits `0`. A recovery-key holder
-      signs `backup challenge`'s PSBT only after seeing that its input spends no output the chain
-      holds. `retire plan` contacts no node and no backend, refuses each successor fault `OPR-93`
+      `--max-age-secs`, it exits `1`; with both proofs passing it exits `0`. For an escape wallet of any two
+      of three keys with a lock, an escape proof with one signature exits `1`, as does one signed by one of its keys and a key outside the
+      descriptor, one with no signature, one made for another escape descriptor, one whose sequence, script or amount was changed, and one that is too
+      old; each of the three pairs passes, and the output names the two that signed. The descriptor
+      with another condition that one key satisfies accepts that key alone. `backup challenge` refuses
+      `--escape-out` for a descriptor that is not `wsh`. A key holder
+      signs a PSBT of `backup challenge` only after seeing that its input states 1 000 sats and carries no previous transaction, that its output is
+      546 sats and that the input spends no output the chain holds. `retire plan` contacts no node and no backend, refuses each successor fault `OPR-93`
       lists, and never replaces an existing record.
       (`OPR-92`, `OPR-93`, `OPR-73`, `OPR-4`, `MAN-33`, `MAN-35`)
 
