@@ -2,7 +2,7 @@
 
 Status: accepted 2027-01-02 by the specification owner (`bps-e9rw`). It changes `ADR-0021`'s decision of 2026-10-06,
 that the ceremony judges no escape descriptor, for these two properties on mainnet only. It amends `DOM-11`,
-`MAN-9`, `MAN-26`, `MAN-29`, `MAN-41`, `OPS-60`, `CNF-78` and `F78`, and adds `MAN-51` and `CNF-196`. The
+`MAN-9`, `MAN-26`, `MAN-28`, `MAN-29`, `MAN-41`, `OPS-60`, `CNF-78` and `F78`, and adds `MAN-51` and `CNF-196`. The
 schema revision stays `5`: no manifest, request, endorsement or envelope field changes.
 
 `DOM-11` asks for an escape wallet that no single key can spend and that always waits about fourteen days
@@ -13,7 +13,7 @@ coercer who can reach the one key takes everything the vault held.
 ## Decisions
 
 **1. On mainnet the setup refuses an escape wallet that one key can spend, or that can be spent without the lock
-of `DOM-11`** (`MAN-51`). Every guardian, and everything else that checks a sealed set, refuses it too (`MAN-41`).
+of `DOM-11`** (`MAN-51`).
 
 **2. On a test network the setup warns, and says which of the two it is.** Tests need short waits and
 simple wallets.
@@ -21,10 +21,21 @@ simple wallets.
 **3. Nothing else about the wallet is judged.** The grammar of `MAN-39` stays what it is, and the Operator chooses
 the rest.
 
+## How it is applied
+
+These are choices of the specification, not of the owner:
+
+- The check is one of `MAN-41`'s shared ones, so a guardian refuses such a configuration too, and offline verification and
+  the commands that load a live vault refuse such a sealed set. A mainnet set sealed before this rule can fail there;
+  none is known. Recovery from the cold keys does not depend on it (`OPR-12`).
+- `MAN-28` now compares the keys of the escape cosigners with one another, since one key written with two
+  origins would pass as two.
+
 ## What this costs
 
 - A user who wants a simpler escape wallet on mainnet cannot set a vault up with it. That covers every wallet of a
-  single key, every multisig without a lock, and every Taproot wallet, whose internal key can spend alone.
+  single key, every multisig without a lock, and every Taproot wallet: its internal key can spend alone, and the setup does
+  not judge a claim that nobody holds that key.
 - A wallet with a later way out for one key, such as an heir after a year, is refused as well: `DOM-11` has it for "any of its
   conditions".
 - Two programs have to read a descriptor alike, so `MAN-51` fixes how.

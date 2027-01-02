@@ -462,7 +462,7 @@ cosigners and a set of met conditions by this table, where an alias stands for t
 | expression | is open when |
 |---|---|
 | a key in `pk`, `pkh`, `wpkh`, `pk_k` or `pk_h` | its cosigner is in the set |
-| `multi`, `sortedmulti` or `multi_a` with the number `k` | the cosigners of at least `k` of its keys are in the set |
+| `multi`, `sortedmulti` or `multi_a` with the number `k` | at least `k` of its key positions have their cosigner in the set; a repeated key counts at each position |
 | `older`, `after` or a hash | the condition is met |
 | `1`; `0` | always; never |
 | `and_v(X,Y)`, `and_b(X,Y)` | both are open |
@@ -475,17 +475,21 @@ cosigners and a set of met conditions by this table, where an alias stands for t
 - The first answer is yes when the descriptor is open for some single cosigner with every `older`, every
   `after` and every hash met.
 - The second is yes when it is open for all cosigners with every `after` and every hash met, and of the
-  `older` conditions only those that wait less than fourteen days. An `older(x)` waits fourteen days or more when
+  `older` conditions only those that wait less than fourteen days. An `older(x)`, where Miniscript has `x` from
+  1 through 2³¹ − 1, waits fourteen days or more when
   the low 16 bits of `x` are at least 2016 and its bit 22 is clear, or at least 2363 and its bit 22 is set, since that
   bit counts in steps of 512 seconds (BIP-68). Its other bits change nothing.
 
 The reading takes a hash as known to everyone and an absolute time as past, because neither is a key or a
-lock on each coin. Where Bitcoin does not let two conditions be met together it can answer yes for a way that
-nobody can use. It never answers no for a way that exists. It says nothing about who holds a key or where, nor
+lock on each coin. It can answer yes for a way that nobody can use: where Bitcoin does not let two conditions be
+met together or limits a script, or where nobody can sign for a key, such as a Taproot internal key made for
+that. Such a wallet is refused on mainnet all the same. The reading does not answer no for a way that exists, as long as
+two cosigners are two keys, which `MAN-28` checks as far as public keys show it. It says nothing about who holds a key or where, nor
 whether the wallet survives the loss of one (`DOM-11`, `OPS-60`).
 
-Every descriptor of a single key and every `tr` is open for one cosigner, and every wallet without an `older`
-is open without a lock. `wsh(and_v(v:older(x),multi(2,A,B,C)))` passes when `x` is 2016.
+Every `tr` is open for one cosigner. So is every wallet of a single key that can be spent at all, and every
+such wallet without an `older` is open without a lock. A wallet that nobody can spend may pass: the custody
+drill finds it (`OPS-61`), not this check. `wsh(and_v(v:older(x),multi(2,A,B,C)))` passes when `x` is 2016.
 
 **MAN-27** The setup takes the public key of the coordinator auth key that `key new` made (`OPR-88`). That key
 stays in its own file, and no artifact of the setup holds its secret.
@@ -530,7 +534,13 @@ every node key, every recovery key and the coordinator auth key. It MUST refuse 
   ancestor keys and any definite keys;
 - any escape cosigner's master fingerprint matching any master fingerprint in the hot
   descriptor's origins;
-- two escape cosigners sharing a master fingerprint, even if their key expressions differ.
+- two escape cosigners sharing a master fingerprint, even if their key expressions differ;
+- any intersection of the derived-plus-ancestor key sets of two escape cosigners, over the same inclusive
+  range and all multipath branches. An origin is supplied and not proof, so one key under two origins
+  would otherwise count as two cosigners.
+
+Every comparison of public keys in this check is one of x coordinates, because whoever can sign for a key can sign for
+its negation, and Taproot carries the x coordinate alone.
 
 `independence.txt` MUST record every cosigner's key expression and master fingerprint, every
 compared key and its role, the scanned range and branches, the per-cosigner verdict and the
@@ -567,8 +577,8 @@ under every condition `SEC-37` attaches to the floor; and that contacts who watc
 learn only of coins that reach it, which no sweep sends before Lockdown, and learn nothing when the duress PIN
 is used. For every `older` of the escape descriptor it MUST print the wait that consensus enforces for that
 argument (BIP-68 reads its low 16 bits, and with bit 22 set counts in 512-second steps), and say so when that is
-no wait at all: an argument of 65536 looks like a long lock and is none. On a test network it MUST also say which of the two
-answers of `MAN-51` is yes, and that mainnet refuses such a wallet. It MUST then show
+no wait at all: an argument of 65536 looks like a long lock and is none. On a test network it MUST also say which answer of
+`MAN-51` is yes, where one is, and that mainnet refuses such a wallet. It MUST then show
 the check code of `MAN-50`, tell the Operator to read the values at one guardian and compare the code at all of
 them, and ask for no PIN before the Operator confirms with a typed `yes` that every guardian shows that code.
 

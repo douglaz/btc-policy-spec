@@ -6,7 +6,7 @@ The rest of the descriptor is still the Operator's choice.
 
 **Escape custody amended by [ADR-0037](0037-distributed-escape-custody.md) (2027-01-01).** Multisig in
 distributed custody is now required, and single-sig is no longer accepted. What the ceremony admits is
-unchanged: the decision of 2026-10-06 stands.
+unchanged by that record: it left the decision of 2026-10-06 as it was.
 
 Status: accepted 2026-09-14; escape custody amended 2026-10-05 and 2026-10-06;
 recovery exclusivity and permanent loss qualified 2026-11-01. Specification-repository
