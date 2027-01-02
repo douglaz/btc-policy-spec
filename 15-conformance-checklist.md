@@ -392,7 +392,9 @@ before. They are pointers, not the requirement.
       predicate produce byte-identical refusals. The predicate reads neither the arm bit nor any
       selection: an armed node and its ordinary twin give the same answer at every step before the
       concealment horizon, and a node that lets a Refresh through, or holds it off, because it is
-      armed fails. (`SPN-45`)
+      armed fails. Before the duress delay has run, a Refresh is accepted and released, under both PINs, after a
+      quorum has staged a refused spend and after a spend has settled or expired. In a vault of both programs
+      every guardian gives the same answers. (`SPN-45`)
 - [ ] **CNF-32** `REFRESH_TOO_SOON` fires for an input that was an OUTPUT of a refresh accepted
       within the interval, and `REFRESH_FEE_EXCEEDS_CAP` admits `fee = cap × vsize` and refuses
       one satoshi more, where `vsize` is the MAXIMUM FINALIZED vsize of `CHN-34` and not the
@@ -1045,7 +1047,9 @@ before. They are pointers, not the requirement.
       `PSBT_IN_FINAL_SCRIPTWITNESS`, and an empty, a truncated and a foreign `PSBT_IN_WITNESS_SCRIPT`.
       Repeat them with a `PSBT_OUT_BIP32_DERIVATION` keyed by a 65-byte key, by 33 bytes that are no
       point, and with a value of three and of five bytes. An otherwise acceptable request passes with the
-      sealed witness script and without the field.
+      sealed witness script and without the field. Repeat them with a length of each kind written as a longer CompactSize
+      than it needs: a key's, a value's, the end of a map, and the script's inside `witness_utxo`; both programs refuse
+      every one (`WIR-5`).
       (`SPN-5`, `SPN-8`, `SPN-43`, `API-5`, `NCH-27`)
 - [ ] **CNF-162** Under the loopback form, with 128 TCP connections held open across all routes, one more
       is not served until one closes. Under the routable form, keep 128 connections that never start a

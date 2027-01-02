@@ -13,7 +13,7 @@ profile is I-JSON with bounded numbers: a JSON body MUST be valid UTF-8, every J
 an integer within ±(2⁵³ − 1) with no exponent or fraction — satoshi amounts, unix timestamps,
 counts, versions, node ids — except that a request's `expiry` (`WIR-7`) and an envelope's
 `timestamp` (`NCH-11`) admit any `u64`. A reader MUST validate numbers before any conversion that
-would round them. Unix timestamps are integer seconds. There are no floats anywhere on the wire.
+would round them, and refuse one spelled `-0`. Unix timestamps are integer seconds. There are no floats anywhere on the wire.
 
 The UTF-8 and number rules above also bind the setup's input (`WIR-14`) and every JSON artifact of the sealed
 set. Neither `u64` exception applies to an artifact. An
@@ -59,7 +59,8 @@ smuggling channel. Fault-list entries are also closed for diagnostic usability u
 the diagnostic member under `API-16`, without invalidating the outer refusal.
 
 **WIR-5** A PSBT on the wire is its BIP174 binary serialisation encoded as standard padded base64,
-as one JSON string. The encoding is canonical: no whitespace, no JSON escapes and zero unused bits.
+as one JSON string. The encoding is canonical: no whitespace, no JSON escapes and zero unused bits, and every
+length and count in the serialisation is a CompactSize in its shortest form.
 A node MUST refuse any other spelling. In every signed preimage a PSBT is bound as its exact base64
 ASCII, un-decoded, so both sides commit to the identical string without a re-serialisation round
 trip.

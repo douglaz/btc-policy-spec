@@ -817,6 +817,8 @@ MUST produce byte-identical refusals. The refusal is retriable and is not record
 read the predicate when it admits the refresh's nonce and again under the registration hold, either
 reading refusing, and once more in `SPN-38`'s due test before the refresh's partial or finalized
 transaction leaves. The predicate MUST NOT read the arm, the selected set or any PIN result.
+Nothing else subordinates a refresh: a staged refusal does not, nor does a spend that has expired or settled, also
+while the duress delay counted from it still runs, and an armed node answers as its ordinary twin (`DUR-11`).
 
 **SPN-46** A refresh MUST be refused `REFRESH_TOO_SOON` / `refresh_min_interval` unless EVERY
 input's coin is at least `refresh_min_interval_secs` old **by the chain's own clock**: with
