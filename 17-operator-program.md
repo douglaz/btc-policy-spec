@@ -1202,8 +1202,9 @@ chain-ready. The line MUST NOT say that an Escape will succeed: `API-19` says of
 it "reports the chain prerequisite only".
 
 Each node's line MUST also say how much of its history is used, in one of four fixed texts for the values
-0, 50, 80 and 95 of `history_used`. Any other value, or none, is reported as not reported. When `t` nodes or
-more are at 80 or 95, the federation summary MUST say that the vault needs a successor soon (`OPS-22`).
+0, 50, 80 and 95 of `history_used`. Any other value, or none, is reported as not reported. When a node
+is at 80 or 95 and fewer than `t` nodes are live, not locked down and at 0 or 50, the federation summary MUST
+say that the vault needs a successor soon (`OPS-22`).
 
 One read has 10 seconds at each endpoint of a node. An HTTP 429 (`API-22`) is not its answer: the same
 endpoint is asked again, one second after the last request began or when its answer came, whichever is

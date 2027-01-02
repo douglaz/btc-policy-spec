@@ -231,10 +231,11 @@ drives Lockdown under its existing conditions.
 Do not wait for a full history. `status` shows for each node whether 50, 80 or 95 percent is used, and
 `watch` raises an alarm from 80 (`OPR-52`, `OPR-87`). Each level is that node's word. Honest nodes normally
 reach a level at about the same time, but a difference proves nothing: a node that was offline, or refused
-early, has used less. When `t` nodes or more report 80 or 95, at least one of them is honest and a signing
-quorum may soon be lost, so rotate to a successor vault (`OPS-30`) while there is probably still room for the
-requests that the rotation needs. No level promises that they fit. With fewer than `t` such nodes the others
-can still sign.
+early, has used less. A signing quorum may soon be lost when a node
+reports 80 or 95 and fewer than `t` nodes answer, are not locked down and report 0 or 50. Rotate to a
+successor vault then (`OPS-30`), and do not wait for 95: the rotation needs requests too, and no level
+promises that they fit. Until then the history alone is no reason to rotate, but a node that reports a low
+level can still refuse to sign, or lie.
 
 ## Backups
 

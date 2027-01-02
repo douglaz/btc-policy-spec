@@ -425,7 +425,7 @@ establishes any of them:
 | Traffic analysis beyond the padding | Under TLS an observer still sees who dials whom, when, and the size of each connection. Padding fixes each Carrier's size from its class and public shape so that no PIN changes it; it does not hide that a Spend happened, or a Spend from a Refresh, and two requests of different shapes differ in size |
 | Power, electromagnetic and acoustic channels | Not measured |
 | Peer-delivery report fields | `peers` on `/healthz` is "derived from transport outcomes alone" (`OPS-75`). The formal model omits it |
-| The level of the used history | `history_used` on `/healthz` counts only a charge that is the same under either PIN (`API-20`). The formal model omits it |
+| The level of the used history | `history_used` on `/healthz` must be the same under either PIN (`API-20`). That is engineered, not proved: the formal model omits it |
 
 ### 5.5 Liveness is not claimed
 

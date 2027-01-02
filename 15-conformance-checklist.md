@@ -1016,7 +1016,7 @@ before. They are pointers, not the requirement.
       counters of the accounting component set directly, for each of `STO-7`'s five ceilings with the others
       empty, the least charge that reaches 50, 80 or 95 percent gives that value and one unit less gives the
       one below. At a guardian whose next request reaches 50, it stays 0 after a request refused before its user
-      signatures verify, after an exact replay and after the prune of a replay key, and becomes 50 with a fresh
+      signatures verify, after an exact replay, after the prune of a replay key and after a certificate is committed, and becomes 50 with a fresh
       request, also when a later check refuses that one. (`API-19`, `API-20`, `STO-7`, `WTC-3`)
 - [ ] **CNF-73** A concurrent `/pending` read is shed with 429 immediately, the permit survives
       the poller disconnecting, and a poisoned lock answers 500. (`API-22`)
@@ -1830,8 +1830,9 @@ before. They are pointers, not the requirement.
       and two nodes that never become chain-ready end the command after one period and one read's
       time limit; a node with `history_used` 0 or 50 leaves `status: ok` and its line
       says which; one with 80 or 95 does not, and neither does one with 79, 100, `"80"` or none, each shown as
-      not reported and none of them printed; at 2-of-3 the summary asks for a successor with two nodes at 80 and
-      not with one; a node whose heartbeat is within `--stale-secs` when it is read, and past it
+      not reported and none of them printed; at 2-of-3 the summary asks for a successor with two nodes at 80, and
+      with one at 80 and another that is unreachable or locked down, and not with one at 80 alone or with two
+      unreachable and one at 50; a node whose heartbeat is within `--stale-secs` when it is read, and past it
       before the poll ends, is not shown as stale; a commitment absent from the record when the poll
       begins, then submitted here and present in a `/pending` answer of that same poll, is not
       reported as unrecognized; `pending` shows per-node divergence; an id the record lacks is
