@@ -1359,7 +1359,10 @@ before. They are pointers, not the requirement.
       `hold_secs` or `duress_delay_secs`, or sets the delay to 0, refuses to start. `setup` takes an input
       without either, or without one of them, and writes 21600 for what is missing and the given value for the
       other into the configuration. Its output shows both values and says that the contacts learn of the coins
-      and not of the PIN. For an escape descriptor whose `older` has the argument 2016 it shows 2016 blocks, for
+      and not of the PIN. With a Hold of 120 seconds, a margin of 60 and a delay of 21600 it shows a quiet time of one
+      minute before it pairs with any guardian, goes on after `yes` and stops at anything else, on `bitcoin` and on `signet`;
+      with a Hold below the margin it shows zero; with a Hold equal to the delay it does not ask. For an escape descriptor
+      whose `older` has the argument 2016 it shows 2016 blocks, for
       4194305 it shows 512 seconds, and for 65536 that the lock enforces no wait. On `network = "bitcoin"` a
       node with the table refuses to start with its own distinct fatal error, and `setup` refuses an input with
       it; the same values on `signet` pass. A table that lacks the recipient or the link, or carries anything
@@ -1369,7 +1372,7 @@ before. They are pointers, not the requirement.
       test-network set verifies offline with or without the table. On a default-configured vault with the table
       the interval is `(T + 60, T + 180]`: a finalized CPFP Escape is exported one second past its open end and
       at its closed end, and is not exported at its open end or one second past its closed end. (`MAN-7`,
-      `MAN-9`, `MAN-27`, `MAN-29`, `MAN-42`, `MAN-41`, `DUR-38`, `WIR-14`)
+      `MAN-9`, `MAN-27`, `MAN-29`, `MAN-42`, `MAN-41`, `DUR-38`, `SEC-37`, `WIR-14`)
 
 ## Chain and watchtower
 

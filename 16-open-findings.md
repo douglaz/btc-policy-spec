@@ -325,12 +325,9 @@ escape wallet, any two of three keys in different places and none at home, and c
 who are alarmed without the coordinator. Also decided (`bps-e9sw`, `ADR-0039`): the Hold and the duress delay
 are six hours each unless the Operator sets them. Decided on 2027-01-02 (`bps-e9rw`, `ADR-0041`): on mainnet
 the setup refuses an escape wallet that one key can spend or that has a way around the lock (`MAN-51`), and on a
-test network it warns. No program can check where the keys are kept. Undecided:
+test network it warns. Decided the same day (`bps-e9hd`, `ADR-0039`): a Hold shorter than the duress delay is named at the
+setup, with the quiet time that is left and a typed `yes`, and never refused (`MAN-29`). No program can check where the keys are kept. Undecided:
 
-- whether a very short Hold is refused or only named, and whether the ceremony warns about a delay longer than
-  the Hold (`bps-e9hd`). The floor of `SEC-37` is the smaller of `duress_delay_secs` and
-  `hold_secs − epsilon_secs`, so a short Hold makes a long delay worthless: with a Hold of 120 seconds and
-  the margin at 60 the floor is one minute at most, however long the delay;
 - whether an alarm leaves as soon as the duress PIN is used, unseen by the coercer. Today the contacts learn of
   coins that reach the escape wallet, which at the standard wait is about six hours later if the sweep goes through, or sooner under `SEC-37`;
 - whether a wallet that the loss of one key closes for good is refused (`DOM-11`);

@@ -589,6 +589,11 @@ no wait at all: an argument of 65536 looks like a long lock and is none. On a te
 the check code of `MAN-50`, tell the Operator to read the values at one guardian and compare the code at all of
 them, and ask for no PIN before the Operator confirms with a typed `yes` that every guardian shows that code.
 
+When `hold_secs` is below `duress_delay_secs`, a payment made with the duress PIN can end the quiet time before the whole
+delay has run (`SEC-37`). On every network `setup` MUST then say so before it pairs with any guardian: both values, and the
+quiet time that remains, which is `hold_secs − epsilon_secs` and zero if that is negative, in hours, minutes and seconds. It goes on only after a typed `yes`. It MUST NOT
+refuse the two values for this, however short the Hold is (`ADR-0039`).
+
 With the sealed set it writes its public records into `record/`, beside `sealed/` in its output folder
 (`MAN-32`): `independence.txt` (`MAN-28`), and `timelock-confirmation.txt` when `OPR-78` requires a typed
 confirmation. Nothing reads them back. They are for the Operator and an auditor, and hold no secret and no

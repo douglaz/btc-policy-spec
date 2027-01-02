@@ -25,6 +25,11 @@ manifest.
 ceremony writes both into every template, so a guardian shows the value that it runs with, and a file that
 lost one of them does not start with a wait nobody chose.
 
+**4. A Hold shorter than the duress delay is named, and never refused** (decided 2027-01-02, `bps-e9hd`; `MAN-29`).
+`setup` shows the quiet time that is left and goes on after a typed `yes`. The floor of `SEC-37` is the smaller of the
+delay and `hold_secs − epsilon_secs`: with a Hold of 120 seconds and the margin at 60 it is one minute, however long
+the delay. A refusal would take a short Hold from a user who wants one and knows what it costs.
+
 ## What this costs
 
 - The contacts of `OPS-60` learn of coins that reach the escape wallet. If the sweep goes through, help is
@@ -39,9 +44,7 @@ lost one of them does not start with a wait nobody chose.
 
 ## What is not decided
 
-Whether a very short Hold is refused or only named, and whether the ceremony warns when the delay is longer
-than the Hold lets it be. Today it prints the floor of `SEC-37` beside the delay. Both stay with `F78`
-(`bps-e9hd`). So does an alarm that leaves as soon as the duress PIN is used.
+Whether an alarm leaves as soon as the duress PIN is used (`F78`).
 
 ## What is proved and what is not
 
