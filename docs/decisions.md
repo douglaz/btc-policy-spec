@@ -51,6 +51,7 @@ requirements. For wire-shape precedence, see the introduction to `08-wire-contra
 | [`0038`](adr/0038-escape-lock-keys-and-alarm.md) | Every way to spend the escape wallet waits fourteen days; any two of three keys, in different places and none at home; an alarm outside the home that does not pass through the coordinator |
 | [`0039`](adr/0039-one-standard-wait-of-six-hours.md) | The Hold and the duress delay are six hours each in a new vault, and its Operator can set each one |
 | [`0040`](adr/0040-setup-through-the-coordinator.md) | A vault is set up over the guardians' own interface from the coordinator, which sends the configuration and both PINs; no file goes between machines |
+| [`0041`](adr/0041-mainnet-refuses-a-weak-escape-wallet.md) | On mainnet the setup refuses an escape wallet that one key can spend or that has no wait of fourteen days; on a test network it warns |
 
 **Read `ADR-0012` before `05-duress-and-lockdown.md`**, and read its "Accepted residuals" section
 before treating any silence or theft claim as settled.

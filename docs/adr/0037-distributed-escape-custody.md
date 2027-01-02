@@ -1,5 +1,8 @@
 # Distributed escape custody, no escape operator on mainnet, and a duress delay above zero
 
+**The setup's part was decided afterwards, by [ADR-0041](0041-mainnet-refuses-a-weak-escape-wallet.md) (2027-01-02):** on
+mainnet it refuses an escape wallet that one key can spend.
+
 **Decision 1 amended by [ADR-0038](0038-escape-lock-keys-and-alarm.md) (2027-01-01).** A lock of fourteen days on
 every way to spend replaces the demand that the Operator alone cannot collect two keys, and the number of
 keys, their places and the alarm are decided there.

@@ -1,5 +1,9 @@
 # Fourteen days, any two of three keys, and an alarm outside the home
 
+**Whether the ceremony refuses a wallet was decided afterwards, by
+[ADR-0041](0041-mainnet-refuses-a-weak-escape-wallet.md) (2027-01-02):** on mainnet it refuses one that breaks the lock of
+decision 1 or that one key can spend.
+
 **The length of the duress delay was decided afterwards, by [ADR-0039](0039-one-standard-wait-of-six-hours.md)
 (2027-01-01).** Its relation to the Hold is still open.
 

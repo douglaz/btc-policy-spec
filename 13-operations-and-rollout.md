@@ -679,7 +679,8 @@ timelock and a reused key; the audit record reconstructs the event unaided.
 **OPS-60** The custody plan MUST cover the key-role list in `DOM-10` and MUST name a backup and
 an independence check for every escape key. The Operator MUST identify the key sets that can
 spend under the supplied descriptor and record their custody, including usable backups, so
-that the Operator retains spending authority. The ceremony does not calculate these sets.
+that the Operator retains spending authority. The ceremony does not calculate these sets. On mainnet it refuses a
+wallet that one key can spend or that has a way around its lock (`MAN-51`), and it sees nothing of where the keys are.
 The custody MUST be such that a coercer holding the user cannot move the coins of the escape wallet
 before its lock ends. The sweep pays this wallet while the coercer may still hold the user, so what
 protects the coins from then on is that the user cannot spend them either. The user can visit two sites, and

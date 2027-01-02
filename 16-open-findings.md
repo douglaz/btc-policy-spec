@@ -320,10 +320,12 @@ Evidence from runs on independent hosts that an Operator needs a route the three
 it.
 
 **F78. OWNER DECISION — what is left of the escape custody.** (`DOM-11`, `OPS-60`, `MAN-7`,
-`MAN-26`; `ADR-0037`, `ADR-0038`, `ADR-0039`.) Decided on 2027-01-01 (`bps-e9tl`): a lock of fourteen days on every way to spend the
+`MAN-51`; `ADR-0037`, `ADR-0038`, `ADR-0039`, `ADR-0041`.) Decided on 2027-01-01 (`bps-e9tl`): a lock of fourteen days on every way to spend the
 escape wallet, any two of three keys in different places and none at home, and contacts outside the home
 who are alarmed without the coordinator. Also decided (`bps-e9sw`, `ADR-0039`): the Hold and the duress delay
-are six hours each unless the Operator sets them. Undecided:
+are six hours each unless the Operator sets them. Decided on 2027-01-02 (`bps-e9rw`, `ADR-0041`): on mainnet
+the setup refuses an escape wallet that one key can spend or that has a way around the lock (`MAN-51`), and on a
+test network it warns. No program can check where the keys are kept. Undecided:
 
 - whether a very short Hold is refused or only named, and whether the ceremony warns about a delay longer than
   the Hold (`bps-e9hd`). The floor of `SEC-37` is the smaller of `duress_delay_secs` and
@@ -331,10 +333,7 @@ are six hours each unless the Operator sets them. Undecided:
   the margin at 60 the floor is one minute at most, however long the delay;
 - whether an alarm leaves as soon as the duress PIN is used, unseen by the coercer. Today the contacts learn of
   coins that reach the escape wallet, which at the standard wait is about six hours later if the sweep goes through, or sooner under `SEC-37`;
-- whether `setup` refuses an escape wallet that breaks `DOM-11`. `MAN-26` says it
-  "MUST NOT require a single numeric threshold, classify the spending policy, or add a policy-eligibility
-  test", which the owner decided on 2026-10-06 (`ADR-0021`), so today it only warns. No program can check where
-  the keys are kept;
+- whether a wallet that the loss of one key closes for good is refused (`DOM-11`);
 - what the contacts do when the alarm comes, what it shows them, and how a planned move is announced
   to them so that it raises none;
 - what watches the escape wallet's addresses. Nothing in the set does it without the coordinator.

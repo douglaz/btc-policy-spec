@@ -1115,7 +1115,7 @@ before. They are pointers, not the requirement.
       configuration, and by a guardian that is sent it all the same. A phase that skips a shared rule, or
       applies a stricter private copy of one, fails. (`MAN-41`, `MAN-6`, `MAN-9`, `MAN-10`, `MAN-11`, `MAN-31`,
       `MAN-35`, `WIR-1`, `OPR-13`)
-- [ ] **CNF-78** The ceremony accepts a valid independent 2-of-3 escape descriptor and a valid
+- [ ] **CNF-78** On a test network the ceremony accepts a valid independent 2-of-3 escape descriptor and a valid
       independent single-sig escape descriptor, each supplied as `WIR-14`'s `escape_descriptor`
       alone, with the cosigners read from it (`MAN-26`). Also accept an otherwise valid independent
       descriptor with the schematic policy `wsh(or_i(pk(A),and_v(v:pk(B),pk(C))))`, substituting
@@ -1124,8 +1124,7 @@ before. They are pointers, not the requirement.
       no single threshold over those keys. Its
       acceptance exercises `MAN-26`: "Subject to these bundle preconditions and all other ceremony
       validation requirements, including `MAN-27`, `POL-8` and all of `MAN-28`, the ceremony MUST
-      accept any escape descriptor in the public grammar; it MUST NOT require a single numeric
-      threshold, classify the spending policy, or add a policy-eligibility test".
+      accept any escape descriptor in the public grammar". `CNF-196` has what mainnet refuses.
       Refuse each of these accepted inputs once a separate cosigner inventory is added, even one
       that matches the descriptor: `MAN-27` says "A member the input schema does not list MUST be
       refused at every depth".
@@ -1148,6 +1147,17 @@ before. They are pointers, not the requirement.
       fingerprint match, not demand detection of unrelated paths. The report carries `MAN-28`'s
       limit: "The evidence MUST NOT claim seed independence or physical device separation".
       (`DOM-11`, `MAN-26`, `MAN-27`, `MAN-28`, `MAN-39`, `WIR-14`)
+- [ ] **CNF-196** The check of `MAN-51`, at `setup`, a guardian's endorsement and offline verification, with valid
+      ranged extended keys for A, B and C, `w` 2016 and `y` 52560. On `bitcoin` each of these is refused, and the
+      error says which answer is yes: one key alone for `wpkh(A)`, `tr(A)`, `tr(A,multi_a(2,B,C))`,
+      `wsh(and_v(v:older(w),pk(A)))`, `wsh(or_i(and_v(v:older(w),multi(2,A,B)),and_v(v:older(y),pk(C))))` and
+      `wsh(and_v(v:older(w),and_v(v:sha256(H),pk(A))))`; no lock for `wpkh(A)`, both of the `tr` cases,
+      `wsh(sortedmulti(2,A,B,C))`, `sh(wsh(sortedmulti(2,A,B,C)))`,
+      `wsh(and_v(v:after(2000000000),multi(2,A,B,C)))`, and `wsh(and_v(v:older(x),multi(2,A,B,C)))` with `x` 2015,
+      65536, 67551 and 4196666. That last form passes with `x` 2016, 65535, 67552 and 4196667, and so does
+      `wsh(andor(multi(2,A,B,C),older(w),0))`. On `signet` all of them are accepted, and the warning names the same
+      answers. A program that stops at the first branch, or that reads all 31 bits of a lock as its length,
+      fails one of these. (`MAN-51`, `MAN-9`, `MAN-29`, `MAN-41`, `DOM-11`)
 - [ ] **CNF-79** The ceremony refuses a federation shape other than `t ≥ 2, n = 2t − 1, n ≤ 15`
       — 9-of-17 and 1-of-1 by name — a ranged vault key, a zero-port endpoint or one outside the
       stage's transport form, two nodes on one port, and an escape bundle of the wrong role or
@@ -2284,7 +2294,7 @@ transaction agreed** (`CNF-5`–`CNF-12`, `CNF-51`, `CNF-59`, `CNF-76`, `CNF-77`
 `CNF-163`, `CNF-168`, `CNF-186`), **a theft admitted** (`CNF-13`–`CNF-25`, `CNF-27`–`CNF-30`, `CNF-34`,
 `CNF-38`,
 `CNF-58`, `CNF-139`, `CNF-165`, `CNF-178`, `CNF-190`, `CNF-191`,
-`CNF-192`, `CNF-194`, `CNF-195`), **a
+`CNF-192`, `CNF-194`, `CNF-195`, `CNF-196`), **a
 secret escaped** (`CNF-78`, `CNF-188`, `CNF-83`–`CNF-85`, `CNF-95`, `CNF-116`, `CNF-117`, `CNF-169`,
 `CNF-174`, `CNF-180`, `CNF-181`, `CNF-193`), **the chain
 misread** (`CNF-87`–`CNF-92`, `CNF-151`, `CNF-154`, `CNF-185`), **the exit lost** (`CNF-96`, `CNF-126`,

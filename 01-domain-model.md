@@ -88,7 +88,8 @@ network MAY be shorter. `OPS-60` owns the custody, and `ADR-0038` the reasons. E
 be generated independently on a device that holds no other vault role. Independence is required
 for every escape key, even when fewer than all keys suffice to spend. The shared-seed threat and
 the limits of detection are recorded in `ADR-0003`, and the ceremony check is `MAN-28`. The ceremony
-does not check the custody, and `F78` records what is still undecided about it. A test-network vault
+does not check the custody. On mainnet it refuses a wallet that one key can spend or that lacks the lock
+(`MAN-51`). `F78` records what is still undecided. A test-network vault
 with an escape operator (`MAN-42`) is outside the custody rule, because its wallet signs by itself. Its
 coins MUST be worthless.
 

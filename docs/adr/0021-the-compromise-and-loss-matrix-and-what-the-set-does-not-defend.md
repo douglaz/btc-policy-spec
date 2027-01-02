@@ -1,5 +1,9 @@
 # The compromise-and-loss matrix, and what the set does not defend
 
+**The decision of 2026-10-06 amended by [ADR-0041](0041-mainnet-refuses-a-weak-escape-wallet.md) (2027-01-02).** On
+mainnet the setup refuses an escape wallet that one key can spend, or that has a way around the lock of `DOM-11`.
+The rest of the descriptor is still the Operator's choice.
+
 **Escape custody amended by [ADR-0037](0037-distributed-escape-custody.md) (2027-01-01).** Multisig in
 distributed custody is now required, and single-sig is no longer accepted. What the ceremony admits is
 unchanged: the decision of 2026-10-06 stands.

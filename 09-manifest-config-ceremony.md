@@ -233,7 +233,7 @@ or below two input-disjoint Escapes delivering a half each can both cover one co
 `S25.Figures.disjointCoverage` proves they cannot, given a positive denominator that the two deliveries together
 do not exceed (where that applies is `DUR-28`'s); `escape_coverage_pct = 100` with a positive
 `escape_feerate_floor`; `hold_secs + combine_slack_secs > max_commitment_age_secs`; an escape descriptor absent
-from the allowlist; a network flavour mismatch (`POL-8`); an invalid attempt budget (`MAN-23`); `t < 2` or `n ≠ 2t − 1`.
+from the allowlist; one that fails `MAN-51` on mainnet; a network flavour mismatch (`POL-8`); an invalid attempt budget (`MAN-23`); `t < 2` or `n ≠ 2t − 1`.
 
 `S25.exportWindowOpen` proves that a configuration `S25.Policy.valid` accepts, and that provisions
 an escape operator, has `delivery_horizon_secs < combine_slack_secs`; `S25.exportInstant` adds that
@@ -433,7 +433,7 @@ recovery key as one definite compressed public key, or under the option of `MAN-
 public key with origin, and the escape wallet as a descriptor in `MAN-39`'s grammar. `setup`
 MUST warn that a shared-seed escape turns duress
 into theft, and that `DOM-11` forbids an escape wallet that one key can spend, or that can be spent
-without waiting for its lock. The ceremony gives this warning for every descriptor, because it judges none.
+without waiting for its lock. It gives this warning for every descriptor, whatever `MAN-51` finds.
 
 Every descriptor key MUST be a ranged extended public key with origin. The escape wallet's
 **cosigners** are the distinct key expressions of its descriptor, as `MAN-39` renders them (origin,
@@ -444,9 +444,48 @@ the ceremony input. A bundle that breaks the precondition MUST be refused. This 
 escape-ceremony precondition, not a restriction on the public descriptor grammar for other uses.
 Subject to these bundle preconditions and all other ceremony validation requirements, including
 `MAN-27`, `POL-8` and all of `MAN-28`, the ceremony MUST accept any escape descriptor in the public
-grammar; it MUST NOT require a single numeric threshold, classify the spending policy, or add a
-policy-eligibility test. The Operator MAY construct this bundle using their own multisig tooling;
+grammar. On mainnet the two properties of `MAN-51` are required as well. Beyond these it MUST NOT require a
+single numeric threshold, classify the spending policy, or add a policy-eligibility test. The Operator MAY construct this bundle using their own multisig tooling;
 the ceremony adds no multisig construction command.
+
+**MAN-51** **The escape wallet check.** It asks two questions about the descriptor of the escape wallet:
+
+1. Can one cosigner alone spend from it?
+2. Can it be spent without a relative lock of fourteen days?
+
+On `network = "bitcoin"` a descriptor for which either answer is yes MUST be refused, with an error that says
+which (`ADR-0041`). On a test network it is accepted, and `setup` warns (`MAN-29`).
+
+Both answers come from one reading of the descriptor, as `MAN-39` renders it. It is **open** for a set of
+cosigners and a set of met conditions by this table, where an alias stands for the form that `MAN-39` gives it:
+
+| expression | is open when |
+|---|---|
+| a key in `pk`, `pkh`, `wpkh`, `pk_k` or `pk_h` | its cosigner is in the set |
+| `multi`, `sortedmulti` or `multi_a` with the number `k` | the cosigners of at least `k` of its keys are in the set |
+| `older`, `after` or a hash | the condition is met |
+| `1`; `0` | always; never |
+| `and_v(X,Y)`, `and_b(X,Y)` | both are open |
+| `or_b(X,Y)`, `or_c(X,Y)`, `or_d(X,Y)`, `or_i(X,Y)` | one of them is open |
+| `andor(X,Y,Z)` | `X` and `Y` are open, or `Z` is |
+| `thresh(k,X_1,…,X_n)` | at least `k` of them are open |
+| a wrapper, `sh` or `wsh` | what it wraps is open |
+| `tr(K)`, `tr(K,TREE)` | the cosigner of `K` is in the set, or a leaf of the tree is open |
+
+- The first answer is yes when the descriptor is open for some single cosigner with every `older`, every
+  `after` and every hash met.
+- The second is yes when it is open for all cosigners with every `after` and every hash met, and of the
+  `older` conditions only those that wait less than fourteen days. An `older(x)` waits fourteen days or more when
+  the low 16 bits of `x` are at least 2016 and its bit 22 is clear, or at least 2363 and its bit 22 is set, since that
+  bit counts in steps of 512 seconds (BIP-68). Its other bits change nothing.
+
+The reading takes a hash as known to everyone and an absolute time as past, because neither is a key or a
+lock on each coin. Where Bitcoin does not let two conditions be met together it can answer yes for a way that
+nobody can use. It never answers no for a way that exists. It says nothing about who holds a key or where, nor
+whether the wallet survives the loss of one (`DOM-11`, `OPS-60`).
+
+Every descriptor of a single key and every `tr` is open for one cosigner, and every wallet without an `older`
+is open without a lock. `wsh(and_v(v:older(x),multi(2,A,B,C)))` passes when `x` is 2016.
 
 **MAN-27** The setup takes the public key of the coordinator auth key that `key new` made (`OPR-88`). That key
 stays in its own file, and no artifact of the setup holds its secret.
@@ -528,7 +567,8 @@ under every condition `SEC-37` attaches to the floor; and that contacts who watc
 learn only of coins that reach it, which no sweep sends before Lockdown, and learn nothing when the duress PIN
 is used. For every `older` of the escape descriptor it MUST print the wait that consensus enforces for that
 argument (BIP-68 reads its low 16 bits, and with bit 22 set counts in 512-second steps), and say so when that is
-no wait at all: an argument of 65536 looks like a long lock and is none. This judges nothing. It MUST then show
+no wait at all: an argument of 65536 looks like a long lock and is none. On a test network it MUST also say which of the two
+answers of `MAN-51` is yes, and that mainnet refuses such a wallet. It MUST then show
 the check code of `MAN-50`, tell the Operator to read the values at one guardian and compare the code at all of
 them, and ask for no PIN before the Operator confirms with a typed `yes` that every guardian shows that code.
 
@@ -811,7 +851,7 @@ MUST run in every phase, so that no phase seals or serves what another refuses.
 - The unsigned phase, `setup` before it sends the configuration (`MAN-27`) and each guardian before it endorses
   (`MAN-30`), applies the descriptor, policy, network, identity, endpoint and preimage checks over the values of
   the configuration: `CHN-1` to `CHN-8`, the sealed ranges of `MAN-9`, the integer bound of `WIR-1`, `MAN-4`,
-  `MAN-10`, `NCH-6`, `MAN-11`'s node and key checks, `MAN-14`, `MAN-28` and `MAN-39`. No endorsement exists yet.
+  `MAN-10`, `NCH-6`, `MAN-11`'s node and key checks, `MAN-14`, `MAN-28`, `MAN-39` and `MAN-51`. No endorsement exists yet.
   The part of `MAN-28` that needs the extended keys of `MAN-47` runs in `setup` and wherever
   `wallet-policy.json` is checked (`MAN-48`), and not in a guardian, which has neither.
 - The endorsed phases, `setup` before it writes the sealed set (`MAN-31`), offline verification, live-vault
