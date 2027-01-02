@@ -23,7 +23,7 @@ The first sentence is the implementation's duty in full. What backs it comes in 
 claim of SILENCE MUST say which tier it rests on.
 
 **Tier 1, proved.** The observation classes are the response code, detail and body fields,
-`/pending`, the `/healthz` fields, `/events` alert kinds, message kinds, destinations and lengths,
+`/pending`, the `/healthz` fields that `API-20` does not except, `/events` alert kinds, message kinds, destinations and lengths,
 and the ordered effects. `S25.law1`: two federations whose nodes are pairwise related by
 `S25.ordinaryPinTwin` (same policy, keys and limits; the Normal and Duress verdicts of every PIN
 swapped, an invalid PIN invalid in both), run on the same schedule, give equal `observations`

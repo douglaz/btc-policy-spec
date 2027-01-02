@@ -211,8 +211,8 @@ use the earlier signature.” The ordinary Hot split between release and assembl
 coordinator that turns hostile at the wrench, before the horizon `T`, in two tiers.
 
 **Tier 1** is equality of every semantic observation: response code, detail and body fields,
-`/pending`, `/healthz`, `/events` alert kinds, message kinds, destinations and lengths, and the
-order of effects. `S25.law1` proves it. Take two federations whose nodes are pairwise related by
+`/pending`, `/healthz` but for the fields that `API-20` excepts, `/events` alert kinds, message kinds,
+destinations and lengths, and the order of effects. `S25.law1` proves it. Take two federations whose nodes are pairwise related by
 `S25.ordinaryPinTwin` (same policy, keys and limits; the Normal and Duress verdicts of every PIN
 swapped, an invalid PIN invalid in both) and run them on the same schedule. They give equal
 `observations` whenever neither run's `crossedCutoff` is set, which happens at the first step whose

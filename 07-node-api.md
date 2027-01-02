@@ -402,7 +402,7 @@ The JSON bodies here and in `WIR-9` are decoder fixtures with fixed decoded valu
 values follow the field definitions below.
 
 ```json
-{"serving": true, "locked_down": false, "last_deadline_tick": 1757456400, "setup_attempt": "ea0092a24c0a9e9940082122aa2bd91b1b46d683838fbaea3d8c230b5c56a34b", "vault_wallet_serving": true, "vault_chain_sync": {"state": "ready", "percent": null, "automatic_escape_chain_ready": true}, "history_used": 3}
+{"serving": true, "locked_down": false, "last_deadline_tick": 1757456400, "setup_attempt": "ea0092a24c0a9e9940082122aa2bd91b1b46d683838fbaea3d8c230b5c56a34b", "vault_wallet_serving": true, "vault_chain_sync": {"state": "ready", "percent": null, "automatic_escape_chain_ready": true}, "history_used": 0}
 ```
 
 `serving` is the constant `true`; `locked_down` is the Lockdown latch; `last_deadline_tick` is `null` before the
@@ -428,21 +428,22 @@ show that Automatic Escape is unavailable from its current cache, including at s
 When true it reports the chain prerequisite only. `WTC-5` still says the fire-time read
 "MUST refuse if the cache's anchor is not the current tip".
 
-`history_used` is the used share of this node's retained history, as a whole percentage from 0
-through 100. For each of the five history ceilings of `STO-7` (accounting records, accounting input
-references, transaction and lineage entries, lineage edges, and bytes), take the committed charge
-that no pruning returns, times 100, divided by the ceiling and rounded down; the member is the
-largest of the five. A provisional reservation does not count, and neither does the charge of the
-exact replay index, so the number never falls. The node publishes it as it commits a charge, under
-the lock that it then holds. A number below 100 does not promise that the next request fits: what
-does not count still takes room.
+`history_used` says how full this node's retained history is, as one of the four numbers 0, 50, 80 and
+95. It is the highest of them for which the node has used at least that many percent of any one of the
+five history ceilings of `STO-7`: accounting records, accounting input references, transaction and
+lineage entries, lineage edges, and bytes. It counts the history charges that fresh Spends and
+Refreshes have committed, which `STO-7` does once the user signatures verify, and nothing else: no
+provisional reservation, replay index, certificate, scan buffer or cohort. So it never falls. The
+node publishes it as it commits a charge. What one request takes in bytes is the implementation's
+own, so two programs can reach a level at different times. A low number does not promise that the
+next request fits, since what is not counted takes room too.
 
 Under the routable form of `MAN-4`, and only there, the body carries one more member, `peers`:
 `OPS-75`'s peer-delivery report, one row for every other member in node order. A loopback node's
 `/healthz` has no `peers`. A routable decoder fixture:
 
 ```json
-{"serving": true, "locked_down": false, "last_deadline_tick": 1757456400, "setup_attempt": "ea0092a24c0a9e9940082122aa2bd91b1b46d683838fbaea3d8c230b5c56a34b", "vault_wallet_serving": true, "vault_chain_sync": {"state": "ready", "percent": null, "automatic_escape_chain_ready": true}, "history_used": 3, "peers": [{"member": 1, "ok": true, "failing_since": null}, {"member": 2, "ok": false, "failing_since": 1757456380}]}
+{"serving": true, "locked_down": false, "last_deadline_tick": 1757456400, "setup_attempt": "ea0092a24c0a9e9940082122aa2bd91b1b46d683838fbaea3d8c230b5c56a34b", "vault_wallet_serving": true, "vault_chain_sync": {"state": "ready", "percent": null, "automatic_escape_chain_ready": true}, "history_used": 0, "peers": [{"member": 1, "ok": true, "failing_since": null}, {"member": 2, "ok": false, "failing_since": 1757456380}]}
 ```
 
 `member` is the peer's node id; `failing_since` is the unix second at which a delivery to that
@@ -464,11 +465,11 @@ test because `OPS-75` requires that "The report MUST be derived from transport o
 only with what the links do, never with PIN class, arm state or content. That holds on the premise that the
 twin's links answer alike; no theorem carries it, and the formal `/healthz` observation (`S25.ObservationBody`)
 does not include `peers`, so law 1 of the proof record says nothing about it. `history_used` is admitted
-because `STO-7` has a node make the same reservation and the same commit or release under either PIN before the
-concealment horizon, and because it leaves out the one charge that a later prune returns. Its premise is that
-both nodes were given the same requests, the PIN apart; a pass that releases or fires before `T` adds nothing to
-it, since `STO-7` has every later slot reserved before the authority is possible. No theorem carries it, and the
-formal observation does not include it. Nor does that observation include
+because it counts only the charge that `STO-7` commits when the user signatures verify, and `STO-7` has a node
+make "the same reservation, verification outcome, commit or release" under either PIN. An arm, a release, a fire
+pass, a prune and a certificate do not change it. Its premise is `DUR-1`'s: both nodes start alike and have the
+same requests, clock, backend, transport and faults. No theorem carries it, and the formal observation does not
+include it. Nor does that observation include
 `setup_attempt`: that is fixed before the guardian serves, so nothing that happens afterwards changes it. The
 observation still has a flag for the generation, which no body carries any more.
 

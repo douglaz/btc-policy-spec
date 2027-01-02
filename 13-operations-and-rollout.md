@@ -16,7 +16,7 @@ recover, or rotate to a successor vault.
 ## Routine
 
 **OPS-2** The Operator MUST poll every node — not a quorum, never through the coordinator alone —
-on `/healthz` for liveness, the Lockdown latch and chain readiness, on `/pending` to diff
+on `/healthz` for liveness, the Lockdown latch, chain readiness and the used history, on `/pending` to diff
 accepted candidates against what they authorized (an id they did not authorize is `OPS-19`), and
 on `/events` for watchtower alerts, keeping the returned cursor per node. A node that stops
 answering is presumed dead and counted against the federation budget (`OPS-5`). A node that is not
@@ -223,14 +223,18 @@ fit at that gate. Another request can hold space under `STO-7`'s “exclusive pr
 reservation”. That space can become available, since `STO-7` says “Return all provisional capacity
 on every earlier refusal”. If committed history alone leaves too little room for the request,
 waiting cannot recover that space. `STO-7` says “There is no same-wallet history reset.”
-`status` shows how much of each node's history is used, and `watch` raises an alarm from 80 percent
-(`OPR-52`, `OPR-87`). Rotate to a successor vault then (`OPS-30`), while there is still room for the
-refreshes and the sweep that a rotation needs. The number is that node's word: honest nodes that
-were given the same requests show the same one.
 If the loss is temporary, wait. If it is permanent, stop refreshing and plan for Recovery under
 `OPS-26` for coins no permitted Normal-path spend can still move.
 An earlier authorized row can still run under its own release gates, and an armed node still
 drives Lockdown under its existing conditions.
+
+Do not wait for a full history. `status` shows for each node whether 50, 80 or 95 percent is used, and
+`watch` raises an alarm from 80 (`OPR-52`, `OPR-87`). Each level is that node's word. Honest nodes normally
+reach a level at about the same time, but a difference proves nothing: a node that was offline, or refused
+early, has used less. When `t` nodes or more report 80 or 95, at least one of them is honest and a signing
+quorum may soon be lost, so rotate to a successor vault (`OPS-30`) while there is probably still room for the
+requests that the rotation needs. No level promises that they fit. With fewer than `t` such nodes the others
+can still sign.
 
 ## Backups
 
@@ -321,12 +325,12 @@ this requirement a sweep is the Escape of the second route, and it funds
 the successor from the escape wallet. A forgotten PIN closes the route that needs it. A
 rotation is the routine response to a patch, a dead node, a compromised key, a forgotten PIN
 (`SEC-54` rows L4 and L5), a recovery key known lost or a recovery holder unreachable at the drill (`SEC-54` row L7: two of three is the
-bare quorum `OPS-5` describes for two dead nodes), or any sealed value the Operator wants
+bare quorum `OPS-5` describes for two dead nodes), a history that is nearly full (`OPS-22`), or any sealed value the Operator wants
 changed. The operator program's `rotate` command drives it (`OPR-66`) through the migration
 tooling of `OPS-59`. The order depends on the trigger: a rotation triggered by **duress or a
 compromise signal** sweeps FIRST and builds the successor after, because the swept funds must
 not wait on anything (`OPS-16`); a rotation triggered by a **patch, a dead node, a planned key
-change, a forgotten PIN or a lost recovery key** verifies the successor FIRST (`OPS-59` step 1)
+change, a forgotten PIN, a lost recovery key or a nearly full history** verifies the successor FIRST (`OPS-59` step 1)
 and sweeps only once a valid successor exists, because a sweep into the escape wallet
 with no successor to fund is an incident, not a rotation; a lost key accompanied by a
 compromise signal sweeps first. Disclosure of a compromised node release is a **compromise

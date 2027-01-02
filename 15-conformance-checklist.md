@@ -533,8 +533,9 @@ before. They are pointers, not the requirement.
       `DEF-11`) *(reference: `normal_and_duress_ingress_op_sequences_*`, `two-spend-probe`)*
 - [ ] **CNF-41** `/healthz` and `/pending` bodies are byte-identical between a node armed through
       the production confirmation path before `T` and an idle twin from the same configuration and the same attempt,
-      and between the same request under the normal and the duress PIN, for requests of which each commits
-      enough history to change `history_used` too. (`API-20`, `API-21`)
+      and between the same request under the normal and the duress PIN.
+      Two twins that are given the same requests, one under each PIN, reach `history_used` 50 with
+      the same request, and still agree after receipts alone arm one of them. (`API-20`, `API-21`)
       *(reference: `healthz_is_byte_identical_on_an_armed_pre_t_node`,
       `pending_is_byte_identical_*`)*
 - [ ] **CNF-42** For every SpendRequest that reaches PIN evaluation, both Argon2id digests are
@@ -1011,11 +1012,12 @@ before. They are pointers, not the requirement.
 - [ ] **CNF-72** Loopback `/healthz` has exactly the fields of `API-19`'s loopback fixture. The heartbeat is bucketed to 10 seconds,
       published by the deadline driver alone, and never regresses on a backward clock step;
       `vault_wallet_serving` reads `false` against a backend started with `-disablewallet` and
-      the node logs one warning at boot. `history_used` is 0 at a new guardian. It rises by a request's
-      committed charge, also when a later check refuses that request, and stays as it was after a refusal that
-      returns its reservation, after an exact replay and after the prune of a replay key. With each of
-      `STO-7`'s five ceilings as the fullest in turn, it follows that one, reads 99 one unit below the
-      ceiling and 100 at it. (`API-19`, `API-20`, `STO-7`, `WTC-3`)
+      the node logs one warning at boot. `history_used` is 0 at a new guardian. With the
+      counters of the accounting component set directly, for each of `STO-7`'s five ceilings with the others
+      empty, the least charge that reaches 50, 80 or 95 percent gives that value and one unit less gives the
+      one below. At a guardian whose next request reaches 50, it stays 0 after a request refused before its user
+      signatures verify, after an exact replay and after the prune of a replay key, and becomes 50 with a fresh
+      request, also when a later check refuses that one. (`API-19`, `API-20`, `STO-7`, `WTC-3`)
 - [ ] **CNF-73** A concurrent `/pending` read is shed with 429 immediately, the permit survives
       the poller disconnecting, and a poisoned lock answers 500. (`API-22`)
 - [ ] **CNF-74** A request body with an unknown or duplicate member at any depth, or an outer
@@ -1826,8 +1828,10 @@ before. They are pointers, not the requirement.
       passes, one that latches Lockdown or stops answering during these reads is reported so,
       one that answers slowly and stays `scanning` is reported as scanning and not as unreachable,
       and two nodes that never become chain-ready end the command after one period and one read's
-      time limit; a node with `history_used` 79 leaves `status: ok`, and one with 80, 101, `"80"`, 80.5 or
-      none does not, the last four shown as not reported; a node whose heartbeat is within `--stale-secs` when it is read, and past it
+      time limit; a node with `history_used` 0 or 50 leaves `status: ok` and its line
+      says which; one with 80 or 95 does not, and neither does one with 79, 100, `"80"` or none, each shown as
+      not reported and none of them printed; at 2-of-3 the summary asks for a successor with two nodes at 80 and
+      not with one; a node whose heartbeat is within `--stale-secs` when it is read, and past it
       before the poll ends, is not shown as stale; a commitment absent from the record when the poll
       begins, then submitted here and present in a `/pending` answer of that same poll, is not
       reported as unrecognized; `pending` shows per-node divergence; an id the record lacks is
@@ -2047,8 +2051,8 @@ before. They are pointers, not the requirement.
       no `cleared` line for the condition, and an empty list read after it does. A node that is not
       chain-ready is raised again when its level changes and not when only its percentage does, stays
       raised while it is unreachable, and is cleared once it is chain-ready. `HISTORY_NEARLY_FULL` is
-      raised at `history_used` 80 and not at 79, raised again at 95 and not at 81 or 96, and stays raised while
-      the node is unreachable or reports no number. No line carries a txid,
+      raised at `history_used` 80 and not at 50, not raised again at the next 80, raised again at 95 and when it
+      is no longer reported, stays raised while the node is unreachable, and is cleared by an answer with 50. No line carries a txid,
       commitment id, node timestamp, credential or PIN. Exit is `0` with no raise, `3` with one, and
       `1` when neither output took a line, with `--once` too, or when no alert was raised and standard
       output did not take the last summary line. A record that becomes unreadable after the first poll

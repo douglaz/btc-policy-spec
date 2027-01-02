@@ -123,7 +123,7 @@ Tier 2 of SILENCE (`DUR-1`). No theorem carries this.
 vault-authorized txid set (`SPN-33`), with its generation bound to the retained lineage at authorization and
 checked by `DUR-29`; the vault-unspent cache and its anchor (`WTC-5`); the watchtower cursor, owned by its
 driver task (`WTC-13`); the Lockdown latch, the deadline heartbeat, the hash of the setup's attempt, the
-wallet-serving flag and the used share of the history as atomics (`API-19`); the cache-sync snapshot (`API-19`).
+wallet-serving flag and the level of the used history as atomics (`API-19`); the cache-sync snapshot (`API-19`).
 
 **STO-9** Lock order MUST be sign lock, then store lock, wherever both are held; the fire pass's
 release loop holds the sign lock across nested store acquisitions and that ordering is
