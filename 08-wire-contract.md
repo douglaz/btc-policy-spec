@@ -140,7 +140,7 @@ other refusal MUST omit it." A complete synthetic refusal with that member:
 ```
 
 ```json
-{"serving": true, "locked_down": true, "last_deadline_tick": 1757456400, "setup_attempt": "ea0092a24c0a9e9940082122aa2bd91b1b46d683838fbaea3d8c230b5c56a34b", "vault_wallet_serving": true, "vault_chain_sync": {"state": "ready", "percent": null, "automatic_escape_chain_ready": true}}
+{"serving": true, "locked_down": true, "last_deadline_tick": 1757456400, "setup_attempt": "ea0092a24c0a9e9940082122aa2bd91b1b46d683838fbaea3d8c230b5c56a34b", "vault_wallet_serving": true, "vault_chain_sync": {"state": "ready", "percent": null, "automatic_escape_chain_ready": true}, "history_used": 3}
 ```
 
 ```json

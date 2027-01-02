@@ -1177,11 +1177,12 @@ vault does not have MUST be refused, without showing the line; an empty line is 
 line per node and a federation summary, and its last line is `status: ok` with exit `0` or `status: ATTENTION`
 with exit `3` (`OPR-4`). It reports ATTENTION when any node does not answer, is not serving, is locked down, has
 a heartbeat older than `--stale-secs` (default 60 seconds) or none, has fallen back from its vault wallet
-(`API-19`), is not chain-ready as defined below, reports a peer link failing (`OPS-75`) or alerts it has not
+(`API-19`), is not chain-ready as defined below, has used 80 percent or more of its history or does not report
+how much (`API-19`), reports a peer link failing (`OPS-75`) or alerts it has not
 consumed, or holds a pending id the authorization record does not hold (`OPR-53`). Without `--journal` every
 pending id counts as one that the record does not hold. Every value it prints is a closed status word, a count
-or a node index, a locally computed figure, or the scan percentage of `API-19`, checked and printed as an
-integer from 0 through 100: it prints no peer-chosen bytes (`OPR-8`).
+or a node index, a locally computed figure, or the scan percentage or `history_used` of `API-19`, each checked
+and printed as an integer from 0 through 100: it prints no peer-chosen bytes (`OPR-8`).
 
 A node chooses the length of its `/pending` list and the time of its heartbeat, so a number taken
 from either could spell a short PIN. `status` and `pending` MUST print a count of pending ids as a
@@ -1199,6 +1200,10 @@ that answer has `state` `ready` and `automatic_escape_chain_ready` `true`. A `va
 is absent, or that `API-19`'s definitions do not admit, is reported as not reported and is not
 chain-ready. The line MUST NOT say that an Escape will succeed: `API-19` says of a true value that
 it "reports the chain prerequisite only".
+
+Each node's line MUST also give the used share of its history, `history_used`, as a percentage. One that is
+absent, or is not an integer from 0 through 100, is reported as not reported. From 80 on, the line MUST say
+that the history is nearly full and that the vault needs a successor (`OPS-22`).
 
 One read has 10 seconds at each endpoint of a node. An HTTP 429 (`API-22`) is not its answer: the same
 endpoint is asked again, one second after the last request began or when its answer came, whichever is
@@ -1374,6 +1379,7 @@ inside `hold_secs`. The classes are:
 | `QUORUM_LOSSES_REDUCED` | condition, federation | any node is not live; its level says how many are lost and whether a signing quorum remains |
 | `LOCKED_DOWN` | condition, per node | the node reports `locked_down`; it stays raised while that node is unreachable |
 | `AUTOMATIC_ESCAPE_UNAVAILABLE` | condition, per node | the node answers and is not chain-ready (`OPR-52`); its level is the reported `state`, or `not reported`; it stays raised, at its last level, while that node is unreachable |
+| `HISTORY_NEARLY_FULL` | condition, per node | the last `history_used` that the node reported is 80 or more (`API-19`); its level is `80 percent or more` below 95 and `95 percent or more` from there on; it stays raised, at its last level, while that node is unreachable or does not report the number |
 | `CHANNEL_FRESHNESS_REJECT_BURST` | condition, per node | the node's channel freshness rejects (`API-18`) grew by at least `--burst` (default 3) within `--burst-secs` (default 300), as defined below |
 | `UNREQUESTED_PENDING_COMMITMENT` | condition, per node | the node holds a pending id the authorization record does not (`OPR-53`); its level is fixed and carries no count |
 | `PEER_DELIVERY_FAILING` | condition, per node and peer | the node's `peers` row for that peer has a `failing_since` that is not `null` (`API-19`, `OPS-75`) |

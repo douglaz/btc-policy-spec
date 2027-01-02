@@ -223,6 +223,10 @@ fit at that gate. Another request can hold space under `STO-7`'s “exclusive pr
 reservation”. That space can become available, since `STO-7` says “Return all provisional capacity
 on every earlier refusal”. If committed history alone leaves too little room for the request,
 waiting cannot recover that space. `STO-7` says “There is no same-wallet history reset.”
+`status` shows how much of each node's history is used, and `watch` raises an alarm from 80 percent
+(`OPR-52`, `OPR-87`). Rotate to a successor vault then (`OPS-30`), while there is still room for the
+refreshes and the sweep that a rotation needs. The number is that node's word: honest nodes that
+were given the same requests show the same one.
 If the loss is temporary, wait. If it is permanent, stop refreshing and plan for Recovery under
 `OPS-26` for coins no permitted Normal-path spend can still move.
 An earlier authorized row can still run under its own release gates, and an armed node still
