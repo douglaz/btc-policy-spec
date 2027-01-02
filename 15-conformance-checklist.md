@@ -1048,7 +1048,7 @@ before. They are pointers, not the requirement.
       Repeat them with a `PSBT_OUT_BIP32_DERIVATION` keyed by a 65-byte key, by 33 bytes that are no
       point, and with a value of three and of five bytes. An otherwise acceptable request passes with the
       sealed witness script and without the field. Repeat them with a length of each kind written as a longer CompactSize
-      than it needs: a key's, a value's, the end of a map, and the script's inside `witness_utxo`; both programs refuse
+      than it needs: a key's, a value's, a field's type, the end of a map, and the script's inside `witness_utxo`; both programs refuse
       every one (`WIR-5`).
       (`SPN-5`, `SPN-8`, `SPN-43`, `API-5`, `NCH-27`)
 - [ ] **CNF-162** Under the loopback form, with 128 TCP connections held open across all routes, one more

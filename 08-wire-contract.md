@@ -60,7 +60,8 @@ the diagnostic member under `API-16`, without invalidating the outer refusal.
 
 **WIR-5** A PSBT on the wire is its BIP174 binary serialisation encoded as standard padded base64,
 as one JSON string. The encoding is canonical: no whitespace, no JSON escapes and zero unused bits, and every
-length and count in the serialisation is a CompactSize in its shortest form.
+length, count and field type of the serialisation is a CompactSize in its shortest form, in a field that the node does
+not use too. What is inside the value of such a field is not read.
 A node MUST refuse any other spelling. In every signed preimage a PSBT is bound as its exact base64
 ASCII, un-decoded, so both sides commit to the identical string without a re-serialisation round
 trip.
