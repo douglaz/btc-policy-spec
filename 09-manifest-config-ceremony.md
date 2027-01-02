@@ -484,12 +484,13 @@ The reading takes a hash as known to everyone and an absolute time as past, beca
 lock on each coin. It can answer yes for a way that nobody can use: where Bitcoin does not let two conditions be
 met together or limits a script, or where nobody can sign for a key, such as a Taproot internal key made for
 that. Such a wallet is refused on mainnet all the same. The reading does not answer no for a way that exists, as long as
-two cosigners are two keys, which `MAN-28` checks as far as public keys show it. It says nothing about who holds a key or where, nor
+two cosigners are two keys. `MAN-28` refuses two that share one, within the limits it states. It says nothing about who holds a key or where, nor
 whether the wallet survives the loss of one (`DOM-11`, `OPS-60`).
 
 Every `tr` is open for one cosigner. So is every wallet of a single key that can be spent at all, and every
-such wallet without an `older` is open without a lock. A wallet that nobody can spend may pass: the custody
-drill finds it (`OPS-61`), not this check. `wsh(and_v(v:older(x),multi(2,A,B,C)))` passes when `x` is 2016.
+such wallet without an `older` is open without a lock. A wallet that nobody can spend may pass, such as one that
+needs a lock in blocks and a lock in time on the same coin. Neither this check nor the restoring of its keys
+(`OPS-61`) shows that; only a spend from it does. `wsh(and_v(v:older(x),multi(2,A,B,C)))` passes when `x` is 2016.
 
 **MAN-27** The setup takes the public key of the coordinator auth key that `key new` made (`OPR-88`). That key
 stays in its own file, and no artifact of the setup holds its secret.
@@ -539,12 +540,18 @@ every node key, every recovery key and the coordinator auth key. It MUST refuse 
   range and all multipath branches. An origin is supplied and not proof, so one key under two origins
   would otherwise count as two cosigners.
 
+The ancestor public keys that are **available** for an expression are those of the extended key it supplies and of each
+step of its own path before the derived key. They come from that expression alone: the check
+compares the finished sets, and derives no key to link one expression with another.
+
 Every comparison of public keys in this check is one of x coordinates, because whoever can sign for a key can sign for
 its negation, and Taproot carries the x coordinate alone.
 
 `independence.txt` MUST record every cosigner's key expression and master fingerprint, every
 compared key and its role, the scanned range and branches, the per-cosigner verdict and the
-overall verdict, and the residual limits of the check. The evidence MUST NOT claim seed
+overall verdict, and the residual limits of the check. Among the limits is a cosigner whose supplied extended
+key is an unhardened child of an extended key that another cosigner shows, under another fingerprint: whoever
+holds the parent's private key then holds both, and the sets need not meet. The evidence MUST NOT claim seed
 independence or physical device separation: same-seed keys at unrelated paths are unlinkable,
 origin metadata is supplied rather than proof, undisclosed ancestor keys cannot be recovered
 from an extended public key, and device separation is unverifiable. Fingerprint comparison is

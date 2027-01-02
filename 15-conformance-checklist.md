@@ -1136,7 +1136,8 @@ before. They are pointers, not the requirement.
       descriptor key expression. Refuse a later cosigner sharing a
       master fingerprint with an earlier one; the same extended key, or one and its unhardened child, under two
       different fingerprints where the derived keys meet, also on one multipath branch alone; a key that meets
-      another with the opposite parity; a later cosigner's derived key equal to a node key;
+      another with the opposite parity. Accept `X/0/*` beside the extended key of `X/1` with `/*`, under two fingerprints:
+      their sets do not meet, and the report states that limit. Refuse a later cosigner's derived key equal to a node key;
       and a later cosigner sharing a hot-wallet fingerprint. Retain cases for equality with the
       user, recovery and coordinator auth keys, for available ancestor-key overlap, and for
       derived or ancestor overlap with the hot wallet. Exercise overlap at the inclusive upper
@@ -1156,8 +1157,8 @@ before. They are pointers, not the requirement.
       |---|---|
       | one key alone, and no lock | `wpkh(A)`, `tr(A)`, `tr(A,multi_a(2,B,C))`, `wsh(sortedmulti(2,A,A,B))`, `wsh(t:or_c(pk(A),v:pk(B)))` |
       | one key alone | `wsh(and_v(v:older(w),pk(A)))`, `wsh(or_i(and_v(v:older(w),multi(2,A,B)),and_v(v:older(y),pk(C))))`, `wsh(and_v(v:older(w),and_v(v:sha256(H),pk(A))))`, `wsh(and_v(v:older(w),or_b(pk(A),s:pk(B))))` |
-      | no lock | `wsh(sortedmulti(2,A,B,C))`, `sh(wsh(sortedmulti(2,A,B,C)))`, `wsh(and_v(v:after(2000000000),multi(2,A,B,C)))`, `wsh(or_i(and_v(v:older(w),multi(2,A,B)),multi(2,C,D)))` and the same with its branches exchanged, `wsh(or_d(multi(2,A,B),and_v(v:older(w),multi(2,C,D))))`, `wsh(and_v(or_c(pk(A),v:older(w)),multi(2,B,C)))`, `wsh(thresh(3,pk(A),s:pk(B),s:pk(C),sln:older(w)))`, and `wsh(and_v(v:older(x),multi(2,A,B,C)))` with `x` 2015, 65536, 67551 and 4196666 |
-      | none | that last form with `x` 2016, 65535, 67552 and 4196667, `wsh(andor(multi(2,A,B,C),older(w),0))`, `wsh(and_v(v:older(w),thresh(2,pk(A),s:pk(B),s:pk(C))))` |
+      | no lock | `wsh(sortedmulti(2,A,B,C))`, `sh(wsh(sortedmulti(2,A,B,C)))`, `wsh(and_v(v:after(2000000000),multi(2,A,B,C)))`, `wsh(or_i(and_v(v:older(w),multi(2,A,B)),multi(2,C,D)))` and the same with its branches exchanged, `wsh(or_d(multi(2,A,B),and_v(v:older(w),multi(2,C,D))))`, `wsh(andor(multi(2,A,B),older(w),multi(2,C,D)))`, `wsh(and_v(or_c(pk(A),v:older(w)),multi(2,B,C)))`, `wsh(thresh(3,pk(A),s:pk(B),s:pk(C),sln:older(w)))`, and `wsh(and_v(v:older(x),multi(2,A,B,C)))` with `x` 2015, 65536, 67551 and 4196666 |
+      | none | that last form with `x` 2016, 65535, 67552 and 4196667, `wsh(andor(multi(2,A,B,C),older(w),0))`, `wsh(and_v(v:older(w),thresh(2,pk(A),s:pk(B),s:pk(C))))`, `wsh(and_v(v:older(w),t:or_c(multi(2,A,B),v:multi(2,C,D))))` |
 
       `setup` names the answer. A guardian that is sent such a configuration answers `configuration` (`WIR-46`) and names it on
       its own screen. Offline verification refuses a set that is otherwise valid and names it. On `signet` all
